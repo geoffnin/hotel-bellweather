@@ -6,13 +6,14 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	ws "github.com/gorilla/websocket"
 	"hotel-bellweather/internal/lobby"
 	"hotel-bellweather/internal/protocol"
 	"log"
 	"net/http"
 	"sync"
 	"time"
+
+	ws "github.com/gorilla/websocket"
 )
 
 type Server struct {
