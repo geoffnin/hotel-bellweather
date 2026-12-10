@@ -59,6 +59,7 @@ func Open(path string) (*Store, error) {
 	}
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS games(code TEXT PRIMARY KEY,snapshot BLOB NOT NULL);
 	CREATE TABLE IF NOT EXISTS identities(id TEXT PRIMARY KEY,name TEXT NOT NULL,token_hash TEXT UNIQUE NOT NULL,game_code TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL DEFAULT(unixepoch()));
+	CREATE TABLE IF NOT EXISTS worlds(fingerprint TEXT PRIMARY KEY,content BLOB NOT NULL);
 	PRAGMA user_version=1;`)
 	if err != nil {
 		return fail(err)
@@ -165,6 +166,34 @@ func (s *Store) Prune(protectedIDs []string) error {
 		query += " AND id NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(protectedIDs)), ",") + ")"
 		for i, id := range protectedIDs {
 			args[i] = id
+		}
+	}
+	_, err := s.db.Exec(query, args...)
+	return err
+}
+
+// SaveWorld archives world content under its fingerprint. Older servers ignore this table, so
+// adding it keeps schema version 1 and a rollback can still open the database.
+func (s *Store) SaveWorld(fingerprint string, content []byte) error {
+	_, err := s.db.Exec("INSERT INTO worlds VALUES(?,?) ON CONFLICT(fingerprint) DO NOTHING", fingerprint, content)
+	return err
+}
+
+// LoadWorld returns archived content, or sql.ErrNoRows when none was kept.
+func (s *Store) LoadWorld(fingerprint string) ([]byte, error) {
+	var content []byte
+	err := s.db.QueryRow("SELECT content FROM worlds WHERE fingerprint=?", fingerprint).Scan(&content)
+	return content, err
+}
+
+// PruneWorlds deletes archived content that no listed fingerprint still needs.
+func (s *Store) PruneWorlds(keep []string) error {
+	query := "DELETE FROM worlds"
+	args := make([]any, len(keep))
+	if len(keep) > 0 {
+		query += " WHERE fingerprint NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(keep)), ",") + ")"
+		for i, f := range keep {
+			args[i] = f
 		}
 	}
 	_, err := s.db.Exec(query, args...)

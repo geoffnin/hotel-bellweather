@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"database/sql"
+	"errors"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/world"
 	"os"
@@ -123,5 +124,41 @@ func TestLiveDatabaseCanBeBackedUp(t *testing.T) {
 	defer copied.Close()
 	if i, err := copied.Lookup("hash"); err != nil || i.ID != "alice" {
 		t.Fatal("backup is missing committed data", i, err)
+	}
+}
+
+func TestArchivedWorldsSurviveReopenAndPrune(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "game.sqlite")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"a", "b"} {
+		if err = store.SaveWorld(f, []byte("content "+f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Archiving the same fingerprint again keeps the first copy.
+	if err = store.SaveWorld("a", []byte("other")); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if store, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if content, err := store.LoadWorld("a"); err != nil || string(content) != "content a" {
+		t.Fatal(string(content), err)
+	}
+	if err = store.PruneWorlds([]string{"b"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.LoadWorld("a"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("pruned world remained", err)
+	}
+	if _, err = store.LoadWorld("b"); err != nil {
+		t.Fatal(err)
 	}
 }

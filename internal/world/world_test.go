@@ -69,3 +69,33 @@ func TestInvalidWorldsFailBeforeListening(t *testing.T) {
 		})
 	}
 }
+func TestArchivedContentRestoresTheSameWorld(t *testing.T) {
+	w, err := Load("../../worlds/hotel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := w.Content()
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := Decode(w.Fingerprint, content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := restored.Content()
+	if err != nil || restored.Fingerprint != w.Fingerprint || string(again) != string(content) {
+		t.Fatal("archived content changed on restore", err)
+	}
+	if _, err = Decode(w.Fingerprint, []byte(strings.Replace(string(content), "foyer", "lobby", 1))); err == nil {
+		t.Fatal("accepted content that does not match its fingerprint")
+	}
+	var broken map[string]any
+	if err = json.Unmarshal(content, &broken); err != nil {
+		t.Fatal(err)
+	}
+	broken["entry"] = "nowhere"
+	invalid, _ := json.Marshal(broken)
+	if _, err = Decode(fingerprint(invalid), invalid); err == nil {
+		t.Fatal("accepted archived content that fails validation")
+	}
+}

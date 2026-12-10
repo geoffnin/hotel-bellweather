@@ -29,6 +29,9 @@ type Repository interface {
 	Save(*game.State) error
 	Delete(string) error
 	Prune([]string) error
+	SaveWorld(fingerprint string, content []byte) error
+	LoadWorld(fingerprint string) ([]byte, error)
+	PruneWorlds(keep []string) error
 }
 type connection struct {
 	identity sqlite.Identity
@@ -60,15 +63,38 @@ func hash(token string) string {
 
 func New(w *world.World, store Repository, clock game.Clock) (*Manager, error) {
 	m := &Manager{world: w, store: store, clock: clock, games: map[string]*game.Session{}, connections: map[string]connection{}, online: map[string]Peer{}}
+	content, err := w.Content()
+	if err != nil {
+		return nil, err
+	}
+	if err = store.SaveWorld(w.Fingerprint, content); err != nil {
+		return nil, err
+	}
 	states, err := store.Load()
 	if err != nil {
 		return nil, err
 	}
+	// Each saved game finishes on the content it started with; new games use the current world.
+	worlds := map[string]*world.World{w.Fingerprint: w}
 	for _, s := range states {
-		if err = game.ValidateSnapshot(w, s); err != nil {
+		if worlds[s.World] == nil {
+			archived, err := store.LoadWorld(s.World)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, fmt.Errorf("saved game %s belongs to world content that this database has no copy of; use the original world or a new database", s.Code)
+			}
+			if err != nil {
+				return nil, err
+			}
+			if worlds[s.World], err = world.Decode(s.World, archived); err != nil {
+				return nil, err
+			}
+		}
+		if err = game.ValidateSnapshot(worlds[s.World], s); err != nil {
 			return nil, err
 		}
 	}
+	keep := []string{w.Fingerprint}
+	kept := map[string]bool{w.Fingerprint: true}
 	for _, s := range states {
 		now := clock.Now().UnixMilli()
 		s.LastTime = now
@@ -92,7 +118,16 @@ func New(w *world.World, store Repository, clock game.Clock) (*Manager, error) {
 			}
 			continue
 		}
-		m.games[s.Code] = game.NewSession(w, s, clock, store.Save, m.publish)
+		if !kept[s.World] {
+			kept[s.World] = true
+			keep = append(keep, s.World)
+		}
+		m.games[s.Code] = game.NewSession(worlds[s.World], s, clock, store.Save, m.publish)
+	}
+	// Expired games no longer need their content. Games deleted later are pruned on the next start.
+	if err = store.PruneWorlds(keep); err != nil {
+		m.Close()
+		return nil, err
 	}
 	return m, nil
 }
@@ -152,9 +187,9 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 		changed := false
 		var err error
 		if r.Op == "command" {
-			events, changed, err = game.Apply(m.world, s, c.identity.ID, r.Text, now)
+			events, changed, err = game.Apply(session.World(), s, c.identity.ID, r.Text, now)
 		}
-		return game.View(m.world, s, c.identity.ID), events, changed, err
+		return game.View(session.World(), s, c.identity.ID), events, changed, err
 	})
 	if err != nil {
 		return protocol.SessionView{}, err
@@ -209,7 +244,7 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 			s.EmptySince = nil
 			s.Paused = false
 			s.LastTime = now
-			return game.View(m.world, s, identity.ID), nil, true, nil
+			return game.View(session.World(), s, identity.ID), nil, true, nil
 		})
 		if err != nil {
 			return protocol.SessionView{}, err
@@ -278,7 +313,8 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 			if err := s.Add(c.identity.ID, c.identity.Name); err != nil {
 				return nil, nil, false, err
 			}
-			return game.View(m.world, s, c.identity.ID), []game.Delivery{s.Event(s.Audience("", c.identity.ID), "world", "joined", c.identity.Name+" takes a seat.", nil), s.Event([]string{c.identity.ID}, "world", "room", game.Describe(m.world, s, "car"), nil)}, true, nil
+			w := session.World()
+			return game.View(w, s, c.identity.ID), []game.Delivery{s.Event(s.Audience("", c.identity.ID), "world", "joined", c.identity.Name+" takes a seat.", nil), s.Event([]string{c.identity.ID}, "world", "room", game.Describe(w, s, "car"), nil)}, true, nil
 		})
 		if err != nil {
 			return protocol.SessionView{}, err

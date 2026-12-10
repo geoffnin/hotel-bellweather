@@ -1,15 +1,19 @@
 package admission
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/storage/sqlite"
 	"hotel-bellweather/internal/world"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -125,17 +129,100 @@ func TestTokensAreHashedAndReplacementDoesNotFreeSeat(t *testing.T) {
 		t.Fatal("replacement lost seat")
 	}
 }
-func TestIncompatibleWorldFailsOnRestore(t *testing.T) {
+
+// editedWorld copies the observatory and changes the car's description, giving new content.
+func editedWorld(t *testing.T) *world.World {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range []string{"world.json", "car.json", "observatory.json"} {
+		data, err := os.ReadFile(filepath.Join("../../tests/worlds/observatory", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = bytes.ReplaceAll(data, []byte("TEST CAR: four seats"), []byte("EDITED CAR: four seats"))
+		if err = os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, err := world.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+func TestSavedGamesKeepTheirWorldAfterContentChanges(t *testing.T) {
+	m, c, store := setup(t)
+	a := &testPeer{id: "a"}
+	login := handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
+	old := handle(t, m, a, protocol.Request{Op: "create"})
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	edited := editedWorld(t)
+	restarted, err := New(edited, store, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Close()
+	resumed := handle(t, restarted, &testPeer{id: "a2"}, protocol.Request{Op: "resume", Token: login.Token})
+	if resumed.Game.Code != old.Game.Code || !strings.Contains(resumed.Game.Room.Description, "TEST CAR") {
+		t.Fatalf("saved game lost its content: %+v", resumed.Game.Room)
+	}
+	// Joining the old game shows its original content too.
+	b := &testPeer{id: "b"}
+	handle(t, restarted, b, protocol.Request{Op: "login", Name: "Bob"})
+	joined := handle(t, restarted, b, protocol.Request{Op: "join", Code: old.Game.Code})
+	if !strings.Contains(joined.Game.Room.Description, "TEST CAR") {
+		t.Fatalf("joiner saw new content: %+v", joined.Game.Room)
+	}
+	d := &testPeer{id: "d"}
+	handle(t, restarted, d, protocol.Request{Op: "login", Name: "Dana"})
+	fresh := handle(t, restarted, d, protocol.Request{Op: "create"})
+	if !strings.Contains(fresh.Game.Room.Description, "EDITED CAR") {
+		t.Fatalf("new game used old content: %+v", fresh.Game.Room)
+	}
+}
+func TestExpiredGamesReleaseTheirWorld(t *testing.T) {
+	m, c, store := setup(t)
+	a := &testPeer{id: "a"}
+	handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
+	old := handle(t, m, a, protocol.Request{Op: "create"})
+	if err := m.Disconnect(a); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	states, err := store.Load()
+	if err != nil || len(states) != 1 {
+		t.Fatal(states, err)
+	}
+	fingerprint := states[0].World
+	edited := editedWorld(t)
+	c.ms.Add(game.RetentionMS)
+	restarted, err := New(edited, store, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Close()
+	if _, err = store.LoadWorld(fingerprint); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("expired game %s kept its world: %v", old.Game.Code, err)
+	}
+	if _, err = store.LoadWorld(edited.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type forgetfulStore struct{ Repository }
+
+func (forgetfulStore) LoadWorld(string) ([]byte, error) { return nil, sql.ErrNoRows }
+func TestSavedGameWithoutArchivedWorldFailsOnRestore(t *testing.T) {
 	m, _, store := setup(t)
 	p := &testPeer{id: "a"}
 	handle(t, m, p, protocol.Request{Op: "login", Name: "Alice"})
 	handle(t, m, p, protocol.Request{Op: "create"})
-	w, err := world.Load("../../worlds/hotel")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = New(w, store, &clock{}); err == nil {
-		t.Fatal("different content accepted")
+	if _, err := New(editedWorld(t), forgetfulStore{store}, &clock{}); err == nil {
+		t.Fatal("restored a game without its content")
 	}
 }
 
