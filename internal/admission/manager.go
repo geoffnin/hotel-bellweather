@@ -198,7 +198,9 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 	m.mu.RUnlock()
 	var view *protocol.GameView
 	if session != nil {
-		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
+		// Resuming saves at once: clearing EmptySince must reach storage, or a crash could
+		// restore the old empty time and expire a game that a player had come back to.
+		value, err := session.DoAndSave(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
 			p := s.Player(identity.ID)
 			if p == nil {
 				return nil, nil, false, fmt.Errorf("identity has no seat in saved game")
