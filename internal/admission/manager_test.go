@@ -152,6 +152,8 @@ func TestIdentitiesWithoutSeatsExpireAfterADay(t *testing.T) {
 	seatedLogin := handle(t, m, seated, protocol.Request{Op: "login", Name: "Seated"})
 	handle(t, m, seated, protocol.Request{Op: "create"})
 	idleLogin := handle(t, m, idle, protocol.Request{Op: "login", Name: "Idle"})
+	lingering := &testPeer{id: "lingering"}
+	lingeringLogin := handle(t, m, lingering, protocol.Request{Op: "login", Name: "Lingering"})
 	// The seated player stays connected, so their game doesn't expire either.
 	if err := m.Disconnect(idle); err != nil {
 		t.Fatal(err)
@@ -161,12 +163,19 @@ func TestIdentitiesWithoutSeatsExpireAfterADay(t *testing.T) {
 		t.Fatal(err)
 	}
 	fails(t, m, &testPeer{id: "x"}, protocol.Request{Op: "resume", Token: idleLogin.Token}, "INVALID_TOKEN")
+	// Staying online kept the lingering identity past a day; once it drops, it's expired
+	// at once, without waiting for the next sweep.
+	if err := m.Disconnect(lingering); err != nil {
+		t.Fatal(err)
+	}
+	fails(t, m, &testPeer{id: "z"}, protocol.Request{Op: "resume", Token: lingeringLogin.Token}, "INVALID_TOKEN")
 	if v := handle(t, m, &testPeer{id: "y"}, protocol.Request{Op: "resume", Token: seatedLogin.Token}); v.Game == nil {
 		t.Fatal("a seated identity expired")
 	}
 }
 func TestDrainRefusesNewPlayersAndGames(t *testing.T) {
 	m, _ := setup(t)
+	m.ReconnectPath = "/slot/a/ws"
 	host, guest, idle := &testPeer{id: "host"}, &testPeer{id: "guest"}, &testPeer{id: "idle"}
 	handle(t, m, host, protocol.Request{Op: "login", Name: "Host"})
 	code := handle(t, m, host, protocol.Request{Op: "create"}).Game.Code
@@ -200,7 +209,7 @@ func TestDrainRefusesNewPlayersAndGames(t *testing.T) {
 				notices++
 				// The notice gives the real deadline, not an assumed default, and says
 				// the game won't survive.
-				if msg.Deadline != deadline.UnixMilli() || !strings.Contains(msg.Text, "up to 2 minutes") || !strings.Contains(msg.Text, "progress is lost") {
+				if msg.Deadline != deadline.UnixMilli() || msg.Reconnect != "/slot/a/ws" || !strings.Contains(msg.Text, "up to 2 minutes") || !strings.Contains(msg.Text, "progress is lost") {
 					t.Fatalf("draining notice: %+v", msg)
 				}
 			}

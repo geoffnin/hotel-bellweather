@@ -199,15 +199,16 @@ func TestFailedOperationDoesNotPublishOrMutate(t *testing.T) {
 	delivered := 0
 	actor := NewSession(w, s, fixedClock{}, func(out []Delivery) { delivered += len(out) })
 	defer actor.Stop()
+	rejected := errors.New("rejected after applying")
 	_, err := actor.Do(context.Background(), func(candidate *State, now int64) (any, []Delivery, error) {
 		out, _, err := Apply(w, candidate, "a", "take coin", now)
 		if err != nil {
-			t.Fatal(err)
+			return nil, nil, err // t.Fatal can't run on the session's goroutine.
 		}
-		return nil, out, errors.New("rejected after applying")
+		return nil, out, rejected
 	})
-	if err == nil {
-		t.Fatal("operation error was dropped")
+	if !errors.Is(err, rejected) {
+		t.Fatalf("want the operation's error, got %v", err)
 	}
 	value, err := actor.Do(context.Background(), func(candidate *State, _ int64) (any, []Delivery, error) {
 		return candidate.Locations["coin"], nil, nil

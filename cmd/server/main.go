@@ -16,6 +16,7 @@ func main() {
 	world := flag.String("world", "", "World directory containing world.json (required)")
 	addr := flag.String("addr", "127.0.0.1:3000", "HTTP/WebSocket listener")
 	drain := flag.Duration("drain", 15*time.Minute, "On SIGINT or SIGTERM, how long to let connected players finish before closing; a second signal closes at once")
+	reconnect := flag.String("reconnect-path", "", "Path on the same host where players who drop during a drain should reconnect (sent in the draining event); default is the usual /ws")
 	flag.Parse()
 	if *world == "" {
 		flag.Usage()
@@ -24,7 +25,7 @@ func main() {
 	// Register before startup so a stop request at any point after "ready" drains.
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	server, err := app.Start(app.Config{WorldDirectory: *world, Address: *addr})
+	server, err := app.Start(app.Config{WorldDirectory: *world, Address: *addr, ReconnectPath: *reconnect})
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -45,9 +45,12 @@ type Manager struct {
 	accounts    map[string]*account // By token hash; only hashes are kept.
 	connections map[string]connection
 	online      map[string]Peer
-	draining    bool
-	deadline    time.Time // When a drain gives up and the server stops, ending every game.
-	closed      bool
+	// ReconnectPath is sent in draining events so dropped players can find this server
+	// again behind a proxy; set it before serving.
+	ReconnectPath string
+	draining      bool
+	deadline      time.Time // When a drain gives up and the server stops, ending every game.
+	closed        bool
 }
 
 // IdentityTTL is how long an identity without a seat (never seated, or whose game expired)
@@ -163,7 +166,7 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 		if !closed && !draining && !logged {
 			m.accounts[hash(token)] = &account{identity, m.clock.Now().UnixMilli()}
 		}
-	} else if a := m.accounts[hash(r.Token)]; a != nil {
+	} else if a := m.accounts[hash(r.Token)]; a != nil && !m.expired(a, m.clock.Now().UnixMilli()) {
 		identity, found = a.Identity, true
 	}
 	m.mu.Unlock()
@@ -367,12 +370,18 @@ func (m *Manager) Tick(ctx context.Context) error {
 	now := m.clock.Now().UnixMilli()
 	m.mu.Lock()
 	for h, a := range m.accounts {
-		if a.GameCode == "" && m.online[a.ID] == nil && now-a.idleSince >= IdentityTTL {
+		if m.expired(a, now) {
 			delete(m.accounts, h)
 		}
 	}
 	m.mu.Unlock()
 	return failures
+}
+
+// expired reports whether an account has been offline without a seat for IdentityTTL.
+// Call with m.mu held.
+func (m *Manager) expired(a *account, now int64) bool {
+	return a.GameCode == "" && m.online[a.ID] == nil && now-a.idleSince >= IdentityTTL
 }
 
 // Drain starts a graceful shutdown that ends every game at deadline. Seated players keep
@@ -408,7 +417,7 @@ func (m *Manager) drainNotice() protocol.Message {
 	deadline := m.deadline
 	m.mu.RUnlock()
 	return protocol.Message{
-		Type: "event", Stream: "world", Kind: "draining", Deadline: deadline.UnixMilli(),
+		Type: "event", Stream: "world", Kind: "draining", Deadline: deadline.UnixMilli(), Reconnect: m.ReconnectPath,
 		Text: fmt.Sprintf("The server is restarting. You can keep playing for up to %s; then this game ends and all its progress is lost. New games are paused.", approximately(time.Until(deadline))),
 	}
 }

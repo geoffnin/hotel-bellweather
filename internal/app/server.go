@@ -19,8 +19,12 @@ import (
 
 type Config struct {
 	WorldDirectory, Address string
-	Clock                   game.Clock
-	DisableTicker           bool
+	// ReconnectPath, if set, is where players who drop during a drain should reconnect
+	// (a path on the same host, e.g. one a proxy routes to this server even while it
+	// fails health checks). It's sent in the draining event.
+	ReconnectPath string
+	Clock         game.Clock
+	DisableTicker bool
 }
 type Server struct {
 	URL       string
@@ -50,6 +54,7 @@ func Start(config Config) (*Server, error) {
 		config.Clock = game.RealClock{}
 	}
 	manager := admission.New(w, config.Clock)
+	manager.ReconnectPath = config.ReconnectPath
 	transport := websocket.New(manager)
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel}
