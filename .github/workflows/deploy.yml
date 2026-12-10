@@ -1,0 +1,186 @@
+name: Deploy
+
+# One server image per commit on main, built once and promoted by digest:
+#   push to main                 build, attest, deploy to staging
+#   server/v* release published  deploy that commit's image to production (Geoff approves)
+#   manual run                   deploy any kept image to either environment (rollback)
+# Setup and the variables this reads are in infra/README.md.
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy
+        type: choice
+        options: [staging, production]
+        required: true
+      image:
+        description: "Image to deploy, as IMAGE@sha256:... Leave empty for the image of the commit this runs on."
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  GCP_REGION: ${{ vars.GCP_REGION }}
+  GCP_ZONE: ${{ vars.GCP_ZONE }}
+  GCP_VM: ${{ vars.GCP_VM }}
+  GCP_IMAGE: ${{ vars.GCP_IMAGE }}
+
+jobs:
+  image:
+    name: Build image
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_BUILDER_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and push the server image
+        id: push
+        run: |
+          gcloud auth configure-docker "$GCP_REGION-docker.pkg.dev" --quiet
+          docker buildx build --target server --tag "$GCP_IMAGE:$GITHUB_SHA" \
+            --push --metadata-file "$RUNNER_TEMP/image.json" .
+          digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/image.json")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "image=$GCP_IMAGE@$digest" >> "$GITHUB_OUTPUT"
+          echo "Built \`$GCP_IMAGE@$digest\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-name: ${{ vars.GCP_IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+
+  staging:
+    name: Deploy to staging
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: staging
+      url: https://${{ vars.DOMAIN }}
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Deploy
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
+          IMAGE: ${{ needs.image.outputs.image }}
+        run: .github/scripts/deploy.sh staging "$IMAGE"
+
+  production:
+    name: Deploy to production
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'server/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The production environment requires Geoff's approval and only accepts server/v* tags.
+    environment:
+      name: production
+      url: https://${{ vars.DOMAIN }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      # Promotes the image main already built and staging already ran; nothing is rebuilt.
+      - name: Find this commit's image
+        id: find
+        run: |
+          digest=$(gcloud artifacts docker images describe "$GCP_IMAGE:$GITHUB_SHA" \
+            --format 'value(image_summary.digest)')
+          echo "image=$GCP_IMAGE@$digest" >> "$GITHUB_OUTPUT"
+      - name: Deploy
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
+          IMAGE: ${{ steps.find.outputs.image }}
+        run: .github/scripts/deploy.sh production "$IMAGE"
+
+  manual:
+    name: Deploy to ${{ inputs.environment }}
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: ${{ inputs.environment }}
+      url: https://${{ vars.DOMAIN }}
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Choose the image
+        id: find
+        env:
+          REQUESTED: ${{ inputs.image }}
+        run: |
+          if [ -n "$REQUESTED" ]; then
+            image=$REQUESTED
+          else
+            image="$GCP_IMAGE@$(gcloud artifacts docker images describe "$GCP_IMAGE:$GITHUB_SHA" \
+              --format 'value(image_summary.digest)')"
+          fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - name: Deploy
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
+          IMAGE: ${{ steps.find.outputs.image }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: .github/scripts/deploy.sh "$ENVIRONMENT" "$IMAGE"

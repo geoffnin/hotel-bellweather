@@ -1,0 +1,6 @@
+.terraform/
+*.tfplan
+*.tfvars
+.gitignore
+README.md
+bootstrap.sh
