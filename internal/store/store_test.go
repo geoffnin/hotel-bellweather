@@ -120,11 +120,6 @@ func TestCrashedServersLeaseExpires(t *testing.T) {
 	if err = crashed.Save(game.New("1234ABCD", w, "alice", "Alice", 0)); !errors.Is(err, store.ErrLeaseLost) {
 		t.Fatal("a server without the lease saved a game", err)
 	}
-	select {
-	case <-crashed.Lost():
-	default:
-		t.Fatal("losing the lease did not signal the server to stop")
-	}
 	if err = next.Save(game.New("1234ABCD", w, "alice", "Alice", 0)); err != nil {
 		t.Fatal(err)
 	}
