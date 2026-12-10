@@ -66,12 +66,8 @@ func (s *Store) Close() error {
 	return err
 }
 func acquire(database string) (*os.File, error) {
-	f, err := os.OpenFile(database+".lock", os.O_RDWR|os.O_CREATE, 0600)
+	f, err := openLocked(database + ".lock")
 	if err != nil {
-		return nil, err
-	}
-	if err = lockFile(f); err != nil {
-		f.Close()
 		return nil, fmt.Errorf("database %s is in use by another server: %w", database, err)
 	}
 	return f, nil

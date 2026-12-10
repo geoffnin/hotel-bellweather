@@ -1,8 +1,14 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package sqlite
 
-import "os"
+import (
+	"errors"
+	"os"
+)
 
-// lockFile does not enforce single-server ownership on platforms without flock.
-func lockFile(*os.File) error { return nil }
+// openLocked fails closed where no file lock is available, rather than letting two servers
+// share a database.
+func openLocked(string) (*os.File, error) {
+	return nil, errors.New("database ownership locking is not supported on this platform")
+}
