@@ -16,6 +16,7 @@ import (
 	"hotel-bellweather/internal/world"
 	"strings"
 	"sync"
+	"time"
 )
 
 type Peer interface {
@@ -45,6 +46,7 @@ type Manager struct {
 	connections map[string]connection
 	online      map[string]Peer
 	draining    bool
+	deadline    time.Time // When a drain gives up and the server stops, ending every game.
 	closed      bool
 }
 
@@ -181,6 +183,9 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 	session := m.games[identity.GameCode]
 	old := m.online[identity.ID]
 	m.mu.RUnlock()
+	if draining && session == nil {
+		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon; only players with a seat in a game can reconnect.")
+	}
 	var view *protocol.GameView
 	if session != nil {
 		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
@@ -210,6 +215,10 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 	m.mu.Unlock()
 	if old != nil {
 		old.Close()
+	}
+	if draining {
+		// A player reclaiming their seat mid-drain hears the deadline again.
+		peer.Send(m.drainNotice())
 	}
 	v := sessionView(identity, view)
 	v.Token = token
@@ -366,10 +375,11 @@ func (m *Manager) Tick(ctx context.Context) error {
 	return failures
 }
 
-// Drain starts a graceful shutdown. Connected players keep playing and get a notice, but
-// nobody can log in, start a game or take a seat. The transport disconnects connections that
-// aren't Playing, and the server waits for the rest to leave (see app.Server.Drain).
-func (m *Manager) Drain() {
+// Drain starts a graceful shutdown that ends every game at deadline. Seated players keep
+// playing, can reconnect to their seat, and are told the deadline; nobody can log in, start
+// a game or take a seat. The transport disconnects connections that aren't Playing, and the
+// server waits for the rest to leave (see app.Server.Drain).
+func (m *Manager) Drain(deadline time.Time) {
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
 	m.mu.Lock()
@@ -378,6 +388,7 @@ func (m *Manager) Drain() {
 		return
 	}
 	m.draining = true
+	m.deadline = deadline
 	notify := []Peer{}
 	for _, c := range m.connections {
 		if m.games[c.identity.GameCode] != nil {
@@ -385,10 +396,33 @@ func (m *Manager) Drain() {
 		}
 	}
 	m.mu.Unlock()
-	notice := protocol.Message{Type: "event", Stream: "world", Kind: "draining", Text: "The server will restart once your game wraps up. Play on; new games are paused until then."}
+	notice := m.drainNotice()
 	for _, p := range notify {
 		p.Send(notice)
 	}
+}
+
+// drainNotice tells a player when the server stops and that their game ends with it.
+func (m *Manager) drainNotice() protocol.Message {
+	m.mu.RLock()
+	deadline := m.deadline
+	m.mu.RUnlock()
+	return protocol.Message{
+		Type: "event", Stream: "world", Kind: "draining", Deadline: deadline.UnixMilli(),
+		Text: fmt.Sprintf("The server is restarting. You can keep playing for up to %s; then this game ends and all its progress is lost. New games are paused.", approximately(time.Until(deadline))),
+	}
+}
+
+// approximately renders a wait for people: "15 minutes", "1 minute", "30 seconds".
+func approximately(d time.Duration) string {
+	unit, n := "second", int64(max(d.Round(time.Second), time.Second)/time.Second)
+	if d >= time.Minute {
+		unit, n = "minute", int64(d.Round(time.Minute)/time.Minute)
+	}
+	if n == 1 {
+		return "1 " + unit
+	}
+	return fmt.Sprintf("%d %ss", n, unit)
 }
 
 // Playing reports whether a connection belongs to a player with a seat in a live game.

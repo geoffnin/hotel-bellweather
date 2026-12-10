@@ -47,12 +47,16 @@ func (p *peer) Send(message protocol.Message) {
 		p.Close()
 	}
 }
+
+// ResumeWindow is how long a connection opened while draining has to resume a seated player.
+const ResumeWindow = 10 * time.Second
+
 func New(manager *admission.Manager) *Server {
 	return &Server{manager: manager, peers: map[*peer]bool{}}
 }
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	if s.closed || s.drain || len(s.peers) >= 256 {
+	if s.closed || len(s.peers) >= 256 {
 		s.mu.Unlock()
 		http.Error(w, "Server unavailable", http.StatusServiceUnavailable)
 		return
@@ -68,6 +72,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := &peer{id: hex.EncodeToString(id), conn: conn, out: make(chan protocol.Message, 128), done: make(chan struct{})}
 	s.peers[p] = true
 	s.wg.Add(1)
+	if s.drain {
+		// While draining, a new connection may only reclaim a seat in a running game (the
+		// manager refuses everything else), and must do so promptly.
+		time.AfterFunc(ResumeWindow, func() {
+			if !s.manager.Playing(p.id) {
+				p.Close()
+			}
+		})
+	}
 	s.mu.Unlock()
 	ctx, cancel := context.WithCancel(r.Context())
 	writerDone := make(chan struct{})
@@ -171,7 +184,8 @@ func (p *peer) write() {
 	}
 }
 
-// Drain refuses new connections and closes the open ones that have no game to finish.
+// Drain closes the open connections that have no game to finish. From then on, new
+// connections get ResumeWindow to reclaim a seat in a running game, or are closed.
 func (s *Server) Drain() {
 	s.mu.Lock()
 	s.drain = true

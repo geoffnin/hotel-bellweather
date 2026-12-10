@@ -60,14 +60,15 @@ func Serve() {
 		if message.Op == "drain" && message.MS >= 0 {
 			// Like cmd/server: refuse new players, wait for the connected ones or the
 			// timeout, then close and exit.
-			s.BeginDrain()
-			go func(timeout time.Duration) {
-				ctx, cancel := context.WithTimeout(context.Background(), timeout)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Duration(message.MS)*time.Millisecond)
+			deadline, _ := ctx.Deadline()
+			s.BeginDrain(deadline)
+			go func() {
 				defer cancel()
 				_ = s.Drain(ctx)
 				s.Close()
 				os.Exit(0)
-			}(time.Duration(message.MS) * time.Millisecond)
+			}()
 			_ = encoder.Encode(status{Type: "done"})
 			continue
 		}

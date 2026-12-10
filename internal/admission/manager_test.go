@@ -8,6 +8,7 @@ import (
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -171,8 +172,9 @@ func TestDrainRefusesNewPlayersAndGames(t *testing.T) {
 	code := handle(t, m, host, protocol.Request{Op: "create"}).Game.Code
 	guestLogin := handle(t, m, guest, protocol.Request{Op: "login", Name: "Guest"})
 	handle(t, m, guest, protocol.Request{Op: "join", Code: code})
-	handle(t, m, idle, protocol.Request{Op: "login", Name: "Idle"})
-	m.Drain()
+	idleLogin := handle(t, m, idle, protocol.Request{Op: "login", Name: "Idle"})
+	deadline := time.Now().Add(130 * time.Second)
+	m.Drain(deadline)
 	if !m.Playing("host") || !m.Playing("guest") || m.Playing("idle") || m.Playing("unknown") {
 		t.Fatal("Playing reports the wrong connections")
 	}
@@ -184,20 +186,28 @@ func TestDrainRefusesNewPlayersAndGames(t *testing.T) {
 	if err := m.Disconnect(guest); err != nil {
 		t.Fatal(err)
 	}
-	if v := handle(t, m, &testPeer{id: "guest2"}, protocol.Request{Op: "resume", Token: guestLogin.Token}); v.Game == nil {
+	guest2 := &testPeer{id: "guest2"}
+	if v := handle(t, m, guest2, protocol.Request{Op: "resume", Token: guestLogin.Token}); v.Game == nil {
 		t.Fatal("resume lost the seat while draining")
 	}
+	// Only seated players can come back.
+	fails(t, m, &testPeer{id: "idle2"}, protocol.Request{Op: "resume", Token: idleLogin.Token}, "DRAINING")
 	notices := 0
-	for _, p := range []*testPeer{host, guest, idle} {
+	for _, p := range []*testPeer{host, guest, idle, guest2} {
 		p.mu.Lock()
 		for _, msg := range p.messages {
 			if msg.Kind == "draining" {
 				notices++
+				// The notice gives the real deadline, not an assumed default, and says
+				// the game won't survive.
+				if msg.Deadline != deadline.UnixMilli() || !strings.Contains(msg.Text, "up to 2 minutes") || !strings.Contains(msg.Text, "progress is lost") {
+					t.Fatalf("draining notice: %+v", msg)
+				}
 			}
 		}
 		p.mu.Unlock()
 	}
-	if notices != 2 {
-		t.Fatalf("%d draining notices, want one per seated player", notices)
+	if notices != 3 {
+		t.Fatalf("%d draining notices, want one per seated player and one on resume", notices)
 	}
 }

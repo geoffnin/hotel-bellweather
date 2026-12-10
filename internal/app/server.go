@@ -94,10 +94,15 @@ func Start(config Config) (*Server, error) {
 	return s, nil
 }
 
-// Drain refuses new connections and new games, then waits until every connected player
-// has left or ctx ends, whichever comes first. Call Close afterwards.
+// Drain refuses new players and new games, then waits until every connected player has
+// left or ctx ends, whichever comes first. Players are told ctx's deadline. Call Close
+// afterwards.
 func (s *Server) Drain(ctx context.Context) error {
-	s.BeginDrain()
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(24 * time.Hour)
+	}
+	s.BeginDrain(deadline)
 	poll := time.NewTicker(250 * time.Millisecond)
 	defer poll.Stop()
 	for s.transport.Connections() > 0 {
@@ -110,10 +115,11 @@ func (s *Server) Drain(ctx context.Context) error {
 	return nil
 }
 
-// BeginDrain refuses new connections and games without waiting. Drain calls it.
-func (s *Server) BeginDrain() {
+// BeginDrain refuses new players and games without waiting, telling seated players the
+// server stops at deadline. Drain calls it; later calls change nothing.
+func (s *Server) BeginDrain(deadline time.Time) {
 	s.draining.Store(true)
-	s.manager.Drain()
+	s.manager.Drain(deadline)
 	s.transport.Drain()
 }
 

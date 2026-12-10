@@ -38,6 +38,8 @@ type Message struct {
 	Kind   string `json:"kind,omitempty"`
 	Text   string `json:"text,omitempty"`
 	Game   string `json:"game,omitempty"`
+	// Deadline is when a draining server stops, in Unix milliseconds (draining events only).
+	Deadline int64 `json:"deadline,omitempty"`
 }
 type PlayerView struct {
 	ID        string `json:"id"`

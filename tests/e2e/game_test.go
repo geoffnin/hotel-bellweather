@@ -329,6 +329,7 @@ func TestDrainLetsPlayersFinishThenStops(t *testing.T) {
 	a, invitation := party(t, s, "drain", 2)
 	lobby, _ := s.Client(t, "lobby")
 	command(t, s, a[0], "start")
+	began := time.Now()
 	s.Process.Drain(t, 30_000)
 	if got := health(t, s); got != http.StatusServiceUnavailable {
 		t.Fatalf("health while draining: %d", got)
@@ -336,17 +337,27 @@ func TestDrainLetsPlayersFinishThenStops(t *testing.T) {
 	// Players in a game keep playing and hear why the server will stop.
 	command(t, s, a[0], "take coin")
 	flush(t, s, a[1])
-	if count(a[1], "draining", "restart") != 1 {
-		t.Fatal("no draining notice")
+	// The notice gives this drain's real deadline, not the 15-minute default.
+	if count(a[1], "draining", "up to 30 seconds; then this game ends and all its progress is lost") != 1 {
+		t.Fatalf("no draining notice with the deadline: %+v", a[1].Events())
 	}
-	// Nobody new gets in: no new connections, games or seats.
-	if _, err := client.Dial(s.Context, s.Process.URL); err == nil {
-		t.Fatal("a new connection was accepted while draining")
+	for _, e := range a[1].Events() {
+		if e.Kind == "draining" && (e.Deadline < began.Add(29*time.Second).UnixMilli() || e.Deadline > time.Now().Add(31*time.Second).UnixMilli()) {
+			t.Fatalf("draining deadline %d is not about 30s away", e.Deadline)
+		}
 	}
+	// Nobody new gets in: no new players, games or seats.
+	late, err := client.Dial(s.Context, s.Process.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer late.Close()
+	_, err = late.Login(s.Context, "late")
+	code(t, err, "DRAINING")
 	if _, err := lobby.Sync(s.Context); err == nil {
 		t.Fatal("a connection without a game stayed open while draining")
 	}
-	_, err := a[1].Join(s.Context, invitation)
+	_, err = a[1].Join(s.Context, invitation)
 	code(t, err, "ALREADY_IN_GAME")
 	select {
 	case <-s.Process.Exited():
@@ -354,13 +365,55 @@ func TestDrainLetsPlayersFinishThenStops(t *testing.T) {
 	default:
 	}
 	// Once the last player leaves, the server closes.
-	for _, c := range a {
+	for _, c := range append(a, late) {
 		_ = c.Close()
 	}
 	select {
 	case <-s.Process.Exited():
 	case <-time.After(10 * time.Second):
 		t.Fatal("server kept running after every player left")
+	}
+}
+
+func TestDrainLetsSeatedPlayersReconnect(t *testing.T) {
+	s := harness.New(t, "")
+	host, _ := s.Client(t, "host")
+	invitation := create(t, s, host).Game.Code
+	guest, guestLogin := s.Client(t, "guest")
+	join(t, s, guest, invitation)
+	lobby, lobbyLogin := s.Client(t, "lobby")
+	command(t, s, host, "start")
+	s.Process.Drain(t, 30_000)
+	// The guest's connection drops while the host keeps playing.
+	_ = guest.Close()
+	command(t, s, host, "look")
+	back, err := client.Dial(s.Context, s.Process.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer back.Close()
+	v, err := back.Resume(s.Context, guestLogin.Token)
+	v = must(t, v, err)
+	if v.Game == nil || v.Game.Code != invitation || v.Game.Self.Seat == "" {
+		t.Fatalf("guest did not get their seat back: %+v", v.Game)
+	}
+	command(t, s, back, "look")
+	if count(back, "draining", "progress is lost") != 1 {
+		t.Fatal("a reconnecting player was not told about the restart")
+	}
+	// Someone without a seat can't use the same door.
+	_ = lobby.Close()
+	stranger, err := client.Dial(s.Context, s.Process.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stranger.Close()
+	_, err = stranger.Resume(s.Context, lobbyLogin.Token)
+	code(t, err, "DRAINING")
+	select {
+	case <-s.Process.Exited():
+		t.Fatal("server stopped while players were still connected")
+	default:
 	}
 }
 
