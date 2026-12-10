@@ -18,7 +18,7 @@ COPY --from=golangci-lint /usr/bin/golangci-lint /usr/local/bin/golangci-lint
 # The bind-mounted checkout belongs to the host user, not root. Without this,
 # Go's VCS stamping refuses to read it.
 RUN git config --system --add safe.directory '*'
-# The SQLite driver uses cgo, and the race detector needs it too.
+# The race detector needs cgo.
 ENV CGO_ENABLED=1
 WORKDIR /src
 
@@ -28,8 +28,8 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    go build -trimpath -o /out/hotel-server ./cmd/server && \
-    go build -trimpath -o /out/headless ./tests/cmd/headless
+    CGO_ENABLED=0 go build -trimpath -o /out/hotel-server ./cmd/server && \
+    CGO_ENABLED=0 go build -trimpath -o /out/headless ./tests/cmd/headless
 
 FROM scratch AS bin
 COPY --from=build /out/ /
@@ -43,14 +43,15 @@ USER 65532:65532
 ENTRYPOINT ["headless", "-url", "ws://server:3000/ws"]
 
 FROM debian:bookworm-slim AS server
-# Same layout and user as deploy/bellweather.service.
-RUN useradd --system --home-dir /var/lib/bellweather bellweather && \
-    install -d -o bellweather -g bellweather -m 0700 /var/lib/bellweather
+# Same user as deploy/bellweather.service. Nothing is stored: games live in memory.
+RUN useradd --system --no-create-home bellweather
 COPY --from=build /out/hotel-server /opt/bellweather/hotel-server
 COPY worlds /opt/bellweather/worlds
 USER bellweather
 WORKDIR /opt/bellweather
-VOLUME /var/lib/bellweather
 EXPOSE 3000
+# On SIGTERM the server drains: it refuses new players and waits up to -drain for
+# connected ones to finish. Give `docker stop` a longer timeout (-t) than -drain.
+STOPSIGNAL SIGTERM
 ENTRYPOINT ["/opt/bellweather/hotel-server"]
-CMD ["-world", "/opt/bellweather/worlds/hotel", "-db", "/var/lib/bellweather/hotel.sqlite", "-addr", "0.0.0.0:3000"]
+CMD ["-world", "/opt/bellweather/worlds/hotel", "-addr", "0.0.0.0:3000"]

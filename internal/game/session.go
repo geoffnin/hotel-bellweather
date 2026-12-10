@@ -13,7 +13,9 @@ type RealClock struct{}
 
 func (RealClock) Now() time.Time { return time.Now() }
 
-type Operation func(*State, int64) (any, []Delivery, bool, error)
+// Operation runs inside a game's goroutine on a candidate copy of its state. The copy
+// replaces the game's state, and its deliveries are published, only if it returns no error.
+type Operation func(*State, int64) (any, []Delivery, error)
 type result struct {
 	value any
 	err   error
@@ -21,21 +23,8 @@ type result struct {
 type job struct {
 	ctx   context.Context
 	op    Operation
-	save  saveMode
 	reply chan result
 }
-
-// SaveMS is how often a changed game is saved while it is running. Moves change only
-// memory; a crash can lose up to this much play, while a graceful shutdown loses none.
-const SaveMS int64 = 30_000
-
-type saveMode int
-
-const (
-	saveLater saveMode = iota // Mark the game changed; a later checkpoint saves it.
-	saveIfDue                 // Save if the game changed and SaveMS has passed since the last save.
-	saveNow                   // Save if the game changed, before replying or publishing.
-)
 
 // Session is an actor: only its owning goroutine can read/write active state.
 type Session struct {
@@ -46,14 +35,12 @@ type Session struct {
 	once    sync.Once
 }
 
-func NewSession(w *world.World, initial *State, clock Clock, save func(*State) error, publish func([]Delivery)) *Session {
+// NewSession starts a game. Its state lives only in memory: a server restart ends it.
+func NewSession(w *world.World, initial *State, clock Clock, publish func([]Delivery)) *Session {
 	s := &Session{world: w, queue: make(chan job, 128), done: make(chan struct{}), stopped: make(chan struct{})}
 	go func() {
 		defer close(s.stopped)
 		state := initial.Clone()
-		// The initial state is already in storage, or is re-derived on restore.
-		dirty := false
-		savedAt := clock.Now().UnixMilli()
 		for {
 			select {
 			case <-s.done:
@@ -65,18 +52,10 @@ func NewSession(w *world.World, initial *State, clock Clock, save func(*State) e
 				}
 				candidate := state.Clone()
 				now := clock.Now().UnixMilli()
-				out, changed := Advance(w, candidate, now)
-				value, events, mutated, err := j.op(candidate, now)
-				pending := dirty || changed || mutated
-				if err == nil && pending && (j.save == saveNow || j.save == saveIfDue && now-savedAt >= SaveMS) {
-					// A failed save discards this job's changes, as before; earlier unsaved
-					// changes stay in memory and are retried by the next checkpoint.
-					if err = save(candidate); err == nil {
-						pending, savedAt = false, now
-					}
-				}
+				out, _ := Advance(w, candidate, now)
+				value, events, err := j.op(candidate, now)
 				if err == nil {
-					state, dirty = candidate, pending
+					state = candidate
 					publish(append(out, events...))
 				}
 				j.reply <- result{value, err}
@@ -86,24 +65,12 @@ func NewSession(w *world.World, initial *State, clock Clock, save func(*State) e
 	return s
 }
 
-// Do runs op and keeps any change in memory until the next checkpoint.
+// Do runs op in the game's goroutine and returns its value.
 func (s *Session) Do(ctx context.Context, op Operation) (any, error) {
-	return s.run(ctx, op, saveLater)
+	return s.run(ctx, op)
 }
-
-// DoAndSave runs op and saves the game, with any earlier unsaved changes, before replying.
-// Use it for admission, departures, and shutdown, where losing the change matters.
-func (s *Session) DoAndSave(ctx context.Context, op Operation) (any, error) {
-	return s.run(ctx, op, saveNow)
-}
-
-// DoAndCheckpoint runs op and saves the game if it changed and SaveMS has passed since
-// the last save. The server's periodic tick uses it.
-func (s *Session) DoAndCheckpoint(ctx context.Context, op Operation) (any, error) {
-	return s.run(ctx, op, saveIfDue)
-}
-func (s *Session) run(ctx context.Context, op Operation, save saveMode) (any, error) {
-	j := job{ctx, op, save, make(chan result, 1)}
+func (s *Session) run(ctx context.Context, op Operation) (any, error) {
+	j := job{ctx, op, make(chan result, 1)}
 	select {
 	case <-s.done:
 		return nil, protocol.Fail("GAME_CLOSED", "This game is closed.")
@@ -122,7 +89,7 @@ func (s *Session) run(ctx context.Context, op Operation, save saveMode) (any, er
 	case r := <-j.reply:
 		return r.value, r.err
 	case <-s.stopped:
-		// An operation already in progress can finish committing during shutdown.
+		// An operation already in progress can finish during shutdown.
 		select {
 		case r := <-j.reply:
 			return r.value, r.err
@@ -132,6 +99,6 @@ func (s *Session) run(ctx context.Context, op Operation, save saveMode) (any, er
 	}
 }
 
-// World is the content this game runs on, which can be older than the server's current world.
+// World is the content this game runs on.
 func (s *Session) World() *world.World { return s.world }
 func (s *Session) Stop()               { s.once.Do(func() { close(s.done) }); <-s.stopped }

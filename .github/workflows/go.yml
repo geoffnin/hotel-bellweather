@@ -46,8 +46,7 @@ jobs:
             echo "GOLANGCI_LINT_CACHE_DIR=$RUNNER_TEMP/golangci-lint"
           } >> "$GITHUB_ENV"
 
-      # The build cache holds the compiled cgo SQLite driver and the
-      # race-instrumented packages. The key ends in the commit SHA so each run
+      # The build cache holds the race-instrumented packages. The key ends in the commit SHA so each run
       # on main saves a fresh cache. Every other run restores the newest cache
       # for the same Dockerfile and go.sum.
       - name: Restore Go caches

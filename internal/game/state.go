@@ -2,7 +2,6 @@
 package game
 
 import (
-	"fmt"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
 	"maps"
@@ -165,36 +164,4 @@ func SpeechRecipients(w *world.World, s *State, p *Player, shout bool) []string 
 		}
 	}
 	return ids
-}
-
-// ValidateSnapshot prevents malformed or mismatched persisted state from reaching the engine.
-func ValidateSnapshot(w *world.World, s *State) error {
-	if s.World != w.Fingerprint {
-		return fmt.Errorf("saved game %s belongs to different world content; use the original world or a new database", s.Code)
-	}
-	if s.Code == "" || (s.Phase != "car" && s.Phase != "hotel") || len(s.Players) < 1 || len(s.Players) > 4 || s.Player(s.Host) == nil || s.ElapsedMS < 0 || s.Chimes < 0 || s.Flags == nil || s.Locations == nil {
-		return fmt.Errorf("invalid snapshot %s", s.Code)
-	}
-	seen := map[string]bool{}
-	for i, p := range s.Players {
-		if p.ID == "" || seen[p.ID] || p.Seat != Seats[i] || w.Rooms[p.Room].Name == "" {
-			return fmt.Errorf("invalid snapshot player")
-		}
-		seen[p.ID] = true
-		if s.Phase == "car" && p.Room != "car" || s.Phase == "hotel" && p.Room == "car" {
-			return fmt.Errorf("invalid snapshot phase/room")
-		}
-		for _, room := range p.Visited {
-			if w.Rooms[room].Name == "" {
-				return fmt.Errorf("invalid visited room")
-			}
-		}
-	}
-	for id := range w.Items {
-		loc := s.Locations[id]
-		if w.Rooms[loc].Name == "" && (!strings.HasPrefix(loc, "player:") || s.Player(strings.TrimPrefix(loc, "player:")) == nil) {
-			return fmt.Errorf("invalid item location")
-		}
-	}
-	return nil
 }
