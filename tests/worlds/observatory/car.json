@@ -1,0 +1,4 @@
+{
+  "rooms": { "car": { "name": "Test shuttle", "description": "TEST CAR: four seats and an instrument case.", "exits": {} } },
+  "items": { "case": { "name": "instrument case", "room": "car", "description": "TEST CASE: a telescope lens.", "actions": { "open": { "result": "TEST CASE OPEN: the lens shines.", "observation": "opens the instrument case.", "flag": "case-open", "repeat": "The instrument case is already open." } } } }
+}
