@@ -4,7 +4,7 @@
 #   dev     Go toolchain, C compiler and golangci-lint. Compose bind-mounts the
 #           source into it to run tests and lint (see compose.yaml).
 #   bin     The Linux server and headless client binaries alone, for
-#           `docker build --target bin --output bin .` and the Droplet bundle.
+#           `docker build --target bin --output bin .` and the deploy bundle.
 #   client  The headless playtest client.
 #   server  The game server (the default target).
 
@@ -35,7 +35,7 @@ FROM scratch AS bin
 COPY --from=build /out/ /
 
 FROM debian:bookworm-slim AS client
-# Root certificates, so `-url wss://YOUR_DOMAIN/ws` works against the Droplet.
+# Root certificates, so `-url wss://YOUR_DOMAIN/ws` works against the hosted server.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/headless /usr/local/bin/headless
 USER 65532:65532

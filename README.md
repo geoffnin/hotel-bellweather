@@ -41,13 +41,13 @@ There is no party directory: players reach a game only by starting one or by joi
 
 | Suite | Command | Coverage |
 | --- | --- | --- |
-| Unit | `go test ./internal/game ./internal/protocol` | Command grammar, seating, authority, speech, clock boundaries, and request validation |
-| Component | `go test ./internal/world ./internal/admission ./internal/storage/sqlite` | World validation, login and reconnect, pause and expiry, and SQLite snapshots |
-| End to end | `go test ./tests/e2e` | Separate server process and real WebSocket clients, multiple parties, car and hotel flows, speech and event isolation, item contention, chimes, and crash recovery |
+| Unit | `docker compose run --rm dev go test ./internal/game ./internal/protocol` | Command grammar, seating, authority, speech, clock boundaries, and request validation |
+| Component | `docker compose run --rm dev go test ./internal/world ./internal/admission ./internal/storage/sqlite` | World validation, login and reconnect, pause and expiry, and SQLite snapshots |
+| End to end | `docker compose run --rm dev go test ./tests/e2e` | Separate server process and real WebSocket clients, multiple parties, car and hotel flows, speech and event isolation, item contention, chimes, and crash recovery |
 | All with race detection | `make test` | All automated suites |
 | Lint | `make lint` | Static analysis and formatting rules in `.golangci.yml`, with the golangci-lint version pinned in the `Dockerfile` |
 
-These commands run in the dev container, the same one CI uses. Run any other command there with `docker compose run --rm dev`, for example `docker compose run --rm dev go test ./internal/game`, or open a shell with `make shell`. `make build` writes Linux server and client binaries to `bin/`.
+Every command runs in the dev container, the same one CI uses. Prefix any other command with `docker compose run --rm dev`, or open a shell there with `make shell`. `make build` writes Linux server and client binaries to `bin/`.
 
 The end-to-end suite points the server at `tests/worlds/observatory` and uses a fresh temporary SQLite database for each scenario. A private subprocess pipe advances the clock. A smoke test also runs the authored hotel. Desktop rendering, chime presentation, and dialogue presentation still need desktop playtests.
 

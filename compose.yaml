@@ -10,7 +10,7 @@ services:
     build:
       context: .
       target: server
-    # Loopback only, like the Droplet, where Caddy sits in front.
+    # Loopback only, like the production server, where Caddy sits in front.
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
