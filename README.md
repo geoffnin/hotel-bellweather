@@ -1,5 +1,7 @@
 # Hotel Bellweather
 
+[![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/geoffnin/hotel-bellweather?utm_source=oss&utm_medium=github&utm_campaign=geoffnin%2Fhotel-bellweather&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)](https://coderabbit.ai)
+
 Hotel Bellweather is a multiplayer text adventure. This milestone delivers the Go server and a test client for exploring the hotel with up to four players per party.
 
 ## Local playtest
