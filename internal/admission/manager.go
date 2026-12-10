@@ -418,7 +418,7 @@ func (m *Manager) drainNotice() protocol.Message {
 	m.mu.RUnlock()
 	return protocol.Message{
 		Type: "event", Stream: "world", Kind: "draining", Deadline: deadline.UnixMilli(), Reconnect: m.ReconnectPath,
-		Text: fmt.Sprintf("The server is restarting. You can keep playing for up to %s; then this game ends and all its progress is lost. New games are paused.", approximately(time.Until(deadline))),
+		Text: fmt.Sprintf("The server is restarting. You can keep playing for up to %s; then this game ends and all its progress is lost. It stops sooner once every player has disconnected, so reconnect quickly if you drop. New games are paused.", approximately(time.Until(deadline))),
 	}
 }
 
