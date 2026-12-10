@@ -1,0 +1,160 @@
+name: Infra
+
+# Terraform in infra/ runs inside Google Cloud through Infrastructure Manager.
+#   pull request touching infra/  Infra plan: a preview, rendered into this check's summary
+#   push to main touching infra/  Infra apply, behind the infra environment's approval
+# Setup is in infra/README.md.
+
+on:
+  pull_request:
+    paths: [infra/**, .github/workflows/infra.yml]
+  push:
+    branches: [main]
+    paths: [infra/**, .github/workflows/infra.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Infrastructure Manager's binary plans only open with the exact Terraform release that made them.
+  TERRAFORM_VERSION: 1.5.7
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  DEPLOYMENT: projects/${{ vars.GCP_PROJECT_ID }}/locations/${{ vars.GCP_INFRA_LOCATION }}/deployments/bellweather
+
+jobs:
+  check:
+    name: Infra check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive infra
+      - run: terraform -chdir=infra init -backend=false -input=false
+      - run: terraform -chdir=infra validate
+
+  plan:
+    name: Infra plan
+    needs: check
+    # Fork pull requests get no OIDC token, so they cannot plan.
+    # Also skipped until infra/bootstrap.sh has run and the repository variables exist.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_INFRA_PLANNER_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Write inputs
+        env:
+          INPUTS: ${{ vars.INFRA_INPUTS }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          BILLING_ACCOUNT: ${{ secrets.GCP_BILLING_ACCOUNT }}
+        run: .github/scripts/infra-inputs.sh > "$RUNNER_TEMP/inputs.tfvars"
+
+      # Runs as infra-preview, which can read the project but change nothing.
+      - name: Preview
+        id: preview
+        run: |
+          preview="${DEPLOYMENT%/deployments/*}/previews/pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}"
+          echo "name=$preview" >> "$GITHUB_OUTPUT"
+          if ! gcloud infra-manager previews create "$preview" \
+            --deployment "$DEPLOYMENT" \
+            --local-source infra \
+            --inputs-file "$RUNNER_TEMP/inputs.tfvars" \
+            --service-account "projects/$GCP_PROJECT_ID/serviceAccounts/infra-preview@$GCP_PROJECT_ID.iam.gserviceaccount.com" \
+            --tf-version-constraint "=$TERRAFORM_VERSION"; then
+            logs=$(gcloud infra-manager previews describe "$preview" --format 'value(logs)' || true)
+            echo "::error::The preview failed. Cloud Build log: ${logs:-not available}"
+            exit 1
+          fi
+
+      - name: Render the plan
+        env:
+          PREVIEW: ${{ steps.preview.outputs.name }}
+        run: |
+          gcloud infra-manager previews export "$PREVIEW" --format json > "$RUNNER_TEMP/export.json"
+          curl -fsS --output infra/preview.tfplan "$(jq -r .binarySignedUri "$RUNNER_TEMP/export.json")"
+          terraform -chdir=infra init -backend=false -input=false > /dev/null
+          terraform -chdir=infra show -no-color preview.tfplan > "$RUNNER_TEMP/plan.txt"
+          terraform -chdir=infra show -json preview.tfplan > "$RUNNER_TEMP/plan.json"
+          counts=$(jq -r '[.resource_changes[]?.change.actions] as $a
+            | "\([$a[] | select(index("create"))] | length) to create, \([$a[] | select(index("update"))] | length) to update, \([$a[] | select(index("delete"))] | length) to delete"' \
+            "$RUNNER_TEMP/plan.json")
+          {
+            echo "### Infra plan: $counts"
+            echo
+            echo '<details><summary>Full plan</summary>'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/plan.txt"
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete the preview
+        if: always() && steps.preview.outputs.name != ''
+        env:
+          PREVIEW: ${{ steps.preview.outputs.name }}
+        run: gcloud infra-manager previews delete "$PREVIEW" --quiet || true
+
+  apply:
+    name: Infra apply
+    needs: check
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The infra environment requires Geoff's approval and only accepts main.
+    environment: infra
+    concurrency:
+      group: infra-apply
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_INFRA_APPLIER_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Write inputs
+        env:
+          INPUTS: ${{ vars.INFRA_INPUTS }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          BILLING_ACCOUNT: ${{ secrets.GCP_BILLING_ACCOUNT }}
+        run: .github/scripts/infra-inputs.sh > "$RUNNER_TEMP/inputs.tfvars"
+      - name: Apply
+        run: |
+          gcloud infra-manager deployments apply "$DEPLOYMENT" \
+            --local-source infra \
+            --inputs-file "$RUNNER_TEMP/inputs.tfvars" \
+            --service-account "projects/$GCP_PROJECT_ID/serviceAccounts/infra-manager@$GCP_PROJECT_ID.iam.gserviceaccount.com" \
+            --tf-version-constraint "=$TERRAFORM_VERSION"
