@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/world"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -71,6 +72,29 @@ func TestSecondOpenOfLiveDatabaseFails(t *testing.T) {
 	again.Close()
 }
 
+func TestSymlinkedPathSharesTheLock(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "game.sqlite")
+	first, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	fileLink := filepath.Join(dir, "file-link.sqlite")
+	dirLink := filepath.Join(t.TempDir(), "dir-link")
+	if err = os.Symlink(path, fileLink); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	if err = os.Symlink(dir, dirLink); err != nil {
+		t.Fatal(err)
+	}
+	for _, alias := range []string{fileLink, filepath.Join(dirLink, "game.sqlite")} {
+		if second, err := Open(alias); err == nil {
+			second.Close()
+			t.Fatalf("%s opened a database another store owns", alias)
+		}
+	}
+}
 func TestLiveDatabaseCanBeBackedUp(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "game.sqlite")

@@ -29,6 +29,10 @@ func Open(path string) (*Store, error) {
 		if err = os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
 			return nil, err
 		}
+		// Resolve symlinks so every path to the same file shares one lock.
+		if absolute, err = resolve(absolute); err != nil {
+			return nil, err
+		}
 		// One server owns a database from Open until Close, so a second launch fails here
 		// instead of restoring and overwriting newer snapshots. The lock lives in a side
 		// file so that external readers such as `sqlite3 .backup` keep working.
@@ -64,6 +68,19 @@ func (s *Store) Close() error {
 	err := s.db.Close()
 	release(s.lock)
 	return err
+}
+func resolve(path string) (string, error) {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved, nil
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	// A new database: resolve its directory, which MkdirAll has created.
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, filepath.Base(path)), nil
 }
 func acquire(database string) (*os.File, error) {
 	f, err := openLocked(database + ".lock")
