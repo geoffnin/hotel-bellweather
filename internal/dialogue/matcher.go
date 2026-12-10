@@ -11,7 +11,11 @@ import (
 	"github.com/aichaos/rivescript-go"
 )
 
-const maxRedirects = 16
+const (
+	maxRedirects    = 16
+	maxOptionals    = 16
+	maxGroupNesting = 64
+)
 
 var (
 	pattern             = regexp.MustCompile(`^[a-z0-9_#*()\[\]| ]+$`)
@@ -40,7 +44,7 @@ func Compile(source string, topics []string) (*Matcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	bot := rivescript.New(&rivescript.Config{Strict: true, Depth: maxRedirects})
+	bot := rivescript.New(&rivescript.Config{Strict: true, Depth: max(maxRedirects, maxOptionals)})
 	bot.Quiet = true
 	if err := bot.Stream(source); err != nil {
 		return nil, err
@@ -115,6 +119,9 @@ func parseRules(source string, topics []string) (*scriptRules, error) {
 		case '+':
 			if !pattern.MatchString(value) || !balanced(value) {
 				return nil, fmt.Errorf("line %d: invalid trigger %q", i+1, value)
+			}
+			if err := validateOptionals(value); err != nil {
+				return nil, fmt.Errorf("line %d: %w", i+1, err)
 			}
 			if _, exists := rules.triggers[value]; exists {
 				return nil, fmt.Errorf("line %d: duplicate trigger %q", i+1, value)
@@ -210,6 +217,28 @@ func balanced(value string) bool {
 			}
 			closing = closing[:len(closing)-1]
 		}
+		if len(closing) > maxGroupNesting {
+			return false
+		}
 	}
 	return len(closing) == 0
+}
+
+func validateOptionals(pattern string) error {
+	parts := strings.Split(pattern, "[")[1:]
+	if len(parts) > maxOptionals {
+		return fmt.Errorf("trigger has more than %d optionals", maxOptionals)
+	}
+	for _, part := range parts {
+		body, _, closed := strings.Cut(part, "]")
+		if !closed || strings.ContainsAny(body, "()") {
+			return fmt.Errorf("invalid nested optional")
+		}
+		for choice := range strings.SplitSeq(body, "|") {
+			if strings.TrimSpace(choice) == "" {
+				return fmt.Errorf("empty optional choice")
+			}
+		}
+	}
+	return nil
 }

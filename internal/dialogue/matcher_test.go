@@ -50,6 +50,10 @@ func TestCompileRejectsInvalidRules(t *testing.T) {
 	}{
 		{"directive", "! sub wheres = where is\n+ where is the key\n- topic:key", "unsupported RiveScript directive"},
 		{"missing redirect", "+ where is the key\n@ tell me more", "redirect to unknown trigger"},
+		{"empty optional", "+ [] key\n- topic:key", "empty optional choice"},
+		{"empty alternative", "+ [a| ] key\n- topic:key", "empty optional choice"},
+		{"nested optional", "+ [[a]] key\n- topic:key", "invalid nested optional"},
+		{"optional limit", "+ [a] [b] [c] [d] [e] [f] [g] [h] [i] [j] [k] [l] [m] [n] [o] [p] [q] key\n- topic:key", "more than 16 optionals"},
 		{"shadowed redirect", `
 + where is the (key stored|key) now
 - topic:key
@@ -66,5 +70,15 @@ func TestCompileRejectsInvalidRules(t *testing.T) {
 				t.Fatalf("want error containing %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestMatchAtOptionalLimit(t *testing.T) {
+	matcher, err := Compile("+ [a] [b] [c] [d] [e] [f] [g] [h] [i] [j] [k] [l] [m] [n] [o] [p] key\n- topic:key", []string{"key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := matcher.Match("key").Topic; got != "key" {
+		t.Fatalf("match with sixteen distinct optionals = %q, want key", got)
 	}
 }
