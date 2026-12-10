@@ -1,0 +1,6 @@
+{
+  "name": "E2E Observatory — not the shipping hotel",
+  "car": "car.json", "hotel": "observatory.json", "entry": "atrium",
+  "arrival": ["TEST ROAD: the dome comes into view.", "TEST ARRIVAL: enter the observatory."],
+  "clock": { "room": "atrium", "near": "TEST CLOCK: a clear strike.", "far": "TEST CLOCK: a distant strike." }
+}
