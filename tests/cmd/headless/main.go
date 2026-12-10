@@ -21,23 +21,29 @@ func main() {
 	name := flag.String("name", "Visitor", "Temporary display name")
 	token := flag.String("token", "", "Private reconnect token (optional)")
 	flag.Parse()
+	if err := run(*url, *name, *token); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(url, name, token string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c, err := client.Dial(ctx, *url)
+	c, err := client.Dial(ctx, url)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer c.Close()
 	requestCtx, timeout := context.WithTimeout(ctx, 5*time.Second)
 	var v protocol.SessionView
-	if *token == "" {
-		v, err = c.Login(requestCtx, *name)
+	if token == "" {
+		v, err = c.Login(requestCtx, name)
 	} else {
-		v, err = c.Resume(requestCtx, *token)
+		v, err = c.Resume(requestCtx, token)
 	}
 	timeout()
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	fmt.Printf("Logged in as %s.\n", v.Name)
 	if v.Token != "" {
@@ -104,7 +110,5 @@ func main() {
 			fmt.Println(string(data))
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		log.Print(err)
-	}
+	return scanner.Err()
 }
