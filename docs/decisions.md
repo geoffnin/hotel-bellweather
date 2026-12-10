@@ -34,6 +34,7 @@ Confirmed by the owner before implementation:
 
 - Desktop OS/framework, custom rendering, color/size, dialogue presentation experiments, and manual atmosphere/readability playtests.
 - Persistent accounts, host migration, in-progress admission, scenario endings and threats.
+- **Superseded:** Public lobbies (a browsable list of games with open/closed controls) were deferred here. Replaced by [2026-12-10 — Removed the lobby directory](#2026-12-10--removed-the-lobby-directory): no party directory is planned for now.
 - Droplet region/size/domain and actual deployment. Deployment configuration will be supplied, but provisioning is outside this milestone.
 
 ## 2026-12-09 — Approved Go implementation and protocol
