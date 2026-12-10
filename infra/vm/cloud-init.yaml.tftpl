@@ -1,0 +1,70 @@
+#cloud-config
+# Container-Optimized OS starts /etc empty on every boot, so cloud-init writes
+# these files and starts the units on every boot.
+
+write_files:
+  - path: /etc/bellweather/Caddyfile
+    permissions: "0644"
+    content: |
+      ${indent(6, caddyfile)}
+
+  - path: /etc/bellweather/watcher.sh
+    permissions: "0755"
+    content: |
+      ${indent(6, watcher)}
+
+  # The host firewall drops inbound traffic except SSH; open it for Caddy.
+  - path: /etc/systemd/system/bellweather-firewall.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Open ports 80 and 443 for Caddy
+      Before=caddy.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=true
+      ExecStart=/sbin/iptables -w -A INPUT -p tcp --dport 80 -j ACCEPT
+      ExecStart=/sbin/iptables -w -A INPUT -p tcp --dport 443 -j ACCEPT
+      ExecStart=/sbin/iptables -w -A INPUT -p udp --dport 443 -j ACCEPT
+
+  - path: /etc/systemd/system/caddy.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Caddy, TLS and routing to the game server slots
+      Wants=docker.service bellweather-firewall.service
+      After=docker.service bellweather-firewall.service
+
+      [Service]
+      ExecStartPre=/bin/mkdir -p /var/lib/caddy
+      ExecStartPre=-/usr/bin/docker rm -f caddy
+      ExecStart=/usr/bin/docker run --rm --name caddy --network host \
+        -v /etc/bellweather/Caddyfile:/etc/caddy/Caddyfile:ro \
+        -v /var/lib/caddy:/data \
+        caddy:2
+      ExecStop=/usr/bin/docker stop caddy
+      Restart=always
+      RestartSec=5
+
+  - path: /etc/systemd/system/bellweather-watcher@.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Deploy the %i game server from instance metadata
+      Wants=docker.service
+      After=docker.service
+
+      [Service]
+      Environment=HOME=/var/lib/bellweather/home
+      Environment=IMAGE_PREFIX=${image_prefix}
+      ExecStartPre=/bin/mkdir -p /var/lib/bellweather/home
+      ExecStartPre=/usr/bin/docker-credential-gcr configure-docker --registries=${registry}
+      ExecStart=/bin/bash /etc/bellweather/watcher.sh %i
+      Restart=always
+      RestartSec=5
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl start bellweather-firewall.service caddy.service
+  - systemctl start bellweather-watcher@production.service bellweather-watcher@staging.service

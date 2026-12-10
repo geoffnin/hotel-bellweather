@@ -2,7 +2,6 @@ package world
 
 import (
 	"fmt"
-	"maps"
 	"path/filepath"
 	"strings"
 
@@ -26,14 +25,14 @@ type npcDialogue struct {
 	matcher  *dialogue.Matcher
 }
 
-// dialogueSource keeps the authored files in the world archive. Restored games
-// compile these bytes and never load dialogue from the current world directory.
+// dialogueSource holds the files during startup so the world fingerprint covers
+// the same bytes the interpreter and reply loader used.
 type dialogueSource struct {
 	Script  []byte `json:"script"`
 	Replies []byte `json:"replies"`
 }
 
-func (w *World) readDialogue(read func(string) ([]byte, error)) error {
+func (w *World) loadDialogue(read func(string) ([]byte, error), flags map[string]bool) (map[string]dialogueSource, error) {
 	files := map[string]dialogueSource{}
 	for _, id := range Keys(w.NPCs) {
 		npc := w.NPCs[id]
@@ -42,41 +41,22 @@ func (w *World) readDialogue(read func(string) ([]byte, error)) error {
 		}
 		script, err := read(filepath.Join(npc.Dialogue, "input.rive"))
 		if err != nil {
-			return fmt.Errorf("npc %s: %w", id, err)
+			return nil, fmt.Errorf("npc %s: %w", id, err)
 		}
 		replies, err := read(filepath.Join(npc.Dialogue, "replies.json"))
 		if err != nil {
-			return fmt.Errorf("npc %s: %w", id, err)
+			return nil, fmt.Errorf("npc %s: %w", id, err)
 		}
-		files[id] = dialogueSource{Script: script, Replies: replies}
-	}
-	w.DialogueFiles = files
-	return nil
-}
-
-func (w *World) compileDialogue(flags map[string]bool) error {
-	sources := maps.Clone(w.DialogueFiles)
-	for _, id := range Keys(w.NPCs) {
-		npc := w.NPCs[id]
-		if npc.Dialogue == "" {
-			continue
-		}
-		source, ok := sources[id]
-		if !ok {
-			return fmt.Errorf("npc %s: missing dialogue bundle", id)
-		}
+		source := dialogueSource{Script: script, Replies: replies}
 		bundle, err := compileNPCDialogue(npc.Dialogue, source, flags)
 		if err != nil {
-			return fmt.Errorf("npc %s: %w", id, err)
+			return nil, fmt.Errorf("npc %s: %w", id, err)
 		}
 		npc.dialogue = bundle
 		w.NPCs[id] = npc
-		delete(sources, id)
+		files[id] = source
 	}
-	if len(sources) != 0 {
-		return fmt.Errorf("unexpected dialogue bundles: %s", strings.Join(Keys(sources), ", "))
-	}
-	return nil
+	return files, nil
 }
 
 func compileNPCDialogue(dir string, source dialogueSource, flags map[string]bool) (*npcDialogue, error) {
@@ -111,10 +91,10 @@ func compileNPCDialogue(dir string, source dialogueSource, flags map[string]bool
 	return bundle, nil
 }
 
-// Hello returns the greeting and IDs of the NPC's available topics.
+// Hello returns the greeting and any topic IDs that are valid as player input.
 func (n NPC) Hello() (string, []string) {
 	if n.dialogue != nil {
-		return n.dialogue.Greeting, Keys(n.dialogue.Topics)
+		return n.dialogue.Greeting, nil
 	}
 	return n.Greeting, Keys(n.Topics)
 }
@@ -131,15 +111,14 @@ func (n NPC) Answer(question string, flags map[string]bool) (text string, topics
 	bundle := n.dialogue
 	match := bundle.matcher.Match(question)
 	if len(match.Choices) > 0 {
-		return "Which did you want to ask about, " + strings.Join(match.Choices, " or ") + "?", match.Choices, true
+		return "Which did you want to ask about, " + strings.Join(match.Choices, " or ") + "?", nil, true
 	}
 	topic, found := bundle.Topics[match.Topic]
-	topics = Keys(bundle.Topics)
 	if !found {
-		return bundle.Fallback, topics, true
+		return bundle.Fallback, nil, true
 	}
 	if topic.Variant != nil && flags[topic.Variant.WhenFlag] {
-		return topic.Variant.Reply, topics, true
+		return topic.Variant.Reply, nil, true
 	}
-	return topic.Reply, topics, true
+	return topic.Reply, nil, true
 }

@@ -5,11 +5,12 @@ After=network.target
 [Service]
 User=bellweather
 Group=bellweather
-StateDirectory=bellweather
-StateDirectoryMode=0700
 WorkingDirectory=/opt/bellweather
-ExecStart=/opt/bellweather/hotel-server -world /opt/bellweather/worlds/hotel -db /var/lib/bellweather/hotel.sqlite -addr 127.0.0.1:3000
+ExecStart=/opt/bellweather/hotel-server -world /opt/bellweather/worlds/hotel -addr 127.0.0.1:3000
 Restart=on-failure
+# The server drains on stop: it waits up to -drain (15 minutes by default) for connected
+# players to finish. Let systemd wait a little longer before it kills the process.
+TimeoutStopSec=16min
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

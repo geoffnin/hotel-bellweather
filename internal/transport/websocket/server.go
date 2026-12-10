@@ -21,6 +21,7 @@ type Server struct {
 	mu      sync.Mutex
 	peers   map[*peer]bool
 	closed  bool
+	drain   bool
 	wg      sync.WaitGroup
 }
 type peer struct {
@@ -46,6 +47,10 @@ func (p *peer) Send(message protocol.Message) {
 		p.Close()
 	}
 }
+
+// ResumeWindow is how long a connection opened while draining has to resume a seated player.
+const ResumeWindow = 10 * time.Second
+
 func New(manager *admission.Manager) *Server {
 	return &Server{manager: manager, peers: map[*peer]bool{}}
 }
@@ -67,6 +72,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := &peer{id: hex.EncodeToString(id), conn: conn, out: make(chan protocol.Message, 128), done: make(chan struct{})}
 	s.peers[p] = true
 	s.wg.Add(1)
+	if s.drain {
+		// While draining, a new connection may only reclaim a seat in a running game (the
+		// manager refuses everything else), and must do so promptly.
+		time.AfterFunc(ResumeWindow, func() {
+			if !s.manager.Playing(p.id) {
+				p.Close()
+			}
+		})
+	}
 	s.mu.Unlock()
 	ctx, cancel := context.WithCancel(r.Context())
 	writerDone := make(chan struct{})
@@ -76,7 +90,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.Close()
 		<-writerDone
 		if err := s.manager.Disconnect(p); err != nil {
-			log.Printf("disconnect checkpoint: %v", err)
+			log.Printf("disconnect: %v", err)
 		}
 		s.mu.Lock()
 		delete(s.peers, p)
@@ -169,6 +183,31 @@ func (p *peer) write() {
 		}
 	}
 }
+
+// Drain closes the open connections that have no game to finish. From then on, new
+// connections get ResumeWindow to reclaim a seat in a running game, or are closed.
+func (s *Server) Drain() {
+	s.mu.Lock()
+	s.drain = true
+	idle := []*peer{}
+	for p := range s.peers {
+		if !s.manager.Playing(p.id) {
+			idle = append(idle, p)
+		}
+	}
+	s.mu.Unlock()
+	for _, p := range idle {
+		p.Close()
+	}
+}
+
+// Connections counts open connections.
+func (s *Server) Connections() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.peers)
+}
+
 func (s *Server) Close() {
 	s.mu.Lock()
 	s.closed = true

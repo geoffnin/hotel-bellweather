@@ -1,20 +1,22 @@
 // Package admission handles login, Start Game, and Join Game by invite; each game still owns its own state.
+//
+// Everything lives in memory. A server restart ends every game and forgets every reconnect
+// token; a graceful shutdown drains first, so players can finish (see Drain).
 package admission
 
 import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/protocol"
-	"hotel-bellweather/internal/storage/sqlite"
 	"hotel-bellweather/internal/world"
 	"strings"
 	"sync"
+	"time"
 )
 
 type Peer interface {
@@ -22,32 +24,38 @@ type Peer interface {
 	Send(protocol.Message)
 	Close()
 }
-type Repository interface {
-	CreateIdentity(sqlite.Identity) error
-	Lookup(string) (sqlite.Identity, error)
-	Load() ([]*game.State, error)
-	Save(*game.State) error
-	Delete(string) error
-	Prune([]string) error
-	SaveWorld(fingerprint string, content []byte) error
-	LoadWorld(fingerprint string) ([]byte, error)
-	PruneWorlds(keep []string) error
+
+// Identity is a temporary player identity, reclaimed with its private reconnect token.
+type Identity struct{ ID, Name, GameCode string }
+
+type account struct {
+	Identity
+	idleSince int64 // Clock milliseconds since it last had no seat; expires after IdentityTTL.
 }
 type connection struct {
-	identity sqlite.Identity
+	identity Identity
 	peer     Peer
 }
 type Manager struct {
 	world       *world.World
-	store       Repository
 	clock       game.Clock
 	lifecycle   sync.Mutex // Serializes admission/replacement/expiration, never ordinary game commands.
 	mu          sync.RWMutex
 	games       map[string]*game.Session
+	accounts    map[string]*account // By token hash; only hashes are kept.
 	connections map[string]connection
 	online      map[string]Peer
-	closed      bool
+	// ReconnectPath is sent in draining events so dropped players can find this server
+	// again behind a proxy; set it before serving.
+	ReconnectPath string
+	draining      bool
+	deadline      time.Time // When a drain gives up and the server stops, ending every game.
+	closed        bool
 }
+
+// IdentityTTL is how long an identity without a seat (never seated, or whose game expired)
+// can still be resumed.
+const IdentityTTL int64 = 86_400_000
 
 func random(n int) string {
 	b := make([]byte, n)
@@ -61,75 +69,23 @@ func hash(token string) string {
 	return hex.EncodeToString(b[:])
 }
 
-func New(w *world.World, store Repository, clock game.Clock) (*Manager, error) {
-	m := &Manager{world: w, store: store, clock: clock, games: map[string]*game.Session{}, connections: map[string]connection{}, online: map[string]Peer{}}
-	content, err := w.Content()
-	if err != nil {
-		return nil, err
-	}
-	if err = store.SaveWorld(w.Fingerprint, content); err != nil {
-		return nil, err
-	}
-	states, err := store.Load()
-	if err != nil {
-		return nil, err
-	}
-	// Each saved game finishes on the content it started with; new games use the current world.
-	worlds := map[string]*world.World{w.Fingerprint: w}
-	for _, s := range states {
-		if worlds[s.World] == nil {
-			archived, err := store.LoadWorld(s.World)
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil, fmt.Errorf("saved game %s belongs to world content that this database has no copy of; use the original world or a new database", s.Code)
-			}
-			if err != nil {
-				return nil, err
-			}
-			if worlds[s.World], err = world.Decode(s.World, archived); err != nil {
-				return nil, err
-			}
-		}
-		if err = game.ValidateSnapshot(worlds[s.World], s); err != nil {
-			return nil, err
+func New(w *world.World, clock game.Clock) *Manager {
+	return &Manager{world: w, clock: clock, games: map[string]*game.Session{}, accounts: map[string]*account{}, connections: map[string]connection{}, online: map[string]Peer{}}
+}
+
+// setGame records an identity's seat on its account and on its live connection.
+func (m *Manager) setGame(id, code string) {
+	for _, a := range m.accounts {
+		if a.ID == id {
+			a.GameCode = code
 		}
 	}
-	keep := []string{w.Fingerprint}
-	kept := map[string]bool{w.Fingerprint: true}
-	for _, s := range states {
-		now := clock.Now().UnixMilli()
-		s.LastTime = now
-		s.Paused = true
-		for i := range s.Players {
-			s.Players[i].Connected = false
+	if peer := m.online[id]; peer != nil {
+		if c, ok := m.connections[peer.ID()]; ok {
+			c.identity.GameCode = code
+			m.connections[peer.ID()] = c
 		}
-		if s.EmptySince == nil {
-			// The server stopped while the game was occupied. Checkpoint the first known empty
-			// time so another restart does not grant a fresh retention period.
-			s.EmptySince = &now
-			if err = store.Save(s); err != nil {
-				m.Close()
-				return nil, err
-			}
-		}
-		if now-*s.EmptySince >= game.RetentionMS {
-			if err = store.Delete(s.Code); err != nil {
-				m.Close()
-				return nil, err
-			}
-			continue
-		}
-		if !kept[s.World] {
-			kept[s.World] = true
-			keep = append(keep, s.World)
-		}
-		m.games[s.Code] = game.NewSession(worlds[s.World], s, clock, store.Save, m.publish)
 	}
-	// Expired games no longer need their content. Games deleted later are pruned on the next start.
-	if err = store.PruneWorlds(keep); err != nil {
-		m.Close()
-		return nil, err
-	}
-	return m, nil
 }
 func (m *Manager) publish(out []game.Delivery) {
 	for _, d := range out {
@@ -155,7 +111,7 @@ func (m *Manager) lookup(peer Peer) (connection, *game.Session, error) {
 	}
 	return c, m.games[c.identity.GameCode], nil
 }
-func sessionView(i sqlite.Identity, v *protocol.GameView) protocol.SessionView {
+func sessionView(i Identity, v *protocol.GameView) protocol.SessionView {
 	return protocol.SessionView{Version: protocol.Version, PlayerID: i.ID, Name: i.Name, Game: v}
 }
 func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (protocol.SessionView, error) {
@@ -175,21 +131,20 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 		}
 		return protocol.SessionView{}, protocol.Fail("NOT_IN_GAME", "Start a game or join one with an invite code first.")
 	}
-	value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
+	value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
 		// Replacement tokens invalidate old connections even if a command was queued earlier.
 		m.mu.RLock()
 		current := m.online[c.identity.ID]
 		m.mu.RUnlock()
 		if current == nil || current.ID() != peer.ID() {
-			return nil, nil, false, protocol.Fail("SESSION_REPLACED", "Reconnect on the active connection.")
+			return nil, nil, protocol.Fail("SESSION_REPLACED", "Reconnect on the active connection.")
 		}
 		var events []game.Delivery
-		changed := false
 		var err error
 		if r.Op == "command" {
-			events, changed, err = game.Apply(session.World(), s, c.identity.ID, r.Text, now)
+			events, _, err = game.Apply(session.World(), s, c.identity.ID, r.Text, now)
 		}
-		return game.View(session.World(), s, c.identity.ID), events, changed, err
+		return game.View(session.World(), s, c.identity.ID), events, err
 	})
 	if err != nil {
 		return protocol.SessionView{}, err
@@ -199,52 +154,53 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Request) (protocol.SessionView, error) {
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
-	m.mu.RLock()
+	m.mu.Lock()
 	_, logged := m.connections[peer.ID()]
-	closed := m.closed
-	m.mu.RUnlock()
+	closed, draining := m.closed, m.draining
+	var identity Identity
+	token := ""
+	found := false
+	if r.Op == "login" {
+		token = random(32)
+		identity = Identity{ID: random(16), Name: r.Name}
+		if !closed && !draining && !logged {
+			m.accounts[hash(token)] = &account{identity, m.clock.Now().UnixMilli()}
+		}
+	} else if a := m.accounts[hash(r.Token)]; a != nil && !m.expired(a, m.clock.Now().UnixMilli()) {
+		identity, found = a.Identity, true
+	}
+	m.mu.Unlock()
 	if closed {
 		return protocol.SessionView{}, protocol.Fail("SHUTDOWN", "Server is shutting down.")
 	}
 	if logged {
 		return protocol.SessionView{}, protocol.Fail("ALREADY_LOGGED_IN", "This connection is already logged in.")
 	}
-	var identity sqlite.Identity
-	token := ""
-	if r.Op == "login" {
-		token = random(32)
-		identity = sqlite.Identity{ID: random(16), Name: r.Name, TokenHash: hash(token)}
-		if err := m.store.CreateIdentity(identity); err != nil {
-			return protocol.SessionView{}, err
-		}
-	} else {
-		var err error
-		identity, err = m.store.Lookup(hash(r.Token))
-		if errors.Is(err, sql.ErrNoRows) {
-			return protocol.SessionView{}, protocol.Fail("INVALID_TOKEN", "Reconnect token is invalid or expired.")
-		}
-		if err != nil {
-			return protocol.SessionView{}, err
-		}
+	if draining && r.Op == "login" {
+		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon and isn't taking new players.")
+	}
+	if r.Op == "resume" && !found {
+		return protocol.SessionView{}, protocol.Fail("INVALID_TOKEN", "Reconnect token is invalid or expired.")
 	}
 	m.mu.RLock()
 	session := m.games[identity.GameCode]
 	old := m.online[identity.ID]
 	m.mu.RUnlock()
+	if draining && session == nil {
+		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon; only players with a seat in a game can reconnect.")
+	}
 	var view *protocol.GameView
 	if session != nil {
-		// Resuming saves at once: clearing EmptySince must reach storage, or a crash could
-		// restore the old empty time and expire a game that a player had come back to.
-		value, err := session.DoAndSave(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
+		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
 			p := s.Player(identity.ID)
 			if p == nil {
-				return nil, nil, false, fmt.Errorf("identity has no seat in saved game")
+				return nil, nil, fmt.Errorf("identity has no seat in its game")
 			}
 			p.Connected = true
 			s.EmptySince = nil
 			s.Paused = false
 			s.LastTime = now
-			return game.View(session.World(), s, identity.ID), nil, true, nil
+			return game.View(session.World(), s, identity.ID), nil, nil
 		})
 		if err != nil {
 			return protocol.SessionView{}, err
@@ -263,6 +219,10 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 	if old != nil {
 		old.Close()
 	}
+	if draining {
+		// A player reclaiming their seat mid-drain hears the deadline again.
+		peer.Send(m.drainNotice())
+	}
 	v := sessionView(identity, view)
 	v.Token = token
 	return v, nil
@@ -277,6 +237,12 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 	if existing != nil {
 		return protocol.SessionView{}, protocol.Fail("ALREADY_IN_GAME", "You already have a reserved seat in a game.")
 	}
+	m.mu.RLock()
+	draining := m.draining
+	m.mu.RUnlock()
+	if draining {
+		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon, so new games and seats are paused.")
+	}
 	var view *protocol.GameView
 	if r.Op == "create" {
 		code := strings.ToUpper(random(4))
@@ -290,14 +256,11 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 			m.mu.RUnlock()
 		}
 		s := game.New(code, m.world, c.identity.ID, c.identity.Name, m.clock.Now().UnixMilli())
-		if err = m.store.Save(s); err != nil {
-			return protocol.SessionView{}, err
-		}
-		session := game.NewSession(m.world, s, m.clock, m.store.Save, m.publish)
+		session := game.NewSession(m.world, s, m.clock, m.publish)
 		c.identity.GameCode = code
 		m.mu.Lock()
 		m.games[code] = session
-		m.connections[peer.ID()] = c
+		m.setGame(c.identity.ID, code)
 		m.mu.Unlock()
 		view = game.View(m.world, s, c.identity.ID)
 		m.publish([]game.Delivery{s.Event([]string{c.identity.ID}, "world", "room", game.Describe(m.world, s, "car"), nil)})
@@ -308,13 +271,12 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		if session == nil {
 			return protocol.SessionView{}, protocol.Fail("NO_GAME", "No game has that code.")
 		}
-		// A join is saved at once: the seat and the identity's game link must survive a crash.
-		value, err := session.DoAndSave(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
+		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
 			if err := s.Add(c.identity.ID, c.identity.Name); err != nil {
-				return nil, nil, false, err
+				return nil, nil, err
 			}
 			w := session.World()
-			return game.View(w, s, c.identity.ID), []game.Delivery{s.Event(s.Audience("", c.identity.ID), "world", "joined", c.identity.Name+" takes a seat.", nil), s.Event([]string{c.identity.ID}, "world", "room", game.Describe(w, s, "car"), nil)}, true, nil
+			return game.View(w, s, c.identity.ID), []game.Delivery{s.Event(s.Audience("", c.identity.ID), "world", "joined", c.identity.Name+" takes a seat.", nil), s.Event([]string{c.identity.ID}, "world", "room", game.Describe(w, s, "car"), nil)}, nil
 		})
 		if err != nil {
 			return protocol.SessionView{}, err
@@ -322,7 +284,7 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		view = value.(*protocol.GameView)
 		c.identity.GameCode = r.Code
 		m.mu.Lock()
-		m.connections[peer.ID()] = c
+		m.setGame(c.identity.ID, r.Code)
 		m.mu.Unlock()
 	}
 	return sessionView(c.identity, view), nil
@@ -343,8 +305,7 @@ func (m *Manager) Disconnect(peer Peer) error {
 	if session == nil {
 		return nil
 	}
-	// Leaving saves at once, along with any moves since the last checkpoint.
-	_, err := session.DoAndSave(context.Background(), func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
+	_, err := session.Do(context.Background(), func(s *game.State, now int64) (any, []game.Delivery, error) {
 		p := s.Player(c.identity.ID)
 		if p != nil {
 			p.Connected = false
@@ -356,10 +317,12 @@ func (m *Manager) Disconnect(peer Peer) error {
 		if !occupied {
 			s.EmptySince = &now
 		}
-		return nil, nil, true, nil
+		return nil, nil, nil
 	})
 	return err
 }
+
+// Tick pauses and expires empty games and forgets old identities that hold no seat.
 func (m *Manager) Tick(ctx context.Context) error {
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
@@ -369,15 +332,12 @@ func (m *Manager) Tick(ctx context.Context) error {
 		sessions[code] = s
 	}
 	m.mu.RUnlock()
-	// One game's failed checkpoint must not skip maintenance for the others.
 	var failures error
 	for code, session := range sessions {
 		if ctx.Err() != nil {
 			return errors.Join(failures, ctx.Err())
 		}
-		// The tick is the periodic checkpoint: it saves games changed more than SaveMS ago.
-		value, err := session.DoAndCheckpoint(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
-			// Recover presence after a transient failure to save a disconnect.
+		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
 			m.mu.RLock()
 			occupied := false
 			for i := range s.Players {
@@ -385,38 +345,105 @@ func (m *Manager) Tick(ctx context.Context) error {
 				occupied = occupied || s.Players[i].Connected
 			}
 			m.mu.RUnlock()
-			changed := false
 			if !occupied && s.EmptySince == nil {
 				s.EmptySince = &now
-				changed = true
 			}
-			return s.EmptySince != nil && now-*s.EmptySince >= game.RetentionMS, nil, changed, nil
+			return s.EmptySince != nil && now-*s.EmptySince >= game.RetentionMS, nil, nil
 		})
 		if err != nil {
 			failures = errors.Join(failures, fmt.Errorf("game %s: %w", code, err))
 			continue
 		}
 		if value.(bool) {
-			if err := m.store.Delete(code); err != nil {
-				// Stay registered so the next tick retries the deletion.
-				failures = errors.Join(failures, fmt.Errorf("delete game %s: %w", code, err))
-				continue
-			}
 			m.mu.Lock()
 			delete(m.games, code)
+			now := m.clock.Now().UnixMilli()
+			for _, a := range m.accounts {
+				if a.GameCode == code {
+					a.GameCode, a.idleSince = "", now
+				}
+			}
 			m.mu.Unlock()
 			session.Stop()
 		}
 	}
-	m.mu.RLock()
-	protectedIDs := make([]string, 0, len(m.online))
-	for id := range m.online {
-		protectedIDs = append(protectedIDs, id)
+	now := m.clock.Now().UnixMilli()
+	m.mu.Lock()
+	for h, a := range m.accounts {
+		if m.expired(a, now) {
+			delete(m.accounts, h)
+		}
 	}
-	m.mu.RUnlock()
-	return errors.Join(failures, m.store.Prune(protectedIDs))
+	m.mu.Unlock()
+	return failures
 }
-func (m *Manager) Close() error {
+
+// expired reports whether an account has been offline without a seat for IdentityTTL.
+// Call with m.mu held.
+func (m *Manager) expired(a *account, now int64) bool {
+	return a.GameCode == "" && m.online[a.ID] == nil && now-a.idleSince >= IdentityTTL
+}
+
+// Drain starts a graceful shutdown that ends every game at deadline. Seated players keep
+// playing, can reconnect to their seat, and are told the deadline; nobody can log in, start
+// a game or take a seat. The transport disconnects connections that aren't Playing, and the
+// server waits for the rest to leave (see app.Server.Drain).
+func (m *Manager) Drain(deadline time.Time) {
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
+	m.mu.Lock()
+	if m.draining || m.closed {
+		m.mu.Unlock()
+		return
+	}
+	m.draining = true
+	m.deadline = deadline
+	notify := []Peer{}
+	for _, c := range m.connections {
+		if m.games[c.identity.GameCode] != nil {
+			notify = append(notify, c.peer)
+		}
+	}
+	m.mu.Unlock()
+	notice := m.drainNotice()
+	for _, p := range notify {
+		p.Send(notice)
+	}
+}
+
+// drainNotice tells a player when the server stops and that their game ends with it.
+func (m *Manager) drainNotice() protocol.Message {
+	m.mu.RLock()
+	deadline := m.deadline
+	m.mu.RUnlock()
+	return protocol.Message{
+		Type: "event", Stream: "world", Kind: "draining", Deadline: deadline.UnixMilli(), Reconnect: m.ReconnectPath,
+		Text: fmt.Sprintf("The server is restarting. You can keep playing for up to %s; then this game ends and all its progress is lost. It stops sooner once every player has disconnected, so reconnect quickly if you drop. New games are paused.", approximately(time.Until(deadline))),
+	}
+}
+
+// approximately renders a wait for people: "15 minutes", "1 minute", "30 seconds".
+func approximately(d time.Duration) string {
+	unit, n := "second", int64(max(d.Round(time.Second), time.Second)/time.Second)
+	if d >= time.Minute {
+		unit, n = "minute", int64(d.Round(time.Minute)/time.Minute)
+	}
+	if n == 1 {
+		return "1 " + unit
+	}
+	return fmt.Sprintf("%d %ss", n, unit)
+}
+
+// Playing reports whether a connection belongs to a player with a seat in a live game.
+func (m *Manager) Playing(peerID string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	c, ok := m.connections[peerID]
+	return ok && m.games[c.identity.GameCode] != nil
+}
+
+// Close disconnects everyone and ends every game.
+func (m *Manager) Close() {
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
 	m.mu.Lock()
@@ -430,20 +457,7 @@ func (m *Manager) Close() error {
 	for _, peer := range peers {
 		peer.Close()
 	}
-	var failures error
 	for _, session := range sessions {
-		// Shutdown saves every game, so a deploy or restart loses no moves.
-		_, err := session.DoAndSave(context.Background(), func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
-			for i := range s.Players {
-				s.Players[i].Connected = false
-			}
-			if s.EmptySince == nil {
-				s.EmptySince = &now
-			}
-			return nil, nil, true, nil
-		})
-		failures = errors.Join(failures, err)
 		session.Stop()
 	}
-	return failures
 }

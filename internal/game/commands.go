@@ -130,7 +130,11 @@ func Apply(w *world.World, s *State, id, input string, now int64) ([]Delivery, b
 				return bad("NO_TOPIC", "Available topics: "+strings.Join(topics, ", "))
 			}
 		}
-		direct("dialogue", npc.Name+": "+text, map[string]any{"npc": parts[0], "topics": topics})
+		data := map[string]any{"npc": parts[0]}
+		if len(topics) > 0 {
+			data["topics"] = topics
+		}
+		direct("dialogue", npc.Name+": "+text, data)
 	case "examine", "open", "use", "take", "drop":
 		if arg == "" {
 			return bad("MISSING_ARGUMENT", "Name an item.")

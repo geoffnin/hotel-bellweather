@@ -14,8 +14,9 @@ import (
 const maxRedirects = 16
 
 var (
-	pattern = regexp.MustCompile(`^[a-z0-9_#*()\[\]| ]+$`)
-	literal = regexp.MustCompile(`^[a-z0-9]+( [a-z0-9]+)*$`)
+	pattern             = regexp.MustCompile(`^[a-z0-9_#*()\[\]| ]+$`)
+	literal             = regexp.MustCompile(`^[a-z0-9]+( [a-z0-9]+)*$`)
+	questionContraction = regexp.MustCompile(`\b(where|what|who|how)['’]s\b`)
 )
 
 type Match struct {
@@ -35,7 +36,7 @@ func Compile(source string, topics []string) (*Matcher, error) {
 	if len(source) > 64<<10 {
 		return nil, fmt.Errorf("script exceeds 64 KiB")
 	}
-	outputs, err := validate(source, topics)
+	rules, err := parseRules(source, topics)
 	if err != nil {
 		return nil, err
 	}
@@ -47,15 +48,32 @@ func Compile(source string, topics []string) (*Matcher, error) {
 	if err := bot.SortReplies(); err != nil {
 		return nil, err
 	}
-	return &Matcher{bot: bot, outputs: outputs}, nil
+	matcher := &Matcher{bot: bot, outputs: rules.outputs}
+	for _, name := range rules.order {
+		t := rules.triggers[name]
+		expected, err := redirectOutput(name, rules.triggers)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", t.line, err)
+		}
+		if t.redirect == "" {
+			continue
+		}
+		// RiveScript matches the redirect text against the sorted rules.
+		// A competing pattern can win over the named literal trigger.
+		actual, err := matcher.reply(t.redirect)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: redirect to %q: %w", t.line, t.redirect, err)
+		}
+		if actual != expected {
+			return nil, fmt.Errorf("line %d: redirect to %q matches %q, expected %q", t.line, t.redirect, actual, expected)
+		}
+	}
+	return matcher, nil
 }
 
 func (m *Matcher) Match(question string) Match {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	const session = "matcher"
-	defer m.bot.ClearUservars(session)
-	out, err := m.bot.Reply(session, question)
+	question = questionContraction.ReplaceAllString(strings.ToLower(question), "${1} is")
+	out, err := m.reply(question)
 	if err != nil {
 		return Match{}
 	}
@@ -64,16 +82,28 @@ func (m *Matcher) Match(question string) Match {
 	return match
 }
 
+func (m *Matcher) reply(question string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	const session = "matcher"
+	defer m.bot.ClearUservars(session)
+	return m.bot.Reply(session, question)
+}
+
 type trigger struct {
 	line     int
 	output   string
 	redirect string
 }
 
-func validate(source string, topics []string) (map[string]Match, error) {
-	triggers := map[string]trigger{}
-	outputs := map[string]Match{}
-	order := []string{}
+type scriptRules struct {
+	triggers map[string]trigger
+	outputs  map[string]Match
+	order    []string
+}
+
+func parseRules(source string, topics []string) (*scriptRules, error) {
+	rules := &scriptRules{triggers: map[string]trigger{}, outputs: map[string]Match{}}
 	current := ""
 	for i, raw := range strings.Split(source, "\n") {
 		line := strings.TrimSpace(raw)
@@ -86,14 +116,14 @@ func validate(source string, topics []string) (map[string]Match, error) {
 			if !pattern.MatchString(value) || !balanced(value) {
 				return nil, fmt.Errorf("line %d: invalid trigger %q", i+1, value)
 			}
-			if _, exists := triggers[value]; exists {
+			if _, exists := rules.triggers[value]; exists {
 				return nil, fmt.Errorf("line %d: duplicate trigger %q", i+1, value)
 			}
 			current = value
-			triggers[current] = trigger{line: i + 1}
-			order = append(order, current)
+			rules.triggers[current] = trigger{line: i + 1}
+			rules.order = append(rules.order, current)
 		case '-', '@':
-			t := triggers[current]
+			t := rules.triggers[current]
 			if current == "" || t.output != "" || t.redirect != "" {
 				return nil, fmt.Errorf("line %d: a trigger must have exactly one reply or redirect", i+1)
 			}
@@ -108,45 +138,39 @@ func validate(source string, topics []string) (map[string]Match, error) {
 					return nil, fmt.Errorf("line %d: %w", i+1, err)
 				}
 				t.output = value
-				outputs[value] = match
+				rules.outputs[value] = match
 			}
-			triggers[current] = t
+			rules.triggers[current] = t
 		default:
 			return nil, fmt.Errorf("line %d: unsupported RiveScript directive", i+1)
 		}
 	}
-	if len(triggers) == 0 {
+	if len(rules.triggers) == 0 {
 		return nil, fmt.Errorf("script has no triggers")
 	}
-	for _, name := range order {
-		t := triggers[name]
-		if err := validateRedirects(name, triggers); err != nil {
-			return nil, fmt.Errorf("line %d: %w", t.line, err)
-		}
-	}
-	return outputs, nil
+	return rules, nil
 }
 
-func validateRedirects(name string, triggers map[string]trigger) error {
+func redirectOutput(name string, triggers map[string]trigger) (string, error) {
 	seen := map[string]bool{}
 	for steps := 0; steps <= maxRedirects; steps++ {
 		t, exists := triggers[name]
 		if !exists {
-			return fmt.Errorf("redirect to unknown trigger %q", name)
+			return "", fmt.Errorf("redirect to unknown trigger %q", name)
 		}
 		if seen[name] {
-			return fmt.Errorf("redirect cycle at trigger %q", name)
+			return "", fmt.Errorf("redirect cycle at trigger %q", name)
 		}
 		if t.output != "" {
-			return nil
+			return t.output, nil
 		}
 		if t.redirect == "" {
-			return fmt.Errorf("trigger %q has no reply or redirect", name)
+			return "", fmt.Errorf("trigger %q has no reply or redirect", name)
 		}
 		seen[name] = true
 		name = t.redirect
 	}
-	return fmt.Errorf("more than %d redirects", maxRedirects)
+	return "", fmt.Errorf("more than %d redirects", maxRedirects)
 }
 
 func route(value string, topics []string) (Match, error) {

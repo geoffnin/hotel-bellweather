@@ -77,8 +77,7 @@ type Manifest struct {
 type World struct {
 	Manifest
 	Area
-	Fingerprint   string
-	DialogueFiles map[string]dialogueSource `json:"dialogueFiles,omitempty"`
+	Fingerprint string
 }
 
 var identifier = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
@@ -177,50 +176,19 @@ func Load(directory string) (*World, error) {
 	if err := w.validate(flags); err != nil {
 		return nil, err
 	}
-	if err := w.readDialogue(readFile); err != nil {
-		return nil, err
-	}
-	if err := w.compileDialogue(flags); err != nil {
-		return nil, err
-	}
-	encoded, err := w.Content()
+	sources, err := w.loadDialogue(readFile, flags)
 	if err != nil {
 		return nil, err
 	}
-	w.Fingerprint = fingerprint(encoded)
-	return w, nil
-}
-func fingerprint(content []byte) string {
-	digest := sha256.Sum256(content)
-	return hex.EncodeToString(digest[:])
-}
-
-// Content returns the canonical encoding that the fingerprint hashes. Saved games keep a copy
-// so they can finish on the content they started with after the world directory changes.
-func (w *World) Content() ([]byte, error) {
-	c := *w
-	c.Fingerprint = ""
-	return json.Marshal(&c)
-}
-
-// Decode restores archived content. The bytes must hash to the fingerprint they were stored
-// under, and the content must still pass validation under the current engine.
-func Decode(want string, content []byte) (*World, error) {
-	if fingerprint(content) != want {
-		return nil, fmt.Errorf("archived world %s does not match its fingerprint", want)
+	encoded, err := json.Marshal(struct {
+		*World
+		Dialogue map[string]dialogueSource `json:"dialogue,omitempty"`
+	}{w, sources})
+	if err != nil {
+		return nil, err
 	}
-	w := &World{}
-	if err := json.Unmarshal(content, w); err != nil {
-		return nil, fmt.Errorf("archived world %s: %w", want, err)
-	}
-	flags := map[string]bool{}
-	if err := w.validate(flags); err != nil {
-		return nil, fmt.Errorf("archived world %s: %w", want, err)
-	}
-	if err := w.compileDialogue(flags); err != nil {
-		return nil, fmt.Errorf("archived world %s: %w", want, err)
-	}
-	w.Fingerprint = want
+	digest := sha256.Sum256(encoded)
+	w.Fingerprint = hex.EncodeToString(digest[:])
 	return w, nil
 }
 

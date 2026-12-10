@@ -1,6 +1,6 @@
 # RiveScript NPC dialogue implementation plan
 
-**Scope.** Add typed NPC questions to the existing `ask` command. RiveScript recognizes phrasing and returns a topic ID. Go selects an authored reply using the current playthrough. The world archive retains the dialogue files for saved games. Playtest data collection is deferred.
+**Scope.** Add typed NPC questions to the existing `ask` command. RiveScript recognizes phrasing and returns a topic ID. Go selects an authored reply using the current playthrough. The server loads the authored files at startup. Playtest data collection is deferred.
 
 ## World files
 
