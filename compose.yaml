@@ -1,0 +1,45 @@
+# Local playtest:   docker compose up server
+#                   docker compose run --rm client -name Driver
+# Tests and lint:   docker compose run --rm dev go test -race ./...
+#                   docker compose run --rm dev golangci-lint run
+# The Makefile wraps these commands.
+name: bellweather
+
+services:
+  server:
+    build:
+      context: .
+      target: server
+    # Loopback only, like the production server, where Caddy sits in front.
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - data:/var/lib/bellweather
+
+  client:
+    build:
+      context: .
+      target: client
+    profiles: [client]
+    depends_on: [server]
+    stdin_open: true
+    tty: true
+
+  dev:
+    build:
+      context: .
+      target: dev
+    profiles: [dev]
+    volumes:
+      - .:/src
+      # Named volumes keep caches between runs. CI sets these variables to
+      # host directories so actions/cache can save and restore them.
+      - ${GOMODCACHE_DIR:-gomod}:/go/pkg/mod
+      - ${GOCACHE_DIR:-gocache}:/root/.cache/go-build
+      - ${GOLANGCI_LINT_CACHE_DIR:-golangci-lint}:/root/.cache/golangci-lint
+
+volumes:
+  data:
+  gomod:
+  gocache:
+  golangci-lint:

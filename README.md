@@ -6,12 +6,12 @@ Hotel Bellweather is a multiplayer text adventure. This milestone delivers the G
 
 ## Local playtest
 
-Install Go 1.24 or newer and a C compiler for the SQLite driver. From the repository root, run the server and two clients in separate terminals.
+Builds, tests, and the playtest all run in Docker, so you only need Docker with Compose and `make`. From the repository root, run the server and two clients in separate terminals. The server listens on `127.0.0.1:3000` and keeps its SQLite database in a Docker volume, which `make clean` deletes.
 
 ```sh
-go run ./cmd/server -world ./worlds/hotel
-go run ./tests/cmd/headless -name Driver
-go run ./tests/cmd/headless -name Passenger
+make server
+make client NAME=Driver
+make client NAME=Passenger
 ```
 
 1. After login the only options are Start Game and Join Game. The driver enters `/create` to start a game and shares the invite code. The passenger enters `/join CODE`.
@@ -20,7 +20,7 @@ go run ./tests/cmd/headless -name Passenger
 4. Have one player move `north` into the hallway. The player in the foyer can `shout Can you hear me?` and `use bell`. The player in the hallway can now go `east` through the revealed door.
 5. Stay connected for five minutes after arrival to hear the first chime. For a quick automated check, run the end-to-end suite.
 
-The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with `-token TOKEN` using the private token printed at login. The server defaults to `127.0.0.1:3000` and `./data/hotel.sqlite`. The server accepts `-addr`, `-db`, and `-world`. Use the client's `-url` flag to connect to another endpoint.
+The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with the private token printed at login: `docker compose run --rm client -token TOKEN`. To connect to another endpoint without starting the local server, run `docker compose run --rm --no-deps client -url wss://YOUR_DOMAIN/ws`, and add `-token TOKEN` to reclaim a seat there. Outside Docker, the server defaults to `127.0.0.1:3000` and `./data/hotel.sqlite` and accepts `-addr`, `-db`, and `-world`.
 
 ## Architecture
 
@@ -41,11 +41,13 @@ There is no party directory: players reach a game only by starting one or by joi
 
 | Suite | Command | Coverage |
 | --- | --- | --- |
-| Unit | `go test ./internal/game ./internal/protocol` | Command grammar, seating, authority, speech, clock boundaries, and request validation |
-| Component | `go test ./internal/world ./internal/admission ./internal/storage/sqlite` | World validation, login and reconnect, pause and expiry, and SQLite snapshots |
-| End to end | `go test ./tests/e2e` | Separate server process and real WebSocket clients, multiple parties, car and hotel flows, speech and event isolation, item contention, chimes, and crash recovery |
-| All with race detection | `go test -race ./...` | All automated suites |
-| Lint | `golangci-lint run` | Static analysis and formatting rules in `.golangci.yml`; CI uses golangci-lint v2.16.0 |
+| Unit | `docker compose run --rm dev go test ./internal/game ./internal/protocol` | Command grammar, seating, authority, speech, clock boundaries, and request validation |
+| Component | `docker compose run --rm dev go test ./internal/world ./internal/admission ./internal/storage/sqlite` | World validation, login and reconnect, pause and expiry, and SQLite snapshots |
+| End to end | `docker compose run --rm dev go test ./tests/e2e` | Separate server process and real WebSocket clients, multiple parties, car and hotel flows, speech and event isolation, item contention, chimes, and crash recovery |
+| All with race detection | `make test` | All automated suites |
+| Lint | `make lint` | Static analysis and formatting rules in `.golangci.yml`, with the golangci-lint version pinned in the `Dockerfile` |
+
+Every command runs in the dev container, the same one CI uses. Prefix any other command with `docker compose run --rm dev`, or open a shell there with `make shell`. `make build` writes Linux server and client binaries to `bin/`.
 
 The end-to-end suite points the server at `tests/worlds/observatory` and uses a fresh temporary SQLite database for each scenario. A private subprocess pipe advances the clock. A smoke test also runs the authored hotel. Desktop rendering, chime presentation, and dialogue presentation still need desktop playtests.
 

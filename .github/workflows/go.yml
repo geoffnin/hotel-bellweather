@@ -18,44 +18,52 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Every job runs in the containers defined by the Dockerfile and compose.yaml,
+# the same ones `make test`, `make lint` and `make server` use locally. Go and
+# golangci-lint versions are pinned in the Dockerfile.
+#
+
 jobs:
   test:
     name: Test (race)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      CGO_ENABLED: '1'
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - id: go
-        uses: actions/setup-go@v7
-        with:
-          go-version: stable
-          # setup-go keys its cache on go.sum alone, so the build cache it
-          # saves first is never updated. The steps below manage the cache.
-          cache: false
+      - name: Build the dev image
+        run: docker compose build dev
 
-      # Cache the module cache and the build cache, which holds the compiled
-      # cgo SQLite driver and the race-instrumented packages. The key ends in
-      # the commit SHA so each run on main saves a fresh cache. Every other
-      # run restores the newest cache for the same Go version and go.sum.
+      # compose.yaml mounts these host directories as the dev container's
+      # caches, so actions/cache can save and restore them.
+      - name: Point the dev container's caches at the runner
+        run: |
+          {
+            echo "GOMODCACHE_DIR=$RUNNER_TEMP/gomod"
+            echo "GOCACHE_DIR=$RUNNER_TEMP/go-build"
+            echo "GOLANGCI_LINT_CACHE_DIR=$RUNNER_TEMP/golangci-lint"
+          } >> "$GITHUB_ENV"
+
+      # The build cache holds the compiled cgo SQLite driver and the
+      # race-instrumented packages. The key ends in the commit SHA so each run
+      # on main saves a fresh cache. Every other run restores the newest cache
+      # for the same Dockerfile and go.sum.
       - name: Restore Go caches
         id: cache
         uses: actions/cache/restore@v6
         with:
           path: |
-            ${{ steps.go.outputs.GOMODCACHE }}
-            ${{ steps.go.outputs.GOCACHE }}
-          key: go-race-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+            ${{ env.GOMODCACHE_DIR }}
+            ${{ env.GOCACHE_DIR }}
+          key: go-race-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'go.sum') }}-${{ github.sha }}
           restore-keys: |
-            go-race-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
-            go-race-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
+            go-race-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'go.sum') }}-
+            go-race-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Run tests with the race detector
-        run: go test -race -count=1 ./...
+        run: docker compose run --rm -T dev go test -race -count=1 ./...
 
       # Only main saves caches. Pull request caches would be visible to that
       # pull request alone and would crowd main's caches out of the
@@ -65,29 +73,81 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: |
-            ${{ steps.go.outputs.GOMODCACHE }}
-            ${{ steps.go.outputs.GOCACHE }}
+            ${{ env.GOMODCACHE_DIR }}
+            ${{ env.GOCACHE_DIR }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   lint:
     name: Lint
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      # The setup-go cache is fine here: lint mainly needs the module cache,
-      # which changes only when go.sum changes. It uses a different key
-      # prefix from the test job's cache.
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
+      - name: Build the dev image
+        run: docker compose build dev
 
-      # The action caches golangci-lint's analysis results. Its govet linter
-      # replaces the separate `go vet` step.
-      - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@v9
+      # compose.yaml mounts these host directories as the dev container's
+      # caches, so actions/cache can save and restore them.
+      - name: Point the dev container's caches at the runner
+        run: |
+          {
+            echo "GOMODCACHE_DIR=$RUNNER_TEMP/gomod"
+            echo "GOCACHE_DIR=$RUNNER_TEMP/go-build"
+            echo "GOLANGCI_LINT_CACHE_DIR=$RUNNER_TEMP/golangci-lint"
+          } >> "$GITHUB_ENV"
+
+      # Lint needs the module cache and golangci-lint's analysis cache. Its
+      # govet linter replaces a separate `go vet` step.
+      - name: Restore lint caches
+        id: cache
+        uses: actions/cache/restore@v6
         with:
-          version: v2.16.0
+          path: |
+            ${{ env.GOMODCACHE_DIR }}
+            ${{ env.GOLANGCI_LINT_CACHE_DIR }}
+          key: go-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'go.sum') }}-
+            go-lint-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run golangci-lint
+        run: docker compose run --rm -T dev golangci-lint run
+
+      - name: Save lint caches
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ env.GOMODCACHE_DIR }}
+            ${{ env.GOLANGCI_LINT_CACHE_DIR }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  images:
+    name: Build images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Builds the playtest server and client images, then checks that the
+      # server image starts and answers its health check.
+      - name: Build the server and client images
+        run: docker compose build server client
+
+      - name: Smoke test the server image
+        run: |
+          docker compose up -d --wait server
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/health; then
+              docker compose down --volumes
+              exit 0
+            fi
+            sleep 1
+          done
+          docker compose logs server
+          exit 1

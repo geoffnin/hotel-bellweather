@@ -1,0 +1,28 @@
+# Everything runs in Docker; only Docker with Compose is needed on the host.
+COMPOSE ?= docker compose
+DEV := $(COMPOSE) run --rm dev
+NAME ?= Visitor
+export NAME
+
+.PHONY: test lint build server client shell clean
+
+test: ## Run all tests with the race detector
+	$(DEV) go test -race -count=1 ./...
+
+lint: ## Run golangci-lint
+	$(DEV) golangci-lint run
+
+build: ## Write Linux binaries to bin/
+	docker build --target bin --output bin .
+
+server: ## Start the playtest server on 127.0.0.1:3000
+	$(COMPOSE) up --build server
+
+client: ## Start a playtest client: make client NAME=Driver
+	$(COMPOSE) run --rm --build client -name "$$NAME"
+
+shell: ## Open a shell in the dev container
+	$(DEV) bash
+
+clean: ## Stop containers and delete the playtest database and caches
+	$(COMPOSE) down --volumes
