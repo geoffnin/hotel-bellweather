@@ -13,10 +13,14 @@ import (
 )
 
 type Identity struct{ ID, Name, TokenHash, GameCode string }
-type Store struct{ db *sql.DB }
+type Store struct {
+	db   *sql.DB
+	lock *os.File
+}
 
 func Open(path string) (*Store, error) {
 	dsn := ":memory:"
+	var lock *os.File
 	if path != ":memory:" {
 		absolute, err := filepath.Abs(path)
 		if err != nil {
@@ -25,20 +29,25 @@ func Open(path string) (*Store, error) {
 		if err = os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
 			return nil, err
 		}
+		// One server owns a database from Open until Close, so a second launch fails here
+		// instead of restoring and overwriting newer snapshots. The lock lives in a side
+		// file so that external readers such as `sqlite3 .backup` keep working.
+		if lock, err = acquire(absolute); err != nil {
+			return nil, err
+		}
 		u := url.URL{Scheme: "file", Path: absolute}
 		dsn = u.String()
 	}
-	// Exclusive locking keeps the file owned by one server process from Open until Close,
-	// so a second launch fails here instead of restoring and overwriting newer snapshots.
-	db, err := sql.Open("sqlite3", dsn+"?_locking_mode=EXCLUSIVE&_journal_mode=WAL&_synchronous=FULL&_busy_timeout=5000&_foreign_keys=on")
+	db, err := sql.Open("sqlite3", dsn+"?_journal_mode=WAL&_synchronous=FULL&_busy_timeout=5000&_foreign_keys=on")
 	if err != nil {
+		release(lock)
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	fail := func(err error) (*Store, error) { db.Close(); return nil, err }
+	fail := func(err error) (*Store, error) { db.Close(); release(lock); return nil, err }
 	var version int
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
-		return fail(fmt.Errorf("open database (is another server using it?): %w", err))
+		return fail(err)
 	}
 	if version > 1 {
 		return fail(fmt.Errorf("database schema is newer than this server"))
@@ -49,9 +58,29 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return fail(err)
 	}
-	return &Store{db}, nil
+	return &Store{db, lock}, nil
 }
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	err := s.db.Close()
+	release(s.lock)
+	return err
+}
+func acquire(database string) (*os.File, error) {
+	f, err := os.OpenFile(database+".lock", os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err = lockFile(f); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("database %s is in use by another server: %w", database, err)
+	}
+	return f, nil
+}
+func release(f *os.File) {
+	if f != nil {
+		f.Close() // Closing the descriptor drops the lock.
+	}
+}
 func (s *Store) CreateIdentity(i Identity) error {
 	_, err := s.db.Exec("INSERT INTO identities(id,name,token_hash) VALUES(?,?,?)", i.ID, i.Name, i.TokenHash)
 	return err

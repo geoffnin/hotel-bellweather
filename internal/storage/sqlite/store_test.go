@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"database/sql"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/world"
 	"path/filepath"
@@ -68,4 +69,35 @@ func TestSecondOpenOfLiveDatabaseFails(t *testing.T) {
 		t.Fatalf("database stayed locked after close: %v", err)
 	}
 	again.Close()
+}
+
+func TestLiveDatabaseCanBeBackedUp(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "game.sqlite")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err = store.CreateIdentity(Identity{ID: "alice", Name: "Alice", TokenHash: "hash"}); err != nil {
+		t.Fatal(err)
+	}
+	// An outside connection, as a backup tool would use, must not be locked out.
+	external, err := sql.Open("sqlite3", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer external.Close()
+	backup := filepath.Join(dir, "backup.sqlite")
+	if _, err = external.Exec("VACUUM INTO ?", backup); err != nil {
+		t.Fatalf("backup of a live database failed: %v", err)
+	}
+	copied, err := Open(backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copied.Close()
+	if i, err := copied.Lookup("hash"); err != nil || i.ID != "alice" {
+		t.Fatal("backup is missing committed data", i, err)
+	}
 }

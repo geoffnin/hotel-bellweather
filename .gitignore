@@ -5,3 +5,4 @@ data/
 coverage.out
 bin/
 .env
+*.sqlite.lock
