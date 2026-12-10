@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"hotel-bellweather/internal/app"
 	"hotel-bellweather/internal/protocol"
-	"hotel-bellweather/internal/store"
-	"hotel-bellweather/internal/store/storetest"
 	"hotel-bellweather/tests/client"
 	"io"
 	"os"
@@ -43,7 +41,7 @@ type status struct {
 func Serve() {
 	clock := &ManualClock{}
 	clock.milliseconds.Store(time.Now().UnixMilli())
-	s, err := app.Start(app.Config{WorldDirectory: os.Getenv("HOTEL_TEST_WORLD"), Store: store.Config{Project: storetest.Project, Deployment: os.Getenv("HOTEL_TEST_DEPLOYMENT"), LeaseTTL: LeaseTTL, LeaseWait: 2 * LeaseTTL}, Address: "127.0.0.1:0", Clock: clock, DisableTicker: true})
+	s, err := app.Start(app.Config{WorldDirectory: os.Getenv("HOTEL_TEST_WORLD"), Database: os.Getenv("HOTEL_TEST_DB"), Address: "127.0.0.1:0", Clock: clock, DisableTicker: true})
 	encoder := json.NewEncoder(os.Stdout)
 	if err != nil {
 		_ = encoder.Encode(status{Type: "failed", Error: err.Error()})
@@ -89,14 +87,11 @@ type Process struct {
 	mu       sync.Mutex
 }
 
-// LeaseTTL is short so a restart after a simulated crash waits only briefly for the lease.
-const LeaseTTL = 2 * time.Second
-
-func Start(t *testing.T, world, deployment string) *Process {
+func Start(t *testing.T, world, db string) *Process {
 	t.Helper()
 	p := &Process{messages: make(chan status, 16), exited: make(chan struct{})}
 	p.cmd = exec.Command(os.Args[0], "-test.run=^TestServerProcess$", "-test.timeout=60s")
-	p.cmd.Env = append(os.Environ(), "HOTEL_TEST_CHILD=1", "HOTEL_TEST_WORLD="+world, "HOTEL_TEST_DEPLOYMENT="+deployment)
+	p.cmd.Env = append(os.Environ(), "HOTEL_TEST_CHILD=1", "HOTEL_TEST_WORLD="+world, "HOTEL_TEST_DB="+db)
 	var err error
 	p.input, err = p.cmd.StdinPipe()
 	if err != nil {
@@ -187,10 +182,10 @@ func (p *Process) Check(t *testing.T) {
 }
 
 type Suite struct {
-	Process           *Process
-	World, Deployment string
-	Clients           []*client.Client
-	Context           context.Context
+	Process         *Process
+	World, Database string
+	Clients         []*client.Client
+	Context         context.Context
 }
 
 func WorldDirectory() string {
@@ -207,8 +202,8 @@ func New(t *testing.T, world string) *Suite {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	s := &Suite{World: absolute, Deployment: storetest.Name(t), Context: ctx}
-	s.Process = Start(t, s.World, s.Deployment)
+	s := &Suite{World: absolute, Database: filepath.Join(t.TempDir(), "game.sqlite"), Context: ctx}
+	s.Process = Start(t, s.World, s.Database)
 	t.Cleanup(func() {
 		for _, c := range s.Clients {
 			_ = c.Close()
@@ -247,5 +242,5 @@ func (s *Suite) Restart(t *testing.T, crash bool) {
 	if !crash {
 		old.Check(t)
 	}
-	s.Process = Start(t, s.World, s.Deployment)
+	s.Process = Start(t, s.World, s.Database)
 }

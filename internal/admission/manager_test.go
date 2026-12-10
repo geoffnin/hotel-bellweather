@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/protocol"
-	"hotel-bellweather/internal/store"
-	"hotel-bellweather/internal/store/storetest"
+	"hotel-bellweather/internal/storage/sqlite"
 	"hotel-bellweather/internal/world"
 	"os"
 	"path/filepath"
@@ -37,13 +37,13 @@ func (p *testPeer) Send(m protocol.Message) {
 	p.messages = append(p.messages, m)
 }
 func (p *testPeer) Close() {}
-func setup(t *testing.T) (*Manager, *clock, *store.Store) {
+func setup(t *testing.T) (*Manager, *clock, *sqlite.Store) {
 	t.Helper()
 	w, err := world.Load("../../tests/worlds/observatory")
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := open(t)
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "test.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestSavedGamesKeepTheirWorldAfterContentChanges(t *testing.T) {
 	}
 }
 func TestExpiredGamesReleaseTheirWorld(t *testing.T) {
-	m, c, db := setup(t)
+	m, c, store := setup(t)
 	a := &testPeer{id: "a"}
 	handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
 	old := handle(t, m, a, protocol.Request{Op: "create"})
@@ -193,29 +193,29 @@ func TestExpiredGamesReleaseTheirWorld(t *testing.T) {
 	if err := m.Close(); err != nil {
 		t.Fatal(err)
 	}
-	states, err := db.Load()
+	states, err := store.Load()
 	if err != nil || len(states) != 1 {
 		t.Fatal(states, err)
 	}
 	fingerprint := states[0].World
 	edited := editedWorld(t)
 	c.ms.Add(game.RetentionMS)
-	restarted, err := New(edited, db, c)
+	restarted, err := New(edited, store, c)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer restarted.Close()
-	if _, err = db.LoadWorld(fingerprint); !errors.Is(err, store.ErrNotFound) {
+	if _, err = store.LoadWorld(fingerprint); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("expired game %s kept its world: %v", old.Game.Code, err)
 	}
-	if _, err = db.LoadWorld(edited.Fingerprint); err != nil {
+	if _, err = store.LoadWorld(edited.Fingerprint); err != nil {
 		t.Fatal(err)
 	}
 }
 
 type forgetfulStore struct{ Repository }
 
-func (forgetfulStore) LoadWorld(string) ([]byte, error) { return nil, store.ErrNotFound }
+func (forgetfulStore) LoadWorld(string) ([]byte, error) { return nil, sql.ErrNoRows }
 func TestSavedGameWithoutArchivedWorldFailsOnRestore(t *testing.T) {
 	m, _, store := setup(t)
 	p := &testPeer{id: "a"}
@@ -243,7 +243,7 @@ func TestPresenceRecoversAfterFailedDisconnectSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := open(t)
+	db, err := sqlite.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,28 +281,25 @@ func TestRestoreCheckpointsFirstEmptyTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := open(t)
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "test.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	if err = db.CreateIdentity(store.Identity{ID: "alice", Name: "Alice", TokenHash: "alice"}); err != nil {
-		t.Fatal(err)
-	}
+	defer store.Close()
 	// A snapshot saved while occupied has no empty time, as after a crash.
-	if err = db.Save(game.New("1234ABCD", w, "alice", "Alice", 0)); err != nil {
+	if err = store.Save(game.New("1234ABCD", w, "alice", "Alice", 0)); err != nil {
 		t.Fatal(err)
 	}
 	c := &clock{}
-	if _, err = New(w, db, c); err != nil {
+	if _, err = New(w, store, c); err != nil {
 		t.Fatal(err)
 	}
 	// Crash again without a shutdown checkpoint, then restart after the retention period.
 	c.ms.Add(game.RetentionMS)
-	if _, err = New(w, db, c); err != nil {
+	if _, err = New(w, store, c); err != nil {
 		t.Fatal(err)
 	}
-	states, err := db.Load()
+	states, err := store.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +312,7 @@ func TestTickContinuesPastFailedGame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := open(t)
+	db, err := sqlite.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,7 +386,7 @@ func TestMovesSaveOnCheckpointAndLeave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := open(t)
+	db, err := sqlite.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,9 +437,4 @@ func TestMovesSaveOnCheckpointAndLeave(t *testing.T) {
 	if saved().Locations["coin"] != "player:"+alice {
 		t.Fatal("leaving did not save the move")
 	}
-}
-
-func open(t *testing.T) (*store.Store, error) {
-	t.Helper()
-	return storetest.Open(t, storetest.Config(t)), nil
 }
