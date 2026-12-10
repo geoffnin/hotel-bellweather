@@ -43,6 +43,7 @@ Each game's goroutine processes commands in order. It applies the rules to a can
 | Component | `go test ./internal/world ./internal/lobby ./internal/storage/sqlite` | World validation, login and reconnect, pause and expiry, and SQLite snapshots |
 | End to end | `go test ./tests/e2e` | Separate server process and real WebSocket clients, multiple parties, car and hotel flows, speech and event isolation, item contention, chimes, and crash recovery |
 | All with race detection | `go test -race ./...` | All automated suites |
+| Lint | `golangci-lint run` | Static analysis and formatting rules in `.golangci.yml`; CI uses golangci-lint v2.16.0 |
 
 The end-to-end suite points the server at `tests/worlds/observatory` and uses a fresh temporary SQLite database for each scenario. A private subprocess pipe advances the clock. A smoke test also runs the authored hotel. Desktop rendering, chime presentation, and dialogue presentation still need desktop playtests.
 
