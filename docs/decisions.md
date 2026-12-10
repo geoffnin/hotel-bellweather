@@ -32,7 +32,7 @@ Confirmed by the owner before implementation:
 
 ## 2026-12-09 — Saved games keep their world version
 
-- **Selected:** The database archives each world's canonical content under its fingerprint. On startup, a saved game whose fingerprint differs from the current world loads its archived content instead of stopping the server, so a deploy that edits world JSON no longer fails while saved games exist. New games use the current world. Archived content must hash to its fingerprint and pass current validation; a saved game with no archived copy still stops startup. Unused copies are pruned at startup. The new table is additive and keeps schema version 1, so the previous release can still open the database on rollback.
+- **Selected:** The database archives each world's canonical content under its fingerprint. On startup, a saved game whose fingerprint differs from the current world loads its archived content instead of stopping the server, so a deploy that edits world JSON no longer fails while saved games exist. New games use the current world. Archived content must hash to its fingerprint and pass current validation; a saved game with no archived copy still stops startup. Unused copies are pruned at startup. The new table is additive and keeps schema version 1, so the previous release can still open the database on rollback. That release still cannot restore games saved under a different world fingerprint, so once games exist on edited content, rolling back to it stops startup until those games expire or are removed.
 
 ## Open / deferred
 

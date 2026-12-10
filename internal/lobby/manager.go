@@ -94,6 +94,7 @@ func New(w *world.World, store Repository, clock game.Clock) (*Manager, error) {
 		}
 	}
 	keep := []string{w.Fingerprint}
+	kept := map[string]bool{w.Fingerprint: true}
 	for _, s := range states {
 		now := clock.Now().UnixMilli()
 		s.LastTime = now
@@ -117,7 +118,8 @@ func New(w *world.World, store Repository, clock game.Clock) (*Manager, error) {
 			}
 			continue
 		}
-		if s.World != w.Fingerprint {
+		if !kept[s.World] {
+			kept[s.World] = true
 			keep = append(keep, s.World)
 		}
 		m.games[s.Code] = game.NewSession(worlds[s.World], s, clock, store.Save, m.publish)
