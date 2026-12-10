@@ -36,7 +36,8 @@ env:
 jobs:
   image:
     name: Build image
-    if: github.event_name == 'push'
+    # Skipped until infra/bootstrap.sh has run and the repository variables exist.
+    if: github.event_name == 'push' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -106,7 +107,7 @@ jobs:
 
   production:
     name: Deploy to production
-    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'server/v')
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'server/v') && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # The production environment requires Geoff's approval and only accepts server/v* tags.

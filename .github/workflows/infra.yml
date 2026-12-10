@@ -43,7 +43,11 @@ jobs:
     name: Infra plan
     needs: check
     # Fork pull requests get no OIDC token, so they cannot plan.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # Also skipped until infra/bootstrap.sh has run and the repository variables exist.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -120,7 +124,7 @@ jobs:
   apply:
     name: Infra apply
     needs: check
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # The infra environment requires Geoff's approval and only accepts main.
