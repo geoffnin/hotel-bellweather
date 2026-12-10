@@ -19,13 +19,14 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
+	// Register before startup so a stop request at any point after "ready" takes the checkpoint path.
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	server, err := app.Start(app.Config{WorldDirectory: *world, Database: *db, Address: *addr})
 	if err != nil {
 		log.Fatal(err)
 	}
 	_ = json.NewEncoder(os.Stdout).Encode(map[string]string{"type": "ready", "url": server.URL, "world": server.WorldName})
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	<-signals
 	if err := server.Close(); err != nil {
 		log.Fatal(err)

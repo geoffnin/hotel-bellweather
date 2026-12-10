@@ -80,8 +80,8 @@ func Decode(data []byte) (Request, error) {
 		return r, Fail("BAD_REQUEST", "Expected a JSON request object.")
 	}
 	if !validText(r.ID, 80) {
-		r.ID = ""
-		return r, Fail("BAD_REQUEST", "A bounded request id is required.")
+		// Keep a supplied ID so the client can still match this rejection to its request.
+		return r, Fail("BAD_REQUEST", "Request id must contain 1–80 printable characters.")
 	}
 	r.Name = strings.TrimSpace(r.Name)
 	r.Text = strings.TrimSpace(r.Text)

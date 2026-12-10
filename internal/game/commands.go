@@ -132,16 +132,22 @@ func Apply(w *world.World, s *State, id, input string, now int64) ([]Delivery, b
 		if arg == "" {
 			return bad("MISSING_ARGUMENT", "Name an item.")
 		}
+		visible := func(candidate string) bool {
+			return s.Locations[candidate] == p.Room || s.Locations[candidate] == "player:"+id
+		}
+		// An exact item ID wins over display names, so every item stays addressable.
 		itemID := ""
-		var item world.Item
-		for _, candidate := range world.Keys(w.Items) {
-			v := w.Items[candidate]
-			if (candidate == target || strings.ToLower(v.Name) == target) && (s.Locations[candidate] == p.Room || s.Locations[candidate] == "player:"+id) {
-				itemID = candidate
-				item = v
-				break
+		if _, ok := w.Items[target]; ok && visible(target) {
+			itemID = target
+		} else {
+			for _, candidate := range world.Keys(w.Items) {
+				if strings.ToLower(w.Items[candidate].Name) == target && visible(candidate) {
+					itemID = candidate
+					break
+				}
 			}
 		}
+		item := w.Items[itemID]
 		if itemID == "" {
 			return bad("NO_ITEM", "You cannot see that item here.")
 		}

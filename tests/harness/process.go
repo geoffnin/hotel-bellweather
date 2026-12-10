@@ -232,6 +232,15 @@ func (s *Suite) Client(t *testing.T, name string) (*client.Client, protocol.Sess
 }
 func (s *Suite) Restart(t *testing.T, crash bool) {
 	t.Helper()
-	s.Process.Stop(crash)
+	old := s.Process
+	old.Stop(crash)
+	// Cleanup checks only the replacement, so check the old child here. A kill replaces the
+	// race detector's exit status, so look for its report on stderr as well.
+	if bytes.Contains(old.stderr.Bytes(), []byte("WARNING: DATA RACE")) {
+		t.Errorf("server reported a data race before restart:\n%s", old.stderr.String())
+	}
+	if !crash {
+		old.Check(t)
+	}
 	s.Process = Start(t, s.World, s.Database)
 }

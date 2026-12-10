@@ -214,3 +214,18 @@ func TestFailedSaveDoesNotPublishOrMutate(t *testing.T) {
 		t.Fatalf("state leaked: %v %v %d %d", value, err, delivered, saves)
 	}
 }
+func TestExactItemIDWinsOverDisplayName(t *testing.T) {
+	w := testWorld(t)
+	w.Items["a-key"] = world.Item{Name: "key", Room: "car", Description: "A plain key.", Takeable: true}
+	w.Items["key"] = world.Item{Name: "Brass key", Room: "car", Description: "A brass key.", Takeable: true}
+	s := New("1234ABCD", w, "a", "Alice", 0)
+	apply(t, w, s, "a", "take a-key", 0)
+	apply(t, w, s, "a", "take key", 0)
+	if s.Locations["a-key"] != "player:a" || s.Locations["key"] != "player:a" {
+		t.Fatalf("both keys should be held: %v %v", s.Locations["a-key"], s.Locations["key"])
+	}
+	apply(t, w, s, "a", "drop key", 0)
+	if s.Locations["key"] != "car" || s.Locations["a-key"] != "player:a" {
+		t.Fatal("drop by ID should drop the item with that ID")
+	}
+}

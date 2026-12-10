@@ -40,8 +40,17 @@ func Start(config Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	if config.Address == "" {
+		config.Address = "127.0.0.1:3000"
+	}
+	// Bind before restoring games: a launch that cannot serve must never write snapshots.
+	listener, err := net.Listen("tcp", config.Address)
+	if err != nil {
+		return nil, err
+	}
 	store, err := sqlite.Open(config.Database)
 	if err != nil {
+		listener.Close()
 		return nil, err
 	}
 	if config.Clock == nil {
@@ -49,19 +58,11 @@ func Start(config Config) (*Server, error) {
 	}
 	manager, err := lobby.New(w, store, config.Clock)
 	if err != nil {
+		listener.Close()
 		store.Close()
 		return nil, err
 	}
 	transport := websocket.New(manager)
-	if config.Address == "" {
-		config.Address = "127.0.0.1:3000"
-	}
-	listener, err := net.Listen("tcp", config.Address)
-	if err != nil {
-		manager.Close()
-		store.Close()
-		return nil, err
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, store: store, cancel: cancel}
 	mux := http.NewServeMux()

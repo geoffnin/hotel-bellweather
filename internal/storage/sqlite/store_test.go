@@ -49,3 +49,23 @@ func TestSnapshotAndMembershipCommitTogetherAndReopen(t *testing.T) {
 		t.Fatal(i, err)
 	}
 }
+
+func TestSecondOpenOfLiveDatabaseFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "game.sqlite")
+	first, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second, err := Open(path); err == nil {
+		second.Close()
+		t.Fatal("a second store opened a database another store owns")
+	}
+	if err = first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(path)
+	if err != nil {
+		t.Fatalf("database stayed locked after close: %v", err)
+	}
+	again.Close()
+}

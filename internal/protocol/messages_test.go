@@ -1,6 +1,9 @@
 package protocol
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestProtocolEvolutionAndValidation(t *testing.T) {
 	r, err := Decode([]byte(`{"id":"one","op":"login","version":1,"name":"Alice","futureField":42}`))
@@ -11,5 +14,12 @@ func TestProtocolEvolutionAndValidation(t *testing.T) {
 		if _, err := Decode([]byte(raw)); err == nil {
 			t.Fatalf("accepted %s", raw)
 		}
+	}
+}
+func TestRejectedLongIDIsKeptForCorrelation(t *testing.T) {
+	id := strings.Repeat("a", 81)
+	r, err := Decode([]byte(`{"id":"` + id + `","op":"create"}`))
+	if err == nil || r.ID != id {
+		t.Fatalf("id %q, err %v", r.ID, err)
 	}
 }

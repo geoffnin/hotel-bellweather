@@ -141,11 +141,12 @@ func TestIncompatibleWorldFailsOnRestore(t *testing.T) {
 
 type failingStore struct {
 	Repository
-	fail bool
+	fail     bool
+	failCode string
 }
 
 func (s *failingStore) Save(state *game.State) error {
-	if s.fail {
+	if s.fail || (s.failCode != "" && state.Code == s.failCode) {
 		return errors.New("disk full")
 	}
 	return s.Repository.Save(state)
@@ -186,5 +187,86 @@ func TestPresenceRecoversAfterFailedDisconnectSave(t *testing.T) {
 	v := handle(t, m, &testPeer{id: "b"}, protocol.Request{Op: "resume", Token: login.Token})
 	if v.Game.ElapsedMS != game.GraceMS {
 		t.Fatal("empty game kept advancing", v.Game.ElapsedMS)
+	}
+}
+func TestRestoreCheckpointsFirstEmptyTime(t *testing.T) {
+	w, err := world.Load("../../tests/worlds/observatory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "test.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	// A snapshot saved while occupied has no empty time, as after a crash.
+	if err = store.Save(game.New("1234ABCD", w, "alice", "Alice", 0)); err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{}
+	if _, err = New(w, store, c); err != nil {
+		t.Fatal(err)
+	}
+	// Crash again without a shutdown checkpoint, then restart after the retention period.
+	c.ms.Add(game.RetentionMS)
+	if _, err = New(w, store, c); err != nil {
+		t.Fatal(err)
+	}
+	states, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(states) != 0 {
+		t.Fatal("second crash renewed the retention period")
+	}
+}
+func TestTickContinuesPastFailedGame(t *testing.T) {
+	w, err := world.Load("../../tests/worlds/observatory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store := &failingStore{Repository: db}
+	c := &clock{}
+	m, err := New(w, store, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	codes := []string{}
+	for _, id := range []string{"a", "b"} {
+		p := &testPeer{id: id}
+		handle(t, m, p, protocol.Request{Op: "login", Name: id})
+		v := handle(t, m, p, protocol.Request{Op: "create"})
+		codes = append(codes, v.Game.Code)
+		if err := m.Disconnect(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store.failCode = codes[0]
+	c.ms.Add(game.RetentionMS)
+	if err := m.Tick(context.Background()); err == nil {
+		t.Fatal("expected the failing game's error")
+	}
+	m.mu.RLock()
+	_, failed := m.games[codes[0]]
+	_, healthy := m.games[codes[1]]
+	m.mu.RUnlock()
+	if !failed || healthy {
+		t.Fatalf("failing game kept=%v, healthy game kept=%v", failed, healthy)
+	}
+	store.failCode = ""
+	if err := m.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.RLock()
+	remaining := len(m.games)
+	m.mu.RUnlock()
+	if remaining != 0 {
+		t.Fatal("retry tick did not expire the failed game")
 	}
 }

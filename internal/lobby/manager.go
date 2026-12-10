@@ -73,8 +73,17 @@ func New(w *world.World, store Repository, clock game.Clock) (*Manager, error) {
 		now := clock.Now().UnixMilli()
 		s.LastTime = now
 		s.Paused = true
+		for i := range s.Players {
+			s.Players[i].Connected = false
+		}
 		if s.EmptySince == nil {
+			// The server stopped while the game was occupied. Checkpoint the first known empty
+			// time so another restart does not grant a fresh retention period.
 			s.EmptySince = &now
+			if err = store.Save(s); err != nil {
+				m.Close()
+				return nil, err
+			}
 		}
 		if now-*s.EmptySince >= game.RetentionMS {
 			if err = store.Delete(s.Code); err != nil {
@@ -82,9 +91,6 @@ func New(w *world.World, store Repository, clock game.Clock) (*Manager, error) {
 				return nil, err
 			}
 			continue
-		}
-		for i := range s.Players {
-			s.Players[i].Connected = false
 		}
 		m.games[s.Code] = game.NewSession(w, s, clock, store.Save, m.publish)
 	}
@@ -323,7 +329,12 @@ func (m *Manager) Tick(ctx context.Context) error {
 		sessions[code] = s
 	}
 	m.mu.RUnlock()
+	// One game's failed checkpoint must not skip maintenance for the others.
+	var failures error
 	for code, session := range sessions {
+		if ctx.Err() != nil {
+			return errors.Join(failures, ctx.Err())
+		}
 		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
 			// Recover presence after a transient failure to save a disconnect.
 			m.mu.RLock()
@@ -341,11 +352,14 @@ func (m *Manager) Tick(ctx context.Context) error {
 			return s.EmptySince != nil && now-*s.EmptySince >= game.RetentionMS, nil, changed, nil
 		})
 		if err != nil {
-			return err
+			failures = errors.Join(failures, fmt.Errorf("game %s: %w", code, err))
+			continue
 		}
 		if value.(bool) {
 			if err := m.store.Delete(code); err != nil {
-				return err
+				// Stay registered so the next tick retries the deletion.
+				failures = errors.Join(failures, fmt.Errorf("delete game %s: %w", code, err))
+				continue
 			}
 			m.mu.Lock()
 			delete(m.games, code)
@@ -359,7 +373,7 @@ func (m *Manager) Tick(ctx context.Context) error {
 		protectedIDs = append(protectedIDs, id)
 	}
 	m.mu.RUnlock()
-	return m.store.Prune(protectedIDs)
+	return errors.Join(failures, m.store.Prune(protectedIDs))
 }
 func (m *Manager) Close() error {
 	m.lifecycle.Lock()

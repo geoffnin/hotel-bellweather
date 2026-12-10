@@ -28,7 +28,9 @@ func Open(path string) (*Store, error) {
 		u := url.URL{Scheme: "file", Path: absolute}
 		dsn = u.String()
 	}
-	db, err := sql.Open("sqlite3", dsn+"?_journal_mode=WAL&_synchronous=FULL&_busy_timeout=5000&_foreign_keys=on")
+	// Exclusive locking keeps the file owned by one server process from Open until Close,
+	// so a second launch fails here instead of restoring and overwriting newer snapshots.
+	db, err := sql.Open("sqlite3", dsn+"?_locking_mode=EXCLUSIVE&_journal_mode=WAL&_synchronous=FULL&_busy_timeout=5000&_foreign_keys=on")
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +38,7 @@ func Open(path string) (*Store, error) {
 	fail := func(err error) (*Store, error) { db.Close(); return nil, err }
 	var version int
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
-		return fail(err)
+		return fail(fmt.Errorf("open database (is another server using it?): %w", err))
 	}
 	if version > 1 {
 		return fail(fmt.Errorf("database schema is newer than this server"))
