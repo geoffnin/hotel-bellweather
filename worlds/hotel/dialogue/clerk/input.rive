@@ -1,0 +1,25 @@
+! version = 2.0
+
++ (where is|where did you leave|where can i find|have you seen) the (brass key|staff key|key) [please]
+- topic:key
+
++ (could you|can you|would you) tell me (about|where to find) the (brass key|staff key|key)
+- topic:key
+
++ (where does|where did) the hallway lead
+- topic:hotel
+
++ (where is|how do i get to|can you point me to) the lounge
+- topic:hotel
+
++ (what does|what did) the [reception] bell do
+- topic:bell
+
++ what is the [reception] bell for
+- topic:bell
+
++ [about] the (key and the bell|bell and the key)
+- clarify:key,bell
+
++ *
+- unmatched

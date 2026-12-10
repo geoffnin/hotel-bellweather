@@ -175,7 +175,7 @@ func TestSpeechEventsDialogueAndConcurrentInteractionAcrossParties(t *testing.T)
 		t.Fatal("source-room delivery")
 	}
 	command(t, s, a[0], "talk keeper")
-	command(t, s, a[0], "ask keeper lens")
+	command(t, s, a[0], "ask keeper where is the lens?")
 	flush(t, s, all...)
 	if count(a[0], "dialogue", "TEST CLUE") != 1 || count(a[2], "dialogue", "") != 0 {
 		t.Fatal("dialogue scope")
@@ -434,19 +434,88 @@ func TestDrainGivesUpAfterTimeout(t *testing.T) {
 func TestShippingHotelContent(t *testing.T) {
 	s := harness.New(t, filepath.Join(harness.WorldDirectory(), "../../../worlds/hotel"))
 	a, _ := party(t, s, "hotel", 2)
+	b, _ := party(t, s, "other-hotel", 1)
 	command(t, s, a[0], "examine glove compartment")
 	command(t, s, a[0], "open glove compartment")
 	command(t, s, a[0], "start")
+	command(t, s, b[0], "start")
 	command(t, s, a[0], "talk clerk")
 	command(t, s, a[0], "ask clerk key")
+	command(t, s, a[0], "ask clerk brass key")
+	flush(t, s, a...)
+	if count(a[0], "dialogue", "beside the cold tea") != 0 ||
+		count(a[0], "dialogue", "What would you like to know?") != 2 {
+		t.Fatal("bare key phrases should prompt the player to ask a question")
+	}
+	command(t, s, a[0], "ask clerk Where did you leave the brass key?")
+	command(t, s, a[0], "ask clerk Could you tell me about the key?")
+	command(t, s, a[0], "ask clerk Where’s the key?")
+	command(t, s, a[0], "ask clerk about the key and the bell")
+	command(t, s, a[0], "ask clerk what does the key open?")
+	command(t, s, a[0], "ask clerk what does the bell do?")
+	flush(t, s, a...)
+	if count(a[1], "dialogue", "") != 0 {
+		t.Fatal("the clerk replied to another player in the foyer")
+	}
+	if count(a[0], "dialogue", "beside the cold tea") != 3 ||
+		count(a[0], "dialogue", "Which did you want to ask about, key or bell?") != 1 ||
+		count(a[0], "dialogue", "What would you like to know?") != 3 ||
+		count(a[0], "dialogue", "It calls me to the desk.") != 1 {
+		t.Fatal("unexpected dialogue before ringing the bell")
+	}
+	for _, event := range a[0].Events() {
+		if event.Kind != "dialogue" {
+			continue
+		}
+		data, ok := event.Data.(map[string]any)
+		if !ok || data["npc"] != "clerk" {
+			t.Fatalf("expected the clerk in the dialogue payload, got %#v", event.Data)
+		}
+		if _, advertised := data["topics"]; advertised {
+			t.Fatalf("scripted dialogue advertised bare topic commands: %#v", data)
+		}
+	}
 	command(t, s, a[1], "north")
 	command(t, s, a[0], "use bell")
-	flush(t, s, a...)
-	if count(a[1], "effect", "door appears") != 1 || count(a[0], "dialogue", "brass key") != 1 {
-		t.Fatal("hotel event/dialogue")
+	answers := make(chan error, 2)
+	for _, c := range []*client.Client{a[0], b[0]} {
+		go func() {
+			_, err := c.Command(s.Context, "ask clerk what does the reception bell do?")
+			answers <- err
+		}()
+	}
+	for range 2 {
+		if err := <-answers; err != nil {
+			t.Fatal(err)
+		}
+	}
+	flush(t, s, a[0], a[1], b[0])
+	if count(a[1], "effect", "door appears") != 1 ||
+		count(a[0], "dialogue", "Something answered from the hallway.") != 1 ||
+		count(b[0], "dialogue", "It calls me to the desk.") != 1 ||
+		count(b[0], "dialogue", "") != 1 {
+		t.Fatal("hotel event or dialogue crossed party boundaries")
 	}
 	command(t, s, a[1], "east")
 	if syncClient(t, s, a[1]).Game.Room.ID != "hidden-room" {
 		t.Fatal("hotel door")
+	}
+}
+
+func TestScriptedDialogueUsesTheAddressedNPC(t *testing.T) {
+	s := harness.New(t, "")
+	players, _ := party(t, s, "dialogue", 1)
+	p := players[0]
+	command(t, s, p, "start")
+	command(t, s, p, "ask keeper where is the lens?")
+	command(t, s, p, "ask attendant where is the lens?")
+	command(t, s, p, "north")
+	_, err := p.Command(s.Context, "ask attendant where is the lens?")
+	code(t, err, "NO_NPC")
+	flush(t, s, p)
+	if count(p, "dialogue", "TEST CLUE: the lens is in the shuttle case.") != 1 ||
+		count(p, "dialogue", "TEST ATTENDANT CLUE:") != 1 ||
+		count(p, "dialogue", "") != 2 {
+		t.Fatal("expected a distinct reply from each NPC for the same question")
 	}
 }

@@ -2,6 +2,7 @@
 package world
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -52,6 +53,8 @@ type NPC struct {
 	Room     string            `json:"room"`
 	Greeting string            `json:"greeting"`
 	Topics   map[string]string `json:"topics"`
+	Dialogue string            `json:"dialogue,omitempty"`
+	dialogue *npcDialogue
 }
 type Area struct {
 	Rooms map[string]Room `json:"rooms"`
@@ -96,30 +99,43 @@ func Load(directory string) (*World, error) {
 	if err != nil {
 		return nil, err
 	}
-	read := func(file string, into any) error {
+	readFile := func(file string) ([]byte, error) {
 		path, err := filepath.EvalSymlinks(filepath.Join(root, file))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		rel, err := filepath.Rel(root, path)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
-			return fmt.Errorf("world file escapes directory: %s", file)
+			return nil, fmt.Errorf("world file escapes directory: %s", file)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("expected a regular world file: %s", file)
 		}
 		f, err := os.Open(path)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		defer f.Close()
-		d := json.NewDecoder(io.LimitReader(f, 2<<20))
-		d.DisallowUnknownFields()
-		if err := d.Decode(into); err != nil {
-			return fmt.Errorf("%s: %w", file, err)
+		const limit = 2 << 20
+		data, err := io.ReadAll(io.LimitReader(f, limit+1))
+		if err != nil {
+			return nil, err
 		}
-		var extra any
-		if err := d.Decode(&extra); err != io.EOF {
-			return fmt.Errorf("%s: expected one JSON value", file)
+		if len(data) > limit {
+			return nil, fmt.Errorf("world file exceeds %d bytes: %s", limit, file)
 		}
-		return nil
+		return data, nil
+	}
+	read := func(file string, into any) error {
+		data, err := readFile(file)
+		if err != nil {
+			return err
+		}
+		return decodeWorldFile(file, data, into)
 	}
 	w := &World{}
 	if err := read("world.json", &w.Manifest); err != nil {
@@ -156,46 +172,40 @@ func Load(directory string) (*World, error) {
 			w.NPCs[id] = v
 		}
 	}
-	if err := w.validate(); err != nil {
+	flags := map[string]bool{}
+	if err := w.validate(flags); err != nil {
 		return nil, err
 	}
-	encoded, err := w.Content()
+	sources, err := w.loadDialogue(readFile, flags)
 	if err != nil {
 		return nil, err
 	}
-	w.Fingerprint = fingerprint(encoded)
+	encoded, err := json.Marshal(struct {
+		*World
+		Dialogue map[string]dialogueSource `json:"dialogue,omitempty"`
+	}{w, sources})
+	if err != nil {
+		return nil, err
+	}
+	digest := sha256.Sum256(encoded)
+	w.Fingerprint = hex.EncodeToString(digest[:])
 	return w, nil
 }
-func fingerprint(content []byte) string {
-	digest := sha256.Sum256(content)
-	return hex.EncodeToString(digest[:])
+
+func decodeWorldFile(file string, data []byte, into any) error {
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(into); err != nil {
+		return fmt.Errorf("%s: %w", file, err)
+	}
+	var extra any
+	if err := d.Decode(&extra); err != io.EOF {
+		return fmt.Errorf("%s: expected one JSON value", file)
+	}
+	return nil
 }
 
-// Content returns the canonical encoding that the fingerprint hashes. Saved games keep a copy
-// so they can finish on the content they started with after the world directory changes.
-func (w *World) Content() ([]byte, error) {
-	c := *w
-	c.Fingerprint = ""
-	return json.Marshal(&c)
-}
-
-// Decode restores archived content. The bytes must hash to the fingerprint they were stored
-// under, and the content must still pass validation under the current engine.
-func Decode(want string, content []byte) (*World, error) {
-	if fingerprint(content) != want {
-		return nil, fmt.Errorf("archived world %s does not match its fingerprint", want)
-	}
-	w := &World{}
-	if err := json.Unmarshal(content, w); err != nil {
-		return nil, fmt.Errorf("archived world %s: %w", want, err)
-	}
-	if err := w.validate(); err != nil {
-		return nil, fmt.Errorf("archived world %s: %w", want, err)
-	}
-	w.Fingerprint = want
-	return w, nil
-}
-func (w *World) validate() error {
+func (w *World) validate(flags map[string]bool) error {
 	if strings.TrimSpace(w.Name) == "" || len(w.Arrival) == 0 || w.Rooms[w.Entry].Name == "" || w.Entry == "car" || w.Clock.Room == "car" || w.Rooms[w.Clock.Room].Name == "" || w.Clock.Near == "" || w.Clock.Far == "" {
 		return fmt.Errorf("invalid world name, arrival, entry, or clock")
 	}
@@ -204,7 +214,6 @@ func (w *World) validate() error {
 			return fmt.Errorf("empty arrival line")
 		}
 	}
-	flags := map[string]bool{}
 	for id, item := range w.Items {
 		if !identifier.MatchString(id) || item.Name == "" || item.Description == "" || w.Rooms[item.Room].Name == "" {
 			return fmt.Errorf("invalid item %s", id)
@@ -246,8 +255,20 @@ func (w *World) validate() error {
 		}
 	}
 	for id, npc := range w.NPCs {
-		if !identifier.MatchString(id) || w.Rooms[npc.Room].Name == "" || npc.Name == "" || npc.Greeting == "" || len(npc.Topics) == 0 {
+		if !identifier.MatchString(id) || w.Rooms[npc.Room].Name == "" || strings.TrimSpace(npc.Name) == "" {
 			return fmt.Errorf("invalid npc %s", id)
+		}
+		if npc.Dialogue != "" {
+			if !filepath.IsLocal(npc.Dialogue) {
+				return fmt.Errorf("npc %s: dialogue must be a relative directory within the world: %s", id, npc.Dialogue)
+			}
+			if npc.Greeting != "" || npc.Topics != nil {
+				return fmt.Errorf("npc %s mixes a dialogue directory with inline dialogue", id)
+			}
+			continue
+		}
+		if npc.Greeting == "" || len(npc.Topics) == 0 {
+			return fmt.Errorf("invalid inline dialogue for npc %s", id)
 		}
 		for topic, text := range npc.Topics {
 			if !identifier.MatchString(topic) || text == "" {

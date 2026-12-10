@@ -29,4 +29,6 @@ On failure, `ok` is absent and `error` contains `code` and `message`. Render com
 
 Route events by `stream` (`command` or `world`). `kind` identifies the event, `text` is ready to display, and optional `data` carries structured details for some events. Display an unfamiliar event's text using its stream. Ignore unknown fields. Additive optional fields belong in version 1. Changes that alter existing meanings require a new version.
 
+Dialogue events include `data.npc`. Inline dialogue also includes `data.topics` with IDs that work as exact ask commands. Scripted dialogue offers example questions in its display text.
+
 The server caches the last 128 successful requests per connection. Resending the same bytes with the same ID returns the cached reply. Reusing a cached ID for a different request is an error. Each connection may send about 10 requests per second, with bursts of up to 60. The limit applies to retries as well: a retry that exceeds it receives `RATE_LIMIT` instead of the cached reply. The original request is not run again and its reply stays cached, so back off and resend the same bytes. After a connection loss, resume and inspect the current view before deciding whether to repeat a mutation. Reconnect tokens are private credentials. Share the invite code with other players.

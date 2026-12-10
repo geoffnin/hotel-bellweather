@@ -11,6 +11,6 @@
     "key": { "name": "brass key", "room": "lounge", "description": "A small key with a tag that reads STAFF.", "takeable": true }
   },
   "npcs": {
-    "clerk": { "name": "The clerk", "room": "foyer", "greeting": "Welcome. I can tell you about the hotel or the key.", "topics": { "hotel": "The lounge is at the far end of the hallway. Please make yourself comfortable.", "key": "I left the brass key in the lounge, beside the cold tea." } }
+    "clerk": { "name": "The clerk", "room": "foyer", "dialogue": "dialogue/clerk" }
   }
 }

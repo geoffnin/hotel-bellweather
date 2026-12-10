@@ -16,7 +16,7 @@ make client NAME=Passenger
 
 1. After login the only options are Start Game and Join Game. The driver enters `/create` to start a game and shares the invite code. The passenger enters `/join CODE`.
 2. In the car, try `examine glove compartment` and `open glove compartment`. The actor gets a command result and the passenger sees the action in the world stream.
-3. The driver types `start`. In the foyer, try `help`, `map`, `talk clerk`, and `ask clerk key`.
+3. The driver types `start`. In the foyer, try `help`, `map`, `talk clerk`, and `ask clerk where did you leave the brass key?`.
 4. Have one player move `north` into the hallway. The player in the foyer can `shout Can you hear me?` and `use bell`. The player in the hallway can now go `east` through the revealed door.
 5. Stay connected for five minutes after arrival to hear the first chime. For a quick automated check, run the end-to-end suite.
 
