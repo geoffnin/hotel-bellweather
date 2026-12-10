@@ -6,7 +6,7 @@ Hotel Bellweather is a multiplayer text adventure. This milestone delivers the G
 
 ## Local playtest
 
-Builds, tests, and the playtest all run in Docker, so you only need Docker with Compose. From the repository root, run the server and two clients in separate terminals. The server listens on `127.0.0.1:3000` and keeps its SQLite database in a Docker volume, which `make clean` deletes.
+Builds, tests, and the playtest all run in Docker, so you only need Docker with Compose and `make`. From the repository root, run the server and two clients in separate terminals. The server listens on `127.0.0.1:3000` and keeps its SQLite database in a Docker volume, which `make clean` deletes.
 
 ```sh
 make server
@@ -20,7 +20,7 @@ make client NAME=Passenger
 4. Have one player move `north` into the hallway. The player in the foyer can `shout Can you hear me?` and `use bell`. The player in the hallway can now go `east` through the revealed door.
 5. Stay connected for five minutes after arrival to hear the first chime. For a quick automated check, run the end-to-end suite.
 
-The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with `-token TOKEN` using the private token printed at login. The server defaults to `127.0.0.1:3000` and `./data/hotel.sqlite`. The server accepts `-addr`, `-db`, and `-world`. Use the client's `-url` flag to connect to another endpoint.
+The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with the private token printed at login: `docker compose run --rm client -token TOKEN`. The same command takes the client's other flags, such as `-url wss://YOUR_DOMAIN/ws` to connect to another endpoint. Outside Docker, the server defaults to `127.0.0.1:3000` and `./data/hotel.sqlite` and accepts `-addr`, `-db`, and `-world`.
 
 ## Architecture
 
