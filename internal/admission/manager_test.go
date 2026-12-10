@@ -1,4 +1,4 @@
-package lobby
+package admission
 
 import (
 	"bytes"
@@ -355,5 +355,29 @@ func TestTickContinuesPastFailedGame(t *testing.T) {
 	m.mu.RUnlock()
 	if remaining != 0 {
 		t.Fatal("retry tick did not expire the failed game")
+	}
+}
+func TestStartAndJoinAreTheOnlyWaysIntoAGame(t *testing.T) {
+	m, _, _ := setup(t)
+	host, guest := &testPeer{id: "host"}, &testPeer{id: "guest"}
+	handle(t, m, host, protocol.Request{Op: "login", Name: "Host"})
+	handle(t, m, guest, protocol.Request{Op: "login", Name: "Guest"})
+	var known *protocol.Error
+	if _, err := m.Handle(context.Background(), guest, protocol.Request{Op: "command", Text: "look"}); !errors.As(err, &known) || known.Code != "NOT_IN_GAME" {
+		t.Fatalf("command before joining: %v", err)
+	}
+	if v := handle(t, m, guest, protocol.Request{Op: "sync"}); v.Game != nil {
+		t.Fatalf("sync before joining returned a game: %+v", v.Game)
+	}
+	if _, err := m.Handle(context.Background(), guest, protocol.Request{Op: "join", Code: "00000000"}); !errors.As(err, &known) || known.Code != "NO_GAME" {
+		t.Fatalf("join with unknown invite: %v", err)
+	}
+	started := handle(t, m, host, protocol.Request{Op: "create"})
+	if started.Game == nil || started.Game.Code == "" {
+		t.Fatal("Start Game did not return an invite code")
+	}
+	joined := handle(t, m, guest, protocol.Request{Op: "join", Code: started.Game.Code})
+	if joined.Game == nil || joined.Game.Code != started.Game.Code || len(joined.Game.Players) != 2 {
+		t.Fatalf("Join Game did not seat the guest: %+v", joined.Game)
 	}
 }

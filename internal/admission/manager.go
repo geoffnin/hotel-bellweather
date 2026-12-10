@@ -1,5 +1,5 @@
-// Package lobby handles identity and admission; each game still owns its own state.
-package lobby
+// Package admission handles login, Start Game, and Join Game by invite; each game still owns its own state.
+package admission
 
 import (
 	"context"
@@ -173,7 +173,7 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 		if r.Op == "sync" {
 			return sessionView(c.identity, nil), nil
 		}
-		return protocol.SessionView{}, protocol.Fail("NOT_IN_GAME", "Create or join a game first.")
+		return protocol.SessionView{}, protocol.Fail("NOT_IN_GAME", "Start a game or join one with an invite code first.")
 	}
 	value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
 		// Replacement tokens invalidate old connections even if a command was queued earlier.

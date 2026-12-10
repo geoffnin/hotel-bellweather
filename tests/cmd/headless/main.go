@@ -52,7 +52,7 @@ func run(url, name, token string) error {
 	if v.Game != nil {
 		fmt.Printf("Restored game %s in %s.\n", v.Game.Code, v.Game.Room.ID)
 	}
-	fmt.Println("/create, /join CODE, /sync, /quit; game commands include help and start.")
+	fmt.Println("Start Game: /create. Join Game: /join CODE. Also /sync and /quit; game commands include help and start.")
 	var printMu sync.Mutex
 	printEvents := func() {
 		printMu.Lock()

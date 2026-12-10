@@ -6,7 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"hotel-bellweather/internal/lobby"
+	"hotel-bellweather/internal/admission"
 	"hotel-bellweather/internal/protocol"
 	"log"
 	"net/http"
@@ -17,7 +17,7 @@ import (
 )
 
 type Server struct {
-	manager *lobby.Manager
+	manager *admission.Manager
 	mu      sync.Mutex
 	peers   map[*peer]bool
 	closed  bool
@@ -46,7 +46,9 @@ func (p *peer) Send(message protocol.Message) {
 		p.Close()
 	}
 }
-func New(manager *lobby.Manager) *Server { return &Server{manager: manager, peers: map[*peer]bool{}} }
+func New(manager *admission.Manager) *Server {
+	return &Server{manager: manager, peers: map[*peer]bool{}}
+}
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	if s.closed || len(s.peers) >= 256 {

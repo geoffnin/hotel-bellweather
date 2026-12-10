@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -21,5 +22,14 @@ func TestRejectedLongIDIsKeptForCorrelation(t *testing.T) {
 	r, err := Decode([]byte(`{"id":"` + id + `","op":"create"}`))
 	if err == nil || r.ID != id {
 		t.Fatalf("id %q, err %v", r.ID, err)
+	}
+}
+func TestNoPartyDirectoryOperations(t *testing.T) {
+	for _, op := range []string{"list", "browse", "lobbies"} {
+		_, err := Decode([]byte(`{"id":"1","op":"` + op + `"}`))
+		var known *Error
+		if !errors.As(err, &known) || known.Code != "UNKNOWN_OPERATION" {
+			t.Fatalf("%s: %v", op, err)
+		}
 	}
 }

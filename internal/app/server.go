@@ -1,12 +1,12 @@
-// Package app composes the loader, persistence, session directory, and transport.
+// Package app composes the loader, persistence, admission, and transport.
 package app
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"hotel-bellweather/internal/admission"
 	"hotel-bellweather/internal/game"
-	"hotel-bellweather/internal/lobby"
 	"hotel-bellweather/internal/storage/sqlite"
 	"hotel-bellweather/internal/transport/websocket"
 	"hotel-bellweather/internal/world"
@@ -27,7 +27,7 @@ type Server struct {
 	WorldName string
 	http      *http.Server
 	transport *websocket.Server
-	manager   *lobby.Manager
+	manager   *admission.Manager
 	store     *sqlite.Store
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
@@ -56,7 +56,7 @@ func Start(config Config) (*Server, error) {
 	if config.Clock == nil {
 		config.Clock = game.RealClock{}
 	}
-	manager, err := lobby.New(w, store, config.Clock)
+	manager, err := admission.New(w, store, config.Clock)
 	if err != nil {
 		listener.Close()
 		store.Close()

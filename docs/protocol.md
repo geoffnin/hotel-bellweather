@@ -6,8 +6,8 @@ Connect to `/ws` using WebSocket text frames. Send one JSON object per frame. Ve
 | --- | --- | --- |
 | `login` | `version: 1`, `name` | Creates a temporary identity and returns its private reconnect token |
 | `resume` | `version: 1`, `token` | Restores the identity and reserved seat, replacing any previous connection |
-| `create` | | Creates a game and returns the driver's seat and invite code |
-| `join` | `code` | Reserves the next seat in a car lobby |
+| `create` | | Start Game: creates a game and returns the driver's seat and invite code |
+| `join` | `code` | Join Game: reserves the next seat in the car of the game with that invite code |
 | `command` | `text` | Runs a typed command within the player's game |
 | `sync` | | Returns the current authorized view |
 
@@ -16,6 +16,8 @@ Connect to `/ws` using WebSocket text frames. Send one JSON object per frame. Ve
 {"id":"2","op":"create"}
 {"id":"3","op":"command","text":"start"}
 ```
+
+After login, `create` and `join` are the only ways into a game. There is no operation that lists or browses games; players share invite codes outside the game. Before joining, `sync` returns a null `game` and `command` fails with `NOT_IN_GAME`.
 
 Successful replies have `type: "result"`, the request `id`, `ok: true`, and a `data` object. Data includes `version`, `playerId`, `name`, and `game` (null before joining). Login also returns `token`. A game view includes the phase, invite code, host ID, current room, visible items, inventory, and seat roster. Other players' room IDs are provided only when they share your room.
 
