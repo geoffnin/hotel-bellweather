@@ -20,7 +20,7 @@ make client NAME=Passenger
 4. Have one player move `north` into the hallway. The player in the foyer can `shout Can you hear me?` and `use bell`. The player in the hallway can now go `east` through the revealed door.
 5. Stay connected for five minutes after arrival to hear the first chime. For a quick automated check, run the end-to-end suite.
 
-The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with the private token printed at login: `docker compose run --rm client -token TOKEN`. To connect to another endpoint without starting the local server, run `docker compose run --rm --no-deps client -url wss://YOUR_DOMAIN/ws`. Outside Docker, the server defaults to `127.0.0.1:3000` and `./data/hotel.sqlite` and accepts `-addr`, `-db`, and `-world`.
+The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with the private token printed at login: `docker compose run --rm client -token TOKEN`. To connect to another endpoint without starting the local server, run `docker compose run --rm --no-deps client -url wss://YOUR_DOMAIN/ws`, and add `-token TOKEN` to reclaim a seat there. Outside Docker, the server defaults to `127.0.0.1:3000` and `./data/hotel.sqlite` and accepts `-addr`, `-db`, and `-world`.
 
 ## Architecture
 
