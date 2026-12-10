@@ -6,7 +6,7 @@ Hotel Bellweather is a multiplayer text adventure. This milestone delivers the G
 
 ## Local playtest
 
-Builds, tests, and the playtest all run in Docker, so you only need Docker with Compose and `make`. From the repository root, run the server and two clients in separate terminals. The server listens on `127.0.0.1:3000` and keeps its SQLite database in a Docker volume, which `make clean` deletes.
+Builds, tests, and the playtest all run in Docker, so you only need Docker with Compose and `make`. From the repository root, run the server and two clients in separate terminals. The server listens on `127.0.0.1:3000` and keeps games only in memory, so stopping it ends them.
 
 ```sh
 make server
@@ -20,7 +20,7 @@ make client NAME=Passenger
 4. Have one player move `north` into the hallway. The player in the foyer can `shout Can you hear me?` and `use bell`. The player in the hallway can now go `east` through the revealed door.
 5. Stay connected for five minutes after arrival to hear the first chime. For a quick automated check, run the end-to-end suite.
 
-The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with the private token printed at login: `docker compose run --rm client -token TOKEN`. To connect to another endpoint without starting the local server, run `docker compose run --rm --no-deps client -url wss://YOUR_DOMAIN/ws`, and add `-token TOKEN` to reclaim a seat there. Outside Docker, the server defaults to `127.0.0.1:3000` and `./data/hotel.sqlite` and accepts `-addr`, `-db`, and `-world`.
+The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with the private token printed at login: `docker compose run --rm client -token TOKEN`. To connect to another endpoint without starting the local server, run `docker compose run --rm --no-deps client -url wss://YOUR_DOMAIN/ws`, and add `-token TOKEN` to reclaim a seat there. Outside Docker, the server defaults to `127.0.0.1:3000` and accepts `-addr`, `-world`, and `-drain`. Reconnect tokens last until the server restarts.
 
 ## Architecture
 
@@ -31,24 +31,23 @@ flowchart LR
     Admission --> A[Party A queue and game goroutine]
     Admission --> B[Party B queue and game goroutine]
     A & B --> World[Shared world definitions]
-    A & B --> DB[(SQLite snapshots)]
     A & B -->|Addressed events| WS
 ```
 
-There is no party directory: players reach a game only by starting one or by joining with its invite code. Each game's goroutine processes commands in order. It applies the rules to a candidate state, commits changes to SQLite, then sends observations to the players who can see or hear them. The game rules work with in-memory state and authored content. The headless client lives in `tests/client` and communicates through the same wire protocol a Godot client can use.
+There is no party directory: players reach a game only by starting one or by joining with its invite code. Each game's goroutine processes commands in order. It applies the rules to a candidate state, replaces its state, then sends observations to the players who can see or hear them. Nothing is stored: games and reconnect tokens live in memory, so a restart ends every game. On SIGINT or SIGTERM the server drains first, refusing new players and games while connected players finish, for up to `-drain` (default 15 minutes). The game rules work with in-memory state and authored content. The headless client lives in `tests/client` and communicates through the same wire protocol a Godot client can use.
 
 ## Verification
 
 | Suite | Command | Coverage |
 | --- | --- | --- |
 | Unit | `docker compose run --rm dev go test ./internal/game ./internal/protocol` | Command grammar, seating, authority, speech, clock boundaries, and request validation |
-| Component | `docker compose run --rm dev go test ./internal/world ./internal/admission ./internal/storage/sqlite` | World validation, login and reconnect, pause and expiry, and SQLite snapshots |
-| End to end | `docker compose run --rm dev go test ./tests/e2e` | Separate server process and real WebSocket clients, multiple parties, car and hotel flows, speech and event isolation, item contention, chimes, and crash recovery |
+| Component | `docker compose run --rm dev go test ./internal/world ./internal/admission` | World validation, login and reconnect, pause and expiry, and draining |
+| End to end | `docker compose run --rm dev go test ./tests/e2e` | Separate server process and real WebSocket clients, multiple parties, car and hotel flows, speech and event isolation, item contention, chimes, restarts, and draining |
 | All with race detection | `make test` | All automated suites |
 | Lint | `make lint` | Static analysis and formatting rules in `.golangci.yml`, with the golangci-lint version pinned in the `Dockerfile` |
 
 Every command runs in the dev container, the same one CI uses. Prefix any other command with `docker compose run --rm dev`, or open a shell there with `make shell`. `make build` writes Linux server and client binaries to `bin/`.
 
-The end-to-end suite points the server at `tests/worlds/observatory` and uses a fresh temporary SQLite database for each scenario. A private subprocess pipe advances the clock. A smoke test also runs the authored hotel. Desktop rendering, chime presentation, and dialogue presentation still need desktop playtests.
+The end-to-end suite points the server at `tests/worlds/observatory` and starts a fresh server for each scenario. A private subprocess pipe advances the clock. A smoke test also runs the authored hotel. Desktop rendering, chime presentation, and dialogue presentation still need desktop playtests.
 
 See the [wire protocol](docs/protocol.md), [world authoring guide](docs/authoring-worlds.md), [decision log](docs/decisions.md), and [Droplet setup](deploy/README.md).

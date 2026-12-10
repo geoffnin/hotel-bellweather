@@ -7,11 +7,12 @@ import (
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/tests/client"
 	"hotel-bellweather/tests/harness"
-	"os"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func must(t *testing.T, v protocol.SessionView, err error) protocol.SessionView {
@@ -274,11 +275,11 @@ func TestIndependentClocksWithIdlePlayers(t *testing.T) {
 	}
 }
 
-func TestReconnectReplacementAndCrashRecovery(t *testing.T) {
+func TestReconnectReplacementAndRestartForgetsEverything(t *testing.T) {
 	s := harness.New(t, "")
 	host, login := s.Client(t, "host")
 	invitation := create(t, s, host).Game.Code
-	guest, guestLogin := s.Client(t, "guest")
+	guest, _ := s.Client(t, "guest")
 	join(t, s, guest, invitation)
 	command(t, s, host, "start")
 	command(t, s, host, "take coin")
@@ -299,43 +300,81 @@ func TestReconnectReplacementAndCrashRecovery(t *testing.T) {
 	if len(syncClient(t, s, replacement).Game.Players) != 2 {
 		t.Fatal("duplicate player")
 	}
-	// Moves live in memory until the periodic checkpoint; a crash loses only what came after it.
-	s.Process.Advance(t, game.SaveMS)
-	command(t, s, guest, "east")
-	s.Restart(t, true)
-	restored, _ := s.Client(t, "")
-	v, err = restored.Resume(s.Context, login.Token)
-	v = must(t, v, err)
-	if v.Game.Code != invitation || v.Game.Self.Seat != "driver" || len(v.Game.Inventory) != 1 {
-		t.Fatal("snapshot recovery")
-	}
-	restoredGuest, _ := s.Client(t, "")
-	gv, err := restoredGuest.Resume(s.Context, guestLogin.Token)
-	gv = must(t, gv, err)
-	if gv.Game.Room.ID != "gallery" || !strings.Contains(gv.Game.Room.Description, "TEST REVEALED") {
-		t.Fatal("guest/event recovery: the move after the checkpoint should be lost", gv.Game.Room.ID)
-	}
-	command(t, s, restoredGuest, "east")
-	_, err = restoredGuest.Command(s.Context, "start")
-	code(t, err, "HOST_ONLY")
 	bad, _ := s.Client(t, "")
 	_, err = bad.Resume(s.Context, strings.Repeat("0", 64))
 	code(t, err, "INVALID_TOKEN")
+	// Nothing is stored: after a restart, games and reconnect tokens are gone.
+	s.Restart(t, true)
+	restored, _ := s.Client(t, "")
+	_, err = restored.Resume(s.Context, login.Token)
+	code(t, err, "INVALID_TOKEN")
+	fresh, _ := s.Client(t, "fresh")
+	_, err = fresh.Join(s.Context, invitation)
+	code(t, err, "NO_GAME")
 }
 
-func TestGracefulRestartKeepsUnsavedMoves(t *testing.T) {
+func health(t *testing.T, s *harness.Suite) int {
+	t.Helper()
+	url := strings.Replace(strings.TrimSuffix(s.Process.URL, "/ws"), "ws://", "http://", 1) + "/health"
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestDrainLetsPlayersFinishThenStops(t *testing.T) {
 	s := harness.New(t, "")
-	host, login := s.Client(t, "host")
-	create(t, s, host)
-	command(t, s, host, "start")
-	command(t, s, host, "take coin")
-	// No checkpoint has run; a graceful stop must still save the move.
-	s.Restart(t, false)
-	restored, _ := s.Client(t, "")
-	v, err := restored.Resume(s.Context, login.Token)
-	v = must(t, v, err)
-	if v.Game.Phase != "hotel" || len(v.Game.Inventory) != 1 {
-		t.Fatal("graceful restart lost moves", v.Game.Phase, len(v.Game.Inventory))
+	a, invitation := party(t, s, "drain", 2)
+	lobby, _ := s.Client(t, "lobby")
+	command(t, s, a[0], "start")
+	s.Process.Drain(t, 30_000)
+	if got := health(t, s); got != http.StatusServiceUnavailable {
+		t.Fatalf("health while draining: %d", got)
+	}
+	// Players in a game keep playing and hear why the server will stop.
+	command(t, s, a[0], "take coin")
+	flush(t, s, a[1])
+	if count(a[1], "draining", "restart") != 1 {
+		t.Fatal("no draining notice")
+	}
+	// Nobody new gets in: no new connections, games or seats.
+	if _, err := client.Dial(s.Context, s.Process.URL); err == nil {
+		t.Fatal("a new connection was accepted while draining")
+	}
+	if _, err := lobby.Sync(s.Context); err == nil {
+		t.Fatal("a connection without a game stayed open while draining")
+	}
+	_, err := a[1].Join(s.Context, invitation)
+	code(t, err, "ALREADY_IN_GAME")
+	select {
+	case <-s.Process.Exited():
+		t.Fatal("server stopped while players were still connected")
+	default:
+	}
+	// Once the last player leaves, the server closes.
+	for _, c := range a {
+		_ = c.Close()
+	}
+	select {
+	case <-s.Process.Exited():
+	case <-time.After(10 * time.Second):
+		t.Fatal("server kept running after every player left")
+	}
+}
+
+func TestDrainGivesUpAfterTimeout(t *testing.T) {
+	s := harness.New(t, "")
+	a, _ := party(t, s, "linger", 1)
+	s.Process.Drain(t, 300)
+	select {
+	case <-s.Process.Exited():
+	case <-time.After(10 * time.Second):
+		t.Fatal("server waited past the drain timeout")
+	}
+	if _, err := a[0].Sync(s.Context); err == nil {
+		t.Fatal("player stayed connected after the server stopped")
 	}
 }
 
@@ -356,49 +395,5 @@ func TestShippingHotelContent(t *testing.T) {
 	command(t, s, a[1], "east")
 	if syncClient(t, s, a[1]).Game.Room.ID != "hidden-room" {
 		t.Fatal("hotel door")
-	}
-}
-
-// A deploy that edits world content must not strand games saved under the old content.
-func TestContentChangeKeepsSavedGamesOnTheirOriginalWorld(t *testing.T) {
-	dir := t.TempDir()
-	files := []string{"world.json", "car.json", "observatory.json"}
-	for _, name := range files {
-		data, err := os.ReadFile(filepath.Join(harness.WorldDirectory(), name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	s := harness.New(t, dir)
-	host, login := s.Client(t, "host")
-	invitation := create(t, s, host).Game.Code
-	command(t, s, host, "start")
-	path := filepath.Join(dir, "observatory.json")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	edited := strings.Replace(string(data), "TEST ATRIUM:", "EDITED ATRIUM:", 1)
-	if edited == string(data) {
-		t.Fatal("fixture text moved")
-	}
-	if err = os.WriteFile(path, []byte(edited), 0600); err != nil {
-		t.Fatal(err)
-	}
-	s.Restart(t, false)
-	restored, _ := s.Client(t, "")
-	v, err := restored.Resume(s.Context, login.Token)
-	v = must(t, v, err)
-	if v.Game.Code != invitation || !strings.Contains(v.Game.Room.Description, "TEST ATRIUM") {
-		t.Fatalf("saved game changed content: %q", v.Game.Room.Description)
-	}
-	fresh, _ := s.Client(t, "fresh")
-	create(t, s, fresh)
-	v = command(t, s, fresh, "start")
-	if !strings.Contains(v.Game.Room.Description, "EDITED ATRIUM") {
-		t.Fatalf("new game used old content: %q", v.Game.Room.Description)
 	}
 }

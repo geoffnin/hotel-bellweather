@@ -21,6 +21,7 @@ type Server struct {
 	mu      sync.Mutex
 	peers   map[*peer]bool
 	closed  bool
+	drain   bool
 	wg      sync.WaitGroup
 }
 type peer struct {
@@ -51,7 +52,7 @@ func New(manager *admission.Manager) *Server {
 }
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	if s.closed || len(s.peers) >= 256 {
+	if s.closed || s.drain || len(s.peers) >= 256 {
 		s.mu.Unlock()
 		http.Error(w, "Server unavailable", http.StatusServiceUnavailable)
 		return
@@ -76,7 +77,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.Close()
 		<-writerDone
 		if err := s.manager.Disconnect(p); err != nil {
-			log.Printf("disconnect checkpoint: %v", err)
+			log.Printf("disconnect: %v", err)
 		}
 		s.mu.Lock()
 		delete(s.peers, p)
@@ -169,6 +170,30 @@ func (p *peer) write() {
 		}
 	}
 }
+
+// Drain refuses new connections and closes the open ones that have no game to finish.
+func (s *Server) Drain() {
+	s.mu.Lock()
+	s.drain = true
+	idle := []*peer{}
+	for p := range s.peers {
+		if !s.manager.Playing(p.id) {
+			idle = append(idle, p)
+		}
+	}
+	s.mu.Unlock()
+	for _, p := range idle {
+		p.Close()
+	}
+}
+
+// Connections counts open connections.
+func (s *Server) Connections() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.peers)
+}
+
 func (s *Server) Close() {
 	s.mu.Lock()
 	s.closed = true

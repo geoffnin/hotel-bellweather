@@ -13,8 +13,9 @@ services:
     # Loopback only, like the production server, where Caddy sits in front.
     ports:
       - "127.0.0.1:3000:3000"
-    volumes:
-      - data:/var/lib/bellweather
+    # A short drain for the playtest; `docker compose stop` waits for it.
+    command: ["-world", "/opt/bellweather/worlds/hotel", "-addr", "0.0.0.0:3000", "-drain", "20s"]
+    stop_grace_period: 30s
 
   client:
     build:
@@ -39,7 +40,6 @@ services:
       - ${GOLANGCI_LINT_CACHE_DIR:-golangci-lint}:/root/.cache/golangci-lint
 
 volumes:
-  data:
   gomod:
   gocache:
   golangci-lint:
