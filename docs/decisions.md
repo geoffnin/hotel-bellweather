@@ -30,6 +30,10 @@ Confirmed by the owner before implementation:
 - **Selected default:** Shouts include the source room and speaker; speech has exactly one world-stream echo. NPC replies are private command-stream messages for this prototype. No partial/muffled speech experiment yet.
 - **Selected default:** 30-second empty-game grace, 24-hour empty-game retention. Server downtime pauses games on restoration. Reconnect restores a current authorized view; full historical transcript replay is deferred.
 
+## 2026-12-09 — Saved games keep their world version
+
+- **Selected:** The database archives each world's canonical content under its fingerprint. On startup, a saved game whose fingerprint differs from the current world loads its archived content instead of stopping the server, so a deploy that edits world JSON no longer fails while saved games exist. New games use the current world. Archived content must hash to its fingerprint and pass current validation; a saved game with no archived copy still stops startup. Unused copies are pruned at startup. The new table is additive and keeps schema version 1, so the previous release can still open the database on rollback.
+
 ## Open / deferred
 
 - Desktop OS/framework, custom rendering, color/size, dialogue presentation experiments, and manual atmosphere/readability playtests.

@@ -26,6 +26,7 @@ type job struct {
 
 // Session is an actor: only its owning goroutine can read/write active state.
 type Session struct {
+	world   *world.World
 	queue   chan job
 	done    chan struct{}
 	stopped chan struct{}
@@ -33,7 +34,7 @@ type Session struct {
 }
 
 func NewSession(w *world.World, initial *State, clock Clock, save func(*State) error, publish func([]Delivery)) *Session {
-	s := &Session{queue: make(chan job, 128), done: make(chan struct{}), stopped: make(chan struct{})}
+	s := &Session{world: w, queue: make(chan job, 128), done: make(chan struct{}), stopped: make(chan struct{})}
 	go func() {
 		defer close(s.stopped)
 		state := initial.Clone()
@@ -92,4 +93,7 @@ func (s *Session) Do(ctx context.Context, op Operation) (any, error) {
 		return nil, protocol.Fail("GAME_CLOSED", "This game is closed.")
 	}
 }
-func (s *Session) Stop() { s.once.Do(func() { close(s.done) }); <-s.stopped }
+
+// World is the content this game runs on, which can be older than the server's current world.
+func (s *Session) World() *world.World { return s.world }
+func (s *Session) Stop()               { s.once.Do(func() { close(s.done) }); <-s.stopped }

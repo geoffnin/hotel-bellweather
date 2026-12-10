@@ -7,6 +7,7 @@ import (
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/tests/client"
 	"hotel-bellweather/tests/harness"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -336,5 +337,49 @@ func TestShippingHotelContent(t *testing.T) {
 	command(t, s, a[1], "east")
 	if syncClient(t, s, a[1]).Game.Room.ID != "hidden-room" {
 		t.Fatal("hotel door")
+	}
+}
+
+// A deploy that edits world content must not strand games saved under the old content.
+func TestContentChangeKeepsSavedGamesOnTheirOriginalWorld(t *testing.T) {
+	dir := t.TempDir()
+	files := []string{"world.json", "car.json", "observatory.json"}
+	for _, name := range files {
+		data, err := os.ReadFile(filepath.Join(harness.WorldDirectory(), name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := harness.New(t, dir)
+	host, login := s.Client(t, "host")
+	invitation := create(t, s, host).Game.Code
+	command(t, s, host, "start")
+	path := filepath.Join(dir, "observatory.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(data), "TEST ATRIUM:", "EDITED ATRIUM:", 1)
+	if edited == string(data) {
+		t.Fatal("fixture text moved")
+	}
+	if err = os.WriteFile(path, []byte(edited), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s.Restart(t, false)
+	restored, _ := s.Client(t, "")
+	v, err := restored.Resume(s.Context, login.Token)
+	v = must(t, v, err)
+	if v.Game.Code != invitation || !strings.Contains(v.Game.Room.Description, "TEST ATRIUM") {
+		t.Fatalf("saved game changed content: %q", v.Game.Room.Description)
+	}
+	fresh, _ := s.Client(t, "fresh")
+	create(t, s, fresh)
+	v = command(t, s, fresh, "start")
+	if !strings.Contains(v.Game.Room.Description, "EDITED ATRIUM") {
+		t.Fatalf("new game used old content: %q", v.Game.Room.Description)
 	}
 }

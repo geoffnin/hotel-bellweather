@@ -159,9 +159,40 @@ func Load(directory string) (*World, error) {
 	if err := w.validate(); err != nil {
 		return nil, err
 	}
-	encoded, _ := json.Marshal(w)
-	digest := sha256.Sum256(encoded)
-	w.Fingerprint = hex.EncodeToString(digest[:])
+	encoded, err := w.Content()
+	if err != nil {
+		return nil, err
+	}
+	w.Fingerprint = fingerprint(encoded)
+	return w, nil
+}
+func fingerprint(content []byte) string {
+	digest := sha256.Sum256(content)
+	return hex.EncodeToString(digest[:])
+}
+
+// Content returns the canonical encoding that the fingerprint hashes. Saved games keep a copy
+// so they can finish on the content they started with after the world directory changes.
+func (w *World) Content() ([]byte, error) {
+	c := *w
+	c.Fingerprint = ""
+	return json.Marshal(&c)
+}
+
+// Decode restores archived content. The bytes must hash to the fingerprint they were stored
+// under, and the content must still pass validation under the current engine.
+func Decode(want string, content []byte) (*World, error) {
+	if fingerprint(content) != want {
+		return nil, fmt.Errorf("archived world %s does not match its fingerprint", want)
+	}
+	w := &World{}
+	if err := json.Unmarshal(content, w); err != nil {
+		return nil, fmt.Errorf("archived world %s: %w", want, err)
+	}
+	if err := w.validate(); err != nil {
+		return nil, fmt.Errorf("archived world %s: %w", want, err)
+	}
+	w.Fingerprint = want
 	return w, nil
 }
 func (w *World) validate() error {
