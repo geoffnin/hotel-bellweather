@@ -35,6 +35,8 @@ FROM scratch AS bin
 COPY --from=build /out/ /
 
 FROM debian:bookworm-slim AS client
+# Root certificates, so `-url wss://YOUR_DOMAIN/ws` works against the Droplet.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/headless /usr/local/bin/headless
 USER 65532:65532
 # Later flags win, so `-url` can still be overridden.
