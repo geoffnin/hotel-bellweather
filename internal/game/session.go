@@ -21,8 +21,21 @@ type result struct {
 type job struct {
 	ctx   context.Context
 	op    Operation
+	save  saveMode
 	reply chan result
 }
+
+// SaveMS is how often a changed game is saved while it is running. Moves change only
+// memory; a crash can lose up to this much play, while a graceful shutdown loses none.
+const SaveMS int64 = 30_000
+
+type saveMode int
+
+const (
+	saveLater saveMode = iota // Mark the game changed; a later checkpoint saves it.
+	saveIfDue                 // Save if the game changed and SaveMS has passed since the last save.
+	saveNow                   // Save if the game changed, before replying or publishing.
+)
 
 // Session is an actor: only its owning goroutine can read/write active state.
 type Session struct {
@@ -37,6 +50,9 @@ func NewSession(w *world.World, initial *State, clock Clock, save func(*State) e
 	go func() {
 		defer close(s.stopped)
 		state := initial.Clone()
+		// The initial state is already in storage, or is re-derived on restore.
+		dirty := false
+		savedAt := clock.Now().UnixMilli()
 		for {
 			select {
 			case <-s.done:
@@ -50,11 +66,16 @@ func NewSession(w *world.World, initial *State, clock Clock, save func(*State) e
 				now := clock.Now().UnixMilli()
 				out, changed := Advance(w, candidate, now)
 				value, events, mutated, err := j.op(candidate, now)
-				if err == nil && (changed || mutated) {
-					err = save(candidate)
+				pending := dirty || changed || mutated
+				if err == nil && pending && (j.save == saveNow || j.save == saveIfDue && now-savedAt >= SaveMS) {
+					// A failed save discards this job's changes, as before; earlier unsaved
+					// changes stay in memory and are retried by the next checkpoint.
+					if err = save(candidate); err == nil {
+						pending, savedAt = false, now
+					}
 				}
 				if err == nil {
-					state = candidate
+					state, dirty = candidate, pending
 					publish(append(out, events...))
 				}
 				j.reply <- result{value, err}
@@ -63,8 +84,25 @@ func NewSession(w *world.World, initial *State, clock Clock, save func(*State) e
 	}()
 	return s
 }
+
+// Do runs op and keeps any change in memory until the next checkpoint.
 func (s *Session) Do(ctx context.Context, op Operation) (any, error) {
-	j := job{ctx, op, make(chan result, 1)}
+	return s.run(ctx, op, saveLater)
+}
+
+// DoAndSave runs op and saves the game, with any earlier unsaved changes, before replying.
+// Use it for admission, departures, and shutdown, where losing the change matters.
+func (s *Session) DoAndSave(ctx context.Context, op Operation) (any, error) {
+	return s.run(ctx, op, saveNow)
+}
+
+// DoAndCheckpoint runs op and saves the game if it changed and SaveMS has passed since
+// the last save. The server's periodic tick uses it.
+func (s *Session) DoAndCheckpoint(ctx context.Context, op Operation) (any, error) {
+	return s.run(ctx, op, saveIfDue)
+}
+func (s *Session) run(ctx context.Context, op Operation, save saveMode) (any, error) {
+	j := job{ctx, op, save, make(chan result, 1)}
 	select {
 	case <-s.done:
 		return nil, protocol.Fail("GAME_CLOSED", "This game is closed.")
