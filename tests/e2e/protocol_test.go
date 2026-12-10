@@ -13,10 +13,11 @@ import (
 
 func TestMalformedMessagesCompatibilityAndRequestCorrelation(t *testing.T) {
 	s := harness.New(t, "")
-	conn, _, err := websocket.DefaultDialer.Dial(s.Process.URL, nil)
+	conn, resp, err := websocket.DefaultDialer.Dial(s.Process.URL, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	resp.Body.Close()
 	defer conn.Close()
 	requestOn := func(conn *websocket.Conn, payload string, kind int) protocol.Message {
 		t.Helper()
@@ -62,10 +63,11 @@ func TestMalformedMessagesCompatibilityAndRequestCorrelation(t *testing.T) {
 	// Unknown actor fields cannot override connection-owned identity or host authority.
 	a, invite := party(t, s, "other", 1)
 	host := syncClient(t, s, a[0])
-	other, _, err := websocket.DefaultDialer.Dial(s.Process.URL, nil)
+	other, resp, err := websocket.DefaultDialer.Dial(s.Process.URL, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	resp.Body.Close()
 	defer other.Close()
 	if m := requestOn(other, `{"id":"1","op":"login","version":1,"name":"Passenger"}`, websocket.TextMessage); !m.OK {
 		t.Fatal(m)

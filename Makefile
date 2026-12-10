@@ -24,5 +24,5 @@ client: ## Start a playtest client: make client NAME=Driver
 shell: ## Open a shell in the dev container
 	$(DEV) bash
 
-clean: ## Stop containers and delete the playtest database and caches
+clean: ## Stop containers and delete caches
 	$(COMPOSE) down --volumes

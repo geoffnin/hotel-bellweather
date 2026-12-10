@@ -1,26 +1,30 @@
-// Package app composes the loader, persistence, admission, and transport.
+// Package app composes the loader, admission, and transport. Nothing is stored: games and
+// identities live in memory, so a restart ends them. Drain lets players finish first.
 package app
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"hotel-bellweather/internal/admission"
 	"hotel-bellweather/internal/game"
-	"hotel-bellweather/internal/storage/sqlite"
 	"hotel-bellweather/internal/transport/websocket"
 	"hotel-bellweather/internal/world"
 	"log"
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 type Config struct {
-	WorldDirectory, Database, Address string
-	Clock                             game.Clock
-	DisableTicker                     bool
+	WorldDirectory, Address string
+	// ReconnectPath, if set, is where players who drop during a drain should reconnect
+	// (a path on the same host, e.g. one a proxy routes to this server even while it
+	// fails health checks). It's sent in the draining event.
+	ReconnectPath string
+	Clock         game.Clock
+	DisableTicker bool
 }
 type Server struct {
 	URL       string
@@ -28,11 +32,10 @@ type Server struct {
 	http      *http.Server
 	transport *websocket.Server
 	manager   *admission.Manager
-	store     *sqlite.Store
+	draining  atomic.Bool
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
 	once      sync.Once
-	closeErr  error
 }
 
 func Start(config Config) (*Server, error) {
@@ -43,33 +46,29 @@ func Start(config Config) (*Server, error) {
 	if config.Address == "" {
 		config.Address = "127.0.0.1:3000"
 	}
-	// Bind before restoring games: a launch that cannot serve must never write snapshots.
 	listener, err := net.Listen("tcp", config.Address)
 	if err != nil {
-		return nil, err
-	}
-	store, err := sqlite.Open(config.Database)
-	if err != nil {
-		listener.Close()
 		return nil, err
 	}
 	if config.Clock == nil {
 		config.Clock = game.RealClock{}
 	}
-	manager, err := admission.New(w, store, config.Clock)
-	if err != nil {
-		listener.Close()
-		store.Close()
-		return nil, err
-	}
+	manager := admission.New(w, config.Clock)
+	manager.ReconnectPath = config.ReconnectPath
 	transport := websocket.New(manager)
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, store: store, cancel: cancel}
+	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel}
 	mux := http.NewServeMux()
 	mux.Handle("/ws", transport)
 	mux.HandleFunc("GET /health", func(wr http.ResponseWriter, r *http.Request) {
 		wr.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(wr).Encode(map[string]string{"status": "ok", "world": w.Name})
+		status := "ok"
+		if s.draining.Load() {
+			// A load balancer or deploy script can stop routing new players here.
+			status = "draining"
+			wr.WriteHeader(http.StatusServiceUnavailable)
+		}
+		_ = json.NewEncoder(wr).Encode(map[string]string{"status": status, "world": w.Name})
 	})
 	s.http = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	s.wg.Add(1)
@@ -91,7 +90,7 @@ func Start(config Config) (*Server, error) {
 					return
 				case <-ticker.C:
 					if err := manager.Tick(ctx); err != nil && ctx.Err() == nil {
-						log.Printf("clock checkpoint: %v", err)
+						log.Printf("clock tick: %v", err)
 					}
 				}
 			}
@@ -100,15 +99,48 @@ func Start(config Config) (*Server, error) {
 	return s, nil
 }
 
+// Drain refuses new players and new games, then waits until every connected player has
+// left or ctx ends, whichever comes first. Players are told ctx's deadline. Call Close
+// afterwards.
+func (s *Server) Drain(ctx context.Context) error {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(24 * time.Hour)
+	}
+	s.BeginDrain(deadline)
+	poll := time.NewTicker(250 * time.Millisecond)
+	defer poll.Stop()
+	for s.transport.Connections() > 0 {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-poll.C:
+		}
+	}
+	return nil
+}
+
+// BeginDrain refuses new players and games without waiting, telling seated players the
+// server stops at deadline. Drain calls it; later calls change nothing.
+func (s *Server) BeginDrain(deadline time.Time) {
+	s.draining.Store(true)
+	s.manager.Drain(deadline)
+	s.transport.Drain()
+}
+
+// Connections counts open player connections.
+func (s *Server) Connections() int { return s.transport.Connections() }
+
 // Tick is an in-process scheduling hook, not a public network operation.
 func (s *Server) Tick(ctx context.Context) error { return s.manager.Tick(ctx) }
-func (s *Server) Close() error {
+
+// Close disconnects everyone at once and ends every game.
+func (s *Server) Close() {
 	s.once.Do(func() {
 		s.cancel()
 		_ = s.http.Close()
 		s.transport.Close()
 		s.wg.Wait()
-		s.closeErr = errors.Join(s.manager.Close(), s.store.Close())
+		s.manager.Close()
 	})
-	return s.closeErr
 }

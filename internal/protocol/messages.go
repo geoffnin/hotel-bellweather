@@ -38,6 +38,11 @@ type Message struct {
 	Kind   string `json:"kind,omitempty"`
 	Text   string `json:"text,omitempty"`
 	Game   string `json:"game,omitempty"`
+	// Deadline is when a draining server stops, in Unix milliseconds (draining events only).
+	Deadline int64 `json:"deadline,omitempty"`
+	// Reconnect is the path on the same host to use for a new connection after a drop
+	// while draining (draining events only; absent means the usual /ws).
+	Reconnect string `json:"reconnect,omitempty"`
 }
 type PlayerView struct {
 	ID        string `json:"id"`
