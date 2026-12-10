@@ -6,12 +6,12 @@ Hotel Bellweather is a multiplayer text adventure. This milestone delivers the G
 
 ## Local playtest
 
-Install Go 1.24 or newer and a C compiler for the SQLite driver. From the repository root, run the server and two clients in separate terminals.
+Builds, tests, and the playtest all run in Docker, so you only need Docker with Compose. From the repository root, run the server and two clients in separate terminals. The server listens on `127.0.0.1:3000` and keeps its SQLite database in a Docker volume, which `make clean` deletes.
 
 ```sh
-go run ./cmd/server -world ./worlds/hotel
-go run ./tests/cmd/headless -name Driver
-go run ./tests/cmd/headless -name Passenger
+make server
+make client NAME=Driver
+make client NAME=Passenger
 ```
 
 1. The driver enters `/create` and shares the invite code. The passenger enters `/join CODE`.
@@ -44,8 +44,10 @@ Each game's goroutine processes commands in order. It applies the rules to a can
 | Unit | `go test ./internal/game ./internal/protocol` | Command grammar, seating, authority, speech, clock boundaries, and request validation |
 | Component | `go test ./internal/world ./internal/lobby ./internal/storage/sqlite` | World validation, login and reconnect, pause and expiry, and SQLite snapshots |
 | End to end | `go test ./tests/e2e` | Separate server process and real WebSocket clients, multiple parties, car and hotel flows, speech and event isolation, item contention, chimes, and crash recovery |
-| All with race detection | `go test -race ./...` | All automated suites |
-| Lint | `golangci-lint run` | Static analysis and formatting rules in `.golangci.yml`; CI uses golangci-lint v2.16.0 |
+| All with race detection | `make test` | All automated suites |
+| Lint | `make lint` | Static analysis and formatting rules in `.golangci.yml`, with the golangci-lint version pinned in the `Dockerfile` |
+
+These commands run in the dev container, the same one CI uses. Run any other command there with `docker compose run --rm dev`, for example `docker compose run --rm dev go test ./internal/game`, or open a shell with `make shell`. `make build` writes Linux server and client binaries to `bin/`.
 
 The end-to-end suite points the server at `tests/worlds/observatory` and uses a fresh temporary SQLite database for each scenario. A private subprocess pipe advances the clock. A smoke test also runs the authored hotel. Desktop rendering, chime presentation, and dialogue presentation still need desktop playtests.
 
