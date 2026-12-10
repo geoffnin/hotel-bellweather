@@ -26,7 +26,7 @@ Confirmed by the owner before implementation:
 
 - **Superseded:** TypeScript on Node.js 24 was the initial implementation choice. Replaced by the owner's Go/JSON decision below before completing the milestone.
 - **Selected:** A directory with a `world.json` entry point, referencing separate car and hotel JSON files. Validate references at startup and fingerprint content so incompatible saved games cannot silently load under changed content.
-- **Selected:** Save complete game snapshots transactionally after mutations, before publishing observations. Store hashed reconnect tokens; memory serves reads. SQLite is local to one process, not shared across Droplets.
+- **Superseded** by [2026-12-10 — Batched game saves](#2026-12-10--batched-game-saves): Save complete game snapshots transactionally after mutations, before publishing observations. Store hashed reconnect tokens; memory serves reads. SQLite is local to one process, not shared across Droplets.
 - **Selected default:** Shouts include the source room and speaker; speech has exactly one world-stream echo. NPC replies are private command-stream messages for this prototype. No partial/muffled speech experiment yet.
 - **Selected default:** 30-second empty-game grace, 24-hour empty-game retention. Server downtime pauses games on restoration. Reconnect restores a current authorized view; full historical transcript replay is deferred.
 
@@ -40,7 +40,7 @@ Confirmed by the owner before implementation:
 ## 2026-12-09 — Approved Go implementation and protocol
 
 - **Approved:** Go server and headless client; JSON over WebSockets. This replaces the TypeScript scaffold and the proposed protobuf/C# integration. A future Godot client can use its native JSON and WebSocket APIs.
-- **Approved:** One owning goroutine and bounded command queue per game. Infrastructure is separated from game rules and immutable content definitions. Changes are persisted before observations are published; read-only commands need no snapshot write.
+- **Approved:** One owning goroutine and bounded command queue per game. Infrastructure is separated from game rules and immutable content definitions. Changes are persisted before observations are published; read-only commands need no snapshot write. (Persistence timing superseded by [2026-12-10 — Batched game saves](#2026-12-10--batched-game-saves).)
 - **Selected:** Typed Go protocol envelopes, additive optional JSON fields, protocol-major negotiation, explicit errors, and private reconnect tokens. Unknown fields are tolerated; identity is always taken from the authenticated connection.
 - **Selected:** Gorilla WebSocket and mattn/go-sqlite3. SQLite uses WAL, FULL synchronous commits, and one database connection. Building requires CGO/a C compiler; deployment is a compiled executable with no Node runtime.
 - **Selected:** Request IDs correlate replies. Clients never automatically retry a timed-out mutation. Resume returns an authorized current view, not historical transcript replay.
@@ -49,3 +49,8 @@ Confirmed by the owner before implementation:
 ## 2026-12-10 — Removed the lobby directory
 
 - **Approved:** After login the only options are Start Game (protocol `create`, which returns an invite code) and Join Game with an invite code (protocol `join`). There is no party directory, public lobby list, or open/closed setting, and none is planned for now. The server's `internal/lobby` package is renamed `internal/admission` to match. This supersedes the deferred public lobby list and discovery controls.
+
+## 2026-12-10 — Batched game saves
+
+- **Approved:** Game state lives in memory, and moves are published without waiting on storage. Each game is saved as a complete snapshot at most every 30 seconds while it has unsaved changes (`game.SaveMS`, checked by the server's one-second tick), and at once when a game is created, a player joins or leaves, and on graceful shutdown. A crash can lose up to about 30 seconds of a game's play; a deploy or restart loses none. This cuts writes to roughly one per active game every 30 seconds, which keeps a hosted database such as Firestore within its free tier, and keeps storage latency out of every move.
+- A save that fails discards only the change that triggered it, and nothing from that change is published. Earlier unsaved changes stay in memory and the next checkpoint retries them.

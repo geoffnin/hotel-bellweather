@@ -7,6 +7,7 @@ import (
 	"hotel-bellweather/internal/world"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -200,7 +201,7 @@ func TestFailedSaveDoesNotPublishOrMutate(t *testing.T) {
 	saves := 0
 	actor := NewSession(w, s, fixedClock{}, func(*State) error { saves++; return errors.New("disk full") }, func(out []Delivery) { delivered += len(out) })
 	defer actor.Stop()
-	_, err := actor.Do(context.Background(), func(candidate *State, now int64) (any, []Delivery, bool, error) {
+	_, err := actor.DoAndSave(context.Background(), func(candidate *State, now int64) (any, []Delivery, bool, error) {
 		out, changed, err := Apply(w, candidate, "a", "take coin", now)
 		return nil, out, changed, err
 	})
@@ -227,5 +228,49 @@ func TestExactItemIDWinsOverDisplayName(t *testing.T) {
 	apply(t, w, s, "a", "drop key", 0)
 	if s.Locations["key"] != "car" || s.Locations["a-key"] != "player:a" {
 		t.Fatal("drop by ID should drop the item with that ID")
+	}
+}
+
+type stepClock struct{ ms atomic.Int64 }
+
+func (c *stepClock) Now() time.Time { return time.UnixMilli(c.ms.Load()) }
+func TestSessionBatchesSaves(t *testing.T) {
+	w, s := party(t)
+	apply(t, w, s, "a", "start", 0)
+	clock := &stepClock{}
+	saved := []*State{}
+	actor := NewSession(w, s, clock, func(s *State) error { saved = append(saved, s.Clone()); return nil }, func([]Delivery) {})
+	defer actor.Stop()
+	move := func(text string) Operation {
+		return func(candidate *State, now int64) (any, []Delivery, bool, error) {
+			out, changed, err := Apply(w, candidate, "a", text, now)
+			return nil, out, changed, err
+		}
+	}
+	idle := func(*State, int64) (any, []Delivery, bool, error) { return nil, nil, false, nil }
+	ctx := context.Background()
+	mustDo := func(f func(context.Context, Operation) (any, error), op Operation, saves int) {
+		t.Helper()
+		if _, err := f(ctx, op); err != nil {
+			t.Fatal(err)
+		}
+		if len(saved) != saves {
+			t.Fatalf("%d saves, want %d", len(saved), saves)
+		}
+	}
+	mustDo(actor.Do, move("take coin"), 0)
+	mustDo(actor.DoAndCheckpoint, idle, 0) // Changed, but not due yet.
+	clock.ms.Store(SaveMS)
+	mustDo(actor.DoAndCheckpoint, idle, 1)
+	if saved[0].Locations["coin"] != "player:a" {
+		t.Fatal("checkpoint missed the batched move")
+	}
+	clock.ms.Store(3 * SaveMS)
+	mustDo(actor.DoAndCheckpoint, idle, 1) // Due, but nothing changed.
+	mustDo(actor.DoAndSave, idle, 1)
+	mustDo(actor.Do, move("drop coin"), 1)
+	mustDo(actor.DoAndSave, idle, 2)
+	if saved[1].Locations["coin"] == "player:a" {
+		t.Fatal("save-now missed the batched move")
 	}
 }

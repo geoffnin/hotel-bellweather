@@ -271,7 +271,8 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		if session == nil {
 			return protocol.SessionView{}, protocol.Fail("NO_GAME", "No game has that code.")
 		}
-		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
+		// A join is saved at once: the seat and the identity's game link must survive a crash.
+		value, err := session.DoAndSave(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
 			if err := s.Add(c.identity.ID, c.identity.Name); err != nil {
 				return nil, nil, false, err
 			}
@@ -304,7 +305,8 @@ func (m *Manager) Disconnect(peer Peer) error {
 	if session == nil {
 		return nil
 	}
-	_, err := session.Do(context.Background(), func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
+	// Leaving saves at once, along with any moves since the last checkpoint.
+	_, err := session.DoAndSave(context.Background(), func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
 		p := s.Player(c.identity.ID)
 		if p != nil {
 			p.Connected = false
@@ -335,7 +337,8 @@ func (m *Manager) Tick(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return errors.Join(failures, ctx.Err())
 		}
-		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
+		// The tick is the periodic checkpoint: it saves games changed more than SaveMS ago.
+		value, err := session.DoAndCheckpoint(ctx, func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
 			// Recover presence after a transient failure to save a disconnect.
 			m.mu.RLock()
 			occupied := false
@@ -391,7 +394,8 @@ func (m *Manager) Close() error {
 	}
 	var failures error
 	for _, session := range sessions {
-		_, err := session.Do(context.Background(), func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
+		// Shutdown saves every game, so a deploy or restart loses no moves.
+		_, err := session.DoAndSave(context.Background(), func(s *game.State, now int64) (any, []game.Delivery, bool, error) {
 			for i := range s.Players {
 				s.Players[i].Connected = false
 			}

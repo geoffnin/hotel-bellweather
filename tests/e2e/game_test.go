@@ -298,6 +298,9 @@ func TestReconnectReplacementAndCrashRecovery(t *testing.T) {
 	if len(syncClient(t, s, replacement).Game.Players) != 2 {
 		t.Fatal("duplicate player")
 	}
+	// Moves live in memory until the periodic checkpoint; a crash loses only what came after it.
+	s.Process.Advance(t, game.SaveMS)
+	command(t, s, guest, "east")
 	s.Restart(t, true)
 	restored, _ := s.Client(t, "")
 	v, err = restored.Resume(s.Context, login.Token)
@@ -309,7 +312,7 @@ func TestReconnectReplacementAndCrashRecovery(t *testing.T) {
 	gv, err := restoredGuest.Resume(s.Context, guestLogin.Token)
 	gv = must(t, gv, err)
 	if gv.Game.Room.ID != "gallery" || !strings.Contains(gv.Game.Room.Description, "TEST REVEALED") {
-		t.Fatal("guest/event recovery")
+		t.Fatal("guest/event recovery: the move after the checkpoint should be lost", gv.Game.Room.ID)
 	}
 	command(t, s, restoredGuest, "east")
 	_, err = restoredGuest.Command(s.Context, "start")
@@ -317,6 +320,22 @@ func TestReconnectReplacementAndCrashRecovery(t *testing.T) {
 	bad, _ := s.Client(t, "")
 	_, err = bad.Resume(s.Context, strings.Repeat("0", 64))
 	code(t, err, "INVALID_TOKEN")
+}
+
+func TestGracefulRestartKeepsUnsavedMoves(t *testing.T) {
+	s := harness.New(t, "")
+	host, login := s.Client(t, "host")
+	create(t, s, host)
+	command(t, s, host, "start")
+	command(t, s, host, "take coin")
+	// No checkpoint has run; a graceful stop must still save the move.
+	s.Restart(t, false)
+	restored, _ := s.Client(t, "")
+	v, err := restored.Resume(s.Context, login.Token)
+	v = must(t, v, err)
+	if v.Game.Phase != "hotel" || len(v.Game.Inventory) != 1 {
+		t.Fatal("graceful restart lost moves", v.Game.Phase, len(v.Game.Inventory))
+	}
 }
 
 func TestShippingHotelContent(t *testing.T) {

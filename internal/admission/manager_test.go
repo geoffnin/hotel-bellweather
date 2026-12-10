@@ -294,3 +294,60 @@ func TestStartAndJoinAreTheOnlyWaysIntoAGame(t *testing.T) {
 		t.Fatalf("Join Game did not seat the guest: %+v", joined.Game)
 	}
 }
+func TestMovesSaveOnCheckpointAndLeave(t *testing.T) {
+	w, err := world.Load("../../tests/worlds/observatory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	c := &clock{}
+	m, err := New(w, db, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	saved := func() *game.State {
+		t.Helper()
+		states, err := db.Load()
+		if err != nil || len(states) != 1 {
+			t.Fatal(err, len(states))
+		}
+		return states[0]
+	}
+	a, b := &testPeer{id: "a"}, &testPeer{id: "b"}
+	alice := handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"}).PlayerID
+	code := handle(t, m, a, protocol.Request{Op: "create"}).Game.Code
+	handle(t, m, b, protocol.Request{Op: "login", Name: "Bob"})
+	handle(t, m, b, protocol.Request{Op: "join", Code: code})
+	if len(saved().Players) != 2 {
+		t.Fatal("join was not saved at once")
+	}
+	handle(t, m, a, protocol.Request{Op: "command", Text: "start"})
+	if saved().Phase != "car" {
+		t.Fatal("a move was saved before the checkpoint")
+	}
+	if err = m.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if saved().Phase != "car" {
+		t.Fatal("checkpoint saved before it was due")
+	}
+	c.ms.Add(game.SaveMS)
+	if err = m.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if saved().Phase != "hotel" {
+		t.Fatal("checkpoint did not save the move")
+	}
+	handle(t, m, a, protocol.Request{Op: "command", Text: "take coin"})
+	if err = m.Disconnect(a); err != nil {
+		t.Fatal(err)
+	}
+	if saved().Locations["coin"] != "player:"+alice {
+		t.Fatal("leaving did not save the move")
+	}
+}
