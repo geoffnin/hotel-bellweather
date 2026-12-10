@@ -1,0 +1,34 @@
+version: "2"
+
+run:
+  # Lint test files too: tests/ holds the E2E harness and client.
+  tests: true
+
+linters:
+  # "standard" = errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gocritic
+    - misspell
+    - nolintlint
+    - unconvert
+  settings:
+    misspell:
+      # The project name is spelled "Bellweather" on purpose.
+      ignore-rules:
+        - bellweather
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    # Allow unchecked Close/Flush/print errors, which are idiomatic
+    # in defers and cleanup paths.
+    presets:
+      - std-error-handling
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

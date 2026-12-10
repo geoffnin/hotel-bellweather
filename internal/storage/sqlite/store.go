@@ -4,12 +4,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	_ "github.com/mattn/go-sqlite3"
 	"hotel-bellweather/internal/game"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+
+	_ "github.com/mattn/go-sqlite3"
 )
 
 type Identity struct{ ID, Name, TokenHash, GameCode string }
@@ -132,7 +133,7 @@ func (s *Store) Save(state *game.State) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // No-op after a successful Commit.
 	if _, err = tx.Exec("INSERT INTO games VALUES(?,?) ON CONFLICT(code) DO UPDATE SET snapshot=excluded.snapshot", state.Code, data); err != nil {
 		return err
 	}
@@ -148,7 +149,7 @@ func (s *Store) Delete(code string) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // No-op after a successful Commit.
 	if _, err = tx.Exec("UPDATE identities SET game_code='' WHERE game_code=?", code); err != nil {
 		return err
 	}

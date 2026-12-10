@@ -2,12 +2,13 @@ package e2e
 
 import (
 	"encoding/json"
-	"github.com/gorilla/websocket"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/tests/harness"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 func TestMalformedMessagesCompatibilityAndRequestCorrelation(t *testing.T) {
