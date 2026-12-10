@@ -1,0 +1,46 @@
+# Decisions
+
+Record date, status, rationale, and replacements here. Dates use the owner's timezone.
+
+## 2026-12-09 — Approved scope and architecture
+
+- **Approved:** Build the server and a headless client first. The eventual custom-rendered desktop client remains the product direction, but desktop UI, OS selection, packaging, and visual dialogue comparisons are deferred. This supersedes the handoff's desktop-first delivery sequence.
+- **Approved:** One always-on DigitalOcean Droplet, one authoritative server process hosting isolated four-player games, WebSockets (TLS via a reverse proxy in deployment), SQLite when persistence is needed. Simplicity and predictable costs outweigh Fargate/Spot orchestration.
+- **Approved:** Temporary display names, private invite codes, host in the driver's seat, three passenger seats; no public discovery or account system. Each lobby becomes its own hotel.
+- **Approved:** Separate command and world streams. Server owns seating, room membership, objects, observation recipients, and the clock. Ordinary speech stays in a room; shouts pass only one sound-carrying exit.
+- **Approved:** Sandbox exploration, an atmospheric five-minute clock, no victory/defeat or timed threats yet. Later scenarios remain future work.
+- **Approved:** End-to-end tests launch a real server pointed at their own world directory. Headless clients log in, create/join games, and validate interactions across multiple players and multiple parties.
+
+Source: [original specification](mud-game-spec.md), and the owner's architecture and implementation instructions in this conversation.
+
+## 2026-12-09 — Approved first gameplay choices
+
+Confirmed by the owner before implementation:
+
+- Solo starts; new players may join only before departure. Disconnected players retain seats and reconnect with private tokens. Original host retains start authority.
+- Clock starts on hotel arrival. Empty games pause after a short reconnect grace period; resumed games retain elapsed game time. No host migration initially.
+- Reception bell reveals a hallway door once per game. A fresh game resets the event.
+- Authored `talk clerk` / topic-command dialogue provides a clue. Desktop presentation experiments follow later.
+
+## 2026-12-09 — Implementation choices
+
+- **Superseded:** TypeScript on Node.js 24 was the initial implementation choice. Replaced by the owner's Go/JSON decision below before completing the milestone.
+- **Selected:** A directory with a `world.json` entry point, referencing separate car and hotel JSON files. Validate references at startup and fingerprint content so incompatible saved games cannot silently load under changed content.
+- **Selected:** Save complete game snapshots transactionally after mutations, before publishing observations. Store hashed reconnect tokens; memory serves reads. SQLite is local to one process, not shared across Droplets.
+- **Selected default:** Shouts include the source room and speaker; speech has exactly one world-stream echo. NPC replies are private command-stream messages for this prototype. No partial/muffled speech experiment yet.
+- **Selected default:** 30-second empty-game grace, 24-hour empty-game retention. Server downtime pauses games on restoration. Reconnect restores a current authorized view; full historical transcript replay is deferred.
+
+## Open / deferred
+
+- Desktop OS/framework, custom rendering, color/size, dialogue presentation experiments, and manual atmosphere/readability playtests.
+- Persistent accounts, public lobbies, host migration, in-progress admission, scenario endings and threats.
+- Droplet region/size/domain and actual deployment. Deployment configuration will be supplied, but provisioning is outside this milestone.
+
+## 2026-12-09 — Approved Go implementation and protocol
+
+- **Approved:** Go server and headless client; JSON over WebSockets. This replaces the TypeScript scaffold and the proposed protobuf/C# integration. A future Godot client can use its native JSON and WebSocket APIs.
+- **Approved:** One owning goroutine and bounded command queue per game. Infrastructure is separated from game rules and immutable content definitions. Changes are persisted before observations are published; read-only commands need no snapshot write.
+- **Selected:** Typed Go protocol envelopes, additive optional JSON fields, protocol-major negotiation, explicit errors, and private reconnect tokens. Unknown fields are tolerated; identity is always taken from the authenticated connection.
+- **Selected:** Gorilla WebSocket and mattn/go-sqlite3. SQLite uses WAL, FULL synchronous commits, and one database connection. Building requires CGO/a C compiler; deployment is a compiled executable with no Node runtime.
+- **Selected:** Request IDs correlate replies. Clients never automatically retry a timed-out mutation. Resume returns an authorized current view, not historical transcript replay.
+- **Selected:** Unit tests beside the engine; component tests beside loader/storage/lobby; E2E tests run the server in a separate process with real WebSockets and a test-owned world directory. Clock control uses a private test-process pipe, not the public protocol.

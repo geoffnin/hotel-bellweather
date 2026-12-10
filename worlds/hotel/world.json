@@ -1,0 +1,13 @@
+{
+  "name": "Hotel Bellweather",
+  "car": "shared/car.json",
+  "hotel": "hotel.json",
+  "entry": "foyer",
+  "arrival": [
+    "Rain thickens against the windshield. Pine trees slip past in the dark.",
+    "LAST EXIT: LODGING, FOOD, GAS. You leave the highway for a winding road.",
+    "Beyond the next bend, the HOTEL BELLWEATHER sign glows through the rain.",
+    "The car stops beneath the awning. You step inside together."
+  ],
+  "clock": { "room": "foyer", "near": "The grandfather clock chimes.", "far": "A faint chime carries through the walls." }
+}

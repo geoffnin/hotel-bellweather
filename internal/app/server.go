@@ -1,0 +1,113 @@
+// Package app composes the loader, persistence, session directory, and transport.
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"hotel-bellweather/internal/game"
+	"hotel-bellweather/internal/lobby"
+	"hotel-bellweather/internal/storage/sqlite"
+	"hotel-bellweather/internal/transport/websocket"
+	"hotel-bellweather/internal/world"
+	"log"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+)
+
+type Config struct {
+	WorldDirectory, Database, Address string
+	Clock                             game.Clock
+	DisableTicker                     bool
+}
+type Server struct {
+	URL       string
+	WorldName string
+	http      *http.Server
+	transport *websocket.Server
+	manager   *lobby.Manager
+	store     *sqlite.Store
+	cancel    context.CancelFunc
+	wg        sync.WaitGroup
+	once      sync.Once
+	closeErr  error
+}
+
+func Start(config Config) (*Server, error) {
+	w, err := world.Load(config.WorldDirectory)
+	if err != nil {
+		return nil, err
+	}
+	store, err := sqlite.Open(config.Database)
+	if err != nil {
+		return nil, err
+	}
+	if config.Clock == nil {
+		config.Clock = game.RealClock{}
+	}
+	manager, err := lobby.New(w, store, config.Clock)
+	if err != nil {
+		store.Close()
+		return nil, err
+	}
+	transport := websocket.New(manager)
+	if config.Address == "" {
+		config.Address = "127.0.0.1:3000"
+	}
+	listener, err := net.Listen("tcp", config.Address)
+	if err != nil {
+		manager.Close()
+		store.Close()
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, store: store, cancel: cancel}
+	mux := http.NewServeMux()
+	mux.Handle("/ws", transport)
+	mux.HandleFunc("GET /health", func(wr http.ResponseWriter, r *http.Request) {
+		wr.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(wr).Encode(map[string]string{"status": "ok", "world": w.Name})
+	})
+	s.http = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		if err := s.http.Serve(listener); err != nil && err != http.ErrServerClosed {
+			log.Printf("HTTP listener: %v", err)
+		}
+	}()
+	if !config.DisableTicker {
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			ticker := time.NewTicker(time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if err := manager.Tick(ctx); err != nil && ctx.Err() == nil {
+						log.Printf("clock checkpoint: %v", err)
+					}
+				}
+			}
+		}()
+	}
+	return s, nil
+}
+
+// Tick is an in-process scheduling hook, not a public network operation.
+func (s *Server) Tick(ctx context.Context) error { return s.manager.Tick(ctx) }
+func (s *Server) Close() error {
+	s.once.Do(func() {
+		s.cancel()
+		_ = s.http.Close()
+		s.transport.Close()
+		s.wg.Wait()
+		s.closeErr = errors.Join(s.manager.Close(), s.store.Close())
+	})
+	return s.closeErr
+}
