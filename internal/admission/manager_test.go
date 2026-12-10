@@ -134,15 +134,17 @@ func TestTokensAreHashedAndReplacementDoesNotFreeSeat(t *testing.T) {
 func editedWorld(t *testing.T) *world.World {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range []string{"world.json", "car.json", "observatory.json"} {
-		data, err := os.ReadFile(filepath.Join("../../tests/worlds/observatory", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		data = bytes.ReplaceAll(data, []byte("TEST CAR: four seats"), []byte("EDITED CAR: four seats"))
-		if err = os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.CopyFS(dir, os.DirFS("../../tests/worlds/observatory")); err != nil {
+		t.Fatal(err)
+	}
+	car := filepath.Join(dir, "car.json")
+	data, err := os.ReadFile(car)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = bytes.ReplaceAll(data, []byte("TEST CAR: four seats"), []byte("EDITED CAR: four seats"))
+	if err := os.WriteFile(car, data, 0600); err != nil {
+		t.Fatal(err)
 	}
 	w, err := world.Load(dir)
 	if err != nil {

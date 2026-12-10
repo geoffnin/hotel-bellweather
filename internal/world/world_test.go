@@ -29,14 +29,8 @@ func TestInvalidWorldsFailBeforeListening(t *testing.T) {
 	for _, variant := range []string{"missing-exit", "unknown-flag", "escape"} {
 		t.Run(variant, func(t *testing.T) {
 			dir := t.TempDir()
-			for _, name := range []string{"world.json", "car.json", "observatory.json"} {
-				data, err := os.ReadFile(filepath.Join("../../tests/worlds/observatory", name))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err = os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
-					t.Fatal(err)
-				}
+			if err := os.CopyFS(dir, os.DirFS("../../tests/worlds/observatory")); err != nil {
+				t.Fatal(err)
 			}
 			if variant == "escape" {
 				outside := filepath.Join(t.TempDir(), "external.json")
@@ -69,6 +63,7 @@ func TestInvalidWorldsFailBeforeListening(t *testing.T) {
 		})
 	}
 }
+
 func TestArchivedContentRestoresTheSameWorld(t *testing.T) {
 	w, err := Load("../../worlds/hotel")
 	if err != nil {
@@ -97,5 +92,88 @@ func TestArchivedContentRestoresTheSameWorld(t *testing.T) {
 	invalid, _ := json.Marshal(broken)
 	if _, err = Decode(fingerprint(invalid), invalid); err == nil {
 		t.Fatal("accepted archived content that fails validation")
+	}
+}
+
+func TestInvalidDialogueBundlesFailAtLoad(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		file string
+		edit func(string) string
+		want string
+	}{
+		{"unknown topic", "input.rive", func(s string) string {
+			return strings.Replace(s, "topic:key", "topic:missing", 1)
+		}, "line 4: unknown or invalid routing reply"},
+		{"malformed trigger", "input.rive", func(s string) string {
+			return s + "\n+ [where is the key\n- topic:key\n"
+		}, "invalid trigger"},
+		{"redirect cycle", "input.rive", func(s string) string {
+			return s + "\n+ first\n@ second\n\n+ second\n@ first\n"
+		}, "redirect cycle"},
+		{"unknown flag", "replies.json", func(s string) string {
+			return strings.ReplaceAll(s, "door-revealed", "missing")
+		}, "unknown flag"},
+		{"escape", "input.rive", nil, "escapes directory"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.CopyFS(root, os.DirFS("../../worlds/hotel")); err != nil {
+				t.Fatal(err)
+			}
+			rel := filepath.Join("dialogue", "clerk", tc.file)
+			path := filepath.Join(root, rel)
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.edit != nil {
+				if err := os.WriteFile(path, []byte(tc.edit(string(data))), 0600); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				outside := filepath.Join(t.TempDir(), tc.file)
+				if err := os.WriteFile(outside, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(outside, path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "npc clerk") ||
+				!strings.Contains(err.Error(), rel) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected contextual error containing %q for %s, got %v", tc.want, rel, err)
+			}
+		})
+	}
+}
+
+func TestWorldFingerprintIncludesDialogueFiles(t *testing.T) {
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS("../../worlds/hotel")); err != nil {
+		t.Fatal(err)
+	}
+	before, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "dialogue", "clerk", "input.rive")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := strings.Replace(string(data), "where can i find", "where do i find", 1)
+	if err := os.WriteFile(path, []byte(changed), 0600); err != nil {
+		t.Fatal(err)
+	}
+	after, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Fingerprint == after.Fingerprint {
+		t.Fatal("script changes must change the world fingerprint")
 	}
 }

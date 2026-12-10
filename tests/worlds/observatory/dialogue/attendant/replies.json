@@ -1,0 +1,7 @@
+{
+  "greeting": "TEST ATTENDANT: ask about the lens.",
+  "fallback": "TEST ATTENDANT FALLBACK: ask about the lens.",
+  "topics": {
+    "lens": { "reply": "TEST ATTENDANT CLUE: the lens was last seen during the shuttle inspection." }
+  }
+}

@@ -40,7 +40,7 @@ func Apply(w *world.World, s *State, id, input string, now int64) ([]Delivery, b
 	bad := func(code, text string) ([]Delivery, bool, error) { return nil, false, protocol.Fail(code, text) }
 	switch verb {
 	case "help":
-		direct("help", "start; look; go <exit> (north/south/east/west); examine <item>; open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <topic>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Speech echoes once in the world stream.", nil)
+		direct("help", "start; look; go <exit> (north/south/east/west); examine <item>; open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Speech echoes once in the world stream.", nil)
 	case "start":
 		if id != s.Host {
 			return bad("HOST_ONLY", "Only the original host may start.")
@@ -119,15 +119,18 @@ func Apply(w *world.World, s *State, id, input string, now int64) ([]Delivery, b
 		if !ok || npc.Room != p.Room {
 			return bad("NO_NPC", "That person is not here.")
 		}
-		text := npc.Greeting
-		if verb == "ask" {
+		var text string
+		var topics []string
+		if verb == "talk" {
+			text, topics = npc.Hello()
+		} else {
 			var found bool
-			text, found = npc.Topics[strings.Join(parts[1:], "-")]
+			text, topics, found = npc.Answer(strings.Join(parts[1:], " "), s.Flags)
 			if !found {
-				return bad("NO_TOPIC", "Available topics: "+strings.Join(world.Keys(npc.Topics), ", "))
+				return bad("NO_TOPIC", "Available topics: "+strings.Join(topics, ", "))
 			}
 		}
-		direct("dialogue", npc.Name+": "+text, map[string]any{"npc": parts[0], "topics": world.Keys(npc.Topics)})
+		direct("dialogue", npc.Name+": "+text, map[string]any{"npc": parts[0], "topics": topics})
 	case "examine", "open", "use", "take", "drop":
 		if arg == "" {
 			return bad("MISSING_ARGUMENT", "Name an item.")

@@ -174,7 +174,7 @@ func TestSpeechEventsDialogueAndConcurrentInteractionAcrossParties(t *testing.T)
 		t.Fatal("source-room delivery")
 	}
 	command(t, s, a[0], "talk keeper")
-	command(t, s, a[0], "ask keeper lens")
+	command(t, s, a[0], "ask keeper where is the lens?")
 	flush(t, s, all...)
 	if count(a[0], "dialogue", "TEST CLUE") != 1 || count(a[2], "dialogue", "") != 0 {
 		t.Fatal("dialogue scope")
@@ -342,16 +342,54 @@ func TestGracefulRestartKeepsUnsavedMoves(t *testing.T) {
 func TestShippingHotelContent(t *testing.T) {
 	s := harness.New(t, filepath.Join(harness.WorldDirectory(), "../../../worlds/hotel"))
 	a, _ := party(t, s, "hotel", 2)
+	b, _ := party(t, s, "other-hotel", 1)
 	command(t, s, a[0], "examine glove compartment")
 	command(t, s, a[0], "open glove compartment")
 	command(t, s, a[0], "start")
+	command(t, s, b[0], "start")
 	command(t, s, a[0], "talk clerk")
 	command(t, s, a[0], "ask clerk key")
+	command(t, s, a[0], "ask clerk brass key")
+	flush(t, s, a...)
+	if count(a[0], "dialogue", "beside the cold tea") != 0 ||
+		count(a[0], "dialogue", "What would you like to know?") != 2 {
+		t.Fatal("bare key phrases should prompt the player to ask a question")
+	}
+	command(t, s, a[0], "ask clerk Where did you leave the brass key?")
+	command(t, s, a[0], "ask clerk Could you tell me about the key?")
+	command(t, s, a[0], "ask clerk about the key and the bell")
+	command(t, s, a[0], "ask clerk what does the key open?")
+	command(t, s, a[0], "ask clerk what does the bell do?")
+	flush(t, s, a...)
+	if count(a[1], "dialogue", "") != 0 {
+		t.Fatal("the clerk replied to another player in the foyer")
+	}
+	if count(a[0], "dialogue", "beside the cold tea") != 2 ||
+		count(a[0], "dialogue", "Which did you want to ask about, key or bell?") != 1 ||
+		count(a[0], "dialogue", "What would you like to know?") != 3 ||
+		count(a[0], "dialogue", "It calls me to the desk.") != 1 {
+		t.Fatal("unexpected dialogue before ringing the bell")
+	}
 	command(t, s, a[1], "north")
 	command(t, s, a[0], "use bell")
-	flush(t, s, a...)
-	if count(a[1], "effect", "door appears") != 1 || count(a[0], "dialogue", "brass key") != 1 {
-		t.Fatal("hotel event/dialogue")
+	answers := make(chan error, 2)
+	for _, c := range []*client.Client{a[0], b[0]} {
+		go func() {
+			_, err := c.Command(s.Context, "ask clerk what does the reception bell do?")
+			answers <- err
+		}()
+	}
+	for range 2 {
+		if err := <-answers; err != nil {
+			t.Fatal(err)
+		}
+	}
+	flush(t, s, a[0], a[1], b[0])
+	if count(a[1], "effect", "door appears") != 1 ||
+		count(a[0], "dialogue", "Something answered from the hallway.") != 1 ||
+		count(b[0], "dialogue", "It calls me to the desk.") != 1 ||
+		count(b[0], "dialogue", "") != 1 {
+		t.Fatal("hotel event or dialogue crossed party boundaries")
 	}
 	command(t, s, a[1], "east")
 	if syncClient(t, s, a[1]).Game.Room.ID != "hidden-room" {
@@ -362,15 +400,8 @@ func TestShippingHotelContent(t *testing.T) {
 // A deploy that edits world content must not strand games saved under the old content.
 func TestContentChangeKeepsSavedGamesOnTheirOriginalWorld(t *testing.T) {
 	dir := t.TempDir()
-	files := []string{"world.json", "car.json", "observatory.json"}
-	for _, name := range files {
-		data, err := os.ReadFile(filepath.Join(harness.WorldDirectory(), name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.CopyFS(dir, os.DirFS(harness.WorldDirectory())); err != nil {
+		t.Fatal(err)
 	}
 	s := harness.New(t, dir)
 	host, login := s.Client(t, "host")
@@ -388,6 +419,18 @@ func TestContentChangeKeepsSavedGamesOnTheirOriginalWorld(t *testing.T) {
 	if err = os.WriteFile(path, []byte(edited), 0600); err != nil {
 		t.Fatal(err)
 	}
+	path = filepath.Join(dir, "dialogue", "keeper", "replies.json")
+	data, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited = strings.Replace(string(data), "the lens is in the shuttle case", "the lens is upstairs", 1)
+	if edited == string(data) {
+		t.Fatal("fixture reply moved")
+	}
+	if err = os.WriteFile(path, []byte(edited), 0600); err != nil {
+		t.Fatal(err)
+	}
 	s.Restart(t, false)
 	restored, _ := s.Client(t, "")
 	v, err := restored.Resume(s.Context, login.Token)
@@ -400,5 +443,30 @@ func TestContentChangeKeepsSavedGamesOnTheirOriginalWorld(t *testing.T) {
 	v = command(t, s, fresh, "start")
 	if !strings.Contains(v.Game.Room.Description, "EDITED ATRIUM") {
 		t.Fatalf("new game used old content: %q", v.Game.Room.Description)
+	}
+	command(t, s, restored, "ask keeper where is the lens?")
+	command(t, s, fresh, "ask keeper where is the lens?")
+	flush(t, s, restored, fresh)
+	if count(restored, "dialogue", "the lens is in the shuttle case") != 1 ||
+		count(fresh, "dialogue", "the lens is upstairs") != 1 {
+		t.Fatal("original and new games must use their own dialogue bundles")
+	}
+}
+
+func TestScriptedDialogueUsesTheAddressedNPC(t *testing.T) {
+	s := harness.New(t, "")
+	players, _ := party(t, s, "dialogue", 1)
+	p := players[0]
+	command(t, s, p, "start")
+	command(t, s, p, "ask keeper where is the lens?")
+	command(t, s, p, "ask attendant where is the lens?")
+	command(t, s, p, "north")
+	_, err := p.Command(s.Context, "ask attendant where is the lens?")
+	code(t, err, "NO_NPC")
+	flush(t, s, p)
+	if count(p, "dialogue", "TEST CLUE: the lens is in the shuttle case.") != 1 ||
+		count(p, "dialogue", "TEST ATTENDANT CLUE:") != 1 ||
+		count(p, "dialogue", "") != 2 {
+		t.Fatal("expected a distinct reply from each NPC for the same question")
 	}
 }

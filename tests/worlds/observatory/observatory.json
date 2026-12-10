@@ -10,5 +10,8 @@
     "switch": { "name": "test switch", "room": "atrium", "description": "TEST SWITCH: a red lever.", "actions": { "use": { "result": "TEST SWITCH USED.", "observation": "pulls the test switch.", "flag": "annex-open", "repeat": "TEST SWITCH ALREADY USED.", "effect": { "room": "gallery", "text": "TEST EFFECT: an eastern hatch appears." } } } },
     "coin": { "name": "test coin", "room": "atrium", "description": "TEST COIN: only one per game.", "takeable": true }
   },
-  "npcs": { "keeper": { "name": "Test keeper", "room": "atrium", "greeting": "TEST DIALOGUE: ask about the lens.", "topics": { "lens": "TEST CLUE: the lens is in the shuttle case." } } }
+  "npcs": {
+    "keeper": { "name": "Test keeper", "room": "atrium", "dialogue": "dialogue/keeper" },
+    "attendant": { "name": "Test attendant", "room": "atrium", "dialogue": "dialogue/attendant" }
+  }
 }
