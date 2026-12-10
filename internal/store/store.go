@@ -59,15 +59,20 @@ type Store struct {
 	root   *firestore.DocumentRef
 	holder string
 	ttl    time.Duration
-	stop   chan struct{}
+	stop   context.CancelFunc // Stops lease renewal, cancelling any renewal in flight.
 	done   chan struct{}
 	once   sync.Once
 	mu     sync.Mutex
 	// links caches each identity's last written game code, so a save rewrites an
 	// identity only when a player joins a game, not on every checkpoint.
 	links map[string]string
-	lost  bool
+	// lost is closed once another server holds the lease; every write fails after that.
+	lost     chan struct{}
+	lostOnce sync.Once
 }
+
+// txTimeout bounds each transaction, so a stalled call can't hold a game or shutdown forever.
+const txTimeout = 30 * time.Second
 
 type lease struct {
 	Holder    string    `firestore:"holder"`
@@ -98,9 +103,9 @@ func Open(ctx context.Context, config Config) (*Store, error) {
 		root:   client.Collection("deployments").Doc(config.Deployment),
 		holder: host + "-" + random(),
 		ttl:    config.LeaseTTL,
-		stop:   make(chan struct{}),
 		done:   make(chan struct{}),
 		links:  map[string]string{},
+		lost:   make(chan struct{}),
 	}
 	if s.ttl <= 0 {
 		s.ttl = DefaultLeaseTTL
@@ -123,7 +128,9 @@ func Open(ctx context.Context, config Config) (*Store, error) {
 		client.Close()
 		return nil, err
 	}
-	go s.renew()
+	renewing, stop := context.WithCancel(context.Background())
+	s.stop = stop
+	go s.renew(renewing)
 	return s, nil
 }
 
@@ -161,38 +168,41 @@ func (s *Store) readLease(tx *firestore.Transaction) (lease, error) {
 
 // fence runs a transaction that first checks this server still holds the lease, so a server
 // that lost it (after a long network partition, say) can never overwrite the new owner's games.
-func (s *Store) fence(f func(*firestore.Transaction) error) error {
-	s.mu.Lock()
-	lost := s.lost
-	s.mu.Unlock()
-	if lost {
+func (s *Store) fence(ctx context.Context, f func(*firestore.Transaction) error) error {
+	select {
+	case <-s.lost:
 		return ErrLeaseLost
+	default:
 	}
-	return s.client.RunTransaction(context.Background(), func(_ context.Context, tx *firestore.Transaction) error {
+	ctx, cancel := context.WithTimeout(ctx, txTimeout)
+	defer cancel()
+	return s.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
 		current, err := s.readLease(tx)
 		if err != nil {
 			return err
 		}
 		if current.Holder != s.holder {
-			s.mu.Lock()
-			s.lost = true
-			s.mu.Unlock()
+			s.lostOnce.Do(func() { close(s.lost) })
 			return ErrLeaseLost
 		}
 		return f(tx)
 	})
 }
 
-func (s *Store) renew() {
+// Lost is closed once this server finds that another server holds its lease. Game saves
+// fail from then on, so the server should stop rather than keep playing unsaved games.
+func (s *Store) Lost() <-chan struct{} { return s.lost }
+
+func (s *Store) renew(ctx context.Context) {
 	defer close(s.done)
 	ticker := time.NewTicker(s.ttl / 3)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-s.stop:
+		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			err := s.fence(func(tx *firestore.Transaction) error {
+			err := s.fence(ctx, func(tx *firestore.Transaction) error {
 				return tx.Update(s.root, []firestore.Update{{Path: "expiresAt", Value: time.Now().Add(s.ttl)}})
 			})
 			if errors.Is(err, ErrLeaseLost) {
@@ -211,9 +221,9 @@ func (s *Store) renew() {
 func (s *Store) Close() error {
 	var err error
 	s.once.Do(func() {
-		close(s.stop)
+		s.stop()
 		<-s.done
-		err = s.fence(func(tx *firestore.Transaction) error {
+		err = s.fence(context.Background(), func(tx *firestore.Transaction) error {
 			return tx.Set(s.root, lease{})
 		})
 		if errors.Is(err, ErrLeaseLost) {
@@ -283,7 +293,7 @@ func (s *Store) Save(state *game.State) error {
 		}
 	}
 	s.mu.Unlock()
-	err = s.fence(func(tx *firestore.Transaction) error {
+	err = s.fence(context.Background(), func(tx *firestore.Transaction) error {
 		if err := tx.Set(s.games().Doc(state.Code), map[string]any{"snapshot": string(data)}); err != nil {
 			return err
 		}
@@ -311,7 +321,7 @@ func (s *Store) Delete(code string) error {
 	if err != nil {
 		return err
 	}
-	err = s.fence(func(tx *firestore.Transaction) error {
+	err = s.fence(context.Background(), func(tx *firestore.Transaction) error {
 		for _, doc := range members {
 			if err := tx.Update(doc.Ref, []firestore.Update{{Path: "gameCode", Value: ""}}); err != nil {
 				return err
@@ -395,7 +405,7 @@ func (s *Store) PruneWorlds(keep []string) error {
 // deleteAll deletes documents in fenced transactions, within Firestore's 500-write limit.
 func (s *Store) deleteAll(refs []*firestore.DocumentRef) error {
 	for chunk := range slices.Chunk(refs, 400) {
-		err := s.fence(func(tx *firestore.Transaction) error {
+		err := s.fence(context.Background(), func(tx *firestore.Transaction) error {
 			for _, ref := range chunk {
 				if err := tx.Delete(ref); err != nil {
 					return err

@@ -36,7 +36,8 @@ type Server struct {
 	closeErr  error
 }
 
-func Start(config Config) (*Server, error) {
+// Start serves the world. Cancelling ctx abandons startup, including a wait for the lease.
+func Start(ctx context.Context, config Config) (*Server, error) {
 	w, err := world.Load(config.WorldDirectory)
 	if err != nil {
 		return nil, err
@@ -50,7 +51,7 @@ func Start(config Config) (*Server, error) {
 		return nil, err
 	}
 	// Opening takes the deployment's lease, so a second server stops here.
-	opening, cancelOpen := context.WithTimeout(context.Background(), config.Store.LeaseWait+30*time.Second)
+	opening, cancelOpen := context.WithTimeout(ctx, config.Store.LeaseWait+30*time.Second)
 	db, err := store.Open(opening, config.Store)
 	cancelOpen()
 	if err != nil {
@@ -103,6 +104,9 @@ func Start(config Config) (*Server, error) {
 	}
 	return s, nil
 }
+
+// Lost is closed if another server takes over this server's games; the server should stop.
+func (s *Server) Lost() <-chan struct{} { return s.store.Lost() }
 
 // Tick is an in-process scheduling hook, not a public network operation.
 func (s *Server) Tick(ctx context.Context) error { return s.manager.Tick(ctx) }

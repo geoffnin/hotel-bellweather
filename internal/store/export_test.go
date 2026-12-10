@@ -7,11 +7,8 @@ import (
 
 // StopRenewing simulates a crash: the lease is neither renewed nor released.
 func (s *Store) StopRenewing() {
-	close(s.stop)
+	s.stop()
 	<-s.done
-	s.stop = make(chan struct{})
-	s.done = make(chan struct{})
-	close(s.done)
 }
 
 // CreateIdentityAt creates an identity with a given creation time.

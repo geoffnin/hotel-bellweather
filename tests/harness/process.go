@@ -43,7 +43,7 @@ type status struct {
 func Serve() {
 	clock := &ManualClock{}
 	clock.milliseconds.Store(time.Now().UnixMilli())
-	s, err := app.Start(app.Config{WorldDirectory: os.Getenv("HOTEL_TEST_WORLD"), Store: store.Config{Project: storetest.Project, Deployment: os.Getenv("HOTEL_TEST_DEPLOYMENT"), LeaseTTL: LeaseTTL, LeaseWait: 2 * LeaseTTL}, Address: "127.0.0.1:0", Clock: clock, DisableTicker: true})
+	s, err := app.Start(context.Background(), app.Config{WorldDirectory: os.Getenv("HOTEL_TEST_WORLD"), Store: store.Config{Project: storetest.Project, Deployment: os.Getenv("HOTEL_TEST_DEPLOYMENT"), LeaseTTL: LeaseTTL, LeaseWait: 2 * LeaseTTL}, Address: "127.0.0.1:0", Clock: clock, DisableTicker: true})
 	encoder := json.NewEncoder(os.Stdout)
 	if err != nil {
 		_ = encoder.Encode(status{Type: "failed", Error: err.Error()})

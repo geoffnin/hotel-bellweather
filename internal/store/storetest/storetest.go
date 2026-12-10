@@ -38,7 +38,10 @@ func Config(t testing.TB) store.Config {
 // Open opens a store for config and closes it when the test ends.
 func Open(t testing.TB, config store.Config) *store.Store {
 	t.Helper()
-	s, err := store.Open(context.Background(), config)
+	// Fail rather than hang when the emulator is unreachable.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second+config.LeaseWait)
+	defer cancel()
+	s, err := store.Open(ctx, config)
 	if err != nil {
 		t.Fatal(err)
 	}
