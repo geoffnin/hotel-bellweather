@@ -9,6 +9,8 @@
 #   3. otherwise sends the old server SIGTERM. The old server refuses new players and
 #      keeps its open games until their players leave or -drain runs out, then exits.
 # Caddy sends new connections to the first healthy slot, so traffic moves on its own.
+# A player who drops mid-drain reconnects through /slot/<slot>/ws, which the server
+# announces in its draining event, and so reaches the draining server again.
 # The outcome goes to the guest attribute bellweather/<environment>, which the deploy job reads.
 set -uo pipefail
 
@@ -109,7 +111,7 @@ deploy() {
 		--publish "127.0.0.1:$port:3000" \
 		--label "bellweather.environment=$env_name" \
 		"$image" \
-		-world /opt/bellweather/worlds/hotel -addr 0.0.0.0:3000 -drain "$drain" >/dev/null; then
+		-world /opt/bellweather/worlds/hotel -addr 0.0.0.0:3000 -drain "$drain" -reconnect-path "/slot/$new/ws" >/dev/null; then
 		docker rm -f "$(container "$new")" >/dev/null 2>&1
 		report "failed $image: container did not start"
 		return

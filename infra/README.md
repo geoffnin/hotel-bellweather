@@ -31,8 +31,9 @@ A watcher per environment (`vm/watcher.sh`) waits on the instance metadata key
    the public `/health`.
 
 A deploy that arrives during a drain ends that drain, so at most two servers run
-per environment. A player who disconnects during a drain cannot resume, because
-their token lives only in the old server.
+per environment. A seated player who disconnects during a drain reconnects through
+`/slot/<a|b>/ws`, a path Caddy routes straight to one slot without a health check;
+the server announces its own path in the `draining` event (`-reconnect-path`).
 
 Game state lives only in memory. A crash, a VM restart or the end of a drain loses
 the games in that process.
@@ -90,9 +91,7 @@ the games in that process.
 ## Known gaps to check on first use
 
 - Nothing here has run against a real project yet. Expect small fixes on the first apply.
-- The deploy needs the server's `-drain` flag from PR 12; merge that first.
-- Confirm that Caddy keeps open WebSockets to a slot after its health check fails
-  (it should; health only affects routing new requests).
+- The deploy needs the server's `-drain` and `-reconnect-path` flags from PR 12; merge that first.
 - Watch memory on the e2-micro (1 GB) during overlapping drains.
 - `infra_planner` and `infra_applier` hold `roles/config.admin`. Only pull requests
   from this repository's own branches can use the planner, and previews run as the
