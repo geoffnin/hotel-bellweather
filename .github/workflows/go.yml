@@ -1,39 +1,92 @@
-name: Go tests
+name: Go
 
 on:
   pull_request:
+  # Runs on main save the caches that every pull request restores from.
+  # A pull request can only read caches from its own branch and from the
+  # base branch.
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push to a pull request cancels that pull request's earlier run.
+# Runs on main always finish so their caches are saved.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
+    name: Test (race)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       CGO_ENABLED: '1'
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+
+      - id: go
+        uses: actions/setup-go@v7
         with:
           go-version: stable
+          # setup-go keys its cache on go.sum alone, so the build cache it
+          # saves first is never updated. The steps below manage the cache.
+          cache: false
+
+      # Cache the module cache and the build cache, which holds the compiled
+      # cgo SQLite driver and the race-instrumented packages. The key ends in
+      # the commit SHA so each run on main saves a fresh cache. Every other
+      # run restores the newest cache for the same Go version and go.sum.
+      - name: Restore Go caches
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ steps.go.outputs.GOMODCACHE }}
+            ${{ steps.go.outputs.GOCACHE }}
+          key: go-race-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-race-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+            go-race-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
+
       - name: Run tests with the race detector
         run: go test -race -count=1 ./...
-      - name: Check Go code
-        run: go vet ./...
+
+      # Only main saves caches. Pull request caches would be visible to that
+      # pull request alone and would crowd main's caches out of the
+      # repository's cache quota.
+      - name: Save Go caches
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ steps.go.outputs.GOMODCACHE }}
+            ${{ steps.go.outputs.GOCACHE }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   lint:
+    name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+
+      # The setup-go cache is fine here: lint mainly needs the module cache,
+      # which changes only when go.sum changes. It uses a different key
+      # prefix from the test job's cache.
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
+
+      # The action caches golangci-lint's analysis results. Its govet linter
+      # replaces the separate `go vet` step.
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
