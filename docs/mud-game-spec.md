@@ -12,8 +12,9 @@ The sandbox is a free exploration build. Its clock supplies atmosphere. Authored
 
 | State | Behavior |
 | --- | --- |
-| Main menu | Enter a temporary display name, then host a game or join with a code. The public lobby list is deferred. |
-| Create lobby | Issue an invite code the host can share. Use the code to join the car lobby. Public discovery and its open/closed controls are deferred. |
+| Main menu | Enter a temporary display name. The only options are Start Game and Join Game. There is no list of games to browse. |
+| Start Game | Create a game, seat the host in the car, and issue an invite code the host can share. |
+| Join Game | Enter an invite code to take the next seat in that game's car. |
 | In the car | The host begins in the driver’s seat. Other players appear in seat order: front passenger, then the two rear seats. Four players is the maximum. “Wake up” is a candidate arrival line for passengers. Give the car a handful of incidental interactions, such as opening the glove compartment. Other players can observe those interactions. Passing scenery appears in their world streams. |
 | Departure | The host issues a typed start command. Use the same basic transition on each departure: worsening precipitation, a last-exit sign advertising lodging, food and gas, winding roads, and the illuminated hotel sign. Command spelling, exact narration, weather, start minimum, and join or reconnect rules remain open. |
 | Hotel | Players can move between rooms, examine and interact with objects, view a map, ask for command help, and talk to NPCs. The five-minute clock and the player-triggered event exercise the world stream. |
@@ -60,7 +61,7 @@ Propose which variants to prototype with the owner. Give players the same goal i
 
 ## Runtime and content
 
-Each lobby leads to a separate hotel playthrough. The server should own room membership, seating, start authority, room and object state, the clock, and the recipients of observable events. The desktop app sends intent and renders authorized state and messages.
+Each started game leads to a separate hotel playthrough. The server should own room membership, seating, start authority, room and object state, the clock, and the recipients of observable events. The desktop app sends intent and renders authorized state and messages.
 
 Put the shared car and opening content in a clear location. Give the sandbox hotel a content entry point that owns its rooms, exits, NPCs, descriptions, and triggerable event. Load the hotel through that entry point so a later scenario can select a different starting state or add its own behaviors. The agent should propose a minimal source layout and data format for the sandbox. A versioned scenario language or runtime plugin architecture can wait until there is more than one content shape to support.
 
@@ -86,7 +87,7 @@ Ship runnable tests at all three levels. Use the project’s test tooling and do
 | Level | What to exercise |
 | --- | --- |
 | Unit | Command parsing, seat assignment and capacity, speech recipient rules for local and adjacent rooms, blocked room connections, and five-minute chime scheduling. Use a controllable clock for timing tests. |
-| Component | Exercise the server’s lobby admission and departure, hotel content loading, event delivery, and isolation between playthroughs through the normal component interfaces. Exercise the client’s command and world stream routing and rendering with representative events, including NPC replies for the dialogue variants that are implemented. |
+| Component | Exercise the server’s start, invite-join, and departure, hotel content loading, event delivery, and isolation between playthroughs through the normal component interfaces. Exercise the client’s command and world stream routing and rendering with representative events, including NPC replies for the dialogue variants that are implemented. |
 | End-to-end | Use two desktop clients connected to a running server. Enter temporary names, host and join by code, issue the host’s start command, and explore the hotel. Verify direct and observed results in the correct streams, shout delivery across an open connection and blocking across another, and the approved event from both players’ views. Advance a test clock to verify that a chime reaches the client without waiting five wall-clock minutes. |
 
 Report which acceptance checks each suite covers and which still need a manual playtest. Use manual playtests to compare NPC dialogue variants and judge text readability and atmosphere.
@@ -94,8 +95,6 @@ Report which acceptance checks each suite covers and which still need a manual p
 ## Later game direction
 
 The full game introduces self-contained runs targeting 20–40 minutes. Select a horror scenario at random behind the shared drive. One scenario could begin with a proprietor offering free servants’ quarters in exchange for help before midnight. Another could open on an apparently empty hotel. Preserve common commands and let the opening hotel state, who is present, and how the situation escalates diverge early.
-
-When public lobby discovery is added, hosts can choose open or closed. Both types issue an invite code.
 
 Later scenarios can use the clock to schedule world changes, optional duties to provide clues, items, or rapport, and hidden NPC motivations or identities to vary a replay. Progression can require something found, learned, noticed, or done. Threats should make evasion worthwhile. Scenario-specific endings might involve escape or a confrontation the group has earned the means to attempt.
 

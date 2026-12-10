@@ -14,7 +14,7 @@ make client NAME=Driver
 make client NAME=Passenger
 ```
 
-1. The driver enters `/create` and shares the invite code. The passenger enters `/join CODE`.
+1. After login the only options are Start Game and Join Game. The driver enters `/create` to start a game and shares the invite code. The passenger enters `/join CODE`.
 2. In the car, try `examine glove compartment` and `open glove compartment`. The actor gets a command result and the passenger sees the action in the world stream.
 3. The driver types `start`. In the foyer, try `help`, `map`, `talk clerk`, and `ask clerk key`.
 4. Have one player move `north` into the hallway. The player in the foyer can `shout Can you hear me?` and `use bell`. The player in the hallway can now go `east` through the revealed door.
@@ -27,22 +27,22 @@ The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your
 ```mermaid
 flowchart LR
     Client[Headless clients] <-->|JSON WebSockets| WS[Transport]
-    WS --> Lobby[Login and lobby directory]
-    Lobby --> A[Party A queue and game goroutine]
-    Lobby --> B[Party B queue and game goroutine]
+    WS --> Admission[Login, then Start Game or Join Game by invite]
+    Admission --> A[Party A queue and game goroutine]
+    Admission --> B[Party B queue and game goroutine]
     A & B --> World[Shared world definitions]
     A & B --> DB[(SQLite snapshots)]
     A & B -->|Addressed events| WS
 ```
 
-Each game's goroutine processes commands in order. It applies the rules to a candidate state, commits changes to SQLite, then sends observations to the players who can see or hear them. The game rules work with in-memory state and authored content. The headless client lives in `tests/client` and communicates through the same wire protocol a Godot client can use.
+There is no party directory: players reach a game only by starting one or by joining with its invite code. Each game's goroutine processes commands in order. It applies the rules to a candidate state, commits changes to SQLite, then sends observations to the players who can see or hear them. The game rules work with in-memory state and authored content. The headless client lives in `tests/client` and communicates through the same wire protocol a Godot client can use.
 
 ## Verification
 
 | Suite | Command | Coverage |
 | --- | --- | --- |
 | Unit | `go test ./internal/game ./internal/protocol` | Command grammar, seating, authority, speech, clock boundaries, and request validation |
-| Component | `go test ./internal/world ./internal/lobby ./internal/storage/sqlite` | World validation, login and reconnect, pause and expiry, and SQLite snapshots |
+| Component | `go test ./internal/world ./internal/admission ./internal/storage/sqlite` | World validation, login and reconnect, pause and expiry, and SQLite snapshots |
 | End to end | `go test ./tests/e2e` | Separate server process and real WebSocket clients, multiple parties, car and hotel flows, speech and event isolation, item contention, chimes, and crash recovery |
 | All with race detection | `make test` | All automated suites |
 | Lint | `make lint` | Static analysis and formatting rules in `.golangci.yml`, with the golangci-lint version pinned in the `Dockerfile` |
