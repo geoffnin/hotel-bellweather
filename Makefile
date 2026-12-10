@@ -10,7 +10,7 @@ test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
 
 lint: ## Run golangci-lint
-	$(DEV) golangci-lint run
+	$(COMPOSE) run --rm --no-deps dev golangci-lint run
 
 build: ## Write Linux binaries to bin/
 	docker build --target bin --output bin .
@@ -24,5 +24,5 @@ client: ## Start a playtest client: make client NAME=Driver
 shell: ## Open a shell in the dev container
 	$(DEV) bash
 
-clean: ## Stop containers and delete the playtest database and caches
+clean: ## Stop containers (wiping the emulator's games) and delete caches
 	$(COMPOSE) down --volumes

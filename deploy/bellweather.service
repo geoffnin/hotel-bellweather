@@ -5,10 +5,10 @@ After=network.target
 [Service]
 User=bellweather
 Group=bellweather
-StateDirectory=bellweather
-StateDirectoryMode=0700
+# Games live in Firestore. Set the project, and give staging its own -deployment name.
+Environment=GOOGLE_CLOUD_PROJECT=YOUR_PROJECT
 WorkingDirectory=/opt/bellweather
-ExecStart=/opt/bellweather/hotel-server -world /opt/bellweather/worlds/hotel -db /var/lib/bellweather/hotel.sqlite -addr 127.0.0.1:3000
+ExecStart=/opt/bellweather/hotel-server -world /opt/bellweather/worlds/hotel -deployment production -addr 127.0.0.1:3000
 Restart=on-failure
 NoNewPrivileges=true
 ProtectSystem=strict

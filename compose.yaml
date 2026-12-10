@@ -1,20 +1,38 @@
 # Local playtest:   docker compose up server
 #                   docker compose run --rm client -name Driver
 # Tests and lint:   docker compose run --rm dev go test -race ./...
-#                   docker compose run --rm dev golangci-lint run
-# The Makefile wraps these commands.
+#                   docker compose run --rm --no-deps dev golangci-lint run
+# The Makefile wraps these commands. The server and the tests use the Firestore
+# emulator below, never a real Firestore project.
 name: bellweather
 
+x-firestore-emulator: &firestore-emulator
+  FIRESTORE_EMULATOR_HOST: firestore:8080
+
 services:
+  # Keeps data in memory only: `docker compose down` or `make clean` wipes it.
+  firestore:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:595.0.0-emulators
+    command: gcloud emulators firestore start --host-port=0.0.0.0:8080
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+
   server:
     build:
       context: .
       target: server
+    environment:
+      <<: *firestore-emulator
+      GOOGLE_CLOUD_PROJECT: demo-local
+    depends_on:
+      firestore:
+        condition: service_healthy
     # Loopback only, like the production server, where Caddy sits in front.
     ports:
       - "127.0.0.1:3000:3000"
-    volumes:
-      - data:/var/lib/bellweather
 
   client:
     build:
@@ -30,6 +48,10 @@ services:
       context: .
       target: dev
     profiles: [dev]
+    environment: *firestore-emulator
+    depends_on:
+      firestore:
+        condition: service_healthy
     volumes:
       - .:/src
       # Named volumes keep caches between runs. CI sets these variables to
@@ -39,7 +61,6 @@ services:
       - ${GOLANGCI_LINT_CACHE_DIR:-golangci-lint}:/root/.cache/golangci-lint
 
 volumes:
-  data:
   gomod:
   gocache:
   golangci-lint:

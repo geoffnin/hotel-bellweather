@@ -7,7 +7,7 @@ import (
 	"errors"
 	"hotel-bellweather/internal/admission"
 	"hotel-bellweather/internal/game"
-	"hotel-bellweather/internal/storage/sqlite"
+	"hotel-bellweather/internal/store"
 	"hotel-bellweather/internal/transport/websocket"
 	"hotel-bellweather/internal/world"
 	"log"
@@ -18,9 +18,10 @@ import (
 )
 
 type Config struct {
-	WorldDirectory, Database, Address string
-	Clock                             game.Clock
-	DisableTicker                     bool
+	WorldDirectory, Address string
+	Store                   store.Config
+	Clock                   game.Clock
+	DisableTicker           bool
 }
 type Server struct {
 	URL       string
@@ -28,7 +29,7 @@ type Server struct {
 	http      *http.Server
 	transport *websocket.Server
 	manager   *admission.Manager
-	store     *sqlite.Store
+	store     *store.Store
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
 	once      sync.Once
@@ -48,7 +49,10 @@ func Start(config Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	store, err := sqlite.Open(config.Database)
+	// Opening takes the deployment's lease, so a second server stops here.
+	opening, cancelOpen := context.WithTimeout(context.Background(), config.Store.LeaseWait+30*time.Second)
+	db, err := store.Open(opening, config.Store)
+	cancelOpen()
 	if err != nil {
 		listener.Close()
 		return nil, err
@@ -56,15 +60,15 @@ func Start(config Config) (*Server, error) {
 	if config.Clock == nil {
 		config.Clock = game.RealClock{}
 	}
-	manager, err := admission.New(w, store, config.Clock)
+	manager, err := admission.New(w, db, config.Clock)
 	if err != nil {
 		listener.Close()
-		store.Close()
+		db.Close()
 		return nil, err
 	}
 	transport := websocket.New(manager)
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, store: store, cancel: cancel}
+	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, store: db, cancel: cancel}
 	mux := http.NewServeMux()
 	mux.Handle("/ws", transport)
 	mux.HandleFunc("GET /health", func(wr http.ResponseWriter, r *http.Request) {

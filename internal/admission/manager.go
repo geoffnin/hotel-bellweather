@@ -5,13 +5,12 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/protocol"
-	"hotel-bellweather/internal/storage/sqlite"
+	"hotel-bellweather/internal/store"
 	"hotel-bellweather/internal/world"
 	"strings"
 	"sync"
@@ -23,8 +22,8 @@ type Peer interface {
 	Close()
 }
 type Repository interface {
-	CreateIdentity(sqlite.Identity) error
-	Lookup(string) (sqlite.Identity, error)
+	CreateIdentity(store.Identity) error
+	Lookup(string) (store.Identity, error)
 	Load() ([]*game.State, error)
 	Save(*game.State) error
 	Delete(string) error
@@ -34,7 +33,7 @@ type Repository interface {
 	PruneWorlds(keep []string) error
 }
 type connection struct {
-	identity sqlite.Identity
+	identity store.Identity
 	peer     Peer
 }
 type Manager struct {
@@ -47,7 +46,12 @@ type Manager struct {
 	connections map[string]connection
 	online      map[string]Peer
 	closed      bool
+	prunedAt    *int64 // Clock time of the last identity prune; nil before the first.
 }
+
+// PruneMS is how often Tick prunes stale identities. Each prune is a database query, so
+// running it every tick would spend most of a hosted database's daily read quota.
+const PruneMS int64 = 3_600_000
 
 func random(n int) string {
 	b := make([]byte, n)
@@ -61,16 +65,16 @@ func hash(token string) string {
 	return hex.EncodeToString(b[:])
 }
 
-func New(w *world.World, store Repository, clock game.Clock) (*Manager, error) {
-	m := &Manager{world: w, store: store, clock: clock, games: map[string]*game.Session{}, connections: map[string]connection{}, online: map[string]Peer{}}
+func New(w *world.World, repo Repository, clock game.Clock) (*Manager, error) {
+	m := &Manager{world: w, store: repo, clock: clock, games: map[string]*game.Session{}, connections: map[string]connection{}, online: map[string]Peer{}}
 	content, err := w.Content()
 	if err != nil {
 		return nil, err
 	}
-	if err = store.SaveWorld(w.Fingerprint, content); err != nil {
+	if err = repo.SaveWorld(w.Fingerprint, content); err != nil {
 		return nil, err
 	}
-	states, err := store.Load()
+	states, err := repo.Load()
 	if err != nil {
 		return nil, err
 	}
@@ -78,8 +82,8 @@ func New(w *world.World, store Repository, clock game.Clock) (*Manager, error) {
 	worlds := map[string]*world.World{w.Fingerprint: w}
 	for _, s := range states {
 		if worlds[s.World] == nil {
-			archived, err := store.LoadWorld(s.World)
-			if errors.Is(err, sql.ErrNoRows) {
+			archived, err := repo.LoadWorld(s.World)
+			if errors.Is(err, store.ErrNotFound) {
 				return nil, fmt.Errorf("saved game %s belongs to world content that this database has no copy of; use the original world or a new database", s.Code)
 			}
 			if err != nil {
@@ -106,13 +110,13 @@ func New(w *world.World, store Repository, clock game.Clock) (*Manager, error) {
 			// The server stopped while the game was occupied. Checkpoint the first known empty
 			// time so another restart does not grant a fresh retention period.
 			s.EmptySince = &now
-			if err = store.Save(s); err != nil {
+			if err = repo.Save(s); err != nil {
 				m.Close()
 				return nil, err
 			}
 		}
 		if now-*s.EmptySince >= game.RetentionMS {
-			if err = store.Delete(s.Code); err != nil {
+			if err = repo.Delete(s.Code); err != nil {
 				m.Close()
 				return nil, err
 			}
@@ -122,10 +126,10 @@ func New(w *world.World, store Repository, clock game.Clock) (*Manager, error) {
 			kept[s.World] = true
 			keep = append(keep, s.World)
 		}
-		m.games[s.Code] = game.NewSession(worlds[s.World], s, clock, store.Save, m.publish)
+		m.games[s.Code] = game.NewSession(worlds[s.World], s, clock, repo.Save, m.publish)
 	}
 	// Expired games no longer need their content. Games deleted later are pruned on the next start.
-	if err = store.PruneWorlds(keep); err != nil {
+	if err = repo.PruneWorlds(keep); err != nil {
 		m.Close()
 		return nil, err
 	}
@@ -155,7 +159,7 @@ func (m *Manager) lookup(peer Peer) (connection, *game.Session, error) {
 	}
 	return c, m.games[c.identity.GameCode], nil
 }
-func sessionView(i sqlite.Identity, v *protocol.GameView) protocol.SessionView {
+func sessionView(i store.Identity, v *protocol.GameView) protocol.SessionView {
 	return protocol.SessionView{Version: protocol.Version, PlayerID: i.ID, Name: i.Name, Game: v}
 }
 func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (protocol.SessionView, error) {
@@ -209,18 +213,18 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 	if logged {
 		return protocol.SessionView{}, protocol.Fail("ALREADY_LOGGED_IN", "This connection is already logged in.")
 	}
-	var identity sqlite.Identity
+	var identity store.Identity
 	token := ""
 	if r.Op == "login" {
 		token = random(32)
-		identity = sqlite.Identity{ID: random(16), Name: r.Name, TokenHash: hash(token)}
+		identity = store.Identity{ID: random(16), Name: r.Name, TokenHash: hash(token)}
 		if err := m.store.CreateIdentity(identity); err != nil {
 			return protocol.SessionView{}, err
 		}
 	} else {
 		var err error
 		identity, err = m.store.Lookup(hash(r.Token))
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, store.ErrNotFound) {
 			return protocol.SessionView{}, protocol.Fail("INVALID_TOKEN", "Reconnect token is invalid or expired.")
 		}
 		if err != nil {
@@ -408,13 +412,21 @@ func (m *Manager) Tick(ctx context.Context) error {
 			session.Stop()
 		}
 	}
+	now := m.clock.Now().UnixMilli()
+	if m.prunedAt != nil && now-*m.prunedAt < PruneMS {
+		return failures
+	}
 	m.mu.RLock()
 	protectedIDs := make([]string, 0, len(m.online))
 	for id := range m.online {
 		protectedIDs = append(protectedIDs, id)
 	}
 	m.mu.RUnlock()
-	return errors.Join(failures, m.store.Prune(protectedIDs))
+	if err := m.store.Prune(protectedIDs); err != nil {
+		return errors.Join(failures, err)
+	}
+	m.prunedAt = &now
+	return failures
 }
 func (m *Manager) Close() error {
 	m.lifecycle.Lock()
