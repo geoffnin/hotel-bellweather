@@ -6,7 +6,7 @@ Record date, status, rationale, and replacements here. Dates use the owner's tim
 
 - **Approved:** Build the server and a headless client first. The eventual custom-rendered desktop client remains the product direction, but desktop UI, OS selection, packaging, and visual dialogue comparisons are deferred. This supersedes the handoff's desktop-first delivery sequence.
 - **Approved:** One always-on DigitalOcean Droplet, one authoritative server process hosting isolated four-player games, WebSockets (TLS via a reverse proxy in deployment), SQLite when persistence is needed. Simplicity and predictable costs outweigh Fargate/Spot orchestration.
-- **Approved:** Temporary display names, private invite codes, host in the driver's seat, three passenger seats; no public discovery or account system. Each lobby becomes its own hotel.
+- **Approved:** Temporary display names, private invite codes, host in the driver's seat, three passenger seats; no public discovery or account system. Each started game becomes its own hotel.
 - **Approved:** Separate command and world streams. Server owns seating, room membership, objects, observation recipients, and the clock. Ordinary speech stays in a room; shouts pass only one sound-carrying exit.
 - **Approved:** Sandbox exploration, an atmospheric five-minute clock, no victory/defeat or timed threats yet. Later scenarios remain future work.
 - **Approved:** End-to-end tests launch a real server pointed at their own world directory. Headless clients log in, create/join games, and validate interactions across multiple players and multiple parties.
@@ -33,7 +33,8 @@ Confirmed by the owner before implementation:
 ## Open / deferred
 
 - Desktop OS/framework, custom rendering, color/size, dialogue presentation experiments, and manual atmosphere/readability playtests.
-- Persistent accounts, public lobbies, host migration, in-progress admission, scenario endings and threats.
+- Persistent accounts, host migration, in-progress admission, scenario endings and threats.
+- **Superseded:** Public lobbies (a browsable list of games with open/closed controls) were deferred here. Replaced by [2026-12-10 — Removed the lobby directory](#2026-12-10--removed-the-lobby-directory): no party directory is planned for now.
 - Droplet region/size/domain and actual deployment. Deployment configuration will be supplied, but provisioning is outside this milestone.
 
 ## 2026-12-09 — Approved Go implementation and protocol
@@ -43,4 +44,8 @@ Confirmed by the owner before implementation:
 - **Selected:** Typed Go protocol envelopes, additive optional JSON fields, protocol-major negotiation, explicit errors, and private reconnect tokens. Unknown fields are tolerated; identity is always taken from the authenticated connection.
 - **Selected:** Gorilla WebSocket and mattn/go-sqlite3. SQLite uses WAL, FULL synchronous commits, and one database connection. Building requires CGO/a C compiler; deployment is a compiled executable with no Node runtime.
 - **Selected:** Request IDs correlate replies. Clients never automatically retry a timed-out mutation. Resume returns an authorized current view, not historical transcript replay.
-- **Selected:** Unit tests beside the engine; component tests beside loader/storage/lobby; E2E tests run the server in a separate process with real WebSockets and a test-owned world directory. Clock control uses a private test-process pipe, not the public protocol.
+- **Selected:** Unit tests beside the engine; component tests beside loader/storage/admission; E2E tests run the server in a separate process with real WebSockets and a test-owned world directory. Clock control uses a private test-process pipe, not the public protocol.
+
+## 2026-12-10 — Removed the lobby directory
+
+- **Approved:** After login the only options are Start Game (protocol `create`, which returns an invite code) and Join Game with an invite code (protocol `join`). There is no party directory, public lobby list, or open/closed setting, and none is planned for now. The server's `internal/lobby` package is renamed `internal/admission` to match. This supersedes the deferred public lobby list and discovery controls.
