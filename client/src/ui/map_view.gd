@@ -18,7 +18,7 @@ extends Control
 ##   otherwise. mark: a dot the server sets to point at a room, e.g.
 ##   something special is there or it's where a sound came from; true is red.
 ##   Where you stand is always the amber fill.)
-##   "edges": [[a, b], [a, b, "fade"]],
+##   "edges": [[a, b], [a, b, "fade"], [a, b, "locked"]],
 ##   "here": id,
 ## }
 
@@ -27,6 +27,7 @@ const REMEMBERED := Color("#77756d")
 const SPECIAL := Color("#a9d6f2")
 const HERE := Color("#f0b429")
 const MARK := Color("#e5322d")
+const LOCKED := Color("#d08a4a")
 const EDGE := Color("#c9c4b6")
 const BG := Color("#100e0b")
 
@@ -48,7 +49,9 @@ var camera_drawn := Vector2.ZERO
 ## Nodes drawn in the last frame, for tests.
 var drawn_nodes := 0
 ## "ring": round nodes. "box": square rooms, open on the sides that have a
-## way through, with a filled square inside.
+## way through, with a filled square inside. "plan": like box, but each
+## room fills its grid cell, so neighbours touch and share their doorways,
+## like a floor plan, with no connector lines.
 var node_style := "ring":
 	set(v):
 		node_style = v
@@ -125,12 +128,20 @@ func _draw() -> void:
 	var offset := (size / 2.0 - camera_drawn).round()
 	var view := Rect2(-offset, size).grow(radius * 2)
 	var r := radius
+	var locks := []
 	for e in data.get("edges", []):
 		if not (nodes.has(e[0]) and nodes.has(e[1])):
 			continue
 		var a := node_pos(e[0])
 		var b := node_pos(e[1])
 		if not view.intersects(Rect2(a, Vector2.ZERO).expand(b)):
+			continue
+		var locked: bool = e.size() > 2 and e[2] == "locked"
+		if node_style == "plan" and (b - a).abs().is_equal_approx(spacing * (b - a).sign().abs()):
+			# Neighbours share a wall; its doorway is the link.
+			if locked:
+				var w := (b - a).normalized()
+				locks.append([(a + b) / 2.0 + offset, Vector2(-w.y, w.x), minf(spacing.x, spacing.y) / 2.0 * door])
 			continue
 		var ca := _edge_color(nodes[e[0]])
 		var cb := _edge_color(nodes[e[1]])
@@ -144,9 +155,11 @@ func _draw() -> void:
 				PackedColorArray([ca, Color(ca, 0.5), Color(ca, 0.0), Color(cb, 0.5), cb]), 2.0, true)
 		else:
 			draw_line(a, b, ca.lerp(cb, 0.5), 2.0, true)
+		if locked:
+			locks.append([(a + b) / 2.0, Vector2(-dir.y, dir.x), radius * 0.55])
 	var here: Variant = data.get("here")
 	var marks := []
-	var doors := _doors(nodes) if node_style == "box" else {}
+	var doors := _doors(nodes) if node_style in ["box", "plan"] else {}
 	for id in nodes:
 		var n: Dictionary = nodes[id]
 		var p := node_pos(id)
@@ -159,7 +172,10 @@ func _draw() -> void:
 		var fill_r := r - ring * 0.5 - gap
 		var fill: Variant = HERE if id == here else _color(n.get("fill"), SPECIAL, SPECIAL if st == "special" else null)
 		if node_style == "box":
-			_draw_box(p, r, col, fill, doors.get(id, {}))
+			_draw_box(p, Vector2(r, r), col, fill, doors.get(id, {}))
+		elif node_style == "plan":
+			# Walls sit on the cell boundary, so neighbours share one wall.
+			_draw_box(p, (spacing / 2.0).floor() + Vector2(ring, ring) * 0.5, col, fill, doors.get(id, {}))
 		else:
 			draw_circle(p, r, BG)
 			if fill != null:
@@ -168,6 +184,8 @@ func _draw() -> void:
 		var mark: Variant = _color(n.get("mark"), MARK)
 		if mark != null:
 			marks.append([p, mark])
+	for k in locks:
+		_draw_lock(k[0], k[1], k[2])
 	# Marks on top, each dot with a dark edge so it reads against the ring.
 	for m in marks:
 		var d: Vector2 = m[0] + Vector2(r * 0.8, -r * 0.8)
@@ -177,10 +195,11 @@ func _draw() -> void:
 
 ## A room as a box: each side is a rule, broken in the middle where a way
 ## leads out, and a filled square sits inside with a dark gap around it.
-func _draw_box(p: Vector2, r: float, col: Color, fill: Variant, open: Dictionary) -> void:
-	draw_rect(Rect2(p - Vector2(r, r), Vector2(r, r) * 2), BG)
-	var h := r - ring * 0.5
-	var corners := [p + Vector2(-h, -h), p + Vector2(h, -h), p + Vector2(h, h), p + Vector2(-h, h)]
+func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dictionary) -> void:
+	draw_rect(Rect2(p - half, half * 2), BG)
+	var h := half - Vector2(ring, ring) * 0.5
+	var r := minf(half.x, half.y)
+	var corners := [p + Vector2(-h.x, -h.y), p + Vector2(h.x, -h.y), p + Vector2(h.x, h.y), p + Vector2(-h.x, h.y)]
 	var sides := {"n": [0, 1], "e": [1, 2], "s": [2, 3], "w": [3, 0]}
 	for side in sides:
 		var a: Vector2 = corners[sides[side][0]]
@@ -191,17 +210,28 @@ func _draw_box(p: Vector2, r: float, col: Color, fill: Variant, open: Dictionary
 		b += d
 		if open.has(side):
 			var mid := (a + b) / 2.0
-			var half := (b - a).normalized() * (r * door)
-			draw_line(a, mid - half, col, ring)
-			draw_line(mid + half, b, col, ring)
+			var dh := (b - a).normalized() * (r * door)
+			draw_line(a, mid - dh, col, ring)
+			draw_line(mid + dh, b, col, ring)
 		else:
 			draw_line(a, b, col, ring)
 	if fill != null:
-		var f := h - ring * 0.5 - gap
+		# A square in the middle, the size it is in the small box style.
+		var f := minf(radius, r) - ring - gap
 		draw_rect(Rect2(p - Vector2(f, f), Vector2(f, f) * 2), fill)
 
 
-## For each node, the sides with a way out, from the edges.
+## A locked door: a bar across the doorway with a notch on each side.
+func _draw_lock(mid: Vector2, along: Vector2, half_width: float) -> void:
+	var across := Vector2(-along.y, along.x)
+	draw_line(mid - along * half_width, mid + along * half_width, LOCKED, ring + 0.6)
+	for k in [-1.0, 1.0]:
+		var c: Vector2 = mid + along * half_width * 0.45 * k
+		draw_line(c - across * ring * 1.2, c + across * ring * 1.2, LOCKED, 1.4)
+
+
+## For each node, the sides with a way out, from the edges; a side is true,
+## or "locked" for a locked door.
 func _doors(nodes: Dictionary) -> Dictionary:
 	var out := {}
 	for e in data.get("edges", []):
@@ -214,8 +244,9 @@ func _doors(nodes: Dictionary) -> Dictionary:
 			out[e[0]] = {}
 		if not out.has(e[1]):
 			out[e[1]] = {}
-		out[e[0]][side] = true
-		out[e[1]][back] = true
+		var how: Variant = "locked" if e.size() > 2 and e[2] == "locked" else true
+		out[e[0]][side] = how
+		out[e[1]][back] = how
 	return out
 
 

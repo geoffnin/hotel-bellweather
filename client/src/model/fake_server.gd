@@ -10,6 +10,8 @@ var latency_ms := 250
 var ambient := true
 var room := "foyer"
 var door_revealed := false
+## The staff room off the lounge stays locked until you use the brass key.
+var staff_unlocked := false
 var sheet_index := 0
 
 var _now := 0.0
@@ -30,7 +32,7 @@ var _marks := {}
 ## The unnumbered room opens onto a corridor this many rooms long, to show
 ## how the map copes with a floor far bigger than its pane.
 const CORRIDOR := 1000
-const AT := {"foyer": [0, 0], "hallway": [0, -1], "lounge": [0, -2], "vault": [1, 0], "hidden": [1, -1]}
+const AT := {"foyer": [0, 0], "hallway": [0, -1], "lounge": [0, -2], "vault": [1, 0], "hidden": [1, -1], "staff": [1, -2]}
 const USABLE := ["reception bell", "brass key"]
 
 const SHEETS := [
@@ -102,13 +104,20 @@ const ROOMS := {
 	"lounge": {
 		"name": "Lounge",
 		"text": "Cold tea sits beside a fireplace. Rain taps the windows.",
-		"exits": {"south": "hallway"},
+		"exits": {"south": "hallway", "east": "staff"},
 		"items": {
 			"cold tea": "Two cups. One has lipstick on the rim.",
 			"fireplace": "Ash, still faintly warm.",
 			"brass key": "A small key with a tag that reads STAFF.",
 		},
 		"scenery": ["Rain taps the windows.", "The fire settles with a sigh."],
+	},
+	"staff": {
+		"name": "Staff room",
+		"text": "Coats on hooks, a kettle, a rota with your name crossed out.",
+		"exits": {"west": "lounge"},
+		"items": {"rota": "Every shift this week is yours. Every one is crossed out."},
+		"scenery": ["The kettle ticks as it cools."],
 	},
 	"hidden": {
 		"name": "Unnumbered room",
@@ -268,6 +277,8 @@ func _move(dir: String) -> Array:
 	var exits: Dictionary = _exits()
 	if not exits.has(dir):
 		return [_error("You can't go %s from here." % dir)]
+	if exits[dir] == "staff" and not staff_unlocked:
+		return [_error("The staff door is locked.")]
 	if _maya_room == room:
 		_maya_seen_at = _now  # last sighting is when you walk away
 	room = exits[dir]
@@ -338,6 +349,8 @@ func map_msg() -> Dictionary:
 			var e := [id, to]
 			if id == "hallway" and to == "hidden" and not _visited.has("hidden"):
 				e.append("fade")
+			if "staff" in e and not staff_unlocked:
+				e.append("locked")
 			edges.append(e)
 	for k in _marks:
 		# A heard room shows up even before you know the way there.
@@ -391,6 +404,11 @@ func _examine(what: String) -> Dictionary:
 
 
 func _use(what: String) -> Array:
+	if room == "lounge" and what.to_lower().contains("key"):
+		if staff_unlocked:
+			return [_result("The staff door is already open.")]
+		staff_unlocked = true
+		return [_result("The brass key turns. The staff door unlocks."), map_msg(), room_info_msg()]
 	if room == "foyer" and what.to_lower().contains("bell"):
 		if door_revealed:
 			return [_result("The bell makes an apologetic little ping.")]
