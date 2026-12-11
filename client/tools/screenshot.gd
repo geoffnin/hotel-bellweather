@@ -189,3 +189,16 @@ func corridor(fake: FakeServer) -> void:
 			await wait(0.07)
 			await shot("cam-%03d" % frames); frames += 1
 	await shot("07-corridor")
+
+
+func colors(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	fake.latency_ms = 0
+	await wait(0.5)
+	for cmd in ["east", "west", "use bell", "north"]:
+		await type_line(cmd)
+		await wait(0.3)
+	fake._chime()
+	await wait(0.8)
+	await shot("08-map-colors")

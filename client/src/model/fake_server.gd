@@ -329,6 +329,8 @@ func map_msg() -> Dictionary:
 					if k == "foyer":
 						st = "special"
 					nodes[k] = {"at": _at(k), "state": st, "name": _def(k).name}
+					if k == "vault" and _visited.has(k):
+						nodes[k].fill = "#d9534f"  # a server-chosen fill: the vault is trouble
 			var key := [id, to] if id < to else [to, id]
 			if seen_edges.has(str(key)):
 				continue
@@ -341,7 +343,7 @@ func map_msg() -> Dictionary:
 		# A heard room shows up even before you know the way there.
 		if not nodes.has(k):
 			nodes[k] = {"at": _at(k), "state": "remembered", "name": _def(k).name}
-		nodes[k].mark = true
+		nodes[k].mark = _marks[k]
 	return {"type": "map", "floor": "GROUND FLOOR", "here": room, "nodes": nodes, "edges": edges}
 
 
@@ -393,7 +395,7 @@ func _use(what: String) -> Array:
 		if door_revealed:
 			return [_result("The bell makes an apologetic little ping.")]
 		door_revealed = true
-		_marks["hidden"] = true  # where the door was heard
+		_marks["hidden"] = true  # where the door was heard: the default red
 		return [
 			_result("You press the reception bell. Its note hangs in the air."),
 			map_msg(), room_info_msg(),
@@ -418,7 +420,7 @@ func _chime() -> void:
 		else "Far off, through the walls, a clock chimes."
 	_emit({"stream": "world", "kind": "chime", "proximity": "near" if near else "distant", "text": text})
 	if not near and not _marks.has("foyer"):
-		_marks["foyer"] = true  # the chime came from there
+		_marks["foyer"] = "#b89cf5"  # the chime came from there, in the server's own color
 		_emit(map_msg())
 
 

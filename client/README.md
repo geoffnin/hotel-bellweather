@@ -31,9 +31,12 @@ Open the project in Godot 4.7.2 and press Play, or run an exported build
 
 The map is a node graph of the floor: cream rings for rooms you've visited,
 grey for remembered ones, a blue fill for special rooms, an amber fill for
-you, and a red dot the server sets on a room to point at it: something
-special is there, or it's where you heard a sound. The fake server marks
-where you heard the hidden door or a distant chime, until you go look. Its zoom never changes. The
+you, and a dot the server sets on a room to point at it: something
+special is there, or it's where you heard a sound. The server can pick
+each room's fill and dot color (`"fill": "#rrggbb"`, `"mark": true` for red
+or `"mark": "#rrggbb"`); where you stand is always amber. The fake server
+fills the vault red and marks where you heard the hidden door (red) or a
+distant chime (violet), until you go look. Its zoom never changes. The
 camera has a dead zone in the middle of the pane: you move freely inside it,
 and when you step past its edge the camera slides along. Only what is in view
 is drawn. Beside it, the room pane lists exits, people, things you can
@@ -109,7 +112,7 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
   --script res://tools/screenshot.gd -- /tmp/shots tour
 ```
 
-Scenarios: `tour`, `small`, `effects` and `corridor` (frames for GIFs) and `grid` (the
+Scenarios: `tour`, `small`, `effects` and `corridor` (frames for GIFs), `colors` and `grid` (the
 80×25 cell check from milestone 0, `scenes/cell_grid.tscn`). The images in
 `docs/screenshots/` came from these.
 

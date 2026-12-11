@@ -13,9 +13,11 @@ extends Control
 ## data = {
 ##   "floor": "GROUND FLOOR",
 ##   "nodes": {id: {"at": [col, row], "state": "visited|remembered|special",
-##                  "mark": bool, "name": String}},
-##   (mark: a red dot the server sets, e.g. something special is there, or
-##   it's where a sound came from)
+##                  "fill": "#rrggbb", "mark": true | "#rrggbb", "name": String}},
+##   (fill: the center color, default blue for special rooms and none
+##   otherwise. mark: a dot the server sets to point at a room, e.g.
+##   something special is there or it's where a sound came from; true is red.
+##   Where you stand is always the amber fill.)
 ##   "edges": [[a, b], [a, b, "fade"]],
 ##   "here": id,
 ## }
@@ -147,18 +149,31 @@ func _draw() -> void:
 		var col := REMEMBERED if st == "remembered" else VISITED
 		draw_circle(p, r, BG)
 		var fill_r := r - ring * 0.5 - gap
-		if id == here:
-			draw_circle(p, fill_r, HERE, true, -1.0, true)
-		elif st == "special":
-			draw_circle(p, fill_r, SPECIAL, true, -1.0, true)
+		var fill: Variant = HERE if id == here else _color(n.get("fill"), SPECIAL, SPECIAL if st == "special" else null)
+		if fill != null:
+			draw_circle(p, fill_r, fill, true, -1.0, true)
 		draw_arc(p, r, 0, TAU, 32, col, ring, true)
-		if n.get("mark", false):
-			marks.append(p)
+		var mark: Variant = _color(n.get("mark"), MARK)
+		if mark != null:
+			marks.append([p, mark])
 	# Marks on top, each dot with a dark edge so it reads against the ring.
-	for p in marks:
-		var d: Vector2 = p + Vector2(r * 0.8, -r * 0.8)
+	for m in marks:
+		var d: Vector2 = m[0] + Vector2(r * 0.8, -r * 0.8)
 		draw_circle(d, maxf(r * 0.45, 3.0) + 1.5, BG, true, -1.0, true)
-		draw_circle(d, maxf(r * 0.45, 3.0), MARK, true, -1.0, true)
+		draw_circle(d, maxf(r * 0.45, 3.0), m[1], true, -1.0, true)
+
+
+## A color the server sent: "#rrggbb" (or a color name) is used as given,
+## true means `on_true`, nothing means `if_unset`, anything else means none.
+static func _color(v: Variant, on_true: Variant, if_unset: Variant = null) -> Variant:
+	if v == null:
+		return if_unset
+	if v is String and v != "":
+		var c := Color.from_string(v, Color(0, 0, 0, 0))
+		return c if c.a > 0.0 else on_true
+	if v is bool and v:
+		return on_true
+	return null
 
 
 func _edge_color(n: Dictionary) -> Color:

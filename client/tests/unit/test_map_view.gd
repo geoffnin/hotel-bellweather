@@ -70,3 +70,12 @@ func test_camera_glides_when_following_speed_is_set():
 	assert_ne(map.camera_drawn, map.camera, "starts gliding")
 	await wait_seconds(1.0)
 	assert_almost_eq(map.camera_drawn.x, map.camera.x, 0.5)
+
+
+func test_server_colors_for_fill_and_mark():
+	assert_eq(MapView._color("#d9534f", MapView.MARK), Color("#d9534f"))
+	assert_eq(MapView._color(true, MapView.MARK), MapView.MARK, "true is the default red")
+	assert_eq(MapView._color(null, MapView.MARK), null, "no mark unless the server sets one")
+	assert_eq(MapView._color(false, MapView.MARK), null)
+	assert_eq(MapView._color(null, MapView.SPECIAL, MapView.SPECIAL), MapView.SPECIAL, "special rooms default to blue")
+	assert_eq(MapView._color("not a color", MapView.MARK), MapView.MARK, "unreadable falls back")

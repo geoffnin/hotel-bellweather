@@ -69,3 +69,5 @@ func test_a_distant_chime_marks_the_clock():
 	fake.send_intent(1, "north")
 	fake._chime()
 	assert_eq(marks(), ["foyer"])
+	var m: Dictionary = got.filter(func(x): return x.get("type") == "map")[-1]
+	assert_eq(m.nodes.foyer.mark, "#b89cf5", "the server picks the dot color")
