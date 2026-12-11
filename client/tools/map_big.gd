@@ -16,6 +16,7 @@ func _initialize() -> void:
 	mv.spacing = Vector2(80, 56)
 	mv.radius = 12.0
 	mv.ring = 3.0
+	mv.gap = 2.5
 	mv.data = MapFloorDemo.build()
 	f.add_child(mv)
 	for i in 5: await process_frame

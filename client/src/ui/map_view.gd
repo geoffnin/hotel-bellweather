@@ -27,7 +27,9 @@ var data := {}:
 ## Pixels between grid columns and rows, before fitting to the control.
 var spacing := Vector2(44, 40)
 var radius := 9.0
-var ring := 2.6
+var ring := 2.2
+## Dark gap between the ring and a filled center.
+var gap := 1.6
 
 
 func _ready() -> void:
@@ -64,7 +66,7 @@ func _draw() -> void:
 		return
 	var lay := _layout()
 	var s: float = lay.scale
-	var r := radius * clampf(s, 0.6, 1.2)
+	var r := radius * clampf(s, 0.85, 1.2)
 	var pos := func(id) -> Vector2: return (_cell(id) * spacing * s + lay.offset).round()
 	var nodes: Dictionary = data.nodes
 	for e in data.get("edges", []):
@@ -88,14 +90,18 @@ func _draw() -> void:
 		var st := str(n.get("state", "visited"))
 		var col := REMEMBERED if st == "remembered" else VISITED
 		draw_circle(p, r, BG)
+		var fill_r := r - ring * 0.5 - gap
 		if id == data.get("here"):
-			draw_circle(p, r - ring * 0.5, HERE)
+			draw_circle(p, fill_r, HERE, true, -1.0, true)
 		elif st == "special":
-			draw_circle(p, r - ring * 0.5, SPECIAL)
+			draw_circle(p, fill_r, SPECIAL, true, -1.0, true)
 		draw_arc(p, r, 0, TAU, 32, col, ring, true)
-		if n.get("npc", false):
-			var d := p + Vector2(r * 0.75, -r * 0.75)
-			draw_circle(d, r * 0.42, NPC)
+	# People on top, each dot with a dark edge so it reads against the ring.
+	for id in nodes:
+		if nodes[id].get("npc", false):
+			var d: Vector2 = pos.call(id) + Vector2(r * 0.8, -r * 0.8)
+			draw_circle(d, maxf(r * 0.45, 3.0) + 1.5, BG, true, -1.0, true)
+			draw_circle(d, maxf(r * 0.45, 3.0), NPC, true, -1.0, true)
 
 
 func _edge_color(n: Dictionary) -> Color:

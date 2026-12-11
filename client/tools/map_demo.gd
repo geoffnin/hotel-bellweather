@@ -100,7 +100,7 @@ func _initialize() -> void:
 	col.add_child(mapf)
 	col.move_child(mapf, 0)
 	mapf.title = "GROUND FLOOR · Foyer"
-	mapf.custom_minimum_size.y = cell.size.y * 15
+	mapf.custom_minimum_size.y = cell.size.y * 11
 	var mv := MapView.new()
 	mv.data = MapFloorDemo.build()
 	mapf.add_child(mv)
