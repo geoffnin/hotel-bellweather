@@ -23,7 +23,8 @@ extends Control
 ##   "floors": [{"id": "G", "name": "GROUND FLOOR", "state": "here|visited|known"}],
 ##   "moving": bool,   (riding a vehicle: the map dims until it arrives)
 ## A node may have "kind": "lift" (a shaft, drawn the same on every floor),
-## "portal" or "car".
+## "portal" or "car". "away": true means the car isn't here (an empty shaft,
+## its door sent as a locked edge until it comes back).
 ## }
 
 const VISITED := Color("#efe8d4")
@@ -193,7 +194,7 @@ func _draw() -> void:
 			if fill != null:
 				draw_circle(p, fill_r, fill, true, -1.0, true)
 			draw_arc(p, r, 0, TAU, 32, col, ring, true)
-		_draw_kind(p, r, str(n.get("kind", "")), col, fill)
+		_draw_kind(p, r, "away" if n.get("away", false) else str(n.get("kind", "")), col, fill)
 		var mark: Variant = _color(n.get("mark"), MARK)
 		if mark != null:
 			marks.append([p, mark])
@@ -219,6 +220,10 @@ func _draw_kind(p: Vector2, r: float, kind: String, col: Color, fill: Variant) -
 			for k in [-1, 0, 1]:
 				var y: float = p.y + k * f * 0.6
 				draw_line(Vector2(p.x - f * 0.75, y), Vector2(p.x + f * 0.75, y), ink, 1.6)
+		"away":
+			# An empty shaft: just the outline of where the car would be.
+			var q := f * 0.8
+			draw_rect(Rect2(p - Vector2(q, q), Vector2(q, q) * 2), ink, false, 1.2)
 		"portal":
 			draw_arc(p, f * 0.75, 0, TAU, 24, ink, 1.6, true)
 		"car":

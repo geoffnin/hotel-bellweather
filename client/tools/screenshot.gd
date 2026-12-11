@@ -234,3 +234,13 @@ func vehicles(fake: FakeServer) -> void:
 		await type_line(cmd)
 		await wait(0.3)
 	await shot("13-portal-and-cart")
+	# Back to the lift: it was left upstairs, so its door is locked until called.
+	for cmd in ["west", "south"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await type_line("west")
+	await wait(0.3)
+	await shot("14-lift-away")
+	await type_line("call lift")
+	await wait(3.5)
+	await shot("15-lift-arrived")

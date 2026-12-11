@@ -236,7 +236,7 @@ func tick(delta: float) -> void:
 	if lift_to != "" and _now >= lift_arrives:
 		lift_at = lift_to
 		lift_to = ""
-		_emit({"stream": "world", "kind": "event", "text": "The lift settles. The doors fold open."})
+		_emit({"stream": "world", "kind": "event", "text": "The lift settles. The doors fold open." if room == "lift" else "A chime. The lift doors fold open."})
 		_emit(map_msg())
 		_emit(room_info_msg())
 	if not ambient:
@@ -309,6 +309,8 @@ func _handle(text: String) -> Array:
 			return _use(rest)
 		"press":
 			return _press(rest)
+		"call", "summon":
+			return _call(rest)
 		"say":
 			if rest == "":
 				return [_error("Say what?")]
@@ -342,12 +344,11 @@ func _move(dir: String) -> Array:
 		return [_error("You can't go %s from here." % dir)]
 	if exits[dir] == "staff" and not staff_unlocked:
 		return [_error("The staff door is locked.")]
+	if exits[dir] == "lift" and _lift_away():
+		return [_error("The lift doors are shut. It's on another floor. Try: call lift")]
 	if _maya_room == room:
 		_maya_seen_at = _now  # last sighting is when you walk away
-	var from := room
 	room = exits[dir]
-	if room == "lift":
-		lift_at = _floor_of(from)  # you called it; it was waiting
 	if room == "mirror":
 		# A portal is a vehicle with one stop and no travel time.
 		_visited["mirror"] = true
@@ -380,6 +381,31 @@ func _press(what: String) -> Array:
 	lift_arrives = _now + LIFT_SECONDS
 	var up := _floor_index(want) < _floor_index(lift_at)
 	return [_result("The doors fold shut. The lift hums %s." % ("upward" if up else "downward")), map_msg(), room_info_msg()]
+
+
+## The call button: the lift comes to your floor after the same few seconds a
+## ride takes; its door shows locked on the map until it arrives.
+func _call(what: String) -> Array:
+	var stop := ""
+	for f in LIFT_STOPS:
+		if LIFT_STOPS[f] == room:
+			stop = f
+	if stop == "" or not (what == "" or what.to_lower() in ["lift", "elevator", "the lift"]):
+		return [_error("There's nothing to call here.")]
+	if lift_to == stop:
+		return [_result("The button is already lit.")]
+	if not _lift_away():
+		return [_result("The lift is already here, doors open.")]
+	if lift_to != "":
+		return [_result("The lift is busy. The button stays dark.")]
+	lift_to = stop
+	lift_arrives = _now + LIFT_SECONDS
+	return [_result("You press the call button. Somewhere above or below, cables hum.")]
+
+
+## True when the lift isn't standing open on your floor.
+func _lift_away() -> bool:
+	return room != "lift" and (lift_to != "" or lift_at != _floor_of(room))
 
 
 func _floor_index(id: String) -> int:
@@ -441,8 +467,8 @@ func map_msg() -> Dictionary:
 			continue
 		for dir in _exits(id):
 			var to: String = _exits(id)[dir]
-			if _floor_of(to) != here_floor:
-				continue
+			if to == "lift" or id == "lift" or _floor_of(to) != here_floor:
+				continue  # the lift's door is added below
 			for k in [id, to]:
 				if not nodes.has(k):
 					var st := "visited" if _visited.has(k) else "remembered"
@@ -468,8 +494,15 @@ func map_msg() -> Dictionary:
 		nodes[k].mark = _marks[k]
 	# The lift shaft is on every floor; the portal and the parked cart are
 	# vehicles too, each with its own mark.
-	nodes["lift"] = nodes.get("lift", {"at": _at("lift"), "state": "remembered", "name": "Lift"})
-	nodes["lift"].kind = "lift"
+	# Its door on this floor shows locked while the car is away.
+	var away := _lift_away()
+	nodes["lift"] = {"at": _at("lift"), "name": "Lift", "kind": "lift",
+		"state": "remembered" if away or not _visited.has("lift") else "visited"}
+	if away:
+		nodes["lift"].away = true
+	var stop: String = LIFT_STOPS[here_floor]
+	if nodes.has(stop):
+		edges.append([stop, "lift", "locked"] if away else [stop, "lift"])
 	if here_floor == "1" and nodes.has("room101"):
 		nodes["mirror"] = {"at": _at("mirror"), "state": "visited" if _visited.has("mirror") else "remembered", "name": "The mirror", "kind": "portal"}
 	if here_floor == "G" and _visited.has("staff"):
