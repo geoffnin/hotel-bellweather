@@ -26,6 +26,8 @@ var max_recent := 24
 var resolver: StyleResolver
 ## Line arrival effect on new lines.
 var arrival := true
+## Kinds that get a blank line before them, such as each new command echo.
+var gap_kinds: Array = []
 
 var history: RichTextLabel
 var recent: RichTextLabel
@@ -155,7 +157,7 @@ func _process(_delta: float) -> void:
 
 
 func _append_history(msg: Dictionary) -> void:
-	var code := resolver.to_bbcode(msg, false)
+	var code := _gap(msg) + resolver.to_bbcode(msg, false)
 	history.append_text(code if _history_empty else "\n" + code)
 	_history_empty = false
 	history.visible = true
@@ -179,12 +181,16 @@ func _rebuild_history(messages: Array) -> void:
 	_settled = keep
 	var parts := PackedStringArray()
 	for m in keep:
-		parts.append(resolver.to_bbcode(m, false))
+		parts.append(_gap(m) + resolver.to_bbcode(m, false))
 	history.clear()
 	history.append_text("\n".join(parts))
 	_history_empty = keep.is_empty()
 	history.visible = not _history_empty
 	_queue_fit()
+
+
+func _gap(msg: Dictionary) -> String:
+	return "\n" if gap_kinds.has(msg.get("kind")) else ""
 
 
 func _queue_fit() -> void:
@@ -216,7 +222,7 @@ func _render_recent() -> void:
 	var now := Time.get_ticks_msec()
 	for e in _recent:
 		var live: bool = e.until > now
-		var code := resolver.to_bbcode(e.msg, live, e.t0)
+		var code := _gap(e.msg) + resolver.to_bbcode(e.msg, live, e.t0)
 		if live and arrival and resolver.effects_enabled and now - e.t0 < StyleResolver.EFFECT_MS.arrive:
 			var n := StyleResolver.plain(e.msg).length()
 			code = "[hbarrive t0=%d i=%.2f n=%d]%s[/hbarrive]" % [e.t0, resolver.effects_intensity, n, code]
