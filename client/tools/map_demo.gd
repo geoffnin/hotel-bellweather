@@ -93,14 +93,26 @@ func _initialize() -> void:
 	world.reparent(col)
 	world.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var mapf := TermFrame.new()
-	mapf.title = "MAP · Foyer"
 	mapf.set_metrics(cell.font, cell.font_size, cell.size)
 	mapf.color = DefaultStyle.FRAME
-	mapf.custom_minimum_size.y = cell.size.y * 14
-	col.add_child(mapf)
-	col.move_child(mapf, 0)
 	mapf.title = "GROUND FLOOR · Foyer"
-	mapf.custom_minimum_size.y = cell.size.y * 11
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 0)
+	top.custom_minimum_size.y = cell.size.y * 11
+	col.add_child(top)
+	col.move_child(top, 0)
+	mapf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(mapf)
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 1:
+		var side := SidePanels.build(args[1], cell)
+		var sf := TermFrame.new()
+		sf.set_metrics(cell.font, cell.font_size, cell.size)
+		sf.color = DefaultStyle.FRAME
+		sf.title = side.title
+		sf.custom_minimum_size.x = cell.size.x * 31
+		sf.add_child(side.node)
+		top.add_child(sf)
 	var mv := MapView.new()
 	mv.data = MapFloorDemo.build()
 	mapf.add_child(mv)

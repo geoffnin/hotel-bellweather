@@ -30,6 +30,9 @@ var radius := 9.0
 var ring := 2.2
 ## Dark gap between the ring and a filled center.
 var gap := 1.6
+## Optional labels under nodes that have a "label".
+var font: Font
+var font_size := 12
 
 
 func _ready() -> void:
@@ -96,6 +99,15 @@ func _draw() -> void:
 		elif st == "special":
 			draw_circle(p, fill_r, SPECIAL, true, -1.0, true)
 		draw_arc(p, r, 0, TAU, 32, col, ring, true)
+	if font:
+		for id in nodes:
+			var label := str(nodes[id].get("label", ""))
+			if label == "":
+				continue
+			var p: Vector2 = pos.call(id)
+			var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			var col := REMEMBERED if nodes[id].get("state") == "remembered" else Color("#a39a86")
+			draw_string(font, p + Vector2(-w / 2.0, r + font_size + 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)
 	# People on top, each dot with a dark edge so it reads against the ring.
 	for id in nodes:
 		if nodes[id].get("npc", false):
