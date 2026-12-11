@@ -1,0 +1,174 @@
+extends SceneTree
+## Plays a short scripted session against FakeServer and saves screenshots.
+## Needs a display, so run it under Xvfb:
+##   xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
+##     --rendering-driver opengl3 --audio-driver Dummy \
+##     --script res://tools/screenshot.gd -- OUT_DIR [scenario]
+
+var main: Control
+var settings: Node
+var out_dir := "user://screenshots"
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		out_dir = args[0]
+	var scenario := args[1] if args.size() > 1 else "tour"
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	settings = root.get_node("Settings")
+	if scenario == "grid":
+		await grid()
+		quit()
+		return
+	if scenario == "small":
+		DisplayServer.window_set_size(Vector2i(960, 600))
+		root.size = Vector2i(960, 600)
+	else:
+		root.size = Vector2i(1280, 800)
+	main = load("res://main.tscn").instantiate()
+	main.use_saved_settings = false
+	main.autostart = false
+	root.add_child(main)
+	var fake := FakeServer.new()
+	fake.ambient = false
+	main.use_source(fake)
+	await call(scenario, fake)
+	quit()
+
+
+func wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func shot(file: String) -> void:
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var img := root.get_texture().get_image()
+	img.save_png(out_dir.path_join(file + ".png"))
+	print("saved ", file)
+
+
+func type_line(text: String, submit := true) -> void:
+	var input: LineEdit = main.input
+	for ch in text:
+		input.insert_text_at_caret(ch)
+		await wait(0.03)
+	if submit:
+		input.text_submitted.emit(input.text)
+
+
+func tour(fake: FakeServer) -> void:
+	settings.effects_enabled = true
+	settings.screen_shader = false
+	settings.changed.emit()
+	await wait(1.0)
+	await type_line("look")
+	await wait(0.8)
+	await type_line("examine guest book")
+	await wait(0.8)
+	await type_line("talk clerk")
+	await wait(0.8)
+	fake._maya()
+	fake._maya()
+	await wait(0.6)
+	await type_line("use bell")
+	await wait(0.9)
+	fake._chime()
+	await wait(1.0)
+	await type_line("say Is anyone else checked in", true)
+	await wait(0.7)
+	await type_line("xyzzy")
+	await wait(1.2)
+	await type_line("examine grand", false)
+	await shot("01-plain-effects-idle")
+	main.input.clear()
+	# Near chime mid-pulse, and a pending echo.
+	fake.latency_ms = 3000
+	fake._chime()
+	await type_line("north")
+	await wait(0.35)
+	await shot("02-near-chime-and-pending-echo")
+	await wait(4.0)
+	fake.latency_ms = 250
+	await type_line("east")
+	await wait(0.8)
+	await type_line("east")
+	await wait(0.5)
+	await type_line("west")
+	await wait(0.8)
+	await type_line("restyle")
+	await wait(1.0)
+	await type_line("talk cl", false)
+	await shot("03-server-restyle")
+	main.input.clear()
+	await type_line("restyle")
+	await wait(0.8)
+	settings.screen_shader = true
+	settings.changed.emit()
+	await type_line("help")
+	await wait(1.0)
+	await type_line("ask clerk about the vault", false)
+	await shot("04-screen-shader")
+
+
+func grid() -> void:
+	DisplayServer.window_set_size(Vector2i(1280, 800))
+	root.size = Vector2i(1280, 800)
+	var bg := ColorRect.new()
+	bg.color = DefaultStyle.BACKGROUND
+	bg.size = Vector2(1280, 800)
+	root.add_child(bg)
+	var g: Control = load("res://scenes/cell_grid.tscn").instantiate()
+	g.position = Vector2(20, 20)
+	root.add_child(g)
+	await wait(0.3)
+	await shot("00-cell-grid")
+
+
+## The same session in a smaller window: panes re-flow in whole cells.
+func small(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	await wait(0.5)
+	await type_line("look")
+	await wait(0.6)
+	await type_line("talk clerk")
+	await wait(0.6)
+	fake._maya()
+	await type_line("examine reception desk")
+	await wait(1.0)
+	await type_line("north", false)
+	await shot("05-small-window")
+
+
+## Frames for a GIF of the effects, then near vs. distant with effects off.
+func effects(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	await wait(0.5)
+	await type_line("look")
+	await wait(1.0)
+	var frames := 0
+	fake._chime()
+	for i in 14:
+		await shot("fx-%03d" % frames); frames += 1
+		await wait(0.08)
+	await type_line("use bell")
+	for i in 30:
+		await shot("fx-%03d" % frames); frames += 1
+		await wait(0.08)
+	fake.room = "hallway"
+	fake._chime()
+	for i in 20:
+		await shot("fx-%03d" % frames); frames += 1
+		await wait(0.08)
+	await wait(6.0)
+	settings.effects_enabled = false
+	settings.changed.emit()
+	fake.room = "foyer"
+	fake._chime()
+	fake.room = "hallway"
+	fake._chime()
+	await wait(0.3)
+	await shot("06-effects-off-near-vs-distant")

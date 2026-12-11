@@ -1,7 +1,8 @@
 name: Godot
 
-# Exports the Godot client headlessly in client/Dockerfile, the same build
-# `make godot` runs locally, and checks that the exported build starts.
+# Tests the Godot client and exports it headlessly in client/Dockerfile, the
+# same builds `make godot-test` and `make godot` run locally, and checks that
+# the exported build starts.
 # Go changes run in go.yml; this workflow only runs for the client.
 
 on:
@@ -35,6 +36,13 @@ jobs:
       # The godot stage (editor and Linux templates, about 1.3 GB to download)
       # only changes with client/Dockerfile, so it comes from the Actions cache.
       # Only main writes the cache, so pull requests don't crowd it out.
+      - name: Test the client
+        uses: docker/build-push-action@v7
+        with:
+          context: client
+          target: test
+          cache-from: type=gha,scope=godot
+
       - name: Export and smoke test the client
         uses: docker/build-push-action@v7
         with:

@@ -1,5 +1,312 @@
 extends Control
+## Wires the model (StreamRouter + a MessageSource) to the widgets and the
+## look. Routing never depends on styling: a restyle only re-renders.
 
-## Placeholder main scene. CI checks for this line to know the exported build ran.
+## Fraction of the columns given to the world pane (pending decision).
+const WORLD_SHARE := 0.55
+const SCREEN_SHADER := preload("res://shaders/screen.gdshader")
+
+## Off in tests, which supply their own source and settings.
+@export var use_saved_settings := true
+@export var autostart := true
+
+var resolver := StyleResolver.new()
+var vocab := Vocabulary.new()
+var history := CommandHistory.new()
+var completer := Completer.new()
+var source: MessageSource
+
+@onready var screen: SubViewportContainer = $ScreenContainer
+@onready var viewport: SubViewport = $ScreenContainer/SubViewport
+@onready var root_box: MarginContainer = $ScreenContainer/SubViewport/Root
+@onready var columns: HBoxContainer = $ScreenContainer/SubViewport/Root/Layout/Columns
+@onready var world_pane: TermFrame = $ScreenContainer/SubViewport/Root/Layout/Columns/WorldPane
+@onready var command_pane: TermFrame = $ScreenContainer/SubViewport/Root/Layout/Columns/CommandPane
+@onready var divider: Divider = $ScreenContainer/SubViewport/Root/Layout/Columns/Divider
+@onready var world_log: StreamView = world_pane.get_node("WorldLog")
+@onready var command_log: StreamView = command_pane.get_node("CommandLog")
+@onready var status_bar: RichTextLabel = $ScreenContainer/SubViewport/Root/Layout/StatusBar
+@onready var input: LineEdit = $InputCapture
+
+var prompt: PromptLine
+var _blink := Timer.new()
+var _last_text := ""
+var _last_caret := -1
+var _shader_material := ShaderMaterial.new()
+
+
 func _ready() -> void:
+	if use_saved_settings:
+		Settings.load_from_disk()
+	_shader_material.shader = SCREEN_SHADER
+	world_log.resolver = resolver
+	command_log.resolver = resolver
+	prompt = PromptLine.new()
+	prompt.resolver = resolver
+	command_log.add_child(prompt)
+	world_log.attention.connect(func(_m): world_pane.pulse())
+	command_log.attention.connect(func(_m): command_pane.pulse(0.6))
+
+	StreamRouter.message_added.connect(_on_message_added)
+	StreamRouter.message_updated.connect(_on_message_updated)
+	StreamRouter.styles_received.connect(_on_styles)
+	StreamRouter.vocab_received.connect(_on_vocab)
+	Settings.changed.connect(_apply_settings)
+
+	input.focus_mode = Control.FOCUS_ALL
+	input.focus_next = input.get_path()
+	input.focus_previous = input.get_path()
+	if "keep_editing_on_text_submit" in input:
+		input.set("keep_editing_on_text_submit", true)
+	input.text_submitted.connect(_on_submit)
+	input.gui_input.connect(_on_input_key)
+
+	_blink.wait_time = 0.53
+	_blink.timeout.connect(func(): prompt.set_blink(not prompt.blink_on))
+	add_child(_blink)
+	_blink.start()
+
+	resized.connect(_layout)
+	_apply_settings()
+	input.grab_focus()
+	if autostart:
+		var fake := FakeServer.new()
+		fake.name = "FakeServer"
+		use_source(fake)
 	print("Hotel Bellweather client ready")
+
+
+## Swaps the message source. A WebSocket source can be plugged in here.
+func use_source(src: MessageSource) -> void:
+	if not is_node_ready():
+		await ready
+	if source:
+		source.queue_free()
+	source = src
+	if source.get_parent() == null:
+		add_child(source)
+	StreamRouter.attach(source)
+	source.start()
+
+
+func _process(_delta: float) -> void:
+	if input.text != _last_text or input.caret_column != _last_caret:
+		if input.text != _last_text:
+			completer.reset()
+		_last_text = input.text
+		_last_caret = input.caret_column
+		prompt.blink_on = true
+		_blink.start()
+		_render_prompt()
+
+
+func _render_prompt() -> void:
+	prompt.show_line(input.text, input.caret_column, PromptTokenizer.tokenize(input.text, vocab))
+
+
+func _on_submit(text: String) -> void:
+	input.clear()
+	history.push(text)
+	completer.reset()
+	command_log.page(1 << 20)
+	if text.begins_with("/"):
+		_local_command(text)
+	elif not text.strip_edges().is_empty():
+		StreamRouter.submit(text, PromptTokenizer.tokenize(text, vocab))
+	input.edit()
+	_render_prompt()
+
+
+func _on_input_key(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed):
+		return
+	var k := event as InputEventKey
+	match k.keycode:
+		KEY_UP:
+			_set_line(history.up(input.text))
+		KEY_DOWN:
+			_set_line(history.down(input.text))
+		KEY_TAB:
+			var r := completer.complete(input.text, input.caret_column, vocab)
+			input.text = r.text
+			input.caret_column = r.caret
+			_last_text = r.text
+		KEY_PAGEUP:
+			(world_log if k.shift_pressed else command_log).page(-1)
+		KEY_PAGEDOWN:
+			(world_log if k.shift_pressed else command_log).page(1)
+		_:
+			return
+	input.accept_event()
+
+
+func _set_line(t: String) -> void:
+	input.text = t
+	input.caret_column = t.length()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed:
+		match event.keycode:
+			KEY_F2:
+				Settings.set_value("effects_enabled", not Settings.effects_enabled)
+				get_viewport().set_input_as_handled()
+				return
+			KEY_F3:
+				Settings.set_value("screen_shader", not Settings.screen_shader)
+				get_viewport().set_input_as_handled()
+				return
+			KEY_F4:
+				StreamRouter.submit("restyle", PromptTokenizer.tokenize("restyle", vocab))
+				get_viewport().set_input_as_handled()
+				return
+			KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+				if event.ctrl_pressed:
+					Settings.set_value("text_size", Settings.text_size + 1)
+					get_viewport().set_input_as_handled()
+					return
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				if event.ctrl_pressed:
+					Settings.set_value("text_size", Settings.text_size - 1)
+					get_viewport().set_input_as_handled()
+					return
+		# Stray keys always reach the prompt.
+		if not input.has_focus():
+			input.grab_focus()
+			input.edit()
+	elif event is InputEventMouseButton and not event.pressed:
+		_refocus.call_deferred()
+
+
+func _refocus() -> void:
+	if not input.has_focus():
+		input.grab_focus()
+	input.edit()
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			if prompt:
+				prompt.set_window_focused(false)
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			if prompt:
+				prompt.set_window_focused(true)
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			if use_saved_settings:
+				Settings.save_to_disk()
+
+
+func _local_command(text: String) -> void:
+	StreamRouter.local("command", "echo", "> " + text)
+	var parts := text.substr(1).split(" ", false)
+	var cmd := parts[0].to_lower() if parts.size() > 0 else ""
+	var arg := parts[1].to_lower() if parts.size() > 1 else ""
+	match cmd:
+		"effects":
+			Settings.set_value("effects_enabled", arg != "off" if arg != "" else not Settings.effects_enabled)
+			StreamRouter.local("command", "system", "Effects %s." % ("on" if Settings.effects_enabled else "off"))
+		"screen":
+			Settings.set_value("screen_shader", arg != "off" if arg != "" else not Settings.screen_shader)
+			StreamRouter.local("command", "system", "Screen look %s." % ("on" if Settings.screen_shader else "off"))
+		"size":
+			if arg.is_valid_int():
+				Settings.set_value("text_size", int(arg))
+			StreamRouter.local("command", "system", "Text size %d." % Settings.text_size)
+		_:
+			StreamRouter.local("command", "system",
+				"Client commands: /effects on|off, /screen on|off, /size N. Keys: F2 effects, F3 screen, F4 restyle, Ctrl+/- size, PgUp/PgDn scroll.")
+	if use_saved_settings:
+		Settings.save_to_disk()
+
+
+func _on_message_added(stream: String, msg: Dictionary) -> void:
+	(world_log if stream == "world" else command_log).add(msg)
+
+
+func _on_message_updated(stream: String, msg: Dictionary) -> void:
+	(world_log if stream == "world" else command_log).refresh(msg)
+
+
+func _on_styles(sheet: Dictionary) -> void:
+	resolver.set_sheet(sheet)
+	_rebuild()
+
+
+func _on_vocab(v: Dictionary) -> void:
+	vocab.apply(v)
+	_render_prompt()
+
+
+func _rebuild() -> void:
+	world_log.rebuild(StreamRouter.messages("world"))
+	command_log.rebuild(StreamRouter.messages("command"))
+	_render_prompt()
+
+
+func _apply_settings() -> void:
+	resolver.effects_enabled = Settings.effects_enabled
+	resolver.effects_intensity = Settings.effects_intensity
+	resolver.base_font_size = Settings.text_size
+	world_log.arrival = Settings.effects_enabled
+	command_log.arrival = Settings.effects_enabled
+	Cell.measure(Settings.text_size)
+	var t := _build_theme()
+	theme = t
+	root_box.theme = t
+	for frame in [world_pane, command_pane]:
+		frame.set_metrics(Cell.font, Cell.font_size, Cell.size)
+		frame.color = DefaultStyle.FRAME
+	if Settings.screen_shader and Settings.screen_intensity > 0.0:
+		_shader_material.set_shader_parameter("strength", Settings.screen_intensity)
+		screen.material = _shader_material
+	else:
+		screen.material = null
+	_update_status()
+	_layout()
+	_rebuild()
+
+
+func _build_theme() -> Theme:
+	var t := Theme.new()
+	t.default_font = Cell.FONTS.regular
+	t.default_font_size = Cell.font_size
+	t.set_font("normal_font", "RichTextLabel", Cell.FONTS.regular)
+	t.set_font("bold_font", "RichTextLabel", Cell.FONTS.bold)
+	t.set_font("italics_font", "RichTextLabel", Cell.FONTS.italic)
+	t.set_font("bold_italics_font", "RichTextLabel", Cell.FONTS.bold_italic)
+	t.set_font("mono_font", "RichTextLabel", Cell.FONTS.regular)
+	for f in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
+		t.set_font_size(f, "RichTextLabel", Cell.font_size)
+	t.set_color("default_color", "RichTextLabel", DefaultStyle.FOREGROUND)
+	t.set_constant("line_separation", "RichTextLabel", 0)
+	t.set_constant("separation", "VBoxContainer", 0)
+	return t
+
+
+func _update_status() -> void:
+	var on := func(b: bool) -> String: return "on" if b else "off"
+	var parts := [
+		"FAKE SERVER",
+		"F2 effects %s" % on.call(Settings.effects_enabled),
+		"F3 screen %s" % on.call(Settings.screen_shader),
+		"F4 restyle",
+		"Ctrl± size %d" % Settings.text_size,
+		"/help",
+	]
+	status_bar.text = "[color=#%s]%s[/color]" % [DefaultStyle.FRAME.lightened(0.15).to_html(false), "  ·  ".join(parts)]
+
+
+func _layout() -> void:
+	if not is_node_ready():
+		return
+	var cell := Cell.size
+	for side in ["left", "right"]:
+		root_box.add_theme_constant_override("margin_" + side, int(cell.x))
+	root_box.add_theme_constant_override("margin_top", int(cell.y * 0.5))
+	root_box.add_theme_constant_override("margin_bottom", int(cell.y * 0.25))
+	var total := Cell.px_to_cols(size.x - cell.x * 2)
+	var world_cols := int(round((total - 1) * WORLD_SHARE))
+	world_pane.custom_minimum_size.x = Cell.cols_to_px(world_cols)
+	divider.custom_minimum_size.x = cell.x
+	divider.color = DefaultStyle.FRAME.darkened(0.3)

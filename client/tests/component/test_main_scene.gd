@@ -1,0 +1,177 @@
+extends GutTest
+## The main scene with FakeServer: routing, rendering, the prompt and focus.
+
+var main: Control
+var fake: FakeServer
+
+
+func before_each():
+	StreamRouter.reset()
+	Settings.effects_enabled = true
+	Settings.screen_shader = false
+	main = load("res://main.tscn").instantiate()
+	main.use_saved_settings = false
+	main.autostart = false
+	add_child_autofree(main)
+	await wait_process_frames(1)
+	fake = FakeServer.new()
+	fake.latency_ms = 0
+	fake.ambient = false
+	await main.use_source(fake)
+
+
+func send(text: String) -> void:
+	main.input.text = text
+	main._on_submit(text)
+
+
+func last(stream: String) -> Dictionary:
+	var msgs: Array = StreamRouter.messages(stream)
+	return msgs[-1]
+
+
+func world_text() -> String:
+	return main.world_log.plain_text()
+
+
+func command_text() -> String:
+	return main.command_log.plain_text()
+
+
+func test_starts_with_room_in_world_and_greeting_in_command():
+	assert_string_contains(world_text(), "Foyer")
+	assert_string_contains(command_text(), "Connected to the fake server")
+
+
+func test_room_description_on_movement_goes_to_world():
+	send("north")
+	assert_eq(last("world").kind, "room")
+	assert_string_contains(world_text(), "Hallway")
+	assert_string_contains(command_text(), "You head north.")
+	assert_false(command_text().contains("Faded wallpaper"))
+
+
+func test_explicit_examine_goes_to_command():
+	send("examine guest book")
+	assert_eq(last("command").kind, "result")
+	assert_string_contains(command_text(), "> examine guest book")
+	assert_string_contains(command_text(), "your handwriting")
+	assert_false(world_text().contains("handwriting"))
+
+
+func test_speech_and_observations_go_to_world():
+	fake._maya_room = "foyer"
+	fake._maya()
+	assert_eq(last("world").kind, "speech")
+	assert_string_contains(world_text(), "Maya says,")
+	fake._maya_line = 2
+	fake._maya()
+	assert_eq(last("world").kind, "observe")
+
+
+func test_npc_reply_goes_to_command():
+	send("talk clerk")
+	assert_eq(last("command").kind, "npc")
+	assert_string_contains(command_text(), "The clerk says,")
+
+
+func test_errors_render_in_command():
+	send("xyzzy")
+	assert_eq(last("command").kind, "error")
+	assert_string_contains(command_text(), "I don't know how to")
+
+
+func test_pending_echo_clears_on_reply():
+	fake.latency_ms = 100
+	send("look")
+	var echo: Dictionary = StreamRouter.messages("command")[-1]
+	assert_true(echo.pending)
+	send("north")
+	assert_eq(StreamRouter.messages("command")[-1].kind, "echo", "can type before the reply")
+	fake.tick(1.0)
+	assert_false(echo.pending)
+
+
+func test_prompt_stays_last_after_output():
+	for i in 5:
+		send("look")
+		fake._chime()
+	var log: StreamView = main.command_log
+	assert_eq(log.get_child(log.get_child_count() - 1), main.prompt)
+
+
+func test_restyle_rerenders_without_rerouting():
+	send("look")
+	var before_world: Array = StreamRouter.messages("world").duplicate()
+	var before_cmd := StreamRouter.messages("command").size()
+	var room: Dictionary = before_world[0]
+	var bb_before: String = main.resolver.to_bbcode(room, false)
+	var text_before: String = main.world_log.plain_text()
+	StreamRouter.receive(FakeServer.SHEETS[1])
+	assert_eq(StreamRouter.messages("world"), before_world)
+	assert_eq(StreamRouter.messages("command").size(), before_cmd)
+	assert_ne(main.resolver.to_bbcode(room, false), bb_before, "colors changed")
+	assert_eq(main.world_log.plain_text(), text_before, "same lines, re-rendered")
+	assert_eq(main.resolver.message_style({"kind": "room"}).color, "#9ff0b2")
+
+
+func test_focus_recovers_after_click_on_output_pane():
+	main.input.release_focus()
+	assert_false(main.input.has_focus())
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = main.world_pane.get_global_rect().get_center()
+	click.pressed = true
+	main.get_viewport().push_input(click)
+	click = click.duplicate()
+	click.pressed = false
+	main.get_viewport().push_input(click)
+	await wait_process_frames(2)
+	assert_true(main.input.has_focus())
+
+
+func test_stray_key_goes_to_prompt():
+	main.input.release_focus()
+	var key := InputEventKey.new()
+	key.keycode = KEY_L
+	key.unicode = "l".unicode_at(0)
+	key.pressed = true
+	main.get_viewport().push_input(key)
+	await wait_process_frames(1)
+	assert_true(main.input.has_focus())
+	assert_eq(main.input.text, "l")
+
+
+func test_history_and_completion_keys():
+	send("look")
+	send("north")
+	var up := InputEventKey.new()
+	up.keycode = KEY_UP
+	up.pressed = true
+	main.input.gui_input.emit(up)
+	assert_eq(main.input.text, "north")
+	main.input.text = "examine wall"
+	main.input.caret_column = 12
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	main.input.text = "examine bare"
+	main.input.caret_column = 12
+	main.input.gui_input.emit(tab)
+	assert_eq(main.input.text, "examine bare wall")
+
+
+func test_local_settings_commands():
+	send("/effects off")
+	assert_false(Settings.effects_enabled)
+	assert_string_contains(command_text(), "Effects off.")
+	send("/effects on")
+	assert_true(Settings.effects_enabled)
+
+
+func test_effects_off_renders_straight_to_history():
+	Settings.set_value("effects_enabled", false)
+	fake._chime()
+	assert_eq(main.world_log.recent_count(), 0)
+	assert_false(main.world_log.history.text.contains("[hb"))
+	Settings.set_value("effects_enabled", true)

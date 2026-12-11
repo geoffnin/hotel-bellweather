@@ -19,6 +19,16 @@ config/icon="res://icon.svg"
 [autoload]
 
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
+Settings="*res://src/core/settings.gd"
+Cell="*res://src/core/cell.gd"
+StreamRouter="*res://src/model/stream_router.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/stretch/mode="disabled"
+window/dpi/allow_hidpi=true
 
 [editor_plugins]
 

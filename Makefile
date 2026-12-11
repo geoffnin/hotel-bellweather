@@ -4,7 +4,7 @@ DEV := $(COMPOSE) run --rm dev
 NAME ?= Visitor
 export NAME
 
-.PHONY: test lint build server client godot shell clean
+.PHONY: test lint build server client godot godot-test shell clean
 
 test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
@@ -23,6 +23,9 @@ client: ## Start a playtest client: make client NAME=Driver
 
 godot: ## Export the Godot client to client/build/ and check that it starts
 	docker build --target out --output client/build client
+
+godot-test: ## Run the Godot client's tests headlessly
+	docker build --target test client
 
 shell: ## Open a shell in the dev container
 	$(DEV) bash
