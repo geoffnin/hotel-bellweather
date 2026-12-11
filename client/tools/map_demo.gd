@@ -99,22 +99,11 @@ func _initialize() -> void:
 	mapf.custom_minimum_size.y = cell.size.y * 14
 	col.add_child(mapf)
 	col.move_child(mapf, 0)
-	var mv := VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 0)
+	mapf.title = "GROUND FLOOR · Foyer"
+	mapf.custom_minimum_size.y = cell.size.y * 15
+	var mv := MapView.new()
+	mv.data = MapFloorDemo.build()
 	mapf.add_child(mv)
-	var map := RichTextLabel.new()
-	map.bbcode_enabled = true
-	map.fit_content = true
-	map.autowrap_mode = TextServer.AUTOWRAP_OFF
-	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	map.text = map_bbcode()
-	mv.add_child(map)
-	var leg := RichTextLabel.new()
-	leg.bbcode_enabled = true
-	leg.fit_content = true
-	leg.autowrap_mode = TextServer.AUTOWRAP_OFF
-	leg.text = legend()
-	mv.add_child(leg)
 	# World log grows up from the bottom.
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
