@@ -37,14 +37,18 @@ Open the project in Godot 4.7.2 and press Play, or run an exported build
 | F4 or `restyle` | Asks the fake server for its other style sheet |
 | Ctrl + / Ctrl - or `/size N` | Text size |
 
-The map is a node graph of the floor: cream rings for rooms you've visited,
-grey for remembered ones, a blue fill for special rooms, an amber fill for
-you, and a dot the server sets on a room to point at it: something
+The map draws each room as a small bracketed box, packed side by side with
+its neighbours and open on each side that has a way through, so rooms link
+by sitting next to each other rather than by lines. A locked door is an
+orange bar across the doorway (`[a, b, "locked"]` in the edges). Boxes are
+cream for rooms you've visited and grey for remembered ones; a filled square
+inside is blue for special rooms and amber for you. There's also a dot the server sets on a room to point at it: something
 special is there, or it's where you heard a sound. The server can pick
 each room's fill and dot color (`"fill": "#rrggbb"`, `"mark": true` for red
 or `"mark": "#rrggbb"`); where you stand is always amber. The fake server
 fills the vault red and marks where you heard the hidden door (red) or a
-distant chime (violet), until you go look. Its zoom never changes. The
+distant chime (violet), until you go look. A staff room off the lounge is
+locked until you `use brass key` there. Its zoom never changes. The
 camera has a dead zone in the middle of the pane: you move freely inside it,
 and when you step past its edge the camera slides along. Only what is in view
 is drawn. Beside it, the room pane lists exits, people, things you can
