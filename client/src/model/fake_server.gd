@@ -404,7 +404,7 @@ func _examine(what: String) -> Dictionary:
 
 
 func _use(what: String) -> Array:
-	if room == "lounge" and what.to_lower().contains("key"):
+	if room == "lounge" and what.to_lower() in ["key", "brass key"]:
 		if staff_unlocked:
 			return [_result("The staff door is already open.")]
 		staff_unlocked = true

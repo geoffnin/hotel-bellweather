@@ -80,6 +80,9 @@ func test_the_staff_door_is_locked_until_the_key():
 	assert_eq(fake.room, "lounge")
 	var m: Dictionary = got.filter(func(x): return x.get("type") == "map")[-1]
 	assert_true(m.edges.any(func(e): return e.has("staff") and e.has("locked")))
+	fake.send_intent(2, "use monkey")
+	fake.send_intent(2, "east")
+	assert_eq(fake.room, "lounge", "only the key opens it")
 	fake.send_intent(2, "use brass key")
 	fake.send_intent(3, "east")
 	assert_eq(fake.room, "staff")

@@ -254,7 +254,10 @@ func _doors(nodes: Dictionary) -> Dictionary:
 			out[e[1]] = {}
 		var how: Variant = "locked" if e.size() > 2 and e[2] == "locked" else true
 		out[e[0]][side] = how
-		out[e[1]][back] = how
+		# A way you know of but haven't followed ("fade") is open only on the
+		# side you came from; the far room stays closed until you go through.
+		if not (e.size() > 2 and e[2] == "fade"):
+			out[e[1]][back] = how
 	return out
 
 
