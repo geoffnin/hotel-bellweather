@@ -3,7 +3,15 @@
 The desktop client, a Godot 4.7 project: a text-first UI that reads as a
 terminal but is built from ordinary Godot UI nodes. The left column has the
 floor map and a room pane on top and the world stream below, growing up from
-the bottom like a log. The right column is a terminal-style command pane. It
+the bottom like a log. The right column is a terminal-style command pane.
+Panes have no boxes: a title in the top row and single lines between them.
+
+The world stream reads as a quiet log of what you perceive. A faint mark in
+a left gutter shows the kind of thing that reached you (▸ a room, ❝ speech,
+! an event, ♪ a sound), only where the kind changes, and never for
+background like scenery. Each room you enter gets a beat of space and a
+short note: its name, the first sentence of its description and who's there.
+`look` gives the full description, with exits, in the command pane. It
 implements the "MUD terminal client — Godot development plan" (milestones
 0–7).
 
@@ -61,8 +69,8 @@ Three layers, and only the top one knows about the network:
 - **Map and room** (`src/ui/map_view.gd`, `src/ui/room_panel.gd`). The
   router passes `{type: "map"}` and `{type: "room"}` messages to these panes
   instead of a stream; the formats are documented at the top of each file.
-- **Widgets** (`src/ui/`). Each pane is a `TermFrame` (box border, title in
-  the border, `pulse()` on events) around a `StreamView`: an append-only
+- **Widgets** (`src/ui/`). Each pane is a `TermFrame` (a title in the top row,
+  a dividing rule on the sides that face another pane, `pulse()` on events) around a `StreamView`: an append-only
   History label for settled lines plus a small Recent label for lines that
   still have effects or a pending echo. History never uses `fit_content` and
   is trimmed 250 lines at a time, which keeps a 10,000-message session flat in

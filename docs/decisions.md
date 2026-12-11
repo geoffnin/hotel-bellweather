@@ -91,3 +91,10 @@ Confirmed by the owner before implementation:
 - **Approved:** The room pane is a list: exits, people, things you can interact with (usable ones first), and the party without yourself.
 - **Pending, placeholder chosen:** the server sends the whole known map in `{type: "map"}` and the room details in `{type: "room"}` after each change. Incremental map updates can come later if floors get large. The real server sends neither yet; the fake server does.
 - **Pending, placeholder chosen:** map row 11 cells tall; the room pane takes up to 31 columns but no more than half the column, shortening long names with an ellipsis.
+
+## 2026-12-11 — World stream and pane frames
+
+- **Approved:** The world stream uses a quiet gutter: a faint mark (▸ room, ❝ speech, ! event, ♪ sound) only where the kind of message changes, none for background kinds. Mark colors are style rules `gutter.<kind>`, so a server sheet can change them. Chosen over chapters, a loud gutter, distance-as-indent and a thread line.
+- **Approved:** The world stream gets its own short room note (name, first sentence, who's here, no exits); `look` keeps the full description in the command stream. Effects stay per stream as before.
+- **Approved:** Panes lose their boxes; single 1px lines separate them, like the column divider, and titles sit in the pane's top row.
+- **Pending placeholder:** The real server will need to send the short world-stream room note itself; the fake server builds it from the first sentence for now.

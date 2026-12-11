@@ -34,7 +34,13 @@ var bottom_up := false:
 		bottom_up = v
 		_spacer.visible = v
 
+## A faint mark in a left gutter for these kinds, shown only where the kind
+## changes from the line before. Empty means no gutter. Each mark is colored
+## by the style rule "gutter.<kind>".
+var gutter: Dictionary = {}
+
 var _spacer := Control.new()
+var _last_kind := ""
 
 var history: RichTextLabel
 var recent: RichTextLabel
@@ -97,6 +103,7 @@ func page(dir: int) -> void:
 
 
 func add(msg: Dictionary) -> void:
+	_mark(msg)
 	var now := Time.get_ticks_msec()
 	var fx_ms := resolver.effect_duration_ms(msg)
 	if arrival and resolver.effects_enabled:
@@ -140,6 +147,9 @@ func settle(now := -1) -> void:
 ## Re-renders everything from the model, after a restyle or a text size change.
 func rebuild(messages: Array) -> void:
 	_recent.clear()
+	_last_kind = ""
+	for m in messages:
+		_mark(m)
 	var settled := []
 	for m in messages:
 		if m.get("pending", false):
@@ -151,11 +161,14 @@ func rebuild(messages: Array) -> void:
 
 
 func plain_text() -> String:
+	# From the messages, not the label, so gutter marks and table layout
+	# stay out of it.
 	var parts := []
 	if not _history_empty:
-		parts.append(history.get_parsed_text())
+		for m in _settled:
+			parts.append(_gap(m) + StyleResolver.plain(m))
 	for e in _recent:
-		parts.append(StyleResolver.plain(e.msg))
+		parts.append(_gap(e.msg) + StyleResolver.plain(e.msg))
 	return "\n".join(parts)
 
 
@@ -169,7 +182,7 @@ func _process(_delta: float) -> void:
 
 
 func _append_history(msg: Dictionary) -> void:
-	var code := _gap(msg) + resolver.to_bbcode(msg, false)
+	var code := _gap(msg) + _line(msg, resolver.to_bbcode(msg, false))
 	history.append_text(code if _history_empty else "\n" + code)
 	_history_empty = false
 	history.visible = true
@@ -193,12 +206,35 @@ func _rebuild_history(messages: Array) -> void:
 	_settled = keep
 	var parts := PackedStringArray()
 	for m in keep:
-		parts.append(_gap(m) + resolver.to_bbcode(m, false))
+		parts.append(_gap(m) + _line(m, resolver.to_bbcode(m, false)))
 	history.clear()
 	history.append_text("\n".join(parts))
 	_history_empty = keep.is_empty()
 	history.visible = not _history_empty
 	_queue_fit()
+
+
+## Decides a message's gutter mark once, when it arrives, from the kind of
+## the message before it.
+func _mark(msg: Dictionary) -> void:
+	if gutter.is_empty():
+		return
+	var kind := str(msg.get("kind", ""))
+	msg["_mark"] = gutter[kind] if gutter.has(kind) and kind != _last_kind else ""
+	_last_kind = kind
+
+
+## Puts a line beside its gutter mark, so wrapped text hangs clear of it.
+func _line(msg: Dictionary, code: String) -> String:
+	if gutter.is_empty():
+		return code
+	var mark := str(msg.get("_mark", ""))
+	if mark != "":
+		var c := Color.from_string(str(resolver.rule("gutter." + str(msg.get("kind", ""))).get("color", "")), DefaultStyle.FRAME)
+		mark = "[color=#%s]%s[/color]" % [c.to_html(c.a < 1.0), StyleResolver.escape(mark)]
+	else:
+		mark = " "
+	return "[table=2][cell]%s [/cell][cell expand=1]%s[/cell][/table]" % [mark, code]
 
 
 func _gap(msg: Dictionary) -> String:
@@ -234,9 +270,9 @@ func _render_recent() -> void:
 	var now := Time.get_ticks_msec()
 	for e in _recent:
 		var live: bool = e.until > now
-		var code := _gap(e.msg) + resolver.to_bbcode(e.msg, live, e.t0)
+		var code := resolver.to_bbcode(e.msg, live, e.t0)
 		if live and arrival and resolver.effects_enabled and now - e.t0 < StyleResolver.EFFECT_MS.arrive:
 			var n := StyleResolver.plain(e.msg).length()
 			code = "[hbarrive t0=%d i=%.2f n=%d]%s[/hbarrive]" % [e.t0, resolver.effects_intensity, n, code]
-		parts.append(code)
+		parts.append(_gap(e.msg) + _line(e.msg, code))
 	recent.text = "\n".join(parts)
