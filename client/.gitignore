@@ -1,0 +1,6 @@
+# Godot's import cache and editor state
+.godot/
+# Export output (make godot)
+build/
+# Godot AI's self-update staging and backups
+addons/.godot_ai_update/

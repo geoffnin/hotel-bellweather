@@ -8,3 +8,5 @@ data/
 *.sqlite.lock
 coverage.out
 .env
+# The Godot client builds from its own context (client/Dockerfile).
+client/

@@ -1,0 +1,2 @@
+# Godot's own default: normalize text files to LF.
+* text=auto eol=lf
