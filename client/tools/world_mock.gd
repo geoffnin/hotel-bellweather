@@ -47,7 +47,8 @@ func _initialize() -> void:
 		main._on_submit(cmd)
 		await create_timer(0.2).timeout
 	cols = root.get_node("Cell").px_to_cols(main.world_log.size.x) - 1
-	for v in ["chapters", "gutter", "distance"]:
+	for v in ["quiet", "thread"]:
+		main.world_log.history.add_theme_constant_override("table_v_separation", 0 if v == "thread" else 4)
 		_show(call(v))
 		await create_timer(0.5).timeout
 		await _shot("world-" + v)
@@ -179,3 +180,104 @@ func distance() -> String:
 			out.append("")
 		out.append(line)
 	return "\n".join(out)
+
+
+## The body of an entry as [bbcode, plain text], for the gutter variants.
+func _body(e: Dictionary) -> Array:
+	var far: int = e.get("far", 0)
+	match e.t:
+		"arrive":
+			return [s(e.desc + " ", "room") + s(e.extra, "scenery"), e.desc + " " + e.extra]
+		"scenery":
+			return [s(e.text, "scenery"), e.text]
+		"speech":
+			return [_speech(e, 0.65 if far else 1.0), "%s %s, \"%s\"" % [e.who, e.verb, e.words]]
+		"event":
+			return [s(e.text, "event"), e.text]
+		"chime":
+			return [s(e.text, "chime.distant" if far else "chime.near"), e.text]
+		"move":
+			return [s(e.who, "name.player") + s(" " + e.text, "observe"), e.who + " " + e.text]
+	return ["", ""]
+
+
+## Rows a paragraph takes when word-wrapped to w columns.
+func _rows(text: String, w: int) -> int:
+	var rows := 1
+	var x := 0
+	for word in text.split(" "):
+		var n := word.length()
+		if x > 0 and x + 1 + n > w:
+			rows += 1
+			x = n
+		else:
+			x += (1 if x > 0 else 0) + n
+	return rows
+
+
+const QUIET_GLYPH := {"arrive": ["▸", "#f3d48b"], "speech": ["❝", "#8fd0c0"], "event": ["!", "#e8a0a0"], "chime": ["♪", "#e0b85a"]}
+
+
+## Subdued gutter: a faint mark only where the kind of message changes, and
+## never for background (scenery, comings and goings).
+func quiet() -> String:
+	var out := "[table=2]"
+	var last := ""
+	for e in LOG:
+		var b := _body(e)
+		var mark := ""
+		if QUIET_GLYPH.has(e.t) and e.t != last:
+			var g: Array = QUIET_GLYPH[e.t]
+			var c := Color(g[1])
+			c.a = 0.45
+			mark = "[color=#%s]%s[/color]" % [c.to_html(true), g[0]]
+		last = e.t
+		if e.t == "arrive":
+			out += "[cell] [/cell][cell] [/cell]" if out != "[table=2]" else ""
+			out += "[cell]%s  [/cell][cell expand=1]%s[/cell]" % [mark, s(e.room, "room.title")]
+			mark = ""
+		out += "[cell]%s [/cell][cell expand=1]%s[/cell]" % [mark if mark != "" else " ", b[0]]
+	return out + "[/table]"
+
+
+## Thread line: each room you enter is a thread. A ring (like the map's)
+## starts it, and a thin line runs down the gutter beside everything you
+## perceived there. Speech, events and sounds sit on the line as small marks.
+func thread() -> String:
+	var line_c := Color("#5d5546")
+	var rows := PackedStringArray()
+	var out := "[table=2]"
+	var arrivals := 0
+	for e in LOG:
+		if e.t == "arrive":
+			arrivals += 1
+	var seen := 0
+	for e in LOG:
+		var b := _body(e)
+		var n := _rows(b[1], cols - 3)
+		var bar := "[color=#%s]│[/color]" % line_c.to_html(false)
+		if e.t == "arrive":
+			seen += 1
+			if seen > 1:
+				out += "[cell] [/cell][cell] [/cell]"
+			var ring := "[color=#f0b429]●[/color]" if seen == arrivals else "[color=#efe8d4]○[/color]"
+			out += "[cell]%s [/cell][cell expand=1]%s[/cell]" % [ring, s(e.room, "room.title")]
+			out += "[cell]%s[/cell][cell expand=1]%s[/cell]" % ["\n".join(PackedStringArray([bar]).duplicate() if n == 1 else _repeat(bar, n)), b[0]]
+			continue
+		var head := bar
+		if QUIET_GLYPH.has(e.t):
+			var g: Array = QUIET_GLYPH[e.t]
+			var c := Color(g[1])
+			c.a = 0.6 if e.get("far", 0) else 0.9
+			head = "[color=#%s]%s[/color]" % [c.to_html(true), g[0]]
+		var cells := _repeat(bar, n)
+		cells[0] = head
+		out += "[cell]%s[/cell][cell expand=1]%s[/cell]" % ["\n".join(cells), b[0]]
+	return out + "[/table]"
+
+
+func _repeat(t: String, n: int) -> PackedStringArray:
+	var a := PackedStringArray()
+	for i in n:
+		a.append(t)
+	return a
