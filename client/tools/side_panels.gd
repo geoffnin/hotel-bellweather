@@ -70,24 +70,24 @@ static func build(kind: String, cell: Node) -> Dictionary:
 			box.add_child(t)
 			return {"title": "CLOCK", "node": box}
 		"room":
+			# Only who is here and what you can use; exits sit at the edges.
 			var mv := MapView.new()
 			mv.font = cell.font
 			mv.font_size = int(cell.font_size * 0.75)
-			mv.spacing = Vector2(70, 52)
+			mv.spacing = Vector2(62, 46)
 			mv.radius = 8.0
 			var nodes := {
-				"hall": {"at": [1, -1], "state": "remembered", "label": "hallway"},
-				"clock": {"at": [0, 0], "label": "clock"},
-				"mid": {"at": [1, 0]},
-				"desk": {"at": [2, 0], "label": "desk", "npc": true},
-				"vault": {"at": [3, 0], "state": "remembered", "label": "vault"},
-				"book": {"at": [0, 1], "label": "guest book"},
-				"door": {"at": [1, 1], "label": "doors"},
-				"bell": {"at": [2, 1], "state": "special", "label": "bell"},
+				"you": {"at": [1.5, 1]},
+				"clerk": {"at": [0.5, 0], "state": "person", "label": "the clerk", "label_side": "up"},
+				"bell": {"at": [2.5, 0], "state": "special", "label": "bell", "label_side": "up"},
+				"book": {"at": [0.5, 2], "label": "guest book"},
+				"clock": {"at": [2.5, 2], "label": "clock"},
+				"north": {"at": [1.5, -0.6], "state": "remembered", "label": "north", "label_side": "up"},
+				"east": {"at": [3.6, 1], "state": "remembered", "label": "east", "label_side": "up"},
 			}
-			var edges := [["clock", "mid"], ["mid", "desk"], ["desk", "bell"], ["bell", "door"],
-				["door", "book"], ["book", "clock"], ["mid", "door"], ["mid", "hall"], ["desk", "vault"]]
-			mv.data = {"nodes": nodes, "edges": edges, "here": "mid"}
+			var edges := [["you", "clerk"], ["you", "bell"], ["you", "book"], ["you", "clock"],
+				["you", "north", "fade"], ["you", "east", "fade"]]
+			mv.data = {"nodes": nodes, "edges": edges, "here": "you"}
 			return {"title": "FOYER", "node": mv}
 	return {}
 

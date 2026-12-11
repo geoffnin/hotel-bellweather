@@ -98,6 +98,8 @@ func _draw() -> void:
 			draw_circle(p, fill_r, HERE, true, -1.0, true)
 		elif st == "special":
 			draw_circle(p, fill_r, SPECIAL, true, -1.0, true)
+		elif st == "person":
+			draw_circle(p, fill_r, NPC, true, -1.0, true)
 		draw_arc(p, r, 0, TAU, 32, col, ring, true)
 	if font:
 		for id in nodes:
@@ -107,7 +109,12 @@ func _draw() -> void:
 			var p: Vector2 = pos.call(id)
 			var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 			var col := REMEMBERED if nodes[id].get("state") == "remembered" else Color("#a39a86")
-			draw_string(font, p + Vector2(-w / 2.0, r + font_size + 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)
+			var at := p + Vector2(-w / 2.0, r + font_size + 2)
+			match str(nodes[id].get("label_side", "down")):
+				"up": at = p + Vector2(-w / 2.0, -r - 5)
+				"right": at = p + Vector2(r + 5, font_size * 0.35)
+				"left": at = p + Vector2(-r - 5 - w, font_size * 0.35)
+			draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)
 	# People on top, each dot with a dark edge so it reads against the ring.
 	for id in nodes:
 		if nodes[id].get("npc", false):
