@@ -29,16 +29,17 @@ static func label(code: String) -> RichTextLabel:
 static func build(kind: String, cell: Node) -> Dictionary:
 	match kind:
 		"here":
-			return {"title": "HERE", "node": label("\n".join([
-				c("Foyer", AMBER, true),
-				c("Exits ", DIM) + c("north", EXIT) + c(" · ", DIM) + c("east", EXIT),
-				c("●", NPC) + c(" the clerk", FG),
-				c("∴ ", ITEM) + c("bell, clock, guest book", FG),
+			var h := func(t: String) -> String: return c(t.rpad(8), AMBER, true)
+			var pad := "        "
+			return {"title": "FOYER", "node": label("\n".join([
+				h.call("Exits") + c("north", EXIT) + c(" → hallway", DIM),
+				pad + c("east", EXIT) + c(" → vault", DIM),
+				h.call("People") + c("● ", NPC) + c("the clerk", FG),
+				h.call("Things") + c("bell", "#a9d6f2"),
+				pad + c("guest book", ITEM) + c(", ", DIM) + c("clock", ITEM),
 				"",
-				c("PARTY", AMBER, true),
-				c("@ You      ", AMBER, true) + c("Foyer", FG),
-				c("M Maya     ", PLAYER, true) + c("Hallway, 2m ago", DIM),
-				c("S Sam      ", DIMMER, true) + c("away", DIMMER),
+				h.call("Party") + c("Maya ", PLAYER, true) + c("Hallway, 2m", DIM),
+				pad + c("Sam  ", DIMMER, true) + c("away", DIMMER),
 			]))}
 		"inventory":
 			return {"title": "INVENTORY", "node": label("\n".join([
