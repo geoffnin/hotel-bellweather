@@ -82,3 +82,12 @@ Confirmed by the owner before implementation:
 - **Pending, placeholder chosen:** the server can only pick fonts bundled with the client (`mono`, `mono-bold`).
 - **Pending, placeholder chosen:** the vocabulary message replaces the whole vocabulary each time and is resent on room changes and when people come and go. An optional `speech` list names verbs whose words are never highlighted (default `say`, `shout`, `whisper`).
 - **Manual check still needed:** readability with effects on and off over a long session, and how near and distant chimes come across. Record results here.
+
+## 2026-12-11 — Map and room panes
+
+- **Approved:** The world column splits into a top row (map, and a room pane beside it) and the world stream below it, which grows up from the bottom like a log. The command pane leaves a blank line before each command and before the prompt.
+- **Approved:** The map is a node graph after Geoff's reference: ring nodes on a grid with short connectors; cream for visited, grey for remembered, a blue fill for special rooms, an amber fill for you, with a dark gap inside filled rings; a dot is a server-set marker on a room (something special there, or where a sound such as a scream came from), not an NPC tracker; the server can set each room's fill and dot color (red dot by default, amber always marks you); big rooms as loops of nodes. The header reads "FLOOR · Room".
+- **Approved:** Fixed zoom whatever the floor's size, with a camera dead zone (40% of the pane each way) that pulls the camera along when you leave it. Only nodes and edges in view are drawn.
+- **Approved:** The room pane is a list: exits, people, things you can interact with (usable ones first), and the party without yourself.
+- **Pending, placeholder chosen:** the server sends the whole known map in `{type: "map"}` and the room details in `{type: "room"}` after each change. Incremental map updates can come later if floors get large. The real server sends neither yet; the fake server does.
+- **Pending, placeholder chosen:** map row 11 cells tall; the room pane takes up to 31 columns but no more than half the column, shortening long names with an ellipsis.

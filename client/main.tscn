@@ -1,9 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1"]
 [ext_resource type="Script" path="res://src/ui/term_frame.gd" id="2"]
 [ext_resource type="Script" path="res://src/ui/stream_view.gd" id="3"]
 [ext_resource type="Script" path="res://src/ui/divider.gd" id="4"]
+[ext_resource type="Script" path="res://src/ui/map_view.gd" id="6"]
+[ext_resource type="Script" path="res://src/ui/room_panel.gd" id="7"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -51,12 +53,42 @@ size_flags_vertical = 3
 mouse_filter = 2
 theme_override_constants/separation = 0
 
-[node name="WorldPane" type="Container" parent="ScreenContainer/SubViewport/Root/Layout/Columns"]
+[node name="WorldColumn" type="VBoxContainer" parent="ScreenContainer/SubViewport/Root/Layout/Columns"]
 layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Top" type="HBoxContainer" parent="ScreenContainer/SubViewport/Root/Layout/Columns/WorldColumn"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="MapPane" type="Container" parent="ScreenContainer/SubViewport/Root/Layout/Columns/WorldColumn/Top"]
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("2")
+title = "MAP"
+
+[node name="Map" type="Control" parent="ScreenContainer/SubViewport/Root/Layout/Columns/WorldColumn/Top/MapPane"]
+layout_mode = 2
+script = ExtResource("6")
+
+[node name="RoomPane" type="Container" parent="ScreenContainer/SubViewport/Root/Layout/Columns/WorldColumn/Top"]
+layout_mode = 2
+script = ExtResource("2")
+title = "HERE"
+
+[node name="RoomInfo" type="RichTextLabel" parent="ScreenContainer/SubViewport/Root/Layout/Columns/WorldColumn/Top/RoomPane"]
+layout_mode = 2
+script = ExtResource("7")
+
+[node name="WorldPane" type="Container" parent="ScreenContainer/SubViewport/Root/Layout/Columns/WorldColumn"]
+layout_mode = 2
+size_flags_vertical = 3
 script = ExtResource("2")
 title = "WORLD"
 
-[node name="WorldLog" type="VBoxContainer" parent="ScreenContainer/SubViewport/Root/Layout/Columns/WorldPane"]
+[node name="WorldLog" type="VBoxContainer" parent="ScreenContainer/SubViewport/Root/Layout/Columns/WorldColumn/WorldPane"]
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3")

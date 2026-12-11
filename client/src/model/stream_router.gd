@@ -7,6 +7,10 @@ signal message_added(stream: String, msg: Dictionary)
 signal message_updated(stream: String, msg: Dictionary)
 signal styles_received(sheet: Dictionary)
 signal vocab_received(vocab: Dictionary)
+## The floor map ({type: "map", ...}) and the current room's details
+## ({type: "room", ...}). Shown in their own panes, never in a stream.
+signal map_received(map: Dictionary)
+signal room_received(room: Dictionary)
 
 const STREAMS := ["world", "command"]
 
@@ -70,6 +74,12 @@ func receive(msg: Dictionary) -> void:
 			return
 		"vocab":
 			vocab_received.emit(msg)
+			return
+		"map":
+			map_received.emit(msg)
+			return
+		"room":
+			room_received.emit(msg)
 			return
 	var m := msg.duplicate()
 	if m.has("re"):

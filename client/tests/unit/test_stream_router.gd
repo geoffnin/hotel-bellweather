@@ -40,6 +40,16 @@ func test_styles_and_vocab_are_not_appended():
 	assert_eq(added.size(), 0)
 
 
+func test_map_and_room_go_to_their_panes_not_a_stream():
+	var got := []
+	router.map_received.connect(func(m): got.append(m.type))
+	router.room_received.connect(func(r): got.append(r.type))
+	router.receive({"type": "map", "nodes": {}, "edges": []})
+	router.receive({"type": "room", "name": "Foyer"})
+	assert_eq(got, ["map", "room"])
+	assert_eq(added.size(), 0)
+
+
 func test_trims_to_capacity():
 	for i in 12:
 		router.receive({"stream": "world", "text": str(i)})

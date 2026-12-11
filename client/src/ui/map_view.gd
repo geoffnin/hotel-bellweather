@@ -1,0 +1,180 @@
+class_name MapView
+extends Control
+## The floor map as a node graph: rooms are rings on a grid, joined by short
+## connectors. Visited rooms are cream, remembered ones grey, special rooms
+## have a blue fill, your room an amber fill, and a red dot marks where you
+## last saw someone. Big rooms are loops of nodes.
+##
+## The zoom never changes, however big the floor is. The camera has a dead
+## zone: you move freely inside a box in the middle of the view, and when you
+## step past its edge the camera slides along to keep you inside it. Only
+## nodes and edges in view are drawn, so a floor of thousands of rooms is fine.
+##
+## data = {
+##   "floor": "GROUND FLOOR",
+##   "nodes": {id: {"at": [col, row], "state": "visited|remembered|special",
+##                  "fill": "#rrggbb", "mark": true | "#rrggbb", "name": String}},
+##   (fill: the center color, default blue for special rooms and none
+##   otherwise. mark: a dot the server sets to point at a room, e.g.
+##   something special is there or it's where a sound came from; true is red.
+##   Where you stand is always the amber fill.)
+##   "edges": [[a, b], [a, b, "fade"]],
+##   "here": id,
+## }
+
+const VISITED := Color("#efe8d4")
+const REMEMBERED := Color("#77756d")
+const SPECIAL := Color("#a9d6f2")
+const HERE := Color("#f0b429")
+const MARK := Color("#e5322d")
+const EDGE := Color("#c9c4b6")
+const BG := Color("#100e0b")
+
+## Pixels between grid columns and rows. Fixed: the map never zooms to fit.
+var spacing := Vector2(36, 32)
+var radius := 8.0
+var ring := 2.2
+## Dark gap between the ring and a filled center.
+var gap := 1.6
+## The dead zone, as a fraction of the view's size, centered in it.
+var dead_zone := Vector2(0.4, 0.4)
+## How fast the camera catches up, per second. 0 snaps.
+var follow_speed := 10.0
+
+var data := {}
+## Camera center in map pixels: where it is going, and where it is drawn.
+var camera := Vector2.ZERO
+var camera_drawn := Vector2.ZERO
+## Nodes drawn in the last frame, for tests.
+var drawn_nodes := 0
+var _placed := false
+
+
+func _ready() -> void:
+	clip_contents = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resized.connect(func(): _follow(true))
+
+
+func set_data(d: Dictionary) -> void:
+	data = d
+	_follow(not _placed)
+	queue_redraw()
+
+
+## Map pixel position of a node.
+func node_pos(id: Variant) -> Vector2:
+	var at: Array = data.nodes[id].at
+	return Vector2(at[0], at[1]) * spacing
+
+
+## The dead zone in map pixels, around the camera.
+func dead_rect() -> Rect2:
+	var half := size * dead_zone / 2.0
+	return Rect2(camera - half, half * 2.0)
+
+
+## Moves the camera the least it can so that you are inside the dead zone.
+## snap also jumps the drawn camera there, as on the first map.
+func _follow(snap := false) -> void:
+	var here: Variant = data.get("here")
+	if here == null or not data.get("nodes", {}).has(here):
+		return
+	var p := node_pos(here)
+	if not _placed or size == Vector2.ZERO:
+		camera = p
+	else:
+		var r := dead_rect()
+		if p.x < r.position.x:
+			camera.x -= r.position.x - p.x
+		elif p.x > r.end.x:
+			camera.x += p.x - r.end.x
+		if p.y < r.position.y:
+			camera.y -= r.position.y - p.y
+		elif p.y > r.end.y:
+			camera.y += p.y - r.end.y
+	_placed = true
+	if snap or follow_speed <= 0.0:
+		camera_drawn = camera
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if camera_drawn.is_equal_approx(camera):
+		return
+	var t := 1.0 - exp(-follow_speed * delta)
+	camera_drawn = camera_drawn.lerp(camera, t)
+	if camera_drawn.distance_to(camera) < 0.5:
+		camera_drawn = camera
+	queue_redraw()
+
+
+func _draw() -> void:
+	drawn_nodes = 0
+	var nodes: Dictionary = data.get("nodes", {})
+	if nodes.is_empty():
+		return
+	var offset := (size / 2.0 - camera_drawn).round()
+	var view := Rect2(-offset, size).grow(radius * 2)
+	var r := radius
+	for e in data.get("edges", []):
+		if not (nodes.has(e[0]) and nodes.has(e[1])):
+			continue
+		var a := node_pos(e[0])
+		var b := node_pos(e[1])
+		if not view.intersects(Rect2(a, Vector2.ZERO).expand(b)):
+			continue
+		var ca := _edge_color(nodes[e[0]])
+		var cb := _edge_color(nodes[e[1]])
+		var dir := (b - a).normalized()
+		a += offset + dir * r
+		b += offset - dir * r
+		if e.size() > 2 and e[2] == "fade":
+			# A way you know of but haven't followed: it fades out in the middle.
+			var mid := (a + b) / 2.0
+			draw_polyline_colors(PackedVector2Array([a, mid.lerp(a, 0.25), mid, mid.lerp(b, 0.25), b]),
+				PackedColorArray([ca, Color(ca, 0.5), Color(ca, 0.0), Color(cb, 0.5), cb]), 2.0, true)
+		else:
+			draw_line(a, b, ca.lerp(cb, 0.5), 2.0, true)
+	var here: Variant = data.get("here")
+	var marks := []
+	for id in nodes:
+		var n: Dictionary = nodes[id]
+		var p := node_pos(id)
+		if not view.has_point(p):
+			continue
+		drawn_nodes += 1
+		p += offset
+		var st := str(n.get("state", "visited"))
+		var col := REMEMBERED if st == "remembered" else VISITED
+		draw_circle(p, r, BG)
+		var fill_r := r - ring * 0.5 - gap
+		var fill: Variant = HERE if id == here else _color(n.get("fill"), SPECIAL, SPECIAL if st == "special" else null)
+		if fill != null:
+			draw_circle(p, fill_r, fill, true, -1.0, true)
+		draw_arc(p, r, 0, TAU, 32, col, ring, true)
+		var mark: Variant = _color(n.get("mark"), MARK)
+		if mark != null:
+			marks.append([p, mark])
+	# Marks on top, each dot with a dark edge so it reads against the ring.
+	for m in marks:
+		var d: Vector2 = m[0] + Vector2(r * 0.8, -r * 0.8)
+		draw_circle(d, maxf(r * 0.45, 3.0) + 1.5, BG, true, -1.0, true)
+		draw_circle(d, maxf(r * 0.45, 3.0), m[1], true, -1.0, true)
+
+
+## A color the server sent: "#rrggbb" (or a color name) is used as given,
+## true means `on_true`, nothing means `if_unset`, anything else means none.
+static func _color(v: Variant, on_true: Variant, if_unset: Variant = null) -> Variant:
+	if v == null:
+		return if_unset
+	if v is String and v != "":
+		var c := Color.from_string(v, Color(0, 0, 0, 0))
+		return c if c.a > 0.0 else on_true
+	if v is bool and v:
+		return on_true
+	return null
+
+
+func _edge_color(n: Dictionary) -> Color:
+	return REMEMBERED if n.get("state") == "remembered" else EDGE

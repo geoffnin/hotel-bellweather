@@ -1,0 +1,81 @@
+extends GutTest
+## The map keeps a fixed zoom and follows you with a camera dead zone.
+
+var map: MapView
+
+
+func corridor(n: int, here: int) -> Dictionary:
+	var nodes := {}
+	var edges := []
+	for i in n:
+		nodes["r%d" % i] = {"at": [i, 0], "state": "visited"}
+		if i > 0:
+			edges.append(["r%d" % (i - 1), "r%d" % i])
+	return {"nodes": nodes, "edges": edges, "here": "r%d" % here}
+
+
+func before_each():
+	map = MapView.new()
+	map.follow_speed = 0.0
+	map.size = Vector2(400, 200)
+	add_child_autofree(map)
+	map.size = Vector2(400, 200)
+
+
+func test_first_map_centers_on_you():
+	map.set_data(corridor(10, 5))
+	assert_eq(map.camera, map.node_pos("r5"))
+
+
+func test_moving_inside_the_dead_zone_keeps_the_camera_still():
+	map.set_data(corridor(10, 5))
+	var cam := map.camera
+	# The dead zone is 40% of 400 px = 160 px wide, so 80 px either side;
+	# one step is 36 px.
+	map.set_data(corridor(10, 6))
+	assert_eq(map.camera, cam)
+	map.set_data(corridor(10, 7))
+	assert_eq(map.camera, cam)
+
+
+func test_leaving_the_dead_zone_pulls_the_camera_along():
+	map.set_data(corridor(20, 5))
+	var cam := map.camera
+	map.set_data(corridor(20, 8))
+	var p := map.node_pos("r8")
+	assert_gt(map.camera.x, cam.x)
+	assert_almost_eq(p.x - map.camera.x, map.size.x * map.dead_zone.x / 2.0, 0.01, "you sit on the dead zone's edge")
+	assert_eq(map.camera.y, cam.y, "no vertical move for a horizontal walk")
+
+
+func test_zoom_is_fixed_whatever_the_size_of_the_floor():
+	map.set_data(corridor(3, 1))
+	var small := map.node_pos("r2") - map.node_pos("r1")
+	map.set_data(corridor(1000, 500))
+	assert_eq(map.node_pos("r501") - map.node_pos("r500"), small)
+
+
+func test_only_draws_what_is_in_view():
+	map.set_data(corridor(1000, 500))
+	map.queue_redraw()
+	await wait_process_frames(2)
+	assert_gt(map.drawn_nodes, 5)
+	assert_lt(map.drawn_nodes, 20)
+
+
+func test_camera_glides_when_following_speed_is_set():
+	map.follow_speed = 10.0
+	map.set_data(corridor(40, 5))
+	map.set_data(corridor(40, 20))
+	assert_ne(map.camera_drawn, map.camera, "starts gliding")
+	await wait_seconds(1.0)
+	assert_almost_eq(map.camera_drawn.x, map.camera.x, 0.5)
+
+
+func test_server_colors_for_fill_and_mark():
+	assert_eq(MapView._color("#d9534f", MapView.MARK), Color("#d9534f"))
+	assert_eq(MapView._color(true, MapView.MARK), MapView.MARK, "true is the default red")
+	assert_eq(MapView._color(null, MapView.MARK), null, "no mark unless the server sets one")
+	assert_eq(MapView._color(false, MapView.MARK), null)
+	assert_eq(MapView._color(null, MapView.SPECIAL, MapView.SPECIAL), MapView.SPECIAL, "special rooms default to blue")
+	assert_eq(MapView._color("not a color", MapView.MARK), MapView.MARK, "unreadable falls back")

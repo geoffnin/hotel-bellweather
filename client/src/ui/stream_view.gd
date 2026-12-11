@@ -26,6 +26,15 @@ var max_recent := 24
 var resolver: StyleResolver
 ## Line arrival effect on new lines.
 var arrival := true
+## Kinds that get a blank line before them, such as each new command echo.
+var gap_kinds: Array = []
+## New lines appear at the bottom and older ones move up, like a log.
+var bottom_up := false:
+	set(v):
+		bottom_up = v
+		_spacer.visible = v
+
+var _spacer := Control.new()
 
 var history: RichTextLabel
 var recent: RichTextLabel
@@ -39,6 +48,11 @@ var _fit_queued := false
 func _init() -> void:
 	add_theme_constant_override("separation", 0)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_spacer.name = "Spacer"
+	_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_spacer.visible = false
+	add_child(_spacer)
 	history = _make_label("History")
 	history.fit_content = false
 	history.scroll_active = true
@@ -155,7 +169,7 @@ func _process(_delta: float) -> void:
 
 
 func _append_history(msg: Dictionary) -> void:
-	var code := resolver.to_bbcode(msg, false)
+	var code := _gap(msg) + resolver.to_bbcode(msg, false)
 	history.append_text(code if _history_empty else "\n" + code)
 	_history_empty = false
 	history.visible = true
@@ -171,7 +185,7 @@ func _rebuild_history(messages: Array) -> void:
 	var paras := 0
 	for i in range(messages.size() - 1, -1, -1):
 		var m: Dictionary = messages[i]
-		paras += StyleResolver.plain(m).count("\n") + 1
+		paras += StyleResolver.plain(m).count("\n") + 1 + _gap(m).length()
 		if paras > max_paragraphs:
 			break
 		keep.append(m)
@@ -179,12 +193,16 @@ func _rebuild_history(messages: Array) -> void:
 	_settled = keep
 	var parts := PackedStringArray()
 	for m in keep:
-		parts.append(resolver.to_bbcode(m, false))
+		parts.append(_gap(m) + resolver.to_bbcode(m, false))
 	history.clear()
 	history.append_text("\n".join(parts))
 	_history_empty = keep.is_empty()
 	history.visible = not _history_empty
 	_queue_fit()
+
+
+func _gap(msg: Dictionary) -> String:
+	return "\n" if gap_kinds.has(msg.get("kind")) else ""
 
 
 func _queue_fit() -> void:
@@ -199,7 +217,7 @@ func _fit() -> void:
 	_fit_queued = false
 	var others := 0.0
 	for c in get_children():
-		if c != history and c is Control and c.visible:
+		if c != history and c != _spacer and c is Control and c.visible:
 			others += c.get_combined_minimum_size().y
 	var room := maxf(size.y - others, 0.0)
 	var want: float = 0.0 if _history_empty else float(history.get_content_height())
@@ -216,7 +234,7 @@ func _render_recent() -> void:
 	var now := Time.get_ticks_msec()
 	for e in _recent:
 		var live: bool = e.until > now
-		var code := resolver.to_bbcode(e.msg, live, e.t0)
+		var code := _gap(e.msg) + resolver.to_bbcode(e.msg, live, e.t0)
 		if live and arrival and resolver.effects_enabled and now - e.t0 < StyleResolver.EFFECT_MS.arrive:
 			var n := StyleResolver.plain(e.msg).length()
 			code = "[hbarrive t0=%d i=%.2f n=%d]%s[/hbarrive]" % [e.t0, resolver.effects_intensity, n, code]
