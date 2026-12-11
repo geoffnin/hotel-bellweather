@@ -47,6 +47,14 @@ var camera := Vector2.ZERO
 var camera_drawn := Vector2.ZERO
 ## Nodes drawn in the last frame, for tests.
 var drawn_nodes := 0
+## "ring": round nodes. "box": square rooms, open on the sides that have a
+## way through, with a filled square inside.
+var node_style := "ring":
+	set(v):
+		node_style = v
+		queue_redraw()
+## Share of a box side left open where a way leads out.
+var door := 0.4
 var _placed := false
 
 
@@ -138,6 +146,7 @@ func _draw() -> void:
 			draw_line(a, b, ca.lerp(cb, 0.5), 2.0, true)
 	var here: Variant = data.get("here")
 	var marks := []
+	var doors := _doors(nodes) if node_style == "box" else {}
 	for id in nodes:
 		var n: Dictionary = nodes[id]
 		var p := node_pos(id)
@@ -147,12 +156,15 @@ func _draw() -> void:
 		p += offset
 		var st := str(n.get("state", "visited"))
 		var col := REMEMBERED if st == "remembered" else VISITED
-		draw_circle(p, r, BG)
 		var fill_r := r - ring * 0.5 - gap
 		var fill: Variant = HERE if id == here else _color(n.get("fill"), SPECIAL, SPECIAL if st == "special" else null)
-		if fill != null:
-			draw_circle(p, fill_r, fill, true, -1.0, true)
-		draw_arc(p, r, 0, TAU, 32, col, ring, true)
+		if node_style == "box":
+			_draw_box(p, r, col, fill, doors.get(id, {}))
+		else:
+			draw_circle(p, r, BG)
+			if fill != null:
+				draw_circle(p, fill_r, fill, true, -1.0, true)
+			draw_arc(p, r, 0, TAU, 32, col, ring, true)
 		var mark: Variant = _color(n.get("mark"), MARK)
 		if mark != null:
 			marks.append([p, mark])
@@ -161,6 +173,50 @@ func _draw() -> void:
 		var d: Vector2 = m[0] + Vector2(r * 0.8, -r * 0.8)
 		draw_circle(d, maxf(r * 0.45, 3.0) + 1.5, BG, true, -1.0, true)
 		draw_circle(d, maxf(r * 0.45, 3.0), m[1], true, -1.0, true)
+
+
+## A room as a box: each side is a rule, broken in the middle where a way
+## leads out, and a filled square sits inside with a dark gap around it.
+func _draw_box(p: Vector2, r: float, col: Color, fill: Variant, open: Dictionary) -> void:
+	draw_rect(Rect2(p - Vector2(r, r), Vector2(r, r) * 2), BG)
+	var h := r - ring * 0.5
+	var corners := [p + Vector2(-h, -h), p + Vector2(h, -h), p + Vector2(h, h), p + Vector2(-h, h)]
+	var sides := {"n": [0, 1], "e": [1, 2], "s": [2, 3], "w": [3, 0]}
+	for side in sides:
+		var a: Vector2 = corners[sides[side][0]]
+		var b: Vector2 = corners[sides[side][1]]
+		# Run each side a half-stroke past its corners so they close square.
+		var d := (b - a).normalized() * ring * 0.5
+		a -= d
+		b += d
+		if open.has(side):
+			var mid := (a + b) / 2.0
+			var half := (b - a).normalized() * (r * door)
+			draw_line(a, mid - half, col, ring)
+			draw_line(mid + half, b, col, ring)
+		else:
+			draw_line(a, b, col, ring)
+	if fill != null:
+		var f := h - ring * 0.5 - gap
+		draw_rect(Rect2(p - Vector2(f, f), Vector2(f, f) * 2), fill)
+
+
+## For each node, the sides with a way out, from the edges.
+func _doors(nodes: Dictionary) -> Dictionary:
+	var out := {}
+	for e in data.get("edges", []):
+		if not (nodes.has(e[0]) and nodes.has(e[1])):
+			continue
+		var d: Vector2 = node_pos(e[1]) - node_pos(e[0])
+		var side := ("e" if d.x > 0 else "w") if absf(d.x) >= absf(d.y) else ("s" if d.y > 0 else "n")
+		var back: String = {"e": "w", "w": "e", "n": "s", "s": "n"}[side]
+		if not out.has(e[0]):
+			out[e[0]] = {}
+		if not out.has(e[1]):
+			out[e[1]] = {}
+		out[e[0]][side] = true
+		out[e[1]][back] = true
+	return out
 
 
 ## A color the server sent: "#rrggbb" (or a color name) is used as given,

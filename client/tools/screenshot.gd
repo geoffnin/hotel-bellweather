@@ -202,3 +202,20 @@ func colors(fake: FakeServer) -> void:
 	fake._chime()
 	await wait(0.8)
 	await shot("08-map-colors")
+
+
+func boxes(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	fake.latency_ms = 0
+	await wait(0.5)
+	main.map_view.node_style = "box"
+	for cmd in ["east", "west", "use bell", "north", "north", "south", "east", "east", "east", "west"]:
+		await type_line(cmd)
+		await wait(0.3)
+	fake._chime()
+	await wait(0.8)
+	await shot("09-map-boxes")
+	main.map_view.node_style = "ring"
+	await wait(0.3)
+	await shot("09-map-rings")
