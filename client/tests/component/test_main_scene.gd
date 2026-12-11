@@ -185,7 +185,7 @@ func test_map_and_room_pane_follow_you():
 	send("north")
 	assert_eq(main.map_view.data.here, "hallway")
 	assert_eq(main.room_pane.title, "HALLWAY")
-	assert_true(main.map_view.data.nodes.foyer.npc, "the clerk is remembered at the desk")
+	assert_false(main.map_view.data.nodes.foyer.get("mark", false), "no mark until something happens")
 	var people: Array = main.room_info.info.people.map(func(p): return p.name)
 	assert_false(people.has("the clerk"))
 	assert_true(main.room_info.info.exits.any(func(e): return e.dir == "south" and e.get("to") == "Foyer"))

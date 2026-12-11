@@ -24,6 +24,8 @@ var _chime_count := 0
 var _visited := {"foyer": true}
 var _maya_seen_room := ""
 var _maya_seen_at := 0.0
+## Rooms the server marks with a red dot: where a sound came from, until you go look.
+var _marks := {}
 
 ## The unnumbered room opens onto a corridor this many rooms long, to show
 ## how the map copes with a floor far bigger than its pane.
@@ -166,7 +168,7 @@ func tick(delta: float) -> void:
 	_now += delta
 	while not _queue.is_empty() and _queue[0].at <= _now:
 		var item: Dictionary = _queue.pop_front()
-		_emit(item.msg)
+		message_received.emit(item.msg)
 	if not ambient:
 		return
 	if _now >= _next_scenery:
@@ -189,13 +191,21 @@ func _schedule(m: Dictionary) -> void:
 	if latency_ms <= 0:
 		_emit(m)
 		return
+	# Replies jitter, but never overtake an earlier reply: a real socket
+	# delivers in order.
 	var at := _now + (latency_ms + _rng.randi_range(0, latency_ms)) / 1000.0
+	if not _queue.is_empty():
+		at = maxf(at, _queue[-1].at)
 	_queue.append({"at": at, "msg": m})
-	_queue.sort_custom(func(a, b): return a.at < b.at)
 
 
+## Unprompted messages share the one ordered connection: they wait behind
+## any reply still in flight, so they never land before older news.
 func _emit(m: Dictionary) -> void:
-	message_received.emit(m)
+	if _queue.is_empty():
+		message_received.emit(m)
+	else:
+		_queue.append({"at": _queue[-1].at, "msg": m})
 
 
 func _handle(text: String) -> Array:
@@ -258,8 +268,11 @@ func _move(dir: String) -> Array:
 	var exits: Dictionary = _exits()
 	if not exits.has(dir):
 		return [_error("You can't go %s from here." % dir)]
+	if _maya_room == room:
+		_maya_seen_at = _now  # last sighting is when you walk away
 	room = exits[dir]
 	_visited[room] = true
+	_marks.erase(room)  # you went to look
 	_see_maya()
 	var out: Array = [_result("You head %s." % dir), _room_msg(), map_msg(), room_info_msg()]
 	if room == "vault":
@@ -324,10 +337,11 @@ func map_msg() -> Dictionary:
 			if id == "hallway" and to == "hidden" and not _visited.has("hidden"):
 				e.append("fade")
 			edges.append(e)
-	if nodes.has("foyer"):
-		nodes.foyer.npc = true
-	if _maya_seen_room != "" and nodes.has(_maya_seen_room):
-		nodes[_maya_seen_room].npc = true
+	for k in _marks:
+		# A heard room shows up even before you know the way there.
+		if not nodes.has(k):
+			nodes[k] = {"at": _at(k), "state": "remembered", "name": _def(k).name}
+		nodes[k].mark = true
 	return {"type": "map", "floor": "GROUND FLOOR", "here": room, "nodes": nodes, "edges": edges}
 
 
@@ -379,6 +393,7 @@ func _use(what: String) -> Array:
 		if door_revealed:
 			return [_result("The bell makes an apologetic little ping.")]
 		door_revealed = true
+		_marks["hidden"] = true  # where the door was heard
 		return [
 			_result("You press the reception bell. Its note hangs in the air."),
 			map_msg(), room_info_msg(),
@@ -402,12 +417,17 @@ func _chime() -> void:
 	var text := "The grandfather clock strikes. The chime shakes the floorboards." if near \
 		else "Far off, through the walls, a clock chimes."
 	_emit({"stream": "world", "kind": "chime", "proximity": "near" if near else "distant", "text": text})
+	if not near and not _marks.has("foyer"):
+		_marks["foyer"] = true  # the chime came from there
+		_emit(map_msg())
 
 
 func _maya() -> void:
 	_maya_line += 1
 	if _maya_line % 3 == 0:
 		var from := _maya_room
+		if from == room:
+			_maya_seen_at = _now  # last sighting is when she walks away
 		_maya_room = "foyer" if _maya_room == "hallway" else "hallway"
 		if from == room:
 			_emit({"stream": "world", "kind": "observe", "actor": "Maya", "runs": [

@@ -31,7 +31,9 @@ Open the project in Godot 4.7.2 and press Play, or run an exported build
 
 The map is a node graph of the floor: cream rings for rooms you've visited,
 grey for remembered ones, a blue fill for special rooms, an amber fill for
-you, and a red dot where you last saw someone. Its zoom never changes. The
+you, and a red dot the server sets on a room to point at it: something
+special is there, or it's where you heard a sound. The fake server marks
+where you heard the hidden door or a distant chime, until you go look. Its zoom never changes. The
 camera has a dead zone in the middle of the pane: you move freely inside it,
 and when you step past its edge the camera slides along. Only what is in view
 is drawn. Beside it, the room pane lists exits, people, things you can

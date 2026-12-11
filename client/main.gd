@@ -351,7 +351,7 @@ func _layout() -> void:
 	top_row.custom_minimum_size.y = Cell.rows_to_px(MAP_ROWS)
 	# The room pane takes up to ROOM_COLS, but never more than half the
 	# column, so the map keeps room in a small window.
-	room_pane.custom_minimum_size.x = Cell.cols_to_px(clampi(int(world_cols * 0.5), 18, ROOM_COLS))
+	room_pane.custom_minimum_size.x = Cell.cols_to_px(mini(clampi(world_cols / 2, 18, ROOM_COLS), world_cols / 2))
 	_prompt_gap.custom_minimum_size.y = cell.y
 	divider.custom_minimum_size.x = cell.x
 	divider.color = DefaultStyle.FRAME.darkened(0.3)

@@ -13,7 +13,9 @@ extends Control
 ## data = {
 ##   "floor": "GROUND FLOOR",
 ##   "nodes": {id: {"at": [col, row], "state": "visited|remembered|special",
-##                  "npc": bool, "name": String}},
+##                  "mark": bool, "name": String}},
+##   (mark: a red dot the server sets, e.g. something special is there, or
+##   it's where a sound came from)
 ##   "edges": [[a, b], [a, b, "fade"]],
 ##   "here": id,
 ## }
@@ -22,7 +24,7 @@ const VISITED := Color("#efe8d4")
 const REMEMBERED := Color("#77756d")
 const SPECIAL := Color("#a9d6f2")
 const HERE := Color("#f0b429")
-const NPC := Color("#e5322d")
+const MARK := Color("#e5322d")
 const EDGE := Color("#c9c4b6")
 const BG := Color("#100e0b")
 
@@ -133,7 +135,7 @@ func _draw() -> void:
 		else:
 			draw_line(a, b, ca.lerp(cb, 0.5), 2.0, true)
 	var here: Variant = data.get("here")
-	var people := []
+	var marks := []
 	for id in nodes:
 		var n: Dictionary = nodes[id]
 		var p := node_pos(id)
@@ -150,13 +152,13 @@ func _draw() -> void:
 		elif st == "special":
 			draw_circle(p, fill_r, SPECIAL, true, -1.0, true)
 		draw_arc(p, r, 0, TAU, 32, col, ring, true)
-		if n.get("npc", false):
-			people.append(p)
-	# People on top, each dot with a dark edge so it reads against the ring.
-	for p in people:
+		if n.get("mark", false):
+			marks.append(p)
+	# Marks on top, each dot with a dark edge so it reads against the ring.
+	for p in marks:
 		var d: Vector2 = p + Vector2(r * 0.8, -r * 0.8)
 		draw_circle(d, maxf(r * 0.45, 3.0) + 1.5, BG, true, -1.0, true)
-		draw_circle(d, maxf(r * 0.45, 3.0), NPC, true, -1.0, true)
+		draw_circle(d, maxf(r * 0.45, 3.0), MARK, true, -1.0, true)
 
 
 func _edge_color(n: Dictionary) -> Color:

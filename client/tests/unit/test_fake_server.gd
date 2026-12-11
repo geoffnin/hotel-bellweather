@@ -1,0 +1,71 @@
+extends GutTest
+## FakeServer's map and room snapshots under latency.
+
+var fake: FakeServer
+var got: Array
+
+
+func before_each():
+	fake = FakeServer.new()
+	fake.ambient = false
+	got = []
+	fake.message_received.connect(func(m): got.append(m))
+	autofree(fake)
+
+
+func rooms() -> Array:
+	return got.filter(func(m): return m.get("type") == "room").map(func(m): return m.name)
+
+
+func test_replies_arrive_in_send_order():
+	fake.latency_ms = 250
+	fake.send_intent(1, "north")
+	fake.tick(0.1)
+	fake.send_intent(2, "south")
+	for i in 20:
+		fake.tick(0.05)
+	assert_eq(rooms(), ["Hallway", "Foyer"])
+
+
+func test_news_never_lands_before_an_older_reply():
+	fake.latency_ms = 250
+	fake._maya_room = "hallway"
+	fake.send_intent(1, "north")
+	fake._maya_line = 2
+	fake._maya()  # she leaves before the reply lands
+	for i in 20:
+		fake.tick(0.05)
+	var last: Dictionary = got.filter(func(m): return m.get("type") == "room")[-1]
+	assert_eq(last.people, [], "Maya isn't listed after she left")
+
+
+func test_maya_is_last_seen_when_you_walk_away():
+	fake.latency_ms = 0
+	fake._maya_room = "hallway"
+	fake.send_intent(1, "north")
+	fake.tick(120.0)
+	fake.send_intent(2, "south")
+	var maya: Dictionary = got.filter(func(m): return m.get("type") == "room")[-1].party[1]
+	assert_eq(maya.where, "Hallway")
+	assert_eq(maya.seen_s, 0)
+
+
+func marks() -> Array:
+	var m: Dictionary = got.filter(func(x): return x.get("type") == "map")[-1]
+	return m.nodes.keys().filter(func(k): return m.nodes[k].get("mark", false))
+
+
+func test_a_heard_door_marks_its_room_until_you_go_look():
+	fake.latency_ms = 0
+	fake.send_intent(1, "use bell")
+	assert_eq(marks(), ["hidden"])
+	fake.send_intent(2, "north")
+	fake.send_intent(3, "east")
+	assert_eq(marks(), [])
+
+
+func test_a_distant_chime_marks_the_clock():
+	fake.latency_ms = 0
+	fake.send_intent(1, "north")
+	fake._chime()
+	assert_eq(marks(), ["foyer"])

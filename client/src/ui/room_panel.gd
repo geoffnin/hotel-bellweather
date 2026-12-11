@@ -50,11 +50,22 @@ func render() -> void:
 	thing_lines.append_array(plain.map(func(t): return _span(fit(str(t.name), room), "item")))
 	_section(lines, "Things", thing_lines)
 	var party: Array = info.get("party", []).filter(func(p): return not p.get("self", false))
+	var spare := _rows() - lines.size() - party.size()
+	if spare < 0 and thing_lines.size() > 1:
+		# Too tall for the pane even without the gap: things give way first,
+		# ending in "+N more", so the party stays in view.
+		var keep := maxi(thing_lines.size() + spare - 1, 1)
+		lines.resize(lines.size() - thing_lines.size() + keep)
+		lines.append(" ".repeat(LABEL_WIDTH)
+			+ _span("+%d more" % (thing_lines.size() - keep), "system.plain", {"dim": true}))
+		spare = _rows() - lines.size() - party.size()
 	if not party.is_empty():
-		lines.append("")
+		if spare >= 1:
+			lines.append("")
 		var width := 0
 		for p in party:
 			width = maxi(width, str(p.get("name", "")).length())
+		width = clampi(width, 1, maxi(room - 5, 1))  # leave room for " away"
 		_section(lines, "Party", party.map(func(p): return _member(p, width, room)))
 	text = "\n".join(lines)
 
@@ -68,9 +79,9 @@ func _section(lines: PackedStringArray, title: String, items: Array) -> void:
 
 
 func _member(p: Dictionary, width: int, room: int) -> String:
-	var name := str(p.get("name", "")).rpad(width + 1)
+	var name := fit(str(p.get("name", "")), width).rpad(width + 1)
 	if not p.get("online", true):
-		return _span(name + "away", "system.plain", {"dim": true})
+		return _span(name + fit("away", room - name.length()), "system.plain", {"dim": true})
 	var where := str(p.get("where", "?"))
 	var seen := int(p.get("seen_s", 0))
 	if seen > 0:
@@ -85,6 +96,13 @@ static func fit(t: String, n: int) -> String:
 	if t.length() <= n:
 		return t
 	return t.substr(0, n - 1) + "…"
+
+
+func _rows() -> int:
+	var f := get_theme_font("normal_font")
+	var h := f.get_height(get_theme_font_size("normal_font_size")) if f else 16.0
+	h += get_theme_constant("line_separation")
+	return maxi(int(size.y / maxf(h, 1.0)), 1) if size.y > 0 else 999
 
 
 func _cols() -> int:
