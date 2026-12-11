@@ -1,11 +1,17 @@
 class_name MapView
 extends Control
-## Draws the floor map as a node graph: rooms are rings on a grid, joined by
-## short connectors. Visited rooms are cream, remembered ones grey, special
-## rooms have a blue fill, your room an amber fill, and a red dot marks where
-## you last saw someone. Big rooms are loops of nodes.
+## The floor map as a node graph: rooms are rings on a grid, joined by short
+## connectors. Visited rooms are cream, remembered ones grey, special rooms
+## have a blue fill, your room an amber fill, and a red dot marks where you
+## last saw someone. Big rooms are loops of nodes.
+##
+## The zoom never changes, however big the floor is. The camera has a dead
+## zone: you move freely inside a box in the middle of the view, and when you
+## step past its edge the camera slides along to keep you inside it. Only
+## nodes and edges in view are drawn, so a floor of thousands of rooms is fine.
 ##
 ## data = {
+##   "floor": "GROUND FLOOR",
 ##   "nodes": {id: {"at": [col, row], "state": "visited|remembered|special",
 ##                  "npc": bool, "name": String}},
 ##   "edges": [[a, b], [a, b, "fade"]],
@@ -18,68 +24,107 @@ const SPECIAL := Color("#a9d6f2")
 const HERE := Color("#f0b429")
 const NPC := Color("#e5322d")
 const EDGE := Color("#c9c4b6")
-const BG := Color("#0b0b0a")
+const BG := Color("#100e0b")
 
-var data := {}:
-	set(v):
-		data = v
-		queue_redraw()
-## Pixels between grid columns and rows, before fitting to the control.
-var spacing := Vector2(44, 40)
-var radius := 9.0
+## Pixels between grid columns and rows. Fixed: the map never zooms to fit.
+var spacing := Vector2(36, 32)
+var radius := 8.0
 var ring := 2.2
 ## Dark gap between the ring and a filled center.
 var gap := 1.6
-## Optional labels under nodes that have a "label".
-var font: Font
-var font_size := 12
+## The dead zone, as a fraction of the view's size, centered in it.
+var dead_zone := Vector2(0.4, 0.4)
+## How fast the camera catches up, per second. 0 snaps.
+var follow_speed := 10.0
+
+var data := {}
+## Camera center in map pixels: where it is going, and where it is drawn.
+var camera := Vector2.ZERO
+var camera_drawn := Vector2.ZERO
+## Nodes drawn in the last frame, for tests.
+var drawn_nodes := 0
+var _placed := false
 
 
 func _ready() -> void:
-	resized.connect(queue_redraw)
+	clip_contents = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resized.connect(func(): _follow(true))
 
 
-func _layout() -> Dictionary:
-	var lo := Vector2(INF, INF)
-	var hi := Vector2(-INF, -INF)
-	for id in data.get("nodes", {}):
-		var p := _cell(id)
-		lo = lo.min(p)
-		hi = hi.max(p)
-	if lo.x == INF:
-		return {"scale": 1.0, "offset": Vector2.ZERO}
-	var extent := (hi - lo) * spacing
-	var room := size - Vector2(radius, radius) * 4
-	var s := 1.0
-	if extent.x > 0:
-		s = minf(s, room.x / extent.x)
-	if extent.y > 0:
-		s = minf(s, room.y / extent.y)
-	var offset := (size - extent * s) / 2.0 - lo * spacing * s
-	return {"scale": s, "offset": offset}
+func set_data(d: Dictionary) -> void:
+	data = d
+	_follow(not _placed)
+	queue_redraw()
 
 
-func _cell(id: Variant) -> Vector2:
+## Map pixel position of a node.
+func node_pos(id: Variant) -> Vector2:
 	var at: Array = data.nodes[id].at
-	return Vector2(at[0], at[1])
+	return Vector2(at[0], at[1]) * spacing
+
+
+## The dead zone in map pixels, around the camera.
+func dead_rect() -> Rect2:
+	var half := size * dead_zone / 2.0
+	return Rect2(camera - half, half * 2.0)
+
+
+## Moves the camera the least it can so that you are inside the dead zone.
+## snap also jumps the drawn camera there, as on the first map.
+func _follow(snap := false) -> void:
+	var here: Variant = data.get("here")
+	if here == null or not data.get("nodes", {}).has(here):
+		return
+	var p := node_pos(here)
+	if not _placed or size == Vector2.ZERO:
+		camera = p
+	else:
+		var r := dead_rect()
+		if p.x < r.position.x:
+			camera.x -= r.position.x - p.x
+		elif p.x > r.end.x:
+			camera.x += p.x - r.end.x
+		if p.y < r.position.y:
+			camera.y -= r.position.y - p.y
+		elif p.y > r.end.y:
+			camera.y += p.y - r.end.y
+	_placed = true
+	if snap or follow_speed <= 0.0:
+		camera_drawn = camera
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if camera_drawn.is_equal_approx(camera):
+		return
+	var t := 1.0 - exp(-follow_speed * delta)
+	camera_drawn = camera_drawn.lerp(camera, t)
+	if camera_drawn.distance_to(camera) < 0.5:
+		camera_drawn = camera
+	queue_redraw()
 
 
 func _draw() -> void:
-	if data.is_empty():
+	drawn_nodes = 0
+	var nodes: Dictionary = data.get("nodes", {})
+	if nodes.is_empty():
 		return
-	var lay := _layout()
-	var s: float = lay.scale
-	var r := radius * clampf(s, 0.85, 1.2)
-	var pos := func(id) -> Vector2: return (_cell(id) * spacing * s + lay.offset).round()
-	var nodes: Dictionary = data.nodes
+	var offset := (size / 2.0 - camera_drawn).round()
+	var view := Rect2(-offset, size).grow(radius * 2)
+	var r := radius
 	for e in data.get("edges", []):
-		var a: Vector2 = pos.call(e[0])
-		var b: Vector2 = pos.call(e[1])
+		if not (nodes.has(e[0]) and nodes.has(e[1])):
+			continue
+		var a := node_pos(e[0])
+		var b := node_pos(e[1])
+		if not view.intersects(Rect2(a, Vector2.ZERO).expand(b)):
+			continue
 		var ca := _edge_color(nodes[e[0]])
 		var cb := _edge_color(nodes[e[1]])
 		var dir := (b - a).normalized()
-		a += dir * r
-		b -= dir * r
+		a += offset + dir * r
+		b += offset - dir * r
 		if e.size() > 2 and e[2] == "fade":
 			# A way you know of but haven't followed: it fades out in the middle.
 			var mid := (a + b) / 2.0
@@ -87,40 +132,31 @@ func _draw() -> void:
 				PackedColorArray([ca, Color(ca, 0.5), Color(ca, 0.0), Color(cb, 0.5), cb]), 2.0, true)
 		else:
 			draw_line(a, b, ca.lerp(cb, 0.5), 2.0, true)
+	var here: Variant = data.get("here")
+	var people := []
 	for id in nodes:
 		var n: Dictionary = nodes[id]
-		var p: Vector2 = pos.call(id)
+		var p := node_pos(id)
+		if not view.has_point(p):
+			continue
+		drawn_nodes += 1
+		p += offset
 		var st := str(n.get("state", "visited"))
 		var col := REMEMBERED if st == "remembered" else VISITED
 		draw_circle(p, r, BG)
 		var fill_r := r - ring * 0.5 - gap
-		if id == data.get("here"):
+		if id == here:
 			draw_circle(p, fill_r, HERE, true, -1.0, true)
 		elif st == "special":
 			draw_circle(p, fill_r, SPECIAL, true, -1.0, true)
-		elif st == "person":
-			draw_circle(p, fill_r, NPC, true, -1.0, true)
 		draw_arc(p, r, 0, TAU, 32, col, ring, true)
-	if font:
-		for id in nodes:
-			var label := str(nodes[id].get("label", ""))
-			if label == "":
-				continue
-			var p: Vector2 = pos.call(id)
-			var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-			var col := REMEMBERED if nodes[id].get("state") == "remembered" else Color("#a39a86")
-			var at := p + Vector2(-w / 2.0, r + font_size + 2)
-			match str(nodes[id].get("label_side", "down")):
-				"up": at = p + Vector2(-w / 2.0, -r - 5)
-				"right": at = p + Vector2(r + 5, font_size * 0.35)
-				"left": at = p + Vector2(-r - 5 - w, font_size * 0.35)
-			draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)
+		if n.get("npc", false):
+			people.append(p)
 	# People on top, each dot with a dark edge so it reads against the ring.
-	for id in nodes:
-		if nodes[id].get("npc", false):
-			var d: Vector2 = pos.call(id) + Vector2(r * 0.8, -r * 0.8)
-			draw_circle(d, maxf(r * 0.45, 3.0) + 1.5, BG, true, -1.0, true)
-			draw_circle(d, maxf(r * 0.45, 3.0), NPC, true, -1.0, true)
+	for p in people:
+		var d: Vector2 = p + Vector2(r * 0.8, -r * 0.8)
+		draw_circle(d, maxf(r * 0.45, 3.0) + 1.5, BG, true, -1.0, true)
+		draw_circle(d, maxf(r * 0.45, 3.0), NPC, true, -1.0, true)
 
 
 func _edge_color(n: Dictionary) -> Color:

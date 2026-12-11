@@ -4,6 +4,9 @@ extends Control
 
 ## Fraction of the columns given to the world pane (pending decision).
 const WORLD_SHARE := 0.55
+## Height of the map row, and width of the room pane beside the map, in cells.
+const MAP_ROWS := 11
+const ROOM_COLS := 31
 const SCREEN_SHADER := preload("res://shaders/screen.gdshader")
 
 ## Off in tests, which supply their own source and settings.
@@ -20,7 +23,13 @@ var source: MessageSource
 @onready var viewport: SubViewport = $ScreenContainer/SubViewport
 @onready var root_box: MarginContainer = $ScreenContainer/SubViewport/Root
 @onready var columns: HBoxContainer = $ScreenContainer/SubViewport/Root/Layout/Columns
-@onready var world_pane: TermFrame = $ScreenContainer/SubViewport/Root/Layout/Columns/WorldPane
+@onready var world_column: VBoxContainer = $ScreenContainer/SubViewport/Root/Layout/Columns/WorldColumn
+@onready var top_row: HBoxContainer = world_column.get_node("Top")
+@onready var map_pane: TermFrame = world_column.get_node("Top/MapPane")
+@onready var room_pane: TermFrame = world_column.get_node("Top/RoomPane")
+@onready var map_view: MapView = map_pane.get_node("Map")
+@onready var room_info: RoomPanel = room_pane.get_node("RoomInfo")
+@onready var world_pane: TermFrame = world_column.get_node("WorldPane")
 @onready var command_pane: TermFrame = $ScreenContainer/SubViewport/Root/Layout/Columns/CommandPane
 @onready var divider: Divider = $ScreenContainer/SubViewport/Root/Layout/Columns/Divider
 @onready var world_log: StreamView = world_pane.get_node("WorldLog")
@@ -33,6 +42,8 @@ var _blink := Timer.new()
 var _last_text := ""
 var _last_caret := -1
 var _shader_material := ShaderMaterial.new()
+## A blank line between the last output and the prompt.
+var _prompt_gap := Control.new()
 
 
 func _ready() -> void:
@@ -43,7 +54,12 @@ func _ready() -> void:
 	command_log.resolver = resolver
 	prompt = PromptLine.new()
 	prompt.resolver = resolver
+	world_log.bottom_up = true
+	command_log.gap_kinds = ["echo"]
+	_prompt_gap.name = "PromptGap"
+	command_log.add_child(_prompt_gap)
 	command_log.add_child(prompt)
+	room_info.resolver = resolver
 	world_log.attention.connect(func(_m): world_pane.pulse())
 	command_log.attention.connect(func(_m): command_pane.pulse(0.6))
 
@@ -51,6 +67,8 @@ func _ready() -> void:
 	StreamRouter.message_updated.connect(_on_message_updated)
 	StreamRouter.styles_received.connect(_on_styles)
 	StreamRouter.vocab_received.connect(_on_vocab)
+	StreamRouter.map_received.connect(_on_map)
+	StreamRouter.room_received.connect(_on_room)
 	Settings.changed.connect(_apply_settings)
 
 	input.focus_mode = Control.FOCUS_ALL
@@ -238,9 +256,31 @@ func _on_vocab(v: Dictionary) -> void:
 	_render_prompt()
 
 
+func _on_map(m: Dictionary) -> void:
+	map_view.set_data(m)
+	_update_map_title()
+
+
+func _on_room(r: Dictionary) -> void:
+	room_info.show_info(r)
+	room_pane.title = str(r.get("name", "Here")).to_upper()
+
+
+func _update_map_title() -> void:
+	var m := map_view.data
+	var parts := []
+	if m.has("floor"):
+		parts.append(str(m.floor))
+	var here: Variant = m.get("here")
+	if here != null and m.get("nodes", {}).has(here):
+		parts.append(str(m.nodes[here].get("name", "")))
+	map_pane.title = " · ".join(parts) if not parts.is_empty() else "MAP"
+
+
 func _rebuild() -> void:
 	world_log.rebuild(StreamRouter.messages("world"))
 	command_log.rebuild(StreamRouter.messages("command"))
+	room_info.render()
 	_render_prompt()
 
 
@@ -254,7 +294,7 @@ func _apply_settings() -> void:
 	var t := _build_theme()
 	theme = t
 	root_box.theme = t
-	for frame in [world_pane, command_pane]:
+	for frame in [world_pane, command_pane, map_pane, room_pane]:
 		frame.set_metrics(Cell.font, Cell.font_size, Cell.size)
 		frame.color = DefaultStyle.FRAME
 	if Settings.screen_shader and Settings.screen_intensity > 0.0:
@@ -307,6 +347,11 @@ func _layout() -> void:
 	root_box.add_theme_constant_override("margin_bottom", int(cell.y * 0.25))
 	var total := Cell.px_to_cols(size.x - cell.x * 2)
 	var world_cols := int(round((total - 1) * WORLD_SHARE))
-	world_pane.custom_minimum_size.x = Cell.cols_to_px(world_cols)
+	world_column.custom_minimum_size.x = Cell.cols_to_px(world_cols)
+	top_row.custom_minimum_size.y = Cell.rows_to_px(MAP_ROWS)
+	# The room pane takes up to ROOM_COLS, but never more than half the
+	# column, so the map keeps room in a small window.
+	room_pane.custom_minimum_size.x = Cell.cols_to_px(clampi(int(world_cols * 0.5), 18, ROOM_COLS))
+	_prompt_gap.custom_minimum_size.y = cell.y
 	divider.custom_minimum_size.x = cell.x
 	divider.color = DefaultStyle.FRAME.darkened(0.3)

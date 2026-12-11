@@ -175,3 +175,42 @@ func test_effects_off_renders_straight_to_history():
 	assert_eq(main.world_log.recent_count(), 0)
 	assert_false(main.world_log.history.text.contains("[hb"))
 	Settings.set_value("effects_enabled", true)
+
+
+func test_map_and_room_pane_follow_you():
+	assert_eq(main.map_view.data.here, "foyer")
+	assert_eq(main.room_pane.title, "FOYER")
+	assert_string_contains(main.map_pane.title, "GROUND FLOOR · Foyer")
+	assert_eq(main.room_info.info.people[0].name, "the clerk")
+	send("north")
+	assert_eq(main.map_view.data.here, "hallway")
+	assert_eq(main.room_pane.title, "HALLWAY")
+	assert_true(main.map_view.data.nodes.foyer.npc, "the clerk is remembered at the desk")
+	var people: Array = main.room_info.info.people.map(func(p): return p.name)
+	assert_false(people.has("the clerk"))
+	assert_true(main.room_info.info.exits.any(func(e): return e.dir == "south" and e.get("to") == "Foyer"))
+
+
+func test_a_thousand_room_corridor_keeps_the_map_light():
+	fake.door_revealed = true
+	send("north")
+	send("east")
+	for i in 60:
+		send("east")
+	assert_eq(main.map_view.data.here, "corr60")
+	main.map_view.queue_redraw()
+	await wait_process_frames(2)
+	assert_lt(main.map_view.drawn_nodes, 30)
+
+
+func test_world_log_grows_from_the_bottom():
+	assert_true(main.world_log.bottom_up)
+	assert_eq(main.world_log.get_child(0).name, "Spacer")
+
+
+func test_commands_get_breathing_room():
+	send("look")
+	var gap: Control = main.command_log.get_node("PromptGap")
+	assert_gt(gap.custom_minimum_size.y, 0.0)
+	assert_eq(gap.get_index(), main.prompt.get_index() - 1)
+	assert_string_contains(main.command_log.plain_text(), "commands.")

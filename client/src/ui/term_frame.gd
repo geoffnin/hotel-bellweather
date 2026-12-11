@@ -89,7 +89,12 @@ func _draw() -> void:
 	if title == "":
 		return
 	# The title sits in the top border, between two short ticks: ┤ WORLD ├.
-	var label := " %s " % title
+	# A title too long for the frame is shortened with an ellipsis.
+	var t := title
+	var room := c - 7
+	if t.length() > room:
+		t = t.substr(0, maxi(room - 1, 0)) + "…"
+	var label := " %s " % t
 	var x0 := cell.x * 2
 	var x1 := x0 + cell.x * (label.length() + 1)
 	var bg := DefaultStyle.BACKGROUND

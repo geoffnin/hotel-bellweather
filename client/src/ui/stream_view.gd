@@ -28,6 +28,13 @@ var resolver: StyleResolver
 var arrival := true
 ## Kinds that get a blank line before them, such as each new command echo.
 var gap_kinds: Array = []
+## New lines appear at the bottom and older ones move up, like a log.
+var bottom_up := false:
+	set(v):
+		bottom_up = v
+		_spacer.visible = v
+
+var _spacer := Control.new()
 
 var history: RichTextLabel
 var recent: RichTextLabel
@@ -41,6 +48,11 @@ var _fit_queued := false
 func _init() -> void:
 	add_theme_constant_override("separation", 0)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_spacer.name = "Spacer"
+	_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_spacer.visible = false
+	add_child(_spacer)
 	history = _make_label("History")
 	history.fit_content = false
 	history.scroll_active = true
@@ -173,7 +185,7 @@ func _rebuild_history(messages: Array) -> void:
 	var paras := 0
 	for i in range(messages.size() - 1, -1, -1):
 		var m: Dictionary = messages[i]
-		paras += StyleResolver.plain(m).count("\n") + 1
+		paras += StyleResolver.plain(m).count("\n") + 1 + _gap(m).length()
 		if paras > max_paragraphs:
 			break
 		keep.append(m)
@@ -205,7 +217,7 @@ func _fit() -> void:
 	_fit_queued = false
 	var others := 0.0
 	for c in get_children():
-		if c != history and c is Control and c.visible:
+		if c != history and c != _spacer and c is Control and c.visible:
 			others += c.get_combined_minimum_size().y
 	var room := maxf(size.y - others, 0.0)
 	var want: float = 0.0 if _history_empty else float(history.get_content_height())

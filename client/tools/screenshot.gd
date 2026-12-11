@@ -172,3 +172,20 @@ func effects(fake: FakeServer) -> void:
 	fake._chime()
 	await wait(0.3)
 	await shot("06-effects-off-near-vs-distant")
+
+
+## Walks a long way down the corridor: frames for a GIF of the map's camera.
+func corridor(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	fake.latency_ms = 0
+	fake.door_revealed = true
+	await wait(0.5)
+	var frames := 0
+	for cmd in ["north", "east", "east", "east", "east", "east", "east", "east", "east", "east", "east", "east", "east", "west", "west", "west", "east", "east", "east", "east", "east", "east"]:
+		main.input.text = cmd
+		main._on_submit(cmd)
+		for i in 4:
+			await wait(0.07)
+			await shot("cam-%03d" % frames); frames += 1
+	await shot("07-corridor")

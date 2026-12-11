@@ -1,10 +1,11 @@
 # Hotel Bellweather client
 
 The desktop client, a Godot 4.7 project: a text-first UI that reads as a
-terminal but is built from ordinary Godot UI nodes. The world stream is on the
-left and a terminal-style command pane on the right. It implements the
-"MUD terminal client — Godot development plan" up to the screen look
-(milestones 0–5 and 7; the map widget waits for approval).
+terminal but is built from ordinary Godot UI nodes. The left column has the
+floor map and a room pane on top and the world stream below, growing up from
+the bottom like a log. The right column is a terminal-style command pane. It
+implements the "MUD terminal client — Godot development plan" (milestones
+0–7).
 
 It runs against `FakeServer`, a local stand-in set in the hotel's foyer. The
 network transport is the next piece of work: it plugs in as another
@@ -28,9 +29,21 @@ Open the project in Godot 4.7.2 and press Play, or run an exported build
 | F4 or `restyle` | Asks the fake server for its other style sheet |
 | Ctrl + / Ctrl - or `/size N` | Text size |
 
+The map is a node graph of the floor: cream rings for rooms you've visited,
+grey for remembered ones, a blue fill for special rooms, an amber fill for
+you, and a red dot where you last saw someone. Its zoom never changes. The
+camera has a dead zone in the middle of the pane: you move freely inside it,
+and when you step past its edge the camera slides along. Only what is in view
+is drawn. Beside it, the room pane lists exits, people, things you can
+interact with, and the rest of your party with where you last saw them.
+
+![Walking a long corridor](docs/screenshots/map-camera.gif)
+
 The fake server knows `look`, `examine`, `open`, `take`, `use`, the four
 directions, `talk clerk`, `say`, `shout` and `help`, plus `chime`. It also
-sends timed scenery, chimes, and another player, Maya.
+sends timed scenery, chimes, and another player, Maya. Ring the bell in the
+foyer and an unnumbered door opens off the hallway onto a 1,000-room corridor,
+to show how the map copes with a floor far bigger than its pane.
 
 ## How it fits together
 
@@ -40,6 +53,9 @@ Three layers, and only the top one knows about the network:
   `MessageSource`, appends them to the `world` or `command` list (2,000 each,
   in a ring buffer) and emits signals. Typing a command adds a pending echo and
   sends `{type: "intent", id, text}`; a reply with `re: id` clears it.
+- **Map and room** (`src/ui/map_view.gd`, `src/ui/room_panel.gd`). The
+  router passes `{type: "map"}` and `{type: "room"}` messages to these panes
+  instead of a stream; the formats are documented at the top of each file.
 - **Widgets** (`src/ui/`). Each pane is a `TermFrame` (box border, title in
   the border, `pulse()` on events) around a `StreamView`: an append-only
   History label for settled lines plus a small Recent label for lines that
@@ -91,7 +107,7 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
   --script res://tools/screenshot.gd -- /tmp/shots tour
 ```
 
-Scenarios: `tour`, `small`, `effects` (frames for a GIF) and `grid` (the
+Scenarios: `tour`, `small`, `effects` and `corridor` (frames for GIFs) and `grid` (the
 80×25 cell check from milestone 0, `scenes/cell_grid.tscn`). The images in
 `docs/screenshots/` came from these.
 
