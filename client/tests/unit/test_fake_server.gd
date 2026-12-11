@@ -71,3 +71,20 @@ func test_a_distant_chime_marks_the_clock():
 	assert_eq(marks(), ["foyer"])
 	var m: Dictionary = got.filter(func(x): return x.get("type") == "map")[-1]
 	assert_eq(m.nodes.foyer.mark, "#b89cf5", "the server picks the dot color")
+
+
+func test_the_staff_door_is_locked_until_the_key():
+	fake.latency_ms = 0
+	for c in ["north", "north", "east"]:
+		fake.send_intent(1, c)
+	assert_eq(fake.room, "lounge")
+	var m: Dictionary = got.filter(func(x): return x.get("type") == "map")[-1]
+	assert_true(m.edges.any(func(e): return e.has("staff") and e.has("locked")))
+	fake.send_intent(2, "use monkey")
+	fake.send_intent(2, "east")
+	assert_eq(fake.room, "lounge", "only the key opens it")
+	fake.send_intent(2, "use brass key")
+	fake.send_intent(3, "east")
+	assert_eq(fake.room, "staff")
+	m = got.filter(func(x): return x.get("type") == "map")[-1]
+	assert_false(m.edges.any(func(e): return e.has("locked")))

@@ -98,3 +98,8 @@ Confirmed by the owner before implementation:
 - **Approved:** The world stream gets its own short room note (name, first sentence, who's here, no exits); `look` keeps the full description in the command stream. Effects stay per stream as before.
 - **Approved:** Panes lose their boxes; single 1px lines separate them, like the column divider, and titles sit in the pane's top row.
 - **Pending placeholder:** The real server will need to send the short world-stream room note itself; the fake server builds it from the first sentence for now.
+
+## 2026-12-11 — Map room style
+
+- **Approved:** Map rooms are bracketed boxes packed side by side with a narrow gap, open on each side with a way through, with a filled square inside (gap between fill and outline). Neighbours have no connector line; rooms more than a cell apart still get one. Chosen over rings, small boxes with path lines, and a floor plan with shared walls. The ring style stays available as `node_style = "ring"`.
+- **Approved:** Locked doors are an orange bar across the doorway; the server marks an edge `[a, b, "locked"]`.
