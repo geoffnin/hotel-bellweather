@@ -51,11 +51,18 @@ var drawn_nodes := 0
 ## "ring": round nodes. "box": square rooms, open on the sides that have a
 ## way through, with a filled square inside. "plan": like box, but each
 ## room fills its grid cell, so neighbours touch and share their doorways,
-## like a floor plan, with no connector lines.
+## like a floor plan, with no connector lines. "cluster": the small boxes
+## packed side by side with a narrow gap, no connector lines.
 var node_style := "ring":
 	set(v):
 		node_style = v
+		if not data.is_empty():
+			_follow(true)
 		queue_redraw()
+## Pixels between neighbouring boxes in the cluster style.
+var cluster_gap := 5.0
+## Half-size of a box in the cluster style.
+var cluster_radius := 11.0
 ## Share of a box side left open where a way leads out.
 var door := 0.4
 var _placed := false
@@ -76,7 +83,7 @@ func set_data(d: Dictionary) -> void:
 ## Map pixel position of a node.
 func node_pos(id: Variant) -> Vector2:
 	var at: Array = data.nodes[id].at
-	return Vector2(at[0], at[1]) * spacing
+	return Vector2(at[0], at[1]) * _step()
 
 
 ## The dead zone in map pixels, around the camera.
@@ -127,7 +134,7 @@ func _draw() -> void:
 		return
 	var offset := (size / 2.0 - camera_drawn).round()
 	var view := Rect2(-offset, size).grow(radius * 2)
-	var r := radius
+	var r := cluster_radius if node_style == "cluster" else radius
 	var locks := []
 	for e in data.get("edges", []):
 		if not (nodes.has(e[0]) and nodes.has(e[1])):
@@ -137,11 +144,11 @@ func _draw() -> void:
 		if not view.intersects(Rect2(a, Vector2.ZERO).expand(b)):
 			continue
 		var locked: bool = e.size() > 2 and e[2] == "locked"
-		if node_style == "plan" and (b - a).abs().is_equal_approx(spacing * (b - a).sign().abs()):
+		if node_style in ["plan", "cluster"] and (b - a).abs().is_equal_approx(_step() * (b - a).sign().abs()):
 			# Neighbours share a wall; its doorway is the link.
 			if locked:
 				var w := (b - a).normalized()
-				locks.append([(a + b) / 2.0 + offset, Vector2(-w.y, w.x), minf(spacing.x, spacing.y) / 2.0 * door])
+				locks.append([(a + b) / 2.0 + offset, Vector2(-w.y, w.x), (minf(spacing.x, spacing.y) / 2.0 if node_style == "plan" else cluster_radius) * door])
 			continue
 		var ca := _edge_color(nodes[e[0]])
 		var cb := _edge_color(nodes[e[1]])
@@ -159,7 +166,7 @@ func _draw() -> void:
 			locks.append([(a + b) / 2.0, Vector2(-dir.y, dir.x), radius * 0.55])
 	var here: Variant = data.get("here")
 	var marks := []
-	var doors := _doors(nodes) if node_style in ["box", "plan"] else {}
+	var doors := _doors(nodes) if node_style in ["box", "plan", "cluster"] else {}
 	for id in nodes:
 		var n: Dictionary = nodes[id]
 		var p := node_pos(id)
@@ -171,7 +178,7 @@ func _draw() -> void:
 		var col := REMEMBERED if st == "remembered" else VISITED
 		var fill_r := r - ring * 0.5 - gap
 		var fill: Variant = HERE if id == here else _color(n.get("fill"), SPECIAL, SPECIAL if st == "special" else null)
-		if node_style == "box":
+		if node_style in ["box", "cluster"]:
 			_draw_box(p, Vector2(r, r), col, fill, doors.get(id, {}))
 		elif node_style == "plan":
 			# Walls sit on the cell boundary, so neighbours share one wall.
@@ -217,8 +224,13 @@ func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dicti
 			draw_line(a, b, col, ring)
 	if fill != null:
 		# A square in the middle, the size it is in the small box style.
-		var f := minf(radius, r) - ring - gap
+		var f := (minf(radius, r) if node_style == "plan" else r) - ring - gap
 		draw_rect(Rect2(p - Vector2(f, f), Vector2(f, f) * 2), fill)
+
+
+## Grid step: the fixed spacing, or box-to-box in the cluster style.
+func _step() -> Vector2:
+	return Vector2.ONE * (cluster_radius * 2.0 + cluster_gap) if node_style == "cluster" else spacing
 
 
 ## A locked door: a bar across the doorway with a notch on each side.

@@ -219,6 +219,9 @@ func boxes(fake: FakeServer) -> void:
 	main.map_view.node_style = "plan"
 	await wait(0.3)
 	await shot("09-map-plan")
+	main.map_view.node_style = "cluster"
+	await wait(0.3)
+	await shot("09-map-cluster")
 	main.map_view.node_style = "ring"
 	await wait(0.3)
 	await shot("09-map-rings")
