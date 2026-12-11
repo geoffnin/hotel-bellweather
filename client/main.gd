@@ -55,6 +55,10 @@ func _ready() -> void:
 	prompt = PromptLine.new()
 	prompt.resolver = resolver
 	world_log.bottom_up = true
+	# A faint mark where the kind of thing you perceive changes, and a beat
+	# of space before each room you enter.
+	world_log.gutter = {"room": "▸", "speech": "❝", "event": "!", "chime": "♪"}
+	world_log.gap_kinds = ["room"]
 	command_log.gap_kinds = ["echo"]
 	_prompt_gap.name = "PromptGap"
 	command_log.add_child(_prompt_gap)
@@ -355,3 +359,9 @@ func _layout() -> void:
 	_prompt_gap.custom_minimum_size.y = cell.y
 	divider.custom_minimum_size.x = cell.x
 	divider.color = DefaultStyle.FRAME.darkened(0.3)
+	for f in [map_pane, room_pane, world_pane, command_pane]:
+		f.color = divider.color
+	map_pane.rule_right = true
+	map_pane.rule_bottom = true
+	room_pane.rule_bottom = true
+	room_pane.rule_bleed = floorf(cell.x / 2.0) + 0.5  # meets the column divider

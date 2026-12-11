@@ -214,3 +214,32 @@ func test_commands_get_breathing_room():
 	assert_gt(gap.custom_minimum_size.y, 0.0)
 	assert_eq(gap.get_index(), main.prompt.get_index() - 1)
 	assert_string_contains(main.command_log.plain_text(), "commands.")
+
+
+func test_world_gutter_marks_only_where_the_kind_changes():
+	var marks := []
+	fake._maya_room = "foyer"
+	fake._maya_line = 0
+	fake._maya()  # speech
+	fake._maya()  # speech again: no new mark
+	fake._next_scenery = 0.0
+	fake.tick(0.01)  # scenery: never marked
+	var world: Array = StreamRouter.messages("world")
+	for m in world:
+		marks.append([m.kind, m.get("_mark", "")])
+	assert_eq(marks[0], ["room", "▸"])
+	var speech := marks.filter(func(x): return x[0] == "speech")
+	assert_eq(speech.map(func(x): return x[1]), ["❝", ""])
+	assert_true(marks.filter(func(x): return x[0] == "scenery").all(func(x): return x[1] == ""))
+	assert_string_contains(main.world_log.history.text + main.world_log.recent.text, "[table=2]")
+	assert_false((main.command_log.history.text + main.command_log.recent.text).contains("[table="), "the command stream has no gutter")
+
+
+func test_world_gets_a_short_room_note_and_look_the_full_one():
+	send("north")
+	assert_string_contains(world_text(), "Faded wallpaper runs between numbered doors.")
+	assert_false(world_text().contains("strangely bare"), "only the first sentence")
+	assert_false(world_text().contains("Exits:"))
+	send("look")
+	assert_string_contains(command_text(), "strangely bare")
+	assert_string_contains(command_text(), "Exits:")

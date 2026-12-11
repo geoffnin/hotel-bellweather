@@ -150,7 +150,7 @@ func start() -> void:
 	_emit(SHEETS[0])
 	_emit({"stream": "command", "kind": "system",
 		"text": "Connected to the fake server. Type help for commands."})
-	_emit(_room_msg())
+	_emit(_arrive_msg())
 	_send_vocab()
 	_emit(map_msg())
 	_emit(room_info_msg())
@@ -274,7 +274,7 @@ func _move(dir: String) -> Array:
 	_visited[room] = true
 	_marks.erase(room)  # you went to look
 	_see_maya()
-	var out: Array = [_result("You head %s." % dir), _room_msg(), map_msg(), room_info_msg()]
+	var out: Array = [_result("You head %s." % dir), _arrive_msg(), map_msg(), room_info_msg()]
 	if room == "vault":
 		out.append({"stream": "world", "kind": "scenery", "style": "vault-whisper",
 			"text": "Something whispers your room number."})
@@ -450,6 +450,19 @@ func _maya() -> void:
 	_emit({"stream": "world", "kind": "speech", "speaker": "Maya", "runs": [
 		{"text": "Maya", "style": "name.player"}, {"text": " says, "},
 		{"text": "\"%s\"" % MAYA_LINES[_maya_line % MAYA_LINES.size()], "style": "speech.words"}]})
+
+
+## The world stream's own note of a room you walk into: its name, the first
+## sentence of its description and who is here. Exits are in the room pane;
+## `look` gives the full description in the command stream.
+func _arrive_msg() -> Dictionary:
+	var r: Dictionary = _def(room)
+	var text: String = r.text
+	var stop := text.find(". ")
+	var runs: Array = [{"text": r.name, "style": "room.title"}, {"text": "\n" + (text.substr(0, stop + 1) if stop >= 0 else text)}]
+	if _maya_room == room:
+		runs.append_array([{"text": " "}, {"text": "Maya is here.", "style": "scenery"}])
+	return {"stream": "world", "kind": "room", "runs": runs}
 
 
 func _room_msg() -> Dictionary:

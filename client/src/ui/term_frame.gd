@@ -1,8 +1,9 @@
 @tool
 class_name TermFrame
 extends Container
-## Draws box characters around its child, with the title set into the top
-## border: ┌─┤ WORLD ├───┐. Everything snaps to whole character cells.
+## A pane: a title in its top row and, instead of a box, a single rule on
+## the sides that face another pane. Everything snaps to whole character
+## cells.
 
 @export var title := "":
 	set(v):
@@ -16,6 +17,17 @@ extends Container
 	set(v):
 		title_color = v
 		queue_redraw()
+## Draw a dividing rule down the right edge / along the bottom edge.
+@export var rule_right := false:
+	set(v):
+		rule_right = v
+		queue_redraw()
+@export var rule_bottom := false:
+	set(v):
+		rule_bottom = v
+		queue_redraw()
+## Pixels the bottom rule runs past the right edge, to meet a divider.
+var rule_bleed := 0.0
 ## Brightness added by pulse(), fading to zero.
 var glow := 0.0:
 	set(v):
@@ -36,7 +48,7 @@ func set_metrics(f: Font, fsize: int, cell_size: Vector2) -> void:
 	queue_redraw()
 
 
-## Brief flash of the border, for event feedback.
+## Brief flash of the title and rules, for event feedback.
 func pulse(strength := 1.0) -> void:
 	if _tween:
 		_tween.kill()
@@ -54,7 +66,7 @@ func rows() -> int:
 
 
 func inner_rect() -> Rect2:
-	return Rect2(cell.x * 2, cell.y, maxf((cols() - 4) * cell.x, 0), maxf((rows() - 2) * cell.y, 0))
+	return Rect2(cell.x, cell.y, maxf((cols() - 2) * cell.x, 0), maxf((rows() - 2) * cell.y, 0))
 
 
 func _notification(what: int) -> void:
@@ -78,29 +90,23 @@ func _draw() -> void:
 	var r := rows()
 	if c < 4 or r < 2:
 		return
-	# 1px rules through the middle of the outer cells, so the frame lines up
-	# with the character grid and has no gaps between rows.
+	# No box: a 1px rule through the middle of the outer cell on the sides
+	# that face another pane, matching the column divider.
 	var col := color.lerp(title_color, glow * 0.8)
 	var half := (cell / 2.0).floor() + Vector2(0.5, 0.5)
 	var right := (c - 1) * cell.x + half.x
 	var bottom := (r - 1) * cell.y + half.y
-	var tl := Vector2(half.x, half.y)
-	draw_polyline(PackedVector2Array([tl, Vector2(right, half.y), Vector2(right, bottom), Vector2(half.x, bottom), tl]), col, 1.0)
+	if rule_right:
+		draw_line(Vector2(right, 0), Vector2(right, bottom if rule_bottom else size.y), col, 1.0)
+	if rule_bottom:
+		draw_line(Vector2(0, bottom), Vector2(size.x + rule_bleed, bottom), col, 1.0)
 	if title == "":
 		return
-	# The title sits in the top border, between two short ticks: ┤ WORLD ├.
-	# A title too long for the frame is shortened with an ellipsis.
+	# The title is a quiet heading in the top row. One too long for the pane
+	# is shortened with an ellipsis.
 	var t := title
-	var room := c - 7
+	var room := c - 3
 	if t.length() > room:
 		t = t.substr(0, maxi(room - 1, 0)) + "…"
-	var label := " %s " % t
-	var x0 := cell.x * 2
-	var x1 := x0 + cell.x * (label.length() + 1)
-	var bg := DefaultStyle.BACKGROUND
-	draw_rect(Rect2(x0 + half.x - 0.5, 0, x1 - x0, cell.y), bg)
-	var tick := cell.y * 0.3
-	for x in [x0 + half.x, x1 + half.x]:
-		draw_line(Vector2(x, half.y - tick), Vector2(x, half.y + tick), col, 1.0)
-	draw_string(font, Vector2(x0 + cell.x, font.get_ascent(font_size)), label,
+	draw_string(font, Vector2(cell.x, font.get_ascent(font_size)), t,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, title_color.lerp(Color.WHITE, glow * 0.5))

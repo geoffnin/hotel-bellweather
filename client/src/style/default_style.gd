@@ -37,4 +37,8 @@ const RULES := {
 	"item.usable": {"color": "#a9d6f2"},
 	"panel.heading": {"color": "#f0c95e", "bold": true},
 	"system.plain": {"color": "#857c68"},
+	"gutter.room": {"color": "#f3d48b73"},
+	"gutter.speech": {"color": "#8fd0c073"},
+	"gutter.event": {"color": "#e8a0a073"},
+	"gutter.chime": {"color": "#e0b85a73"},
 }
