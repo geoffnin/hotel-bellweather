@@ -1,12 +1,15 @@
 name: Go
 
 on:
+  # The Godot client has its own workflow (godot.yml).
   pull_request:
+    paths-ignore: ["client/**", ".github/workflows/godot.yml"]
   # Runs on main save the caches that every pull request restores from.
   # A pull request can only read caches from its own branch and from the
   # base branch.
   push:
     branches: [main]
+    paths-ignore: ["client/**", ".github/workflows/godot.yml"]
   workflow_dispatch:
 
 permissions:

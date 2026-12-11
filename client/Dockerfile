@@ -1,0 +1,58 @@
+# syntax=docker/dockerfile:1
+
+# Builds the Godot client headlessly, the same way locally and in CI:
+#   godot   The Godot editor and the Linux export templates.
+#   export  Imports the project, exports the Linux build, and checks it starts.
+#   out     The exported build alone, for
+#           `docker build --target out --output build .` (see `make godot`).
+#
+# To move to another Godot release, change GODOT_VERSION and both SHA-512
+# values, copied from that release's SHA512-SUMS.txt on GitHub.
+
+ARG GODOT_VERSION=4.7.2
+ARG GODOT_EDITOR_SHA512=9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+ARG GODOT_TEMPLATES_SHA512=ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+
+FROM ubuntu:24.04 AS godot
+ARG GODOT_VERSION
+ARG GODOT_EDITOR_SHA512
+ARG GODOT_TEMPLATES_SHA512
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates curl unzip libfontconfig1 && \
+    rm -rf /var/lib/apt/lists/*
+# The templates archive holds every platform (about 1.3 GB). Only the Linux
+# x86_64 templates are kept, and the archive is deleted in the same layer.
+RUN set -eu; \
+    base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"; \
+    editor="Godot_v${GODOT_VERSION}-stable_linux.x86_64"; \
+    templates="/root/.local/share/godot/export_templates/${GODOT_VERSION}.stable"; \
+    cd /tmp; \
+    curl -fsSL -o editor.zip "$base/$editor.zip"; \
+    echo "$GODOT_EDITOR_SHA512  editor.zip" | sha512sum -c -; \
+    unzip -q editor.zip; \
+    install -m 0755 "$editor" /usr/local/bin/godot; \
+    curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"; \
+    echo "$GODOT_TEMPLATES_SHA512  templates.tpz" | sha512sum -c -; \
+    mkdir -p "$templates"; \
+    unzip -q -j templates.tpz \
+        templates/version.txt templates/linux_debug.x86_64 templates/linux_release.x86_64 \
+        -d "$templates"; \
+    rm -rf /tmp/*; \
+    godot --headless --version
+WORKDIR /project
+
+FROM godot AS export
+COPY . .
+# --import fills the .godot cache that the export reads. Godot AI disables
+# itself in headless mode, apart from its export hook that keeps its
+# editor-only autoload out of the build.
+RUN godot --headless --import && \
+    mkdir -p build/linux && \
+    godot --headless --export-release Linux build/linux/hotel-bellweather.x86_64 && \
+    test -x build/linux/hotel-bellweather.x86_64
+# Smoke test: the exported build starts and runs the main scene.
+RUN build/linux/hotel-bellweather.x86_64 --headless --quit-after 10 | tee /tmp/run.log && \
+    grep -q "Hotel Bellweather client ready" /tmp/run.log
+
+FROM scratch AS out
+COPY --from=export /project/build/ /

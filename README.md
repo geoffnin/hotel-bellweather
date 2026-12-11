@@ -36,6 +36,8 @@ flowchart LR
 
 There is no party directory: players reach a game only by starting one or by joining with its invite code. Each game's goroutine processes commands in order. It applies the rules to a candidate state, replaces its state, then sends observations to the players who can see or hear them. Nothing is stored: games and reconnect tokens live in memory, so a restart ends every game. On SIGINT or SIGTERM the server drains first, refusing new players and games while connected players finish, for up to `-drain` (default 15 minutes). The game rules work with in-memory state and authored content. The headless client lives in `tests/client` and communicates through the same wire protocol a Godot client can use.
 
+The Godot desktop client is in `client/`, a placeholder project for now. `make godot` exports it to `client/build/`; see [client/README.md](client/README.md).
+
 ## Verification
 
 | Suite | Command | Coverage |
