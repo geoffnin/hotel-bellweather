@@ -1,8 +1,10 @@
 # syntax=docker/dockerfile:1
 
-# Builds the Godot client headlessly, the same way locally and in CI:
+# Builds and tests the Godot client headlessly, the same way locally and in CI:
 #   godot   The Godot editor and the Linux export templates.
-#   export  Imports the project, exports the Linux build, and checks it starts.
+#   import  The project, with Godot's import cache filled.
+#   test    Runs the GUT suites (unit, component, soak); see `make godot-test`.
+#   export  Exports the Linux build and checks it starts.
 #   out     The exported build alone, for
 #           `docker build --target out --output build .` (see `make godot`).
 #
@@ -41,13 +43,19 @@ RUN set -eu; \
     godot --headless --version
 WORKDIR /project
 
-FROM godot AS export
+FROM godot AS import
 COPY . .
-# --import fills the .godot cache that the export reads. Godot AI disables
-# itself in headless mode, apart from its export hook that keeps its
+# --import fills the .godot cache that the tests and the export read. Godot AI
+# disables itself in headless mode, apart from its export hook that keeps its
 # editor-only autoload out of the build.
-RUN godot --headless --import && \
-    mkdir -p build/linux && \
+RUN godot --headless --import
+
+FROM import AS test
+# GUT exits non-zero when any test fails.
+RUN godot --headless -s addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json < /dev/null
+
+FROM import AS export
+RUN mkdir -p build/linux && \
     godot --headless --export-release Linux build/linux/hotel-bellweather.x86_64 && \
     test -x build/linux/hotel-bellweather.x86_64
 # Smoke test: the exported build starts and runs the main scene.

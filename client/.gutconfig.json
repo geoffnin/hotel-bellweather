@@ -1,0 +1,9 @@
+{
+  "dirs": ["res://tests/unit", "res://tests/component", "res://tests/soak"],
+  "include_subdirs": true,
+  "prefix": "test_",
+  "suffix": ".gd",
+  "should_exit": true,
+  "log_level": 1,
+  "ignore_pause": true
+}

@@ -1,7 +1,99 @@
 # Hotel Bellweather client
 
-The desktop client, a Godot 4.7 project. For now it is a placeholder scene
-that shows the game's name; it does not talk to the server yet.
+The desktop client, a Godot 4.7 project: a text-first UI that reads as a
+terminal but is built from ordinary Godot UI nodes. The world stream is on the
+left and a terminal-style command pane on the right. It implements the
+"MUD terminal client — Godot development plan" up to the screen look
+(milestones 0–5 and 7; the map widget waits for approval).
+
+It runs against `FakeServer`, a local stand-in set in the hotel's foyer. The
+network transport is the next piece of work: it plugs in as another
+`MessageSource` (see `main.gd`, `use_source`).
+
+![The client with effects on](docs/screenshots/01-plain-effects-idle.png)
+
+## Play
+
+Open the project in Godot 4.7.2 and press Play, or run an exported build
+(`make godot`). Type at the prompt; it never loses focus.
+
+| Key or command | Does |
+| --- | --- |
+| Enter | Sends the line. You can type the next one before the reply arrives |
+| Up / Down | Earlier commands |
+| Tab | Completes verbs, exits and visible names; press again to cycle |
+| PgUp / PgDn | Scrolls the command pane (Shift: the world pane) |
+| F2 or `/effects on\|off` | Text effects |
+| F3 or `/screen on\|off` | Screen shader |
+| F4 or `restyle` | Asks the fake server for its other style sheet |
+| Ctrl + / Ctrl - or `/size N` | Text size |
+
+The fake server knows `look`, `examine`, `open`, `take`, `use`, the four
+directions, `talk clerk`, `say`, `shout` and `help`, plus `chime`. It also
+sends timed scenery, chimes, and another player, Maya.
+
+## How it fits together
+
+Three layers, and only the top one knows about the network:
+
+- **Model.** `StreamRouter` (autoload, `src/model/`) takes messages from a
+  `MessageSource`, appends them to the `world` or `command` list (2,000 each,
+  in a ring buffer) and emits signals. Typing a command adds a pending echo and
+  sends `{type: "intent", id, text}`; a reply with `re: id` clears it.
+- **Widgets** (`src/ui/`). Each pane is a `TermFrame` (box border, title in
+  the border, `pulse()` on events) around a `StreamView`: an append-only
+  History label for settled lines plus a small Recent label for lines that
+  still have effects or a pending echo. History never uses `fit_content` and
+  is trimmed 250 lines at a time, which keeps a 10,000-message session flat in
+  memory. The prompt is a `PromptLine` drawn from an invisible `LineEdit`.
+- **Look** (`src/style/`, `src/effects/`, `shaders/`). `StyleResolver` merges
+  the built-in `DefaultStyle` with the server's style sheet, message styles
+  and run styles, then builds all BBCode itself, escaping every piece of text.
+  Effects (`pulse`, `faint`, `tremble`, `arrive`) only run on recent lines.
+  The screen shader is applied to the whole UI's `SubViewport`.
+
+Live highlighting uses one tokenizer (`src/input/prompt_tokenizer.gd`) for the
+prompt and the frozen echo, from the server's `vocab` message.
+
+The message contract (`stream`, `kind`, `text` or `runs`, `style`, `re`,
+`proximity`, `actor`/`speaker`) and the `styles` and `vocab` messages are the
+ones in the plan. The real server's protocol (`docs/protocol.md`) already
+routes by `stream` and `kind`; mapping its replies onto `re` belongs to the
+transport work.
+
+## Test
+
+```sh
+make godot-test
+```
+
+This runs the GUT suites headlessly in Docker: unit tests (history,
+completion, tokenizer, style resolution, router), component tests with the
+main scene and `FakeServer` (routing, pending echoes, restyle, focus
+recovery), and a soak test that pushes 10,000 messages through and checks the
+memory ceiling and paragraph caps. With Godot installed you can run the same
+thing directly:
+
+```sh
+godot --headless --path client -s addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json
+```
+
+GUT 9.7.1 (MIT) is vendored in `addons/gut/` and left out of exports.
+
+### Screenshots
+
+`tools/screenshot.gd` plays a scripted session and saves PNGs. It needs a
+display, so on Linux run it under Xvfb:
+
+```sh
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
+  --rendering-driver opengl3 --audio-driver Dummy \
+  --script res://tools/screenshot.gd -- /tmp/shots tour
+```
+
+Scenarios: `tour`, `small`, `effects` (frames for a GIF) and `grid` (the
+80×25 cell check from milestone 0, `scenes/cell_grid.tscn`). The images in
+`docs/screenshots/` came from these.
 
 ## Build
 
@@ -12,11 +104,17 @@ make godot
 This runs `client/Dockerfile`, which downloads Godot 4.7.2 and its Linux export
 templates (checked against their published SHA-512 sums), exports the project
 headlessly to `client/build/linux/hotel-bellweather.x86_64`, and checks that
-the build starts. Only Docker is needed. CI runs the same build in
-`.github/workflows/godot.yml` for changes under `client/`.
+the build starts. Only Docker is needed. CI runs the tests and the same build
+in `.github/workflows/godot.yml` for changes under `client/`.
 
 To move to a newer Godot, change `GODOT_VERSION` and the two SHA-512 values in
 `client/Dockerfile`. Check that Godot AI supports that version first.
+
+## Fonts
+
+JetBrains Mono (SIL Open Font License, `fonts/JetBrainsMono-OFL.txt`), the
+no-ligature variant, imported as MSDF so it stays sharp at any text size. It
+covers the box-drawing characters.
 
 ## Edit
 

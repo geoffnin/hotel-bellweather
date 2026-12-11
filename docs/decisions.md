@@ -64,3 +64,21 @@ Confirmed by the owner before implementation:
 - **Approved:** The server stores nothing. Games, seats and identities live in memory (account records keep only reconnect-token hashes; a connection's short replay cache can still hold its own raw token until it closes), so a crash or restart ends every game, and that is acceptable. This supersedes SQLite, the batched saves, and archived world versions above; the Firestore backend that was proposed instead was dropped. World edits take effect on restart.
 - **Approved:** On SIGINT or SIGTERM the server drains: `/health` returns 503, `login`, `create` and `join` that would otherwise succeed fail with `DRAINING` (earlier errors such as `ALREADY_IN_GAME` still win), connections without a game are closed, and seated players get a `draining` notice with the real deadline (and the warning that their progress ends with the restart) and keep playing. A seated player who drops can reconnect and `resume` their seat; a new connection that hasn't done so within 10 seconds is closed. The server exits when the last player leaves or after `-drain` (default 15 minutes); a second signal closes it at once.
 - **Selected:** Identities without a seat expire after a day without one (`admission.IdentityTTL`), counted from login or from when their game expired.
+
+## 2026-12-11 — Godot client, first build
+
+- **Implemented** the "MUD terminal client — Godot development plan" milestones 0–5 and 7 in `client/`, against a local `FakeServer`. The map widget (milestone 6) waits for approval. The network transport stays out of scope; it plugs in as a `MessageSource`.
+- **Selected:** GUT 9.7.1 for client tests, vendored in `client/addons/gut/` and run headlessly in Docker (`make godot-test`) and in CI.
+- **Selected:** Each pane keeps settled lines in an append-only History label (own scrolling, no `fit_content`) and lines that still have effects or a pending echo in a small Recent label. Measured in Godot 4.7.2: `fit_content` on a 2,000-line label costs about 80 ms per appended line, and `remove_paragraph(0)` about 1.5 ms per line, so History is trimmed by one rebuild every 250 lines instead (about 90 ms).
+- **Pending, placeholder chosen:** vector font, JetBrains Mono NL imported as MSDF (not a bitmap font at integer scale).
+- **Pending, placeholder chosen:** world pane on the left with 55% of the columns.
+- **Pending, placeholder chosen:** map and party panels not in the first playable release.
+- **Pending, placeholder chosen:** no text selection in output panes; clicks return focus to the prompt.
+- **Pending, placeholder chosen:** the player's own `say` and `shout` lines are echoed once, as a command-stream reply ("You say, …"), not again in the world pane.
+- **Pending, placeholder chosen:** screen shader ships on at strength 0.6 with low curvature and scanlines; F3 or `/screen off` turns it off.
+- **Pending, placeholder chosen:** Linux desktop first, Godot 4.7.2.
+- **Pending, placeholder chosen:** style sheets are JSON as in the plan; `version` is read but mismatches are not handled yet. Unknown properties, effects and fonts are ignored and logged.
+- **Pending, placeholder chosen:** the default contract fixes the properties `font`, `size` (a multiplier, 0.5–3), `color`, `bg`, `bold`, `italic`, `underline`, `strike`, `dim`, `effect`, `intensity` (0–1) and the effects `pulse`, `faint`, `tremble`, `arrive`. A sheet may also override `base`.
+- **Pending, placeholder chosen:** the server can only pick fonts bundled with the client (`mono`, `mono-bold`).
+- **Pending, placeholder chosen:** the vocabulary message replaces the whole vocabulary each time and is resent on room changes and when people come and go. An optional `speech` list names verbs whose words are never highlighted (default `say`, `shout`, `whisper`).
+- **Manual check still needed:** readability with effects on and off over a long session, and how near and distant chimes come across. Record results here.
