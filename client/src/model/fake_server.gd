@@ -12,6 +12,11 @@ var room := "foyer"
 var door_revealed := false
 ## The staff room off the lounge stays locked until you use the brass key.
 var staff_unlocked := false
+## The lift: the floor it is at, and while moving, where it's going and when
+## it gets there.
+var lift_at := "G"
+var lift_to := ""
+var lift_arrives := 0.0
 var sheet_index := 0
 
 var _now := 0.0
@@ -32,7 +37,15 @@ var _marks := {}
 ## The unnumbered room opens onto a corridor this many rooms long, to show
 ## how the map copes with a floor far bigger than its pane.
 const CORRIDOR := 1000
-const AT := {"foyer": [0, 0], "hallway": [0, -1], "lounge": [0, -2], "vault": [1, 0], "hidden": [1, -1], "staff": [1, -2]}
+const AT := {"foyer": [0, 0], "hallway": [0, -1], "lounge": [0, -2], "vault": [1, 0], "hidden": [1, -1], "staff": [1, -2],
+	"lift": [-1, -1], "landing": [0, -1], "room101": [1, -1], "mirror": [1, -2], "cellar": [0, -1], "cart": [2, -2]}
+## Floors top to bottom: [id, name]. Rooms not listed in ROOM_FLOOR are on G;
+## the lift is on whichever floor it has stopped at.
+const FLOORS := [["1", "FIRST FLOOR"], ["G", "GROUND FLOOR"], ["B", "BASEMENT"]]
+const ROOM_FLOOR := {"landing": "1", "room101": "1", "mirror": "1", "cellar": "B"}
+## Where the lift's doors open on each floor.
+const LIFT_STOPS := {"1": "landing", "G": "hallway", "B": "cellar"}
+const LIFT_SECONDS := 3.0
 const USABLE := ["reception bell", "brass key"]
 
 const SHEETS := [
@@ -91,7 +104,7 @@ const ROOMS := {
 	"hallway": {
 		"name": "Hallway",
 		"text": "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare.",
-		"exits": {"south": "foyer", "north": "lounge"},
+		"exits": {"south": "foyer", "north": "lounge", "west": "lift"},
 		"items": {
 			"wallpaper": "Roses, repeating. In one panel a rose has been drawn in by hand.",
 			"bare wall": "Paler than the rest, as if something hung here for years.",
@@ -118,6 +131,48 @@ const ROOMS := {
 		"exits": {"west": "lounge"},
 		"items": {"rota": "Every shift this week is yours. Every one is crossed out."},
 		"scenery": ["The kettle ticks as it cools."],
+	},
+	"lift": {
+		"name": "Lift",
+		"text": "A brass cage with three buttons: 1, G and B.",
+		"exits": {},
+		"items": {"buttons": "1, G and B. The B is worn smooth."},
+		"scenery": ["The cable creaks somewhere above."],
+	},
+	"landing": {
+		"name": "First-floor landing",
+		"text": "A narrow landing. The carpet is newer up here.",
+		"exits": {"west": "lift", "east": "room101"},
+		"items": {},
+		"scenery": ["A radiator knocks twice."],
+	},
+	"room101": {
+		"name": "Room 101",
+		"text": "Your room, made up for someone else. A tall mirror faces the bed.",
+		"exits": {"west": "landing", "north": "mirror"},
+		"items": {"tall mirror": "Your reflection is standing in the lounge."},
+		"scenery": ["The mirror fogs, then clears."],
+	},
+	"mirror": {
+		"name": "The mirror",
+		"text": "Glass, cold as water.",
+		"exits": {"south": "room101"},
+		"items": {},
+		"scenery": [],
+	},
+	"cellar": {
+		"name": "Cellar",
+		"text": "Barrels, and a smell of wet stone.",
+		"exits": {"west": "lift"},
+		"items": {},
+		"scenery": ["Water drips."],
+	},
+	"cart": {
+		"name": "Service cart",
+		"text": "A brass luggage cart with a little bell on the handle.",
+		"exits": {},
+		"items": {},
+		"scenery": [],
 	},
 	"hidden": {
 		"name": "Unnumbered room",
@@ -178,6 +233,12 @@ func tick(delta: float) -> void:
 	while not _queue.is_empty() and _queue[0].at <= _now:
 		var item: Dictionary = _queue.pop_front()
 		message_received.emit(item.msg)
+	if lift_to != "" and _now >= lift_arrives:
+		lift_at = lift_to
+		lift_to = ""
+		_emit({"stream": "world", "kind": "event", "text": "The lift settles. The doors fold open."})
+		_emit(map_msg())
+		_emit(room_info_msg())
 	if not ambient:
 		return
 	if _now >= _next_scenery:
@@ -246,6 +307,8 @@ func _handle(text: String) -> Array:
 			return [_result("You can't take that.")]
 		"use", "ring":
 			return _use(rest)
+		"press":
+			return _press(rest)
 		"say":
 			if rest == "":
 				return [_error("Say what?")]
@@ -281,7 +344,14 @@ func _move(dir: String) -> Array:
 		return [_error("The staff door is locked.")]
 	if _maya_room == room:
 		_maya_seen_at = _now  # last sighting is when you walk away
+	var from := room
 	room = exits[dir]
+	if room == "lift":
+		lift_at = _floor_of(from)  # you called it; it was waiting
+	if room == "mirror":
+		# A portal is a vehicle with one stop and no travel time.
+		_visited["mirror"] = true
+		room = "lounge"
 	_visited[room] = true
 	_marks.erase(room)  # you went to look
 	_see_maya()
@@ -293,10 +363,44 @@ func _move(dir: String) -> Array:
 	return out
 
 
+## Floor buttons: the lift moves for a few seconds, the map dims, and the
+## doors open on the new floor.
+func _press(what: String) -> Array:
+	if room != "lift":
+		return [_error("There's nothing to press here.")]
+	var want := what.to_upper().trim_prefix("BUTTON ").strip_edges()
+	want = {"GROUND": "G", "FIRST": "1", "BASEMENT": "B"}.get(want, want)
+	if not LIFT_STOPS.has(want):
+		return [_error("The buttons are 1, G and B.")]
+	if lift_to != "":
+		return [_result("The lift is already moving.")]
+	if want == lift_at:
+		return [_result("The doors open and close again.")]
+	lift_to = want
+	lift_arrives = _now + LIFT_SECONDS
+	var up := _floor_index(want) < _floor_index(lift_at)
+	return [_result("The doors fold shut. The lift hums %s." % ("upward" if up else "downward")), map_msg(), room_info_msg()]
+
+
+func _floor_index(id: String) -> int:
+	for i in FLOORS.size():
+		if FLOORS[i][0] == id:
+			return i
+	return -1
+
+
+func _floor_of(id: String) -> String:
+	if id == "lift":
+		return lift_at
+	return ROOM_FLOOR.get(id, "G")
+
+
 func _exits(id: String = "") -> Dictionary:
 	if id == "":
 		id = room
 	var exits: Dictionary = _def(id).exits.duplicate()
+	if id == "lift" and lift_to == "":
+		exits["east"] = LIFT_STOPS[lift_at]
 	if id == "hallway" and door_revealed:
 		exits["east"] = "hidden"
 	return exits
@@ -331,9 +435,14 @@ func map_msg() -> Dictionary:
 	var nodes := {}
 	var edges := []
 	var seen_edges := {}
+	var here_floor := _floor_of(room)
 	for id in _visited:
+		if _floor_of(id) != here_floor:
+			continue
 		for dir in _exits(id):
 			var to: String = _exits(id)[dir]
+			if _floor_of(to) != here_floor:
+				continue
 			for k in [id, to]:
 				if not nodes.has(k):
 					var st := "visited" if _visited.has(k) else "remembered"
@@ -357,7 +466,27 @@ func map_msg() -> Dictionary:
 		if not nodes.has(k):
 			nodes[k] = {"at": _at(k), "state": "remembered", "name": _def(k).name}
 		nodes[k].mark = _marks[k]
-	return {"type": "map", "floor": "GROUND FLOOR", "here": room, "nodes": nodes, "edges": edges}
+	# The lift shaft is on every floor; the portal and the parked cart are
+	# vehicles too, each with its own mark.
+	nodes["lift"] = nodes.get("lift", {"at": _at("lift"), "state": "remembered", "name": "Lift"})
+	nodes["lift"].kind = "lift"
+	if here_floor == "1" and nodes.has("room101"):
+		nodes["mirror"] = {"at": _at("mirror"), "state": "visited" if _visited.has("mirror") else "remembered", "name": "The mirror", "kind": "portal"}
+	if here_floor == "G" and _visited.has("staff"):
+		nodes["cart"] = {"at": _at("cart"), "state": "remembered", "name": "Service cart", "kind": "car"}
+	var floors := []
+	var seen_floors := {}
+	for id in _visited:
+		seen_floors[_floor_of(id)] = true
+	for f in FLOORS:
+		floors.append({"id": f[0], "name": f[1],
+			"state": "here" if f[0] == here_floor else ("visited" if seen_floors.has(f[0]) else "known")})
+	var label: String = FLOORS[_floor_index(here_floor)][1]
+	var moving := room == "lift" and lift_to != ""
+	if moving:
+		label = "LIFT · %s %s" % ["▲" if _floor_index(lift_to) < _floor_index(lift_at) else "▼", FLOORS[_floor_index(lift_to)][1]]
+	return {"type": "map", "floor": label, "floors": floors, "moving": moving,
+		"here": room, "nodes": nodes, "edges": edges}
 
 
 func room_info_msg() -> Dictionary:

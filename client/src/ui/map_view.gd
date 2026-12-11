@@ -20,6 +20,10 @@ extends Control
 ##   Where you stand is always the amber fill.)
 ##   "edges": [[a, b], [a, b, "fade"], [a, b, "locked"]],
 ##   "here": id,
+##   "floors": [{"id": "G", "name": "GROUND FLOOR", "state": "here|visited|known"}],
+##   "moving": bool,   (riding a vehicle: the map dims until it arrives)
+## A node may have "kind": "lift" (a shaft, drawn the same on every floor),
+## "portal" or "car".
 ## }
 
 const VISITED := Color("#efe8d4")
@@ -74,7 +78,12 @@ func _ready() -> void:
 
 
 func set_data(d: Dictionary) -> void:
+	# A new floor is a new layer: snap the camera rather than glide to it.
+	var new_floor: bool = d.get("floor") != data.get("floor") and not d.get("moving", false) and not data.get("moving", false)
 	data = d
+	self_modulate.a = 0.35 if d.get("moving", false) else 1.0  # in transit
+	if new_floor:
+		_placed = false
 	_follow(not _placed)
 	queue_redraw()
 
@@ -184,6 +193,7 @@ func _draw() -> void:
 			if fill != null:
 				draw_circle(p, fill_r, fill, true, -1.0, true)
 			draw_arc(p, r, 0, TAU, 32, col, ring, true)
+		_draw_kind(p, r, str(n.get("kind", "")), col, fill)
 		var mark: Variant = _color(n.get("mark"), MARK)
 		if mark != null:
 			marks.append([p, mark])
@@ -194,7 +204,46 @@ func _draw() -> void:
 		var d: Vector2 = m[0] + Vector2(r * 0.8, -r * 0.8)
 		draw_circle(d, maxf(r * 0.45, 3.0) + 1.5, BG, true, -1.0, true)
 		draw_circle(d, maxf(r * 0.45, 3.0), m[1], true, -1.0, true)
+	_draw_floors()
 
+
+## Vehicles get a mark in the middle of their box: a lift shaft is three
+## bars (the same on every floor), a portal a ring, a parked car a diamond.
+func _draw_kind(p: Vector2, r: float, kind: String, col: Color, fill: Variant) -> void:
+	if kind == "":
+		return
+	var f := r - ring - gap
+	var ink: Color = BG if fill != null else col
+	match kind:
+		"lift":
+			for k in [-1, 0, 1]:
+				var y: float = p.y + k * f * 0.6
+				draw_line(Vector2(p.x - f * 0.75, y), Vector2(p.x + f * 0.75, y), ink, 1.6)
+		"portal":
+			draw_arc(p, f * 0.75, 0, TAU, 24, ink, 1.6, true)
+		"car":
+			var q := f * 0.8
+			draw_polyline(PackedVector2Array([p + Vector2(0, -q), p + Vector2(q, 0), p + Vector2(0, q), p + Vector2(-q, 0), p + Vector2(0, -q)]), ink, 1.6, true)
+
+
+## The floors you know of, top to bottom, down the right edge: where you are
+## in amber, floors you've been on in cream, others grey.
+func _draw_floors() -> void:
+	var floors: Array = data.get("floors", [])
+	if floors.size() < 2:
+		return
+	var font := get_theme_default_font()
+	var fs := 13
+	var step := fs + 6.0
+	var y0 := size.y / 2.0 - step * (floors.size() - 1) / 2.0
+	for i in floors.size():
+		var f: Dictionary = floors[i]
+		var c := HERE if f.get("state") == "here" else (VISITED if f.get("state") == "visited" else REMEMBERED)
+		var t := str(f.get("id", "?"))
+		var pos := Vector2(size.x - 12.0, y0 + i * step + fs * 0.35)
+		if f.get("state") == "here":
+			draw_string(font, pos - Vector2(12, 0), "▸", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, HERE)
+		draw_string(font, pos, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 
 ## A room as a box: each side is a rule, broken in the middle where a way
 ## leads out, and a filled square sits inside with a dark gap around it.

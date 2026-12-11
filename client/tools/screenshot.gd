@@ -203,3 +203,34 @@ func colors(fake: FakeServer) -> void:
 	await wait(0.8)
 	await shot("08-map-colors")
 
+
+
+## Vehicles: a lift between floors (the map dims while it moves), a portal
+## and a parked cart.
+func vehicles(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	fake.latency_ms = 0
+	await wait(0.5)
+	for cmd in ["north", "west"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await shot("10-lift-ground")
+	await type_line("press 1")
+	await wait(1.0)
+	await shot("11-lift-moving")
+	await wait(2.5)
+	for cmd in ["east", "east"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await shot("12-first-floor")
+	await type_line("north")
+	await wait(0.4)
+	for cmd in ["east"]:
+		await type_line(cmd)
+		await wait(0.3)
+	fake.staff_unlocked = true
+	for cmd in ["east"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await shot("13-portal-and-cart")
