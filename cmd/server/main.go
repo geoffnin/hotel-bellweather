@@ -60,7 +60,10 @@ func checkWorld(dir string) int {
 	} else {
 		result["world"], result["fingerprint"] = w.Name, w.Fingerprint
 	}
-	_ = json.NewEncoder(os.Stdout).Encode(result)
+	if encodeErr := json.NewEncoder(os.Stdout).Encode(result); encodeErr != nil {
+		log.Printf("writing the check result: %v", encodeErr)
+		return 1
+	}
 	if err != nil {
 		return 1
 	}

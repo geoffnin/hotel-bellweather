@@ -79,11 +79,25 @@ func compileNPCDialogue(file string, in *worldpb.Dialogue, flags map[string]bool
 		}
 		bundle.Topics[id] = topic
 		for _, p := range q.GetPhrasings() {
+			if strings.ContainsAny(text(p), "\r\n") {
+				return nil, fmt.Errorf("%s: question %s has a phrasing with a line break", file, id)
+			}
 			addRule("question "+id, text(p), "topic:"+id)
 		}
 	}
 	for i, c := range in.GetClarifications() {
+		if len(c.GetPhrasings()) == 0 || len(c.GetQuestions()) < 2 {
+			return nil, fmt.Errorf("%s: clarification %d needs at least one phrasing and two questions", file, i+1)
+		}
+		for _, q := range c.GetQuestions() {
+			if _, ok := bundle.Topics[q]; !ok {
+				return nil, fmt.Errorf("%s: clarification %d names unknown question %q", file, i+1, q)
+			}
+		}
 		for _, p := range c.GetPhrasings() {
+			if strings.ContainsAny(text(p), "\r\n") {
+				return nil, fmt.Errorf("%s: clarification %d has a phrasing with a line break", file, i+1)
+			}
 			addRule("clarification "+strconv.Itoa(i+1), text(p), "clarify:"+strings.Join(c.GetQuestions(), ","))
 		}
 	}

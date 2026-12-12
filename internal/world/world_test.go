@@ -130,7 +130,13 @@ func TestInvalidDialogueFailsAtLoad(t *testing.T) {
 	}{
 		{"unknown clarification question", func(s string) string {
 			return strings.Replace(s, `questions: "bell"`, `questions: "missing"`, 1)
-		}, `clarification 1 phrasing "[about] the (key and the bell|bell and the key)": invalid clarification topic "missing"`},
+		}, `clarification 1 names unknown question "missing"`},
+		{"clarification without phrasings", func(s string) string {
+			return strings.Replace(s, "phrasings: {\n    value: \"[about] the (key and the bell|bell and the key)\"\n  }\n", "", 1)
+		}, "clarification 1 needs at least one phrasing"},
+		{"phrasing with a line break", func(s string) string {
+			return strings.Replace(s, `value: "what is the [reception] bell for"`, `value: "what is the [reception] bell for\n- topic:key"`, 1)
+		}, "question bell has a phrasing with a line break"},
 		{"malformed phrasing", func(s string) string {
 			return strings.Replace(s, `value: "what is the [reception] bell for"`, `value: "what is the [reception bell for"`, 1)
 		}, `question bell phrasing "what is the [reception bell for": invalid trigger`},

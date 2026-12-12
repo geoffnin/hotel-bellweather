@@ -145,7 +145,13 @@ jobs:
       - name: Lint the schema and check generated code
         run: |
           docker compose run --rm -T dev sh -c 'buf lint && buf generate'
-          git diff --exit-code -- internal/world/worldpb
+          # Porcelain status also catches newly generated, untracked files.
+          stale=$(git status --porcelain --untracked-files=all -- internal/world/worldpb)
+          if [ -n "$stale" ]; then
+            echo "Generated code is out of date; run make proto and commit:"
+            echo "$stale"
+            exit 1
+          fi
 
       # A breaking change needs a new package version (v2) and a converter.
       # Skipped until main has a schema to compare against.
