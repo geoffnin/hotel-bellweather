@@ -1,0 +1,170 @@
+// The on-disk format for authored worlds. World files are text-format
+// protobuf (.textproto) and are written by the world editor; each starts with
+// a `# proto-message:` line naming its message type. A breaking change to
+// this schema gets a new package version (v2) and a converter.
+syntax = "proto3";
+
+package bellweather.world.v1;
+
+option go_package = "hotel-bellweather/internal/world/worldpb";
+
+// Who wrote a piece of text.
+enum Origin {
+  // Not recorded. Content written before provenance tracking has no origin.
+  ORIGIN_UNSPECIFIED = 0;
+  // Written by a person.
+  ORIGIN_HUMAN = 1;
+  // Written by an AI.
+  ORIGIN_AI = 2;
+  // Written by a person, then changed by an AI. human_original keeps the
+  // person's wording.
+  ORIGIN_HUMAN_THEN_AI = 3;
+}
+
+// Provenance records who wrote a piece of text, so the author's own words
+// can guide later changes.
+message Provenance {
+  Origin origin = 1;
+  // A person's name, or the model and tool that made the change.
+  string author = 2;
+  // When the text last changed, in RFC 3339.
+  string changed_at = 3;
+  // The person's wording that an AI change replaced.
+  string human_original = 4;
+  // A person has read and accepted this AI text. The origin stays AI.
+  bool reviewed = 5;
+}
+
+// Text is any authored prose that players read or say.
+message Text {
+  string value = 1;
+  Provenance provenance = 2;
+}
+
+// World is the root file, world.textproto.
+message World {
+  string name = 1;
+  // The room players enter when the car arrives.
+  string entry = 2;
+  // Narration shown while the car drives to the entry room.
+  repeated Text arrival = 3;
+  Clock clock = 4;
+  // Area file, relative to the world directory, that defines only the car room.
+  string car = 5;
+  // Area file, relative to the world directory, for every other room.
+  string hotel = 6;
+}
+
+// Clock chimes on a schedule. Players in its room hear `near`, everyone else `far`.
+message Clock {
+  string room = 1;
+  Text near = 2;
+  Text far = 3;
+}
+
+// Area is one file of rooms, items and NPCs.
+message Area {
+  repeated Room rooms = 1;
+  repeated Item items = 2;
+  repeated Npc npcs = 3;
+}
+
+message Room {
+  // Lowercase identifier, such as `reception-bell`.
+  string id = 1;
+  Text name = 2;
+  Text description = 3;
+  repeated Exit exits = 4;
+  // Text added to the description once a flag is set.
+  repeated Addition additions = 5;
+}
+
+message Exit {
+  // The word players type, such as `north`.
+  string direction = 1;
+  // Target room id.
+  string to = 2;
+  // Whether voices carry through this exit.
+  bool sound = 3;
+  // A flag that must be set before the exit is visible or usable.
+  string requires = 4;
+}
+
+message Addition {
+  string when = 1;
+  Text text = 2;
+}
+
+message Item {
+  string id = 1;
+  Text name = 2;
+  // Starting room id.
+  string room = 3;
+  Text description = 4;
+  bool takeable = 5;
+  repeated Action actions = 6;
+}
+
+enum Verb {
+  VERB_UNSPECIFIED = 0;
+  VERB_OPEN = 1;
+  VERB_USE = 2;
+}
+
+message Action {
+  Verb verb = 1;
+  // Shown to the player who acts.
+  Text result = 2;
+  // Shown to others in the room, after the player's name.
+  Text observation = 3;
+  // Set by the first use. Later uses show `repeat` instead.
+  string flag = 4;
+  Text repeat = 5;
+  // Text sent to another room on the first use.
+  Effect effect = 6;
+}
+
+message Effect {
+  string room = 1;
+  Text text = 2;
+}
+
+message Npc {
+  string id = 1;
+  Text name = 2;
+  string room = 3;
+  // Dialogue file, relative to the world directory.
+  string dialogue = 4;
+}
+
+// Dialogue is one NPC's file. Players' questions are matched against each
+// question's phrasings; the NPC answers with its reply.
+message Dialogue {
+  Text greeting = 1;
+  // Said when no phrasing matches. Name a question or two worth asking.
+  Text fallback = 2;
+  repeated Question questions = 3;
+  // Phrasings that could mean more than one question.
+  repeated Clarification clarifications = 4;
+}
+
+message Question {
+  string id = 1;
+  // Patterns players might type: lowercase words, (a|b) alternatives,
+  // [optional] words and * wildcards.
+  repeated Text phrasings = 2;
+  Text reply = 3;
+  // Replaces the reply once a flag is set.
+  Variant variant = 4;
+}
+
+message Variant {
+  string when_flag = 1;
+  Text reply = 2;
+}
+
+message Clarification {
+  repeated Text phrasings = 1;
+  // The question ids the NPC asks the player to choose between.
+  repeated string questions = 2;
+}

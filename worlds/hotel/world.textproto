@@ -1,0 +1,27 @@
+# proto-message: bellweather.world.v1.World
+
+name: "Hotel Bellweather"
+entry: "foyer"
+arrival: {
+  value: "Rain thickens against the windshield. Pine trees slip past in the dark."
+}
+arrival: {
+  value: "LAST EXIT: LODGING, FOOD, GAS. You leave the highway for a winding road."
+}
+arrival: {
+  value: "Beyond the next bend, the HOTEL BELLWEATHER sign glows through the rain."
+}
+arrival: {
+  value: "The car stops beneath the awning. You step inside together."
+}
+clock: {
+  room: "foyer"
+  near: {
+    value: "The grandfather clock chimes."
+  }
+  far: {
+    value: "A faint chime carries through the walls."
+  }
+}
+car: "shared/car.textproto"
+hotel: "hotel.textproto"
