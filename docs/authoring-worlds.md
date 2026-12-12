@@ -1,19 +1,42 @@
 # Authoring a world
 
-Pass `-world DIR` to load `DIR/world.json`. The manifest names the world, references car and hotel files relative to the directory, sets the entry room, lists the arrival narration, and defines the clock room plus near and far chime text. The car file defines one room with ID `car`. The hotel file defines the other rooms.
+A world is a directory of typed text-format protobuf files (`.textproto`). The schema is [proto/bellweather/world/v1/world.proto](../proto/bellweather/world/v1/world.proto), and every file starts with one line that names its message type:
 
-Both area files contain `rooms`, with optional `items` and `npcs` maps. Use lowercase identifiers such as `reception-bell`.
+```textproto
+# proto-message: bellweather.world.v1.Area
+```
 
-- Rooms have `name`, `description`, and `exits`. Each exit has `to` and `sound`. An optional `requires` flag controls visibility and use. Define both directions when an exit should be reversible.
-- Items have a `name`, starting `room`, and `description`. Set `takeable` for items players can carry. `actions` maps `open` or `use` to a private `result` and room `observation`.
-- To make an action happen once per game, give it a `flag` and `repeat` text. The action can send an `effect` with a `room` and `text`. Use the same flag for a conditional exit and a room `additions` entry with `when` and `text`.
-- NPCs have a `name` and `room`. Add either an inline `greeting` and `topics` map or a `dialogue` directory. Players use `talk <id>` to greet an NPC. For scripted NPCs they can type a question such as `ask clerk where did you leave the key?`. Inline NPCs use `ask <id> <topic>`.
+The world editor will be the normal way to change these files. Until it exists, edit them by hand and check them with `make check WORLD=path/to/world`. The loader rejects unknown fields, a missing or wrong first line, and broken references, and reports the file and line where it can.
 
-For scripted dialogue, give each NPC its own directory, such as `dialogue/clerk` relative to the world root, and reference it in the NPC's area entry. Include these files when copying the world:
+## Files
 
-- [input.rive](../worlds/hotel/dialogue/clerk/input.rive) maps phrases to `topic:<id>`, `clarify:<id>,<id>`, or `unmatched`. A trigger has one routing reply or redirects with `@` to a literal trigger in that same file. Use `//` for whole-line comments. Triggers support alternatives, optionals and wildcards. The matcher takes the winning trigger, so write explicit clarification rules for overlapping questions. Use `+ *` with `- unmatched` for an explicit catch-all. Write triggers as phrases a player would say and give an example in the fallback.
-- [replies.json](../worlds/hotel/dialogue/clerk/replies.json) defines the greeting, fallback, and topic replies. A topic can have one `variant` whose `whenFlag` references an existing world flag. The server selects that reply when the flag is set in the current playthrough.
+- `world.textproto` (`World`) names the world, the `entry` room, the `arrival` narration, the `clock` (room plus near and far chime text), and the two area files: `car`, which defines only the room with id `car`, and `hotel`, which defines every other room.
+- Area files (`Area`) hold `rooms`, `items` and `npcs`. Ids are lowercase, such as `reception-bell`.
+- Each NPC's dialogue lives in its own file (`Dialogue`), such as `dialogue/clerk.textproto`, named by the NPC's `dialogue` field.
 
-Topic IDs belong to the NPC. The loader checks for unsupported script features, missing or shadowed redirects, invalid topic IDs, and unknown flags before the server starts. A trigger can contain up to 16 optionals, with a word or phrase in each choice. Common question contractions such as “where’s” are matched as “where is”.
+## Rooms, items and NPCs
 
-See the [hotel world](../worlds/hotel/world.json) and [test world](../tests/worlds/observatory/world.json) for complete examples. The loader validates references at startup. Games live only in memory, so world edits take effect when the server restarts, and that restart ends any games in progress.
+- A room has a `name`, `description` and `exits`. Each exit has a `direction`, a target room `to`, and `sound` if voices carry through it. An optional `requires` flag hides the exit until the flag is set. Add an exit in each direction for a two-way passage.
+- `additions` add text to a room's description once a flag (`when`) is set.
+- An item has a `name`, starting `room` and `description`. Set `takeable` for items players can carry. `actions` give a `verb` (`VERB_OPEN` or `VERB_USE`), a private `result` and a room `observation`. To make an action happen once per game, give it a `flag` and `repeat` text. It can also send an `effect` (a `room` and `text`) on first use.
+- An NPC has a `name`, `room` and `dialogue` file. Players greet it with `talk <id>` and ask with `ask <id> <question>`.
+
+## Dialogue
+
+A dialogue file has a `greeting`, a `fallback` for questions it doesn't understand (name a question or two worth asking), and `questions`. Each question has an `id`, the `phrasings` players might type, and a `reply`. A question can have one `variant` whose reply replaces the default once its `when_flag` is set.
+
+Phrasings are lowercase patterns: `(where is|have you seen)` for alternatives, `[please]` for optional words (up to 16 per phrasing) and `*` for a wildcard. The best-matching phrasing wins, and the same phrasing can't appear twice in one file. When a phrase could mean two questions, add a `clarifications` entry with its phrasings and the question ids to choose between, and the NPC asks the player which they meant. Common contractions such as “where’s” are matched as “where is”.
+
+## Who wrote it
+
+Every piece of prose is a `Text` with a `value` and an optional `provenance`: whether a person or an AI wrote it (`ORIGIN_HUMAN`, `ORIGIN_AI`, or `ORIGIN_HUMAN_THEN_AI` with the person's wording kept in `human_original`), who, when, and whether a person has reviewed AI text. The editor will set it. Content written before provenance tracking has no origin recorded.
+
+## Loading
+
+The server loads a world at startup with `-world DIR`. `make server WORLD=path/to/world` runs it on any directory, inside or outside the repository. Games live only in memory, so a world edit takes effect when the server restarts, and that restart ends any games in progress.
+
+## Changing the format
+
+`make proto` lints the schema and regenerates `internal/world/worldpb`, which is committed. CI fails if the generated code is stale, and fails on a breaking change to the schema. A breaking change gets a new package version (`bellweather.world.v2`) and a converter that rewrites every world.
+
+See the [hotel world](../worlds/hotel/world.textproto) and [test world](../tests/worlds/observatory/world.textproto) for complete examples.

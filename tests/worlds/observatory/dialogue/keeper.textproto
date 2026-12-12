@@ -1,0 +1,17 @@
+# proto-message: bellweather.world.v1.Dialogue
+
+greeting: {
+  value: "TEST DIALOGUE: ask about the lens."
+}
+fallback: {
+  value: "TEST KEEPER FALLBACK: ask about the lens."
+}
+questions: {
+  id: "lens"
+  phrasings: {
+    value: "where is the lens"
+  }
+  reply: {
+    value: "TEST CLUE: the lens is in the shuttle case."
+  }
+}

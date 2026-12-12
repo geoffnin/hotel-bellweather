@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"hotel-bellweather/internal/app"
+	"hotel-bellweather/internal/world"
 	"log"
 	"os"
 	"os/signal"
@@ -13,7 +14,8 @@ import (
 )
 
 func main() {
-	world := flag.String("world", "", "World directory containing world.json (required)")
+	world := flag.String("world", "", "World directory containing world.textproto (required)")
+	check := flag.Bool("check", false, "Load and validate the world, print the result as JSON, and exit: status 0 if it loads, 1 if not")
 	addr := flag.String("addr", "127.0.0.1:3000", "HTTP/WebSocket listener")
 	drain := flag.Duration("drain", 15*time.Minute, "On SIGINT or SIGTERM, how long to let connected players finish before closing; a second signal closes at once")
 	reconnect := flag.String("reconnect-path", "", "Path on the same host where players who drop during a drain should reconnect (sent in the draining event); default is the usual /ws")
@@ -21,6 +23,9 @@ func main() {
 	if *world == "" {
 		flag.Usage()
 		os.Exit(2)
+	}
+	if *check {
+		os.Exit(checkWorld(*world))
 	}
 	// Register before startup so a stop request at any point after "ready" drains.
 	signals := make(chan os.Signal, 2)
@@ -44,4 +49,20 @@ func main() {
 	}
 	cancel()
 	server.Close()
+}
+
+// checkWorld reports whether a world loads, for the world editor and CI.
+func checkWorld(dir string) int {
+	result := map[string]any{"ok": true}
+	w, err := world.Load(dir)
+	if err != nil {
+		result = map[string]any{"ok": false, "error": err.Error()}
+	} else {
+		result["world"], result["fingerprint"] = w.Name, w.Fingerprint
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(result)
+	if err != nil {
+		return 1
+	}
+	return 0
 }

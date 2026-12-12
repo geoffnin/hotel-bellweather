@@ -1,0 +1,57 @@
+# proto-message: bellweather.world.v1.Dialogue
+
+greeting: {
+  value: "Evening. Looking for the brass key, or trying to find the lounge? Go ahead and ask."
+}
+fallback: {
+  value: "What would you like to know? You could ask, “Where did you leave the key?” or “What does the bell do?”"
+}
+questions: {
+  id: "bell"
+  phrasings: {
+    value: "(what does|what did) the [reception] bell do"
+  }
+  phrasings: {
+    value: "what is the [reception] bell for"
+  }
+  reply: {
+    value: "It calls me to the desk. That's what it's supposed to do."
+  }
+  variant: {
+    when_flag: "door-revealed"
+    reply: {
+      value: "It rang here. Something answered from the hallway."
+    }
+  }
+}
+questions: {
+  id: "hotel"
+  phrasings: {
+    value: "(where does|where did) the hallway lead"
+  }
+  phrasings: {
+    value: "(where is|how do i get to|can you point me to) the lounge"
+  }
+  reply: {
+    value: "The lounge is at the far end of the hallway. Please make yourself comfortable."
+  }
+}
+questions: {
+  id: "key"
+  phrasings: {
+    value: "(where is|where did you leave|where can i find|have you seen) the (brass key|staff key|key) [please]"
+  }
+  phrasings: {
+    value: "(could you|can you|would you) tell me (about|where to find) the (brass key|staff key|key)"
+  }
+  reply: {
+    value: "I left the brass key in the lounge, beside the cold tea."
+  }
+}
+clarifications: {
+  phrasings: {
+    value: "[about] the (key and the bell|bell and the key)"
+  }
+  questions: "key"
+  questions: "bell"
+}

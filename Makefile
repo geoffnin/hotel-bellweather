@@ -3,8 +3,11 @@ COMPOSE ?= docker compose
 DEV := $(COMPOSE) run --rm dev
 NAME ?= Visitor
 export NAME
+# The world the server loads, as a path on the host.
+WORLD ?= worlds/hotel
+export WORLD_DIR := $(abspath $(WORLD))
 
-.PHONY: test lint build server client godot godot-test shell clean
+.PHONY: test lint proto build server check client godot godot-test shell clean
 
 test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
@@ -12,11 +15,17 @@ test: ## Run all tests with the race detector
 lint: ## Run golangci-lint
 	$(DEV) golangci-lint run
 
+proto: ## Lint the world schema and regenerate its Go code
+	$(DEV) sh -c 'buf lint && buf generate'
+
 build: ## Write Linux binaries to bin/
 	docker build --target bin --output bin .
 
-server: ## Start the playtest server on 127.0.0.1:3000
+server: ## Start the playtest server on 127.0.0.1:3000: make server WORLD=path/to/world
 	$(COMPOSE) up --build server
+
+check: ## Check that a world loads: make check WORLD=path/to/world
+	$(COMPOSE) run --rm --build -T server -world /world -check
 
 client: ## Start a playtest client: make client NAME=Driver
 	$(COMPOSE) run --rm --build client -name "$$NAME"

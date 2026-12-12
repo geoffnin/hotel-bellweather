@@ -127,6 +127,36 @@ jobs:
             ${{ env.GOLANGCI_LINT_CACHE_DIR }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+  schema:
+    name: World schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Full history, so the breaking-change check can read main.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Build the dev image
+        run: docker compose build dev
+
+      # Generated code is committed, so regenerating must change nothing.
+      - name: Lint the schema and check generated code
+        run: |
+          docker compose run --rm -T dev sh -c 'buf lint && buf generate'
+          git diff --exit-code -- internal/world/worldpb
+
+      # A breaking change needs a new package version (v2) and a converter.
+      # Skipped until main has a schema to compare against.
+      - name: Check for breaking schema changes
+        if: github.event_name == 'pull_request'
+        run: |
+          git branch --force main origin/main
+          if git cat-file -e main:proto 2>/dev/null; then
+            docker compose run --rm -T dev buf breaking --against '.git#branch=main'
+          fi
+
   images:
     name: Build images
     runs-on: ubuntu-latest
