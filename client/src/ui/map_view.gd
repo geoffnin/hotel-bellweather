@@ -21,16 +21,26 @@ extends Control
 ##   "edges": [[a, b], [a, b, "fade"], [a, b, "locked"], [a, b, "named"]],
 ##   "here": id,
 ##   "map": "ground",
+##   "zone": {"id": "hotel", "name": "Hotel Bellweather",
+##            "floors": [{"id": "G", "map": "ground", "name": "GROUND FLOOR",
+##                        "state": "here|visited|known"}]},
+##   "moving": bool,
 ## }
 ## A map is one floor, cellar, attic or other world; "floor" is its title.
 ## When "map" changes the camera jumps to you on the new map.
+##
+## A zone is a group of maps (the hotel, a forest, a dream). When the zone
+## lists floors, they run down the map's right edge, short labels top to
+## bottom with yours in amber; a zone without floors shows none. "moving"
+## (riding a lift or a car) dims the map until you arrive.
 ##
 ## Compass exits are edges. A named exit to a room on the same map ("climb
 ## out the window") is a "named" edge: a dotted line, never a doorway.
 ## Exits that leave the map are marks on their room, from the node's
 ## "links": [{"kind": "up|down|named|portal", "locked": bool}]:
-## up and down (stairs, ladders, hatches) are small triangles inside the
-## room, a portal is a violet ring and a named exit a small diamond. A
+## up and down (stairs, ladders, hatches) are, in the box style, a doorway
+## onto a triangle outside the room (see _stairs); in the ring style small
+## triangles inside the room, a portal is a violet ring and a named exit a small diamond. A
 ## locked one is drawn orange. A link's "icon" replaces its default mark.
 ##
 ## The author can put any icons in a room: "icon" is a name from ICONS
@@ -49,6 +59,8 @@ const LOCKED := Color("#d08a4a")
 const EDGE := Color("#c9c4b6")
 const BG := Color("#100e0b")
 const PORTAL := Color("#b89cf5")
+## A room on another floor that you've been to: there, but distant.
+const DISTANT := Color("#4a4740")
 
 ## The default icon set: names an author can use instead of typing a symbol.
 const ICONS := {
@@ -56,7 +68,7 @@ const ICONS := {
 	"coffin": "⚰", "door": "🚪", "eye": "👁", "fire": "🔥", "flag": "🚩",
 	"heart": "♥", "key": "🗝", "ladder": "🪜", "mirror": "🪞", "moon": "🌙",
 	"music": "🎵", "question": "?", "skull": "☠", "star": "★", "sun": "☀",
-	"tree": "🌲", "warning": "⚠", "water": "💧", "web": "🕸",
+	"tree": "🌲", "lift": "☰", "lift-away": "□", "cart": "🛒", "warning": "⚠", "water": "💧", "web": "🕸",
 }
 ## Map symbols: the text font, then symbol and monochrome emoji fonts for
 ## whatever it lacks, so any symbol an author picks draws in one color.
@@ -171,6 +183,7 @@ func set_data(d: Dictionary) -> void:
 	if d.get("map") != data.get("map"):
 		_placed = false  # a different map: start the camera on you
 	data = d
+	self_modulate.a = 0.35 if d.get("moving", false) else 1.0  # in transit
 	_follow(not _placed)
 	queue_redraw()
 
@@ -266,6 +279,7 @@ func _draw() -> void:
 	var here: Variant = data.get("here")
 	var marks := []
 	var doors := _doors(nodes) if node_style == "cluster" else {}
+	var stairs := _stairs(nodes, doors) if node_style == "cluster" else []
 	for id in nodes:
 		var n: Dictionary = nodes[id]
 		var p := node_pos(id)
@@ -290,6 +304,11 @@ func _draw() -> void:
 		var mark: Variant = _color(n.get("mark"), MARK)
 		if mark != null:
 			marks.append([p, mark])
+	for st in stairs:
+		var sp: Vector2 = node_pos(st.id)
+		if not view.has_point(sp):
+			continue
+		_draw_stair(sp + offset, st, r)
 	for k in locks:
 		_draw_lock(k[0], k[1], k[2])
 	# Marks on top, each dot with a dark edge so it reads against the ring.
@@ -297,6 +316,28 @@ func _draw() -> void:
 		var d: Vector2 = m[0] + Vector2(r * 0.8, -r * 0.8)
 		draw_circle(d, maxf(r * 0.45, 3.0) + 1.5, BG, true, -1.0, true)
 		draw_circle(d, maxf(r * 0.45, 3.0), m[1], true, -1.0, true)
+	_draw_floors()
+
+
+## The zone's floors down the right edge, top to bottom: yours in amber with
+## a ▸, floors you've been on in cream, the rest grey. They dim with the
+## map while you ride.
+func _draw_floors() -> void:
+	var floors: Array = data.get("zone", {}).get("floors", [])
+	if floors.size() < 2:
+		return
+	var font := get_theme_default_font()
+	var fs := 13
+	var step := fs + 6.0
+	var y0 := size.y / 2.0 - step * (floors.size() - 1) / 2.0
+	for i in floors.size():
+		var f: Dictionary = floors[i]
+		var st := str(f.get("state", "known"))
+		var c := HERE if st == "here" else (VISITED if st == "visited" else REMEMBERED)
+		var pos := Vector2(size.x - 12.0, y0 + i * step + fs * 0.35)
+		if st == "here":
+			draw_string(font, pos - Vector2(12, 0), "▸", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, HERE)
+		draw_string(font, pos, str(f.get("id", "?")), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 
 
 ## A room as a box: each side is a rule, broken in the middle where a way
@@ -332,7 +373,7 @@ func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dicti
 ## per kind for links without one. "draw" replaces all of them. An icon is
 ## ["icon", symbol, "room" | "link" | "locked"]; kinds collects the default
 ## marks' kinds, true when one of them is locked.
-static func _groups(n: Dictionary, links: Array, kinds: Dictionary) -> Array:
+static func _groups(n: Dictionary, links: Array, kinds: Dictionary, stairs_outside := false) -> Array:
 	var groups := []
 	if n.has("draw"):
 		for i in _list(n.draw):
@@ -343,6 +384,8 @@ static func _groups(n: Dictionary, links: Array, kinds: Dictionary) -> Array:
 	for l in links:
 		var kind := str(l.get("kind", "")) if l is Dictionary else str(l)
 		var locked: bool = l is Dictionary and l.get("locked", false)
+		if stairs_outside and kind in ["up", "down"]:
+			continue  # drawn as a doorway onto a stair, not inside
 		if l is Dictionary and str(l.get("icon", "")) != "":
 			groups.append(["icon", l.icon, "locked" if locked else "link"])
 		else:
@@ -361,7 +404,7 @@ static func _groups(n: Dictionary, links: Array, kinds: Dictionary) -> Array:
 ## they are cut out of the fill.
 func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary, links: Array) -> void:
 	var kinds := {}
-	var groups := _groups(n, links, kinds)
+	var groups := _groups(n, links, kinds, node_style == "cluster")
 	if groups.is_empty():
 		return
 	var ink: Color = BG if fill != null else col
@@ -399,6 +442,87 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 				var q := s * 0.9
 				draw_colored_polygon(PackedVector2Array([at + Vector2(0, -q), at + Vector2(q, 0), at + Vector2(0, q), at + Vector2(-q, 0)]),
 					LOCKED if kinds.named else ink)
+
+
+## Stairs, ladders and hatches in the box style: a dotted line off a free
+## side of the room with an up or down triangle on it. Until you've taken
+## them ("seen" false) it's grey and stops just past the triangle; after,
+## it's cream and runs on to a dim box 2.5 steps away, the room at the
+## other end. A link
+## may pick its side with "side": "n|e|s|w"; otherwise the first side with
+## no door and no room in the way. Returns [{id, kind, dir, locked, icon, seen}].
+func _stairs(nodes: Dictionary, doors: Dictionary) -> Array:
+	var out := []
+	var taken := {}
+	for id in nodes:
+		taken[str(nodes[id].at)] = true
+	var dirs := {"n": Vector2.UP, "e": Vector2.RIGHT, "s": Vector2.DOWN, "w": Vector2.LEFT}
+	for id in nodes:
+		for l in nodes[id].get("links", []):
+			if not (l is Dictionary and str(l.get("kind")) in ["up", "down"]):
+				continue
+			if not doors.has(id):
+				doors[id] = {}
+			var at := Vector2(at_of(nodes[id]))
+			var seen: bool = l.get("seen", false)
+			var reach := 3 if seen else 2
+			var side := str(l.get("side", ""))
+			if not dirs.has(side):
+				side = ""
+				for sd in ["n", "e", "s", "w"]:
+					var free: bool = not doors[id].has(sd)
+					for k in range(1, reach + 1):
+						free = free and not taken.has(_cell(at + dirs[sd] * k))
+					if free:
+						side = sd
+						break
+			if side == "":
+				continue  # boxed in: no room for a stair
+			for k in range(1, reach + 1):
+				taken[_cell(at + dirs[side] * k)] = true  # one stair per spot
+			out.append({"id": id, "kind": l.kind, "dir": dirs[side], "locked": l.get("locked", false),
+				"icon": l.get("icon", ""), "seen": seen})
+	return out
+
+
+static func at_of(n: Dictionary) -> Vector2i:
+	return Vector2i(int(n.at[0]), int(n.at[1]))
+
+
+static func _cell(c: Vector2) -> String:
+	return str([int(c.x), int(c.y)])
+
+
+## The stairs aren't a room: you pass through them, so the arrow sits on
+## the line. Like other ways, grey until you've been through, cream after,
+## and then the line runs on to the room at the other end, dim and distant.
+func _draw_stair(p: Vector2, st: Dictionary, r: float) -> void:
+	var dir: Vector2 = st.dir
+	var step := _step().x
+	var col: Color = LOCKED if st.locked else (EDGE if st.seen else REMEMBERED)
+	var h := r * 0.5
+	var a := p + dir * (r + 3.0)
+	var mid := a + dir * (h + 12.0)
+	var end := mid + dir * (h + 6.0)
+	if st.seen:
+		var q := p + dir * step * 2.5
+		_draw_box(q, Vector2(r, r), DISTANT, null, {})
+		end = q - dir * (r + 3.0)
+	# Dots both sides of the arrow, with a clear gap round it.
+	_dots(a, mid - dir * (h + 3.0), col)
+	_dots(mid + dir * (h + 3.0), end, col)
+	if str(st.icon) != "":
+		_draw_icon(mid, st.icon, r * 2.0, col)
+		return
+	var d := -1.0 if st.kind == "up" else 1.0
+	draw_colored_polygon(PackedVector2Array([mid + Vector2(0, d * h * 0.8), mid + Vector2(-h, -d * h * 0.8), mid + Vector2(h, -d * h * 0.8)]), col)
+
+
+## Round dots every 4 px from a to b, so even a short run reads as dotted.
+func _dots(a: Vector2, b: Vector2, col: Color) -> void:
+	var n := int(a.distance_to(b) / 4.0)
+	for i in n + 1:
+		draw_circle(a.lerp(b, float(i) / maxf(n, 1)), 0.9, col, true, -1.0, true)
 
 
 ## One icon or a list of them, without blanks.

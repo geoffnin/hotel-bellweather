@@ -28,15 +28,36 @@ var _maya_seen_room := ""
 var _maya_seen_at := 0.0
 ## Rooms the server marks with a red dot: where a sound came from, until you go look.
 var _marks := {}
+## Stairs you've taken, either way, keyed by the pair of rooms.
+var _climbed := {}
+## Author icons in rooms. Off for now: the map mockups leave them out.
+var author_icons := false
+## The lift: the map it is on, and while moving, where it's going and when
+## it gets there.
+var lift_at := "ground"
+var lift_to := ""
+var lift_arrives := 0.0
 
 ## The unnumbered room opens onto a corridor this many rooms long, to show
 ## how the map copes with a floor far bigger than its pane.
 const CORRIDOR := 1000
 const AT := {"foyer": [0, 0], "hallway": [0, -1], "lounge": [0, -2], "vault": [1, 0], "hidden": [1, -1], "staff": [1, -2],
-	"garden": [-2, -2], "landing": [0, -1], "room6": [1, -1], "mirror_lounge": [0, 0], "mirror_hall": [-1, 0], "cellar": [0, 0]}
+	"garden": [-2, -2], "landing": [0, -1], "room6": [1, -1], "mirror_lounge": [0, 0], "mirror_hall": [-1, 0], "cellar": [0, -1],
+	"lift": [-1, -1], "cart": [2, -2]}
 ## Each map is a floor, the cellar or another world; rooms not listed are on the ground floor.
 const MAPS := {"ground": "GROUND FLOOR", "first": "FIRST FLOOR", "cellar": "CELLAR", "mirror": "MIRROR WORLD"}
 const MAP_OF := {"landing": "first", "room6": "first", "cellar": "cellar", "mirror_lounge": "mirror", "mirror_hall": "mirror"}
+## Zones group maps. Only a zone that lists floors gets the floor list on the
+## map; the mirror world has none. Floors top to bottom: [short label, map].
+const ZONES := {
+	"hotel": {"name": "Hotel Bellweather", "floors": [["1", "first"], ["G", "ground"], ["B", "cellar"]]},
+	"mirror": {"name": "Mirror world"},
+}
+const ZONE_OF := {"mirror": "mirror"}
+## The lift: one shaft in the same spot on every floor, and where its doors
+## open on each.
+const LIFT_STOPS := {"first": "landing", "ground": "hallway", "cellar": "cellar"}
+const LIFT_SECONDS := 3.0
 const COMPASS := ["north", "south", "east", "west"]
 const PORTALS := ["through the mirror"]
 ## Author-picked map icons: a name from the default set or any symbol.
@@ -99,7 +120,7 @@ const ROOMS := {
 	"hallway": {
 		"name": "Hallway",
 		"text": "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare.",
-		"exits": {"south": "foyer", "north": "lounge", "up": "landing"},
+		"exits": {"south": "foyer", "north": "lounge", "up": "landing", "west": "lift"},
 		"items": {
 			"wallpaper": "Roses, repeating. In one panel a rose has been drawn in by hand.",
 			"bare wall": "Paler than the rest, as if something hung here for years.",
@@ -151,7 +172,7 @@ const ROOMS := {
 	"landing": {
 		"name": "Landing",
 		"text": "The stairs creak up to a landing. A runner leads east to room 6.",
-		"exits": {"down": "hallway", "east": "room6"},
+		"exits": {"down": "hallway", "east": "room6", "west": "lift"},
 		"items": {},
 		"scenery": ["The light above room 6 flickers."],
 	},
@@ -165,9 +186,16 @@ const ROOMS := {
 	"cellar": {
 		"name": "Cellar",
 		"text": "Under the vault hatch: racks of empty bottles and the smell of earth.",
-		"exits": {"up": "vault"},
+		"exits": {"up": "vault", "west": "lift"},
 		"items": {},
 		"scenery": ["Something drips in the dark."],
+	},
+	"lift": {
+		"name": "Lift",
+		"text": "A brass cage with three buttons: 1, G and B.",
+		"exits": {},
+		"items": {"buttons": "1, G and B. Press one."},
+		"scenery": ["The cables creak overhead."],
 	},
 	"mirror_lounge": {
 		"name": "Reversed lounge",
@@ -237,6 +265,12 @@ func tick(delta: float) -> void:
 	while not _queue.is_empty() and _queue[0].at <= _now:
 		var item: Dictionary = _queue.pop_front()
 		message_received.emit(item.msg)
+	if lift_to != "" and _now >= lift_arrives:
+		lift_at = lift_to
+		lift_to = ""
+		_emit({"stream": "world", "kind": "event", "text": "The lift settles. The doors fold open." if room == "lift" else "A chime. The lift doors fold open."})
+		_emit(map_msg())
+		_emit(room_info_msg())
 	if not ambient:
 		return
 	if _now >= _next_scenery:
@@ -305,6 +339,10 @@ func _handle(text: String) -> Array:
 			return [_result("You can't take that.")]
 		"use", "ring":
 			return _use(rest)
+		"press":
+			return _press(rest)
+		"call", "summon":
+			return _call(rest)
 		"say":
 			if rest == "":
 				return [_error("Say what?")]
@@ -349,7 +387,9 @@ func _named_exit(text: String) -> String:
 	return ""
 
 
-static func map_of(id: String) -> String:
+func map_of(id: String) -> String:
+	if id == "lift":
+		return lift_at
 	return MAP_OF.get(id, "ground")
 
 
@@ -368,8 +408,12 @@ func _move(dir: String) -> Array:
 		return [_error("You can't go %s from here." % dir)]
 	if exits[dir] == "staff" and not staff_unlocked:
 		return [_error("The staff door is locked.")]
+	if exits[dir] == "lift" and _lift_away():
+		return [_error("The lift doors are shut. It's on another floor. Try: call lift")]
 	if _maya_room == room:
 		_maya_seen_at = _now  # last sighting is when you walk away
+	if exit_kind(dir) in ["up", "down"]:
+		_climbed[_way(room, exits[dir])] = true
 	room = exits[dir]
 	_visited[room] = true
 	_marks.erase(room)  # you went to look
@@ -387,9 +431,67 @@ func _exits(id: String = "") -> Dictionary:
 	if id == "":
 		id = room
 	var exits: Dictionary = _def(id).exits.duplicate()
+	if id == "lift" and lift_to == "":
+		exits["east"] = LIFT_STOPS[lift_at]
 	if id == "hallway" and door_revealed:
 		exits["east"] = "hidden"
 	return exits
+
+
+## Floor buttons: the lift moves for a few seconds, the map dims, and the
+## doors open on the new floor.
+func _press(what: String) -> Array:
+	if room != "lift":
+		return [_error("There's nothing to press here.")]
+	var want := what.to_upper().trim_prefix("BUTTON ").strip_edges()
+	want = {"GROUND": "G", "FIRST": "1", "BASEMENT": "B", "CELLAR": "B"}.get(want, want)
+	var to := ""
+	for f in ZONES.hotel.floors:
+		if f[0] == want:
+			to = f[1]
+	if to == "":
+		return [_error("The buttons are 1, G and B.")]
+	if lift_to != "":
+		return [_result("The lift is already moving.")]
+	if to == lift_at:
+		return [_result("The doors open and close again.")]
+	lift_to = to
+	lift_arrives = _now + LIFT_SECONDS
+	var up := _floor_index(to) < _floor_index(lift_at)
+	return [_result("The doors fold shut. The lift hums %s." % ("upward" if up else "downward")), map_msg(), room_info_msg()]
+
+
+## The call button: the lift comes to your floor after the same few seconds a
+## ride takes. Its door shows locked on the map until it arrives.
+func _call(what: String) -> Array:
+	var stop := ""
+	for m in LIFT_STOPS:
+		if LIFT_STOPS[m] == room:
+			stop = m
+	if stop == "" or not (what == "" or what.to_lower() in ["lift", "elevator", "the lift"]):
+		return [_error("There's nothing to call here.")]
+	if lift_to == stop:
+		return [_result("The button is already lit.")]
+	if not _lift_away():
+		return [_result("The lift is already here, doors open.")]
+	if lift_to != "":
+		return [_result("The lift is busy. The button stays dark.")]
+	lift_to = stop
+	lift_arrives = _now + LIFT_SECONDS
+	return [_result("You press the call button. Somewhere above or below, cables hum.")]
+
+
+## True when the lift isn't standing open on your floor.
+func _lift_away() -> bool:
+	return room != "lift" and (lift_to != "" or lift_at != map_of(room))
+
+
+func _floor_index(map: String) -> int:
+	var floors: Array = ZONES.hotel.floors
+	for i in floors.size():
+		if floors[i][1] == map:
+			return i
+	return -1
 
 
 ## A room by id, including the corridor's numbered stretches.
@@ -428,12 +530,19 @@ func map_msg() -> Dictionary:
 			continue
 		for dir in _exits(id):
 			var to: String = _exits(id)[dir]
+			if to == "lift" or id == "lift":
+				continue  # the lift's door is added below
 			if map_of(to) != here_map:
 				if not nodes.has(id):
 					nodes[id] = _node(id)
 				if not nodes[id].has("links"):
 					nodes[id].links = []
-				nodes[id].links.append({"kind": exit_kind(dir)})
+				var link := {"kind": exit_kind(dir)}
+				if exit_kind(dir) in ["up", "down"] and _climbed.has(_way(id, to)):
+					link.seen = true  # you've taken these stairs: show where they go
+				if author_icons and id == "vault" and dir == "down":
+					link.icon = "ladder"  # the author's pick: a ladder down the hatch
+				nodes[id].links.append(link)
 				continue
 			for k in [id, to]:
 				if not nodes.has(k):
@@ -457,7 +566,38 @@ func map_msg() -> Dictionary:
 		if not nodes.has(k):
 			nodes[k] = {"at": _at(k), "state": "remembered", "name": _def(k).name}
 		nodes[k].mark = _marks[k]
-	return {"type": "map", "map": here_map, "floor": MAPS[here_map], "here": room, "nodes": nodes, "edges": edges}
+	var zone_id: String = ZONE_OF.get(here_map, "hotel")
+	var zone := {"id": zone_id, "name": ZONES[zone_id].name}
+	if zone_id == "hotel":
+		# The lift shaft is in the same spot on every floor. While the car is
+		# elsewhere the shaft is empty and its door locked; where it is isn't said.
+		var away := _lift_away()
+		nodes["lift"] = {"at": _at("lift"), "name": "Lift", "draw": "lift-away" if away else "lift",
+			"state": "remembered" if away or not _visited.has("lift") else "visited"}
+		var stop: String = LIFT_STOPS[here_map]
+		if nodes.has(stop):
+			edges.append([stop, "lift", "locked"] if away else [stop, "lift"])
+		if here_map == "ground" and _visited.has("staff"):
+			# A parked car: a vehicle you can take to places you pick.
+			nodes["cart"] = {"at": _at("cart"), "state": "remembered", "name": "Service cart", "draw": "cart"}
+		var seen := {}
+		for id in _visited:
+			seen[map_of(id)] = true
+		var floors := []
+		for f in ZONES.hotel.floors:
+			floors.append({"id": f[0], "map": f[1], "name": MAPS[f[1]],
+				"state": "here" if f[1] == here_map else ("visited" if seen.has(f[1]) else "known")})
+		zone.floors = floors
+	var label: String = MAPS[here_map]
+	var moving := room == "lift" and lift_to != ""
+	if moving:
+		label = "LIFT · %s %s" % ["▲" if _floor_index(lift_to) < _floor_index(lift_at) else "▼", MAPS[lift_to]]
+	return {"type": "map", "map": here_map, "zone": zone, "floor": label, "moving": moving,
+		"here": room, "nodes": nodes, "edges": edges}
+
+
+static func _way(a: String, b: String) -> String:
+	return a + "|" + b if a < b else b + "|" + a
 
 
 func _node(k: String) -> Dictionary:
@@ -465,14 +605,14 @@ func _node(k: String) -> Dictionary:
 	if k == "foyer":
 		st = "special"
 	var n := {"at": _at(k), "state": st, "name": _def(k).name}
-	if ICON.has(k) and _visited.has(k):
+	if not author_icons:
+		pass
+	elif ICON.has(k) and _visited.has(k):
 		n.icon = ICON[k]
-	if k == "mirror_hall":
+	if author_icons and k == "mirror_hall":
 		n.icon_color = "#b89cf5"
-	if k == "vault" and _visited.has(k):
+	if author_icons and k == "vault" and _visited.has(k):
 		n.icon = ["key"]  # a list: the key beside the hatch mark
-	if k == "hallway" and _visited.has(k):
-		n.draw = "ladder"  # the author's override: a ladder instead of the stairs mark
 	if k == "vault" and _visited.has(k):
 		n.fill = "#d9534f"  # a server-chosen fill: the vault is trouble
 	return n

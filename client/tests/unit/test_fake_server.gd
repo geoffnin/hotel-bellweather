@@ -103,7 +103,7 @@ func test_stairs_and_the_mirror_switch_maps():
 	fake.send_intent(2, "up")
 	assert_eq(last_map().map, "first")
 	assert_eq(last_map().floor, "FIRST FLOOR")
-	assert_eq(last_map().nodes.landing.links, [{"kind": "down"}])
+	assert_eq(last_map().nodes.landing.links, [{"kind": "down", "seen": true}], "you came up these stairs")
 	assert_false(last_map().nodes.has("hallway"))
 	for c in ["down", "north", "go through the mirror"]:
 		fake.send_intent(3, c)
@@ -120,3 +120,35 @@ func test_the_window_is_a_named_way_on_the_same_map():
 	var m := last_map()
 	assert_eq(m.map, "ground")
 	assert_true(m.edges.any(func(e): return e.has("garden") and e.has("named")))
+
+
+func test_the_lift_rides_between_floors_and_is_locked_while_away():
+	fake.latency_ms = 0
+	for c in ["north", "west", "press 1"]:
+		fake.send_intent(1, c)
+	assert_true(last_map().moving, "the map dims while the lift moves")
+	fake.tick(FakeServer.LIFT_SECONDS + 0.1)
+	assert_false(last_map().moving)
+	assert_eq(last_map().map, "first")
+	for c in ["east", "down"]:
+		fake.send_intent(2, c)
+	assert_eq(last_map().nodes.lift.draw, "lift-away", "an empty shaft, not where the lift is")
+	assert_true(last_map().edges.has(["hallway", "lift", "locked"]))
+	fake.send_intent(3, "west")
+	assert_eq(fake.room, "hallway", "the doors are shut")
+	fake.send_intent(4, "call lift")
+	fake.tick(FakeServer.LIFT_SECONDS + 0.1)
+	assert_eq(last_map().nodes.lift.draw, "lift")
+	assert_true(last_map().edges.has(["hallway", "lift"]))
+
+
+func test_only_a_zone_with_floors_lists_them():
+	fake.latency_ms = 0
+	fake.send_intent(1, "north")
+	var floors: Array = last_map().zone.floors
+	assert_eq(floors.map(func(f): return f.id), ["1", "G", "B"])
+	assert_eq(floors[1].state, "here")
+	for c in ["north", "go through the mirror"]:
+		fake.send_intent(2, c)
+	assert_eq(last_map().zone.id, "mirror")
+	assert_false(last_map().zone.has("floors"))

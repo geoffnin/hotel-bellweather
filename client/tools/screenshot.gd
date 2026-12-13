@@ -228,6 +228,7 @@ func floors(fake: FakeServer) -> void:
 
 ## Author-picked icons in rooms, beside the exit marks.
 func icons(fake: FakeServer) -> void:
+	fake.author_icons = true
 	settings.screen_shader = false
 	settings.changed.emit()
 	fake.latency_ms = 0
@@ -274,3 +275,42 @@ func icon_sheet(_fake: FakeServer) -> void:
 	m.set_data({"nodes": nodes, "edges": [], "here": "here"})
 	await wait(0.3)
 	await shot("29-icon-sheet")
+
+
+## Vehicles and zones: a lift between floors (the floor list on the right,
+## the map dims while it moves), the lift away with its door locked until
+## called, a parked cart, and the mirror world, a zone with no floors.
+func vehicles(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	fake.latency_ms = 0
+	await wait(0.5)
+	for cmd in ["north", "west"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await shot("30-lift-ground")
+	await type_line("press 1")
+	await wait(1.0)
+	await shot("31-lift-moving")
+	await wait(2.5)
+	for cmd in ["east", "east"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await shot("32-first-floor")
+	# Down the stairs: the lift stays upstairs, so its door is locked.
+	for cmd in ["west", "down", "west"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await shot("33-lift-away")
+	await type_line("call lift")
+	await wait(3.5)
+	await shot("34-lift-called")
+	fake.staff_unlocked = true
+	for cmd in ["north", "east"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await shot("35-parked-cart")
+	for cmd in ["west", "go through the mirror"]:
+		await type_line(cmd)
+		await wait(0.4)
+	await shot("36-mirror-zone")
