@@ -103,11 +103,13 @@ func test_a_named_way_is_not_a_doorway():
 
 
 func test_a_new_map_puts_the_camera_on_you():
+	map.follow_speed = 10.0
 	map.set_data(corridor(40, 30))
 	var other := corridor(3, 0)
 	other.map = "cellar"
 	map.set_data(other)
-	assert_eq(map.camera, map.node_pos("r0"), "no glide from the old floor's position")
+	assert_eq(map.camera, map.node_pos("r0"))
+	assert_eq(map.camera_drawn, map.node_pos("r0"), "no glide from the old floor's position")
 
 
 func test_rooms_with_ways_off_the_map_draw():
