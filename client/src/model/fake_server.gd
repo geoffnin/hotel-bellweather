@@ -38,11 +38,20 @@ var _marks := {}
 ## how the map copes with a floor far bigger than its pane.
 const CORRIDOR := 1000
 const AT := {"foyer": [0, 0], "hallway": [0, -1], "lounge": [0, -2], "vault": [1, 0], "hidden": [1, -1], "staff": [1, -2],
-	"lift": [-1, -1], "landing": [0, -1], "room101": [1, -1], "mirror": [1, -2], "cellar": [0, -1], "cart": [2, -2]}
+	"lift": [-1, -1], "landing": [0, -1], "room101": [1, -1], "mirror": [1, -2], "cellar": [0, -1], "cart": [2, -2],
+	"painting": [2, 0], "clearing": [0, 0], "path": [0, -1], "pond": [1, -1], "frame": [0, 1]}
+## Zones group rooms. Only a zone that sets floors gets the floor list; the
+## Thornwood, through the painting in the vault, has none.
+const ZONES := {
+	"hotel": {"name": "Hotel Bellweather", "floors": [["1", "FIRST FLOOR"], ["G", "GROUND FLOOR"], ["B", "BASEMENT"]]},
+	"thornwood": {"name": "THE THORNWOOD"},
+}
+const ROOM_ZONE := {"clearing": "thornwood", "path": "thornwood", "pond": "thornwood", "frame": "thornwood"}
 ## Floors top to bottom: [id, name]. Rooms not listed in ROOM_FLOOR are on G;
 ## the lift is on whichever floor it has stopped at.
 const FLOORS := [["1", "FIRST FLOOR"], ["G", "GROUND FLOOR"], ["B", "BASEMENT"]]
-const ROOM_FLOOR := {"landing": "1", "room101": "1", "mirror": "1", "cellar": "B"}
+const ROOM_FLOOR := {"landing": "1", "room101": "1", "mirror": "1", "cellar": "B",
+	"clearing": "W", "path": "W", "pond": "W", "frame": "W"}
 ## Where the lift's doors open on each floor.
 const LIFT_STOPS := {"1": "landing", "G": "hallway", "B": "cellar"}
 const LIFT_SECONDS := 3.0
@@ -160,6 +169,34 @@ const ROOMS := {
 		"items": {},
 		"scenery": [],
 	},
+	"painting": {
+		"name": "The painting",
+		"text": "A forest in oils, the varnish still tacky.",
+		"exits": {"west": "vault"}, "items": {}, "scenery": [],
+	},
+	"clearing": {
+		"name": "Clearing",
+		"text": "Ferns to the knee. Behind you hangs an empty gilt frame.",
+		"exits": {"north": "path", "south": "frame"}, "items": {},
+		"scenery": ["Something moves in the bracken.", "Birdsong, then none."],
+	},
+	"path": {
+		"name": "Deer path",
+		"text": "A path pressed flat by something heavier than deer.",
+		"exits": {"south": "clearing", "east": "pond"}, "items": {},
+		"scenery": ["A twig snaps somewhere ahead."],
+	},
+	"pond": {
+		"name": "Pond",
+		"text": "Black water. Your reflection is a moment late.",
+		"exits": {"west": "path"}, "items": {},
+		"scenery": ["The pond ripples with no wind."],
+	},
+	"frame": {
+		"name": "Gilt frame",
+		"text": "Through it, the vault.",
+		"exits": {"north": "clearing"}, "items": {}, "scenery": [],
+	},
 	"cellar": {
 		"name": "Cellar",
 		"text": "Barrels, and a smell of wet stone.",
@@ -184,7 +221,7 @@ const ROOMS := {
 	"vault": {
 		"name": "Vault",
 		"text": "The heavy vault door shuts out every voice from reception.",
-		"exits": {"west": "foyer"},
+		"exits": {"west": "foyer", "east": "painting"},
 		"items": {"deposit boxes": "Numbered one to forty. Box 13 is warm to the touch."},
 		"scenery": ["The air is very still.", "Something in box 13 shifts."],
 	},
@@ -353,6 +390,9 @@ func _move(dir: String) -> Array:
 		# A portal is a vehicle with one stop and no travel time.
 		_visited["mirror"] = true
 		room = "lounge"
+	elif room == "painting" or room == "frame":
+		_visited[room] = true
+		room = "clearing" if room == "painting" else "vault"
 	_visited[room] = true
 	_marks.erase(room)  # you went to look
 	_see_maya()
@@ -496,29 +536,39 @@ func map_msg() -> Dictionary:
 	# vehicles too, each with its own mark.
 	# Its door on this floor shows locked while the car is away.
 	var away := _lift_away()
-	nodes["lift"] = {"at": _at("lift"), "name": "Lift", "kind": "lift",
-		"state": "remembered" if away or not _visited.has("lift") else "visited"}
-	if away:
-		nodes["lift"].away = true
-	var stop: String = LIFT_STOPS[here_floor]
-	if nodes.has(stop):
-		edges.append([stop, "lift", "locked"] if away else [stop, "lift"])
+	if not ROOM_ZONE.has(room):
+		nodes["lift"] = {"at": _at("lift"), "name": "Lift", "kind": "lift",
+			"state": "remembered" if away or not _visited.has("lift") else "visited"}
+		if away:
+			nodes["lift"].away = true
+		var stop: String = LIFT_STOPS.get(here_floor, "")
+		if nodes.has(stop):
+			edges.append([stop, "lift", "locked"] if away else [stop, "lift"])
+	for k in ["painting", "frame"]:
+		if nodes.has(k):
+			nodes[k].kind = "portal"
 	if here_floor == "1" and nodes.has("room101"):
 		nodes["mirror"] = {"at": _at("mirror"), "state": "visited" if _visited.has("mirror") else "remembered", "name": "The mirror", "kind": "portal"}
 	if here_floor == "G" and _visited.has("staff"):
 		nodes["cart"] = {"at": _at("cart"), "state": "remembered", "name": "Service cart", "kind": "car"}
-	var floors := []
-	var seen_floors := {}
-	for id in _visited:
-		seen_floors[_floor_of(id)] = true
-	for f in FLOORS:
-		floors.append({"id": f[0], "name": f[1],
-			"state": "here" if f[0] == here_floor else ("visited" if seen_floors.has(f[0]) else "known")})
-	var label: String = FLOORS[_floor_index(here_floor)][1]
+	# The zone you're in: floors only if the zone has them.
+	var zone_id: String = ROOM_ZONE.get(room, "hotel")
+	var zone := {"id": zone_id, "name": ZONES[zone_id].name}
+	var label: String = ZONES[zone_id].name
+	if ZONES[zone_id].has("floors"):
+		var floors := []
+		var seen_floors := {}
+		for id in _visited:
+			seen_floors[_floor_of(id)] = true
+		for f in FLOORS:
+			floors.append({"id": f[0], "name": f[1],
+				"state": "here" if f[0] == here_floor else ("visited" if seen_floors.has(f[0]) else "known")})
+		zone.floors = floors
+		label = FLOORS[_floor_index(here_floor)][1]
 	var moving := room == "lift" and lift_to != ""
 	if moving:
 		label = "LIFT · %s %s" % ["▲" if _floor_index(lift_to) < _floor_index(lift_at) else "▼", FLOORS[_floor_index(lift_to)][1]]
-	return {"type": "map", "floor": label, "floors": floors, "moving": moving,
+	return {"type": "map", "zone": zone, "floor": label, "moving": moving,
 		"here": room, "nodes": nodes, "edges": edges}
 
 

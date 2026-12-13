@@ -244,3 +244,8 @@ func vehicles(fake: FakeServer) -> void:
 	await type_line("call lift")
 	await wait(3.5)
 	await shot("15-lift-arrived")
+	# Through the painting in the vault: a zone with no floors.
+	for cmd in ["south", "east", "east", "north", "east"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await shot("16-forest-zone")

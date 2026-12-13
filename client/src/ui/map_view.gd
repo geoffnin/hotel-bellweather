@@ -20,7 +20,10 @@ extends Control
 ##   Where you stand is always the amber fill.)
 ##   "edges": [[a, b], [a, b, "fade"], [a, b, "locked"]],
 ##   "here": id,
-##   "floors": [{"id": "G", "name": "GROUND FLOOR", "state": "here|visited|known"}],
+##   "zone": {"id": "hotel", "name": "Hotel Bellweather",
+##            "floors": [{"id": "G", "name": "GROUND FLOOR", "state": "here|visited|known"}]},
+##   (a zone is a group of rooms; the floor list shows only when the zone you
+##   are in sets floors, so a forest or a dream world has none.)
 ##   "moving": bool,   (riding a vehicle: the map dims until it arrives)
 ## A node may have "kind": "lift" (a shaft, drawn the same on every floor),
 ## "portal" or "car". "away": true means the car isn't here (an empty shaft,
@@ -234,7 +237,7 @@ func _draw_kind(p: Vector2, r: float, kind: String, col: Color, fill: Variant) -
 ## The floors you know of, top to bottom, down the right edge: where you are
 ## in amber, floors you've been on in cream, others grey.
 func _draw_floors() -> void:
-	var floors: Array = data.get("floors", [])
+	var floors: Array = data.get("zone", {}).get("floors", [])
 	if floors.size() < 2:
 		return
 	var font := get_theme_default_font()
