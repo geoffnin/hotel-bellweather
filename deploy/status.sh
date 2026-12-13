@@ -1,0 +1,14 @@
+#!/bin/bash
+# Shows what runs on the Droplet: each slot's image and state, and the images kept for redeploys.
+#   deploy/status.sh root@203.0.113.10
+set -euo pipefail
+host=${1:?usage: deploy/status.sh user@host}
+ssh "$host" bash -s <<'REMOTE'
+echo "active slot: $(cat /var/lib/bellweather/active 2>/dev/null || echo none)"
+for slot in a b; do
+	[ -f "/var/lib/bellweather/drain-$slot" ] && echo "slot $slot is draining"
+done
+docker ps -a --filter name=bellweather- --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+echo
+docker images bellweather --format 'table {{.Repository}}:{{.Tag}}\t{{.CreatedSince}}'
+REMOTE

@@ -52,4 +52,4 @@ Every command runs in the dev container, the same one CI uses. Prefix any other 
 
 The end-to-end suite points the server at `tests/worlds/observatory` and starts a fresh server for each scenario. A private subprocess pipe advances the clock. A smoke test also runs the authored hotel. Desktop rendering, chime presentation, and dialogue presentation still need desktop playtests.
 
-See the [wire protocol](docs/protocol.md), [world authoring guide](docs/authoring-worlds.md), [decision log](docs/decisions.md), and [Droplet setup](deploy/README.md).
+See the [wire protocol](docs/protocol.md), [world authoring guide](docs/authoring-worlds.md), [decision log](docs/decisions.md), and [hosting guide](deploy/README.md).
