@@ -1,0 +1,76 @@
+# proto-message: bellweather.world.v1.Area
+
+rooms: {
+  id: "car"
+  name: {
+    value: "The car"
+  }
+  description: {
+    value: "Rain beads on the glass. The glove compartment rattles beneath a silent radio. A corner of paper sticks out from the sun visor. The driver can start the journey when everyone is ready."
+  }
+}
+items: {
+  id: "glove-compartment"
+  name: {
+    value: "glove compartment"
+  }
+  room: "car"
+  description: {
+    value: "A folded road map rests beside an old pair of gloves."
+  }
+  actions: {
+    verb: VERB_OPEN
+    result: {
+      value: "You open the glove compartment. Inside are a road map and old gloves."
+    }
+    observation: {
+      value: "opens the glove compartment."
+    }
+    flag: "glove-open"
+    repeat: {
+      value: "The glove compartment is already open."
+    }
+  }
+}
+items: {
+  id: "radio"
+  name: {
+    value: "radio"
+  }
+  room: "car"
+  description: {
+    value: "The dial is worn smooth around the local stations."
+  }
+  actions: {
+    verb: VERB_USE
+    result: {
+      value: "The radio finds nothing but static."
+    }
+    observation: {
+      value: "turns the radio dial. Static fills the car for a moment."
+    }
+  }
+}
+items: {
+  id: "visor"
+  name: {
+    value: "sun visor"
+  }
+  room: "car"
+  description: {
+    value: "An old parking receipt is tucked behind the visor."
+  }
+  actions: {
+    verb: VERB_OPEN
+    result: {
+      value: "You flip down the visor. The receipt is too faded to read."
+    }
+    observation: {
+      value: "flips down the sun visor."
+    }
+    flag: "visor-open"
+    repeat: {
+      value: "The visor is already down."
+    }
+  }
+}

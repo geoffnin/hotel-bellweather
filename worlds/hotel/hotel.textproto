@@ -1,0 +1,140 @@
+# proto-message: bellweather.world.v1.Area
+
+rooms: {
+  id: "foyer"
+  name: {
+    value: "Foyer"
+  }
+  description: {
+    value: "A grandfather clock stands beside a worn reception desk. A brass bell waits within reach."
+  }
+  exits: {
+    direction: "east"
+    to: "vault"
+  }
+  exits: {
+    direction: "north"
+    to: "hallway"
+    sound: true
+  }
+}
+rooms: {
+  id: "hallway"
+  name: {
+    value: "Hallway"
+  }
+  description: {
+    value: "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare."
+  }
+  exits: {
+    direction: "east"
+    to: "hidden-room"
+    sound: true
+    requires: "door-revealed"
+  }
+  exits: {
+    direction: "north"
+    to: "lounge"
+    sound: true
+  }
+  exits: {
+    direction: "south"
+    to: "foyer"
+    sound: true
+  }
+  additions: {
+    when: "door-revealed"
+    text: {
+      value: "An unnumbered door now stands in the east wall."
+    }
+  }
+}
+rooms: {
+  id: "lounge"
+  name: {
+    value: "Lounge"
+  }
+  description: {
+    value: "Cold tea sits beside a fireplace. Rain taps the windows."
+  }
+  exits: {
+    direction: "south"
+    to: "hallway"
+    sound: true
+  }
+}
+rooms: {
+  id: "vault"
+  name: {
+    value: "Vault"
+  }
+  description: {
+    value: "The heavy vault door shuts out every voice from reception."
+  }
+  exits: {
+    direction: "west"
+    to: "foyer"
+  }
+}
+rooms: {
+  id: "hidden-room"
+  name: {
+    value: "Unnumbered room"
+  }
+  description: {
+    value: "A chair faces the wall. Someone has left the light on for you."
+  }
+  exits: {
+    direction: "west"
+    to: "hallway"
+    sound: true
+  }
+}
+items: {
+  id: "bell"
+  name: {
+    value: "reception bell"
+  }
+  room: "foyer"
+  description: {
+    value: "The brass is polished around a single fingerprint."
+  }
+  actions: {
+    verb: VERB_USE
+    result: {
+      value: "You press the reception bell. Its note hangs in the air."
+    }
+    observation: {
+      value: "rings the reception bell."
+    }
+    flag: "door-revealed"
+    repeat: {
+      value: "The bell makes an ordinary ding. Nothing else changes."
+    }
+    effect: {
+      room: "hallway"
+      text: {
+        value: "The wallpaper folds inward. An unnumbered door appears in the east wall."
+      }
+    }
+  }
+}
+items: {
+  id: "key"
+  name: {
+    value: "brass key"
+  }
+  room: "lounge"
+  description: {
+    value: "A small key with a tag that reads STAFF."
+  }
+  takeable: true
+}
+npcs: {
+  id: "clerk"
+  name: {
+    value: "The clerk"
+  }
+  room: "foyer"
+  dialogue: "dialogue/clerk.textproto"
+}

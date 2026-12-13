@@ -10,11 +10,19 @@
 
 ARG GO_VERSION=1.27
 ARG GOLANGCI_LINT_VERSION=v2.16.0
+# buf lints the world schema in proto/ and runs protoc-gen-go to generate
+# internal/world/worldpb. Generated code is committed.
+ARG BUF_VERSION=1.76.0
+ARG PROTOC_GEN_GO_VERSION=v1.36.12
 
 FROM golangci/golangci-lint:${GOLANGCI_LINT_VERSION} AS golangci-lint
+FROM bufbuild/buf:${BUF_VERSION} AS buf
 
 FROM golang:${GO_VERSION}-bookworm AS dev
 COPY --from=golangci-lint /usr/bin/golangci-lint /usr/local/bin/golangci-lint
+COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
+ARG PROTOC_GEN_GO_VERSION
+RUN GOBIN=/usr/local/bin go install google.golang.org/protobuf/cmd/protoc-gen-go@${PROTOC_GEN_GO_VERSION}
 # The bind-mounted checkout belongs to the host user, not root. Without this,
 # Go's VCS stamping refuses to read it.
 RUN git config --system --add safe.directory '*'

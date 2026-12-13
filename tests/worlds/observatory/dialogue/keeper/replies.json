@@ -1,7 +1,0 @@
-{
-  "greeting": "TEST DIALOGUE: ask about the lens.",
-  "fallback": "TEST KEEPER FALLBACK: ask about the lens.",
-  "topics": {
-    "lens": { "reply": "TEST CLUE: the lens is in the shuttle case." }
-  }
-}

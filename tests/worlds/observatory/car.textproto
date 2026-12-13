@@ -1,0 +1,34 @@
+# proto-message: bellweather.world.v1.Area
+
+rooms: {
+  id: "car"
+  name: {
+    value: "Test shuttle"
+  }
+  description: {
+    value: "TEST CAR: four seats and an instrument case."
+  }
+}
+items: {
+  id: "case"
+  name: {
+    value: "instrument case"
+  }
+  room: "car"
+  description: {
+    value: "TEST CASE: a telescope lens."
+  }
+  actions: {
+    verb: VERB_OPEN
+    result: {
+      value: "TEST CASE OPEN: the lens shines."
+    }
+    observation: {
+      value: "opens the instrument case."
+    }
+    flag: "case-open"
+    repeat: {
+      value: "The instrument case is already open."
+    }
+  }
+}

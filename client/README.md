@@ -56,8 +56,44 @@ interact with, and the rest of your party with where you last saw them.
 
 ![Walking a long corridor](docs/screenshots/map-camera.gif)
 
+Each map is one floor, the cellar, the attic or another world, and the
+header names it: `GROUND FLOOR · Lounge`, `MIRROR WORLD · Reversed lounge`.
+Ways that leave the map are marks inside their room, from the node's
+`"links": [{"kind": "up|down|portal|named", "locked": bool}]`: a triangle
+for stairs, ladders and hatches (up, down, or both stacked), a violet ring
+for a portal, and a diamond for a named way out ("climb out the window") to
+another map. They are cut out of the fill on a filled room and drawn orange
+when locked. A named way to a room on the same map is a dotted line
+(`[a, b, "named"]`), never a doorway. Taking a way off the map switches to
+that map (`"map"` id in the message) and puts the camera on you. In the fake
+server, the hallway stairs go `up` to the first floor, the vault has a hatch
+`down` to the cellar, and the lounge has a window (`climb out the window`) to
+the garden and a mirror (`go through the mirror`) to the mirror world.
+
+![Stairs, a hatch, a portal and a window on the ground floor](docs/screenshots/20-ground-floor-marks.png)
+
+Authors can put any icons in a room: `"icon"` on a node is a name from the
+default set in `MapView.ICONS` (`bed`, `skull`, `key`, `tree`...) or any
+symbol typed as is (`"♜"`, `"⚗"`), or a list of them, with an optional
+`"icon_color"`; they sit beside the automatic exit marks. `"draw"` overrides
+instead: the room shows exactly those icons and no automatic marks
+(`"draw": []` leaves it empty). The fake hallway uses `"draw": "ladder"`.
+
+A world can define icons the client doesn't ship. On connect the server
+sends `{type: "icons", icons: {name: "♜" | {"svg": "<svg ...>"}}}`; those
+names win over the built-in set, so an older client draws a newer world's
+icons without an update. An SVG is turned into a white mask and tinted like
+any icon. An unknown name shows as `?` so the author can spot it. The fake
+server defines a `rook` symbol and an SVG `lantern` (in the cellar). A link
+can carry its own `"icon"` too, replacing the default stairs or portal mark.
+Icons draw in one color from the bundled Noto Sans Symbols 2 and Noto Emoji
+fonts (OFL, `fonts/Noto-OFL.txt`), never from system color emoji. Solid
+symbols read best at map size; detailed emoji get muddy in a 20 px box.
+
+![Author icons: tree, fire, alembic, a ladder override, key, rook, bed](docs/screenshots/27-icons-zoom.png)
+
 The fake server knows `look`, `examine`, `open`, `take`, `use`, the four
-directions, `talk clerk`, `say`, `shout` and `help`, plus `chime`. It also
+directions, `up`, `down`, named ways, `talk clerk`, `say`, `shout` and `help`, plus `chime`. It also
 sends timed scenery, chimes, and another player, Maya. Ring the bell in the
 foyer and an unnumbered door opens off the hallway onto a 1,000-room corridor,
 to show how the map copes with a floor far bigger than its pane.

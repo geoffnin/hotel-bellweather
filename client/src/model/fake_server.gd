@@ -12,11 +12,6 @@ var room := "foyer"
 var door_revealed := false
 ## The staff room off the lounge stays locked until you use the brass key.
 var staff_unlocked := false
-## The lift: the floor it is at, and while moving, where it's going and when
-## it gets there.
-var lift_at := "G"
-var lift_to := ""
-var lift_arrives := 0.0
 var sheet_index := 0
 
 var _now := 0.0
@@ -33,28 +28,36 @@ var _maya_seen_room := ""
 var _maya_seen_at := 0.0
 ## Rooms the server marks with a red dot: where a sound came from, until you go look.
 var _marks := {}
+## The lift: the map it is on, and while moving, where it's going and when
+## it gets there.
+var lift_at := "ground"
+var lift_to := ""
+var lift_arrives := 0.0
 
 ## The unnumbered room opens onto a corridor this many rooms long, to show
 ## how the map copes with a floor far bigger than its pane.
 const CORRIDOR := 1000
 const AT := {"foyer": [0, 0], "hallway": [0, -1], "lounge": [0, -2], "vault": [1, 0], "hidden": [1, -1], "staff": [1, -2],
-	"lift": [-1, -1], "landing": [0, -1], "room101": [1, -1], "mirror": [1, -2], "cellar": [0, -1], "cart": [2, -2],
-	"painting": [2, 0], "clearing": [0, 0], "path": [0, -1], "pond": [1, -1], "frame": [0, 1]}
-## Zones group rooms. Only a zone that sets floors gets the floor list; the
-## Thornwood, through the painting in the vault, has none.
+	"garden": [-2, -2], "landing": [0, -1], "room6": [1, -1], "mirror_lounge": [0, 0], "mirror_hall": [-1, 0], "cellar": [0, -1],
+	"lift": [-1, -1], "cart": [2, -2]}
+## Each map is a floor, the cellar or another world; rooms not listed are on the ground floor.
+const MAPS := {"ground": "GROUND FLOOR", "first": "FIRST FLOOR", "cellar": "CELLAR", "mirror": "MIRROR WORLD"}
+const MAP_OF := {"landing": "first", "room6": "first", "cellar": "cellar", "mirror_lounge": "mirror", "mirror_hall": "mirror"}
+## Zones group maps. Only a zone that lists floors gets the floor list on the
+## map; the mirror world has none. Floors top to bottom: [short label, map].
 const ZONES := {
-	"hotel": {"name": "Hotel Bellweather", "floors": [["1", "FIRST FLOOR"], ["G", "GROUND FLOOR"], ["B", "BASEMENT"]]},
-	"thornwood": {"name": "THE THORNWOOD"},
+	"hotel": {"name": "Hotel Bellweather", "floors": [["1", "first"], ["G", "ground"], ["B", "cellar"]]},
+	"mirror": {"name": "Mirror world"},
 }
-const ROOM_ZONE := {"clearing": "thornwood", "path": "thornwood", "pond": "thornwood", "frame": "thornwood"}
-## Floors top to bottom: [id, name]. Rooms not listed in ROOM_FLOOR are on G;
-## the lift is on whichever floor it has stopped at.
-const FLOORS := [["1", "FIRST FLOOR"], ["G", "GROUND FLOOR"], ["B", "BASEMENT"]]
-const ROOM_FLOOR := {"landing": "1", "room101": "1", "mirror": "1", "cellar": "B",
-	"clearing": "W", "path": "W", "pond": "W", "frame": "W"}
-## Where the lift's doors open on each floor.
-const LIFT_STOPS := {"1": "landing", "G": "hallway", "B": "cellar"}
+const ZONE_OF := {"mirror": "mirror"}
+## The lift: one shaft in the same spot on every floor, and where its doors
+## open on each.
+const LIFT_STOPS := {"first": "landing", "ground": "hallway", "cellar": "cellar"}
 const LIFT_SECONDS := 3.0
+const COMPASS := ["north", "south", "east", "west"]
+const PORTALS := ["through the mirror"]
+## Author-picked map icons: a name from the default set or any symbol.
+const ICON := {"garden": "tree", "room6": "bed", "cellar": "lantern", "mirror_hall": "rook", "staff": "⚗", "lounge": "fire"}
 const USABLE := ["reception bell", "brass key"]
 
 const SHEETS := [
@@ -113,7 +116,7 @@ const ROOMS := {
 	"hallway": {
 		"name": "Hallway",
 		"text": "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare.",
-		"exits": {"south": "foyer", "north": "lounge", "west": "lift"},
+		"exits": {"south": "foyer", "north": "lounge", "up": "landing", "west": "lift"},
 		"items": {
 			"wallpaper": "Roses, repeating. In one panel a rose has been drawn in by hand.",
 			"bare wall": "Paler than the rest, as if something hung here for years.",
@@ -126,7 +129,7 @@ const ROOMS := {
 	"lounge": {
 		"name": "Lounge",
 		"text": "Cold tea sits beside a fireplace. Rain taps the windows.",
-		"exits": {"south": "hallway", "east": "staff"},
+		"exits": {"south": "hallway", "east": "staff", "through the mirror": "mirror_lounge", "out the window": "garden"},
 		"items": {
 			"cold tea": "Two cups. One has lipstick on the rim.",
 			"fireplace": "Ash, still faintly warm.",
@@ -141,76 +144,6 @@ const ROOMS := {
 		"items": {"rota": "Every shift this week is yours. Every one is crossed out."},
 		"scenery": ["The kettle ticks as it cools."],
 	},
-	"lift": {
-		"name": "Lift",
-		"text": "A brass cage with three buttons: 1, G and B.",
-		"exits": {},
-		"items": {"buttons": "1, G and B. The B is worn smooth."},
-		"scenery": ["The cable creaks somewhere above."],
-	},
-	"landing": {
-		"name": "First-floor landing",
-		"text": "A narrow landing. The carpet is newer up here.",
-		"exits": {"west": "lift", "east": "room101"},
-		"items": {},
-		"scenery": ["A radiator knocks twice."],
-	},
-	"room101": {
-		"name": "Room 101",
-		"text": "Your room, made up for someone else. A tall mirror faces the bed.",
-		"exits": {"west": "landing", "north": "mirror"},
-		"items": {"tall mirror": "Your reflection is standing in the lounge."},
-		"scenery": ["The mirror fogs, then clears."],
-	},
-	"mirror": {
-		"name": "The mirror",
-		"text": "Glass, cold as water.",
-		"exits": {"south": "room101"},
-		"items": {},
-		"scenery": [],
-	},
-	"painting": {
-		"name": "The painting",
-		"text": "A forest in oils, the varnish still tacky.",
-		"exits": {"west": "vault"}, "items": {}, "scenery": [],
-	},
-	"clearing": {
-		"name": "Clearing",
-		"text": "Ferns to the knee. Behind you hangs an empty gilt frame.",
-		"exits": {"north": "path", "south": "frame"}, "items": {},
-		"scenery": ["Something moves in the bracken.", "Birdsong, then none."],
-	},
-	"path": {
-		"name": "Deer path",
-		"text": "A path pressed flat by something heavier than deer.",
-		"exits": {"south": "clearing", "east": "pond"}, "items": {},
-		"scenery": ["A twig snaps somewhere ahead."],
-	},
-	"pond": {
-		"name": "Pond",
-		"text": "Black water. Your reflection is a moment late.",
-		"exits": {"west": "path"}, "items": {},
-		"scenery": ["The pond ripples with no wind."],
-	},
-	"frame": {
-		"name": "Gilt frame",
-		"text": "Through it, the vault.",
-		"exits": {"north": "clearing"}, "items": {}, "scenery": [],
-	},
-	"cellar": {
-		"name": "Cellar",
-		"text": "Barrels, and a smell of wet stone.",
-		"exits": {"west": "lift"},
-		"items": {},
-		"scenery": ["Water drips."],
-	},
-	"cart": {
-		"name": "Service cart",
-		"text": "A brass luggage cart with a little bell on the handle.",
-		"exits": {},
-		"items": {},
-		"scenery": [],
-	},
 	"hidden": {
 		"name": "Unnumbered room",
 		"text": "A chair faces the wall. Someone has left the light on for you.",
@@ -221,9 +154,58 @@ const ROOMS := {
 	"vault": {
 		"name": "Vault",
 		"text": "The heavy vault door shuts out every voice from reception.",
-		"exits": {"west": "foyer", "east": "painting"},
+		"exits": {"west": "foyer", "down": "cellar"},
 		"items": {"deposit boxes": "Numbered one to forty. Box 13 is warm to the touch."},
 		"scenery": ["The air is very still.", "Something in box 13 shifts."],
+	},
+	"garden": {
+		"name": "Garden",
+		"text": "Wet gravel and a stone bench. The lounge window glows behind you.",
+		"exits": {"in the window": "lounge"},
+		"items": {"stone bench": "Someone has carved the hotel's floor plan into it. There's one room too many."},
+		"scenery": ["Rain drips from the hedge."],
+	},
+	"landing": {
+		"name": "Landing",
+		"text": "The stairs creak up to a landing. A runner leads east to room 6.",
+		"exits": {"down": "hallway", "east": "room6", "west": "lift"},
+		"items": {},
+		"scenery": ["The light above room 6 flickers."],
+	},
+	"room6": {
+		"name": "Room 6",
+		"text": "Your room. The bed is made. Your suitcase is already open.",
+		"exits": {"west": "landing"},
+		"items": {"suitcase": "Packed by someone who knows you well."},
+		"scenery": ["The radiator knocks twice."],
+	},
+	"cellar": {
+		"name": "Cellar",
+		"text": "Under the vault hatch: racks of empty bottles and the smell of earth.",
+		"exits": {"up": "vault", "west": "lift"},
+		"items": {},
+		"scenery": ["Something drips in the dark."],
+	},
+	"lift": {
+		"name": "Lift",
+		"text": "A brass cage with three buttons: 1, G and B.",
+		"exits": {},
+		"items": {"buttons": "1, G and B. Press one."},
+		"scenery": ["The cables creak overhead."],
+	},
+	"mirror_lounge": {
+		"name": "Reversed lounge",
+		"text": "The lounge again, backwards. The fire is cold and the tea is hot.",
+		"exits": {"through the mirror": "lounge", "west": "mirror_hall"},
+		"items": {},
+		"scenery": ["The rain falls upward past the windows."],
+	},
+	"mirror_hall": {
+		"name": "Reversed hallway",
+		"text": "Every door number reads backwards.",
+		"exits": {"east": "mirror_lounge"},
+		"items": {},
+		"scenery": ["A clock somewhere ticks the wrong way."],
 	},
 }
 
@@ -246,9 +228,18 @@ func _init() -> void:
 	_rng.seed = 7
 
 
+## Icons this world defines that a client may not ship: a symbol, and an
+## author-drawn SVG lantern.
+const WORLD_ICONS := {"type": "icons", "icons": {
+	"rook": "♜",
+	"lantern": {"svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M6 1h4v2H6z M5 3h6l1 2v8l-1 2H5l-1-2V5z' fill='#fff'/><path d='M7 6h2v5H7z' fill='#000'/></svg>"},
+}}
+
+
 func start() -> void:
 	_see_maya()
 	_emit(SHEETS[0])
+	_emit(WORLD_ICONS)
 	_emit({"stream": "command", "kind": "system",
 		"text": "Connected to the fake server. Type help for commands."})
 	_emit(_arrive_msg())
@@ -321,7 +312,7 @@ func _handle(text: String) -> Array:
 		return []
 	var verb := words[0].to_lower()
 	var rest := " ".join(words.slice(1))
-	var dirs := {"n": "north", "s": "south", "e": "east", "w": "west"}
+	var dirs := {"n": "north", "s": "south", "e": "east", "w": "west", "u": "up", "d": "down"}
 	if dirs.has(verb):
 		verb = dirs[verb]
 	if verb == "go" and rest != "":
@@ -332,7 +323,7 @@ func _handle(text: String) -> Array:
 			var m := _room_msg()
 			m.stream = "command"
 			return [m]
-		"north", "south", "east", "west":
+		"north", "south", "east", "west", "up", "down":
 			return _move(verb)
 		"examine", "x", "look at":
 			return [_examine(rest)]
@@ -363,7 +354,7 @@ func _handle(text: String) -> Array:
 		"help":
 			return [{"stream": "command", "kind": "help", "text":
 				"Commands: look, examine <thing>, open <thing>, take <thing>, use <thing>,\n" +
-				"north/south/east/west, talk <someone>, say <words>, shout <words>.\n" +
+				"north/south/east/west/up/down, talk <someone>, say <words>, shout <words>.\n" +
 				"Fake server only: chime, restyle. Client settings: type /help."}]
 		"chime":
 			_chime()
@@ -372,7 +363,39 @@ func _handle(text: String) -> Array:
 			sheet_index = (sheet_index + 1) % SHEETS.size()
 			return [SHEETS[sheet_index], {"stream": "command", "kind": "system",
 				"text": "Style sheet %d of %d applied." % [sheet_index + 1, SHEETS.size()]}]
+	var named := _named_exit(text)
+	if named != "":
+		return _move(named)
 	return [_error("I don't know how to \"%s\". Type help for commands." % words[0])]
+
+
+## A named exit from the words typed: "go through the mirror", "climb out
+## the window", or just "mirror".
+func _named_exit(text: String) -> String:
+	var t := text.to_lower().strip_edges()
+	for verb in ["go ", "climb ", "step ", "enter "]:
+		t = t.trim_prefix(verb)
+	for key in _exits():
+		if key in COMPASS or key in ["up", "down"]:
+			continue
+		if t == key or str(key).get_slice(" ", str(key).get_slice_count(" ") - 1) == t.get_slice(" ", t.get_slice_count(" ") - 1):
+			return key
+	return ""
+
+
+func map_of(id: String) -> String:
+	if id == "lift":
+		return lift_at
+	return MAP_OF.get(id, "ground")
+
+
+## How an exit reads on the map: a compass doorway, up, down, a portal or a named way.
+static func exit_kind(key: String) -> String:
+	if key in COMPASS:
+		return "compass"
+	if key in ["up", "down"]:
+		return key
+	return "portal" if key in PORTALS else "named"
 
 
 func _move(dir: String) -> Array:
@@ -386,22 +409,27 @@ func _move(dir: String) -> Array:
 	if _maya_room == room:
 		_maya_seen_at = _now  # last sighting is when you walk away
 	room = exits[dir]
-	if room == "mirror":
-		# A portal is a vehicle with one stop and no travel time.
-		_visited["mirror"] = true
-		room = "lounge"
-	elif room == "painting" or room == "frame":
-		_visited[room] = true
-		room = "clearing" if room == "painting" else "vault"
 	_visited[room] = true
 	_marks.erase(room)  # you went to look
 	_see_maya()
-	var out: Array = [_result("You head %s." % dir), _arrive_msg(), map_msg(), room_info_msg()]
+	var went := ("You head %s." % dir) if dir in COMPASS else ("You go %s." % dir)
+	var out: Array = [_result(went), _arrive_msg(), map_msg(), room_info_msg()]
 	if room == "vault":
 		out.append({"stream": "world", "kind": "scenery", "style": "vault-whisper",
 			"text": "Something whispers your room number."})
 	out.append(_vocab_msg())
 	return out
+
+
+func _exits(id: String = "") -> Dictionary:
+	if id == "":
+		id = room
+	var exits: Dictionary = _def(id).exits.duplicate()
+	if id == "lift" and lift_to == "":
+		exits["east"] = LIFT_STOPS[lift_at]
+	if id == "hallway" and door_revealed:
+		exits["east"] = "hidden"
+	return exits
 
 
 ## Floor buttons: the lift moves for a few seconds, the map dims, and the
@@ -410,26 +438,30 @@ func _press(what: String) -> Array:
 	if room != "lift":
 		return [_error("There's nothing to press here.")]
 	var want := what.to_upper().trim_prefix("BUTTON ").strip_edges()
-	want = {"GROUND": "G", "FIRST": "1", "BASEMENT": "B"}.get(want, want)
-	if not LIFT_STOPS.has(want):
+	want = {"GROUND": "G", "FIRST": "1", "BASEMENT": "B", "CELLAR": "B"}.get(want, want)
+	var to := ""
+	for f in ZONES.hotel.floors:
+		if f[0] == want:
+			to = f[1]
+	if to == "":
 		return [_error("The buttons are 1, G and B.")]
 	if lift_to != "":
 		return [_result("The lift is already moving.")]
-	if want == lift_at:
+	if to == lift_at:
 		return [_result("The doors open and close again.")]
-	lift_to = want
+	lift_to = to
 	lift_arrives = _now + LIFT_SECONDS
-	var up := _floor_index(want) < _floor_index(lift_at)
+	var up := _floor_index(to) < _floor_index(lift_at)
 	return [_result("The doors fold shut. The lift hums %s." % ("upward" if up else "downward")), map_msg(), room_info_msg()]
 
 
 ## The call button: the lift comes to your floor after the same few seconds a
-## ride takes; its door shows locked on the map until it arrives.
+## ride takes. Its door shows locked on the map until it arrives.
 func _call(what: String) -> Array:
 	var stop := ""
-	for f in LIFT_STOPS:
-		if LIFT_STOPS[f] == room:
-			stop = f
+	for m in LIFT_STOPS:
+		if LIFT_STOPS[m] == room:
+			stop = m
 	if stop == "" or not (what == "" or what.to_lower() in ["lift", "elevator", "the lift"]):
 		return [_error("There's nothing to call here.")]
 	if lift_to == stop:
@@ -445,31 +477,15 @@ func _call(what: String) -> Array:
 
 ## True when the lift isn't standing open on your floor.
 func _lift_away() -> bool:
-	return room != "lift" and (lift_to != "" or lift_at != _floor_of(room))
+	return room != "lift" and (lift_to != "" or lift_at != map_of(room))
 
 
-func _floor_index(id: String) -> int:
-	for i in FLOORS.size():
-		if FLOORS[i][0] == id:
+func _floor_index(map: String) -> int:
+	var floors: Array = ZONES.hotel.floors
+	for i in floors.size():
+		if floors[i][1] == map:
 			return i
 	return -1
-
-
-func _floor_of(id: String) -> String:
-	if id == "lift":
-		return lift_at
-	return ROOM_FLOOR.get(id, "G")
-
-
-func _exits(id: String = "") -> Dictionary:
-	if id == "":
-		id = room
-	var exits: Dictionary = _def(id).exits.duplicate()
-	if id == "lift" and lift_to == "":
-		exits["east"] = LIFT_STOPS[lift_at]
-	if id == "hallway" and door_revealed:
-		exits["east"] = "hidden"
-	return exits
 
 
 ## A room by id, including the corridor's numbered stretches.
@@ -495,28 +511,31 @@ func _at(id: String) -> Array:
 	return [1 + int(id.trim_prefix("corr")), -1]
 
 
-## The floor as you know it: rooms you've been in, and their neighbours as
-## remembered rooms. A revealed door you haven't used is a fading link.
+## The map you're on as you know it: rooms you've been in, and their
+## neighbours as remembered rooms. A revealed door you haven't used is a
+## fading link. Ways off this map (stairs, the mirror) are marks on their room.
 func map_msg() -> Dictionary:
+	var here_map := map_of(room)
 	var nodes := {}
 	var edges := []
 	var seen_edges := {}
-	var here_floor := _floor_of(room)
 	for id in _visited:
-		if _floor_of(id) != here_floor:
+		if map_of(id) != here_map:
 			continue
 		for dir in _exits(id):
 			var to: String = _exits(id)[dir]
-			if to == "lift" or id == "lift" or _floor_of(to) != here_floor:
+			if to == "lift" or id == "lift":
 				continue  # the lift's door is added below
+			if map_of(to) != here_map:
+				if not nodes.has(id):
+					nodes[id] = _node(id)
+				if not nodes[id].has("links"):
+					nodes[id].links = []
+				nodes[id].links.append({"kind": exit_kind(dir)})
+				continue
 			for k in [id, to]:
 				if not nodes.has(k):
-					var st := "visited" if _visited.has(k) else "remembered"
-					if k == "foyer":
-						st = "special"
-					nodes[k] = {"at": _at(k), "state": st, "name": _def(k).name}
-					if k == "vault" and _visited.has(k):
-						nodes[k].fill = "#d9534f"  # a server-chosen fill: the vault is trouble
+					nodes[k] = _node(k)
 			var key := [id, to] if id < to else [to, id]
 			if seen_edges.has(str(key)):
 				continue
@@ -526,50 +545,62 @@ func map_msg() -> Dictionary:
 				e.append("fade")
 			if "staff" in e and not staff_unlocked:
 				e.append("locked")
+			if exit_kind(dir) == "named":
+				e.append("named")
 			edges.append(e)
 	for k in _marks:
+		if map_of(k) != here_map:
+			continue
 		# A heard room shows up even before you know the way there.
 		if not nodes.has(k):
 			nodes[k] = {"at": _at(k), "state": "remembered", "name": _def(k).name}
 		nodes[k].mark = _marks[k]
-	# The lift shaft is on every floor; the portal and the parked cart are
-	# vehicles too, each with its own mark.
-	# Its door on this floor shows locked while the car is away.
-	var away := _lift_away()
-	if not ROOM_ZONE.has(room):
-		nodes["lift"] = {"at": _at("lift"), "name": "Lift", "kind": "lift",
+	var zone_id: String = ZONE_OF.get(here_map, "hotel")
+	var zone := {"id": zone_id, "name": ZONES[zone_id].name}
+	if zone_id == "hotel":
+		# The lift shaft is in the same spot on every floor. While the car is
+		# elsewhere the shaft is empty and its door locked; where it is isn't said.
+		var away := _lift_away()
+		nodes["lift"] = {"at": _at("lift"), "name": "Lift", "draw": "lift-away" if away else "lift",
 			"state": "remembered" if away or not _visited.has("lift") else "visited"}
-		if away:
-			nodes["lift"].away = true
-		var stop: String = LIFT_STOPS.get(here_floor, "")
+		var stop: String = LIFT_STOPS[here_map]
 		if nodes.has(stop):
 			edges.append([stop, "lift", "locked"] if away else [stop, "lift"])
-	for k in ["painting", "frame"]:
-		if nodes.has(k):
-			nodes[k].kind = "portal"
-	if here_floor == "1" and nodes.has("room101"):
-		nodes["mirror"] = {"at": _at("mirror"), "state": "visited" if _visited.has("mirror") else "remembered", "name": "The mirror", "kind": "portal"}
-	if here_floor == "G" and _visited.has("staff"):
-		nodes["cart"] = {"at": _at("cart"), "state": "remembered", "name": "Service cart", "kind": "car"}
-	# The zone you're in: floors only if the zone has them.
-	var zone_id: String = ROOM_ZONE.get(room, "hotel")
-	var zone := {"id": zone_id, "name": ZONES[zone_id].name}
-	var label: String = ZONES[zone_id].name
-	if ZONES[zone_id].has("floors"):
-		var floors := []
-		var seen_floors := {}
+		if here_map == "ground" and _visited.has("staff"):
+			# A parked car: a vehicle you can take to places you pick.
+			nodes["cart"] = {"at": _at("cart"), "state": "remembered", "name": "Service cart", "draw": "cart"}
+		var seen := {}
 		for id in _visited:
-			seen_floors[_floor_of(id)] = true
-		for f in FLOORS:
-			floors.append({"id": f[0], "name": f[1],
-				"state": "here" if f[0] == here_floor else ("visited" if seen_floors.has(f[0]) else "known")})
+			seen[map_of(id)] = true
+		var floors := []
+		for f in ZONES.hotel.floors:
+			floors.append({"id": f[0], "map": f[1], "name": MAPS[f[1]],
+				"state": "here" if f[1] == here_map else ("visited" if seen.has(f[1]) else "known")})
 		zone.floors = floors
-		label = FLOORS[_floor_index(here_floor)][1]
+	var label: String = MAPS[here_map]
 	var moving := room == "lift" and lift_to != ""
 	if moving:
-		label = "LIFT · %s %s" % ["▲" if _floor_index(lift_to) < _floor_index(lift_at) else "▼", FLOORS[_floor_index(lift_to)][1]]
-	return {"type": "map", "zone": zone, "floor": label, "moving": moving,
+		label = "LIFT · %s %s" % ["▲" if _floor_index(lift_to) < _floor_index(lift_at) else "▼", MAPS[lift_to]]
+	return {"type": "map", "map": here_map, "zone": zone, "floor": label, "moving": moving,
 		"here": room, "nodes": nodes, "edges": edges}
+
+
+func _node(k: String) -> Dictionary:
+	var st := "visited" if _visited.has(k) else "remembered"
+	if k == "foyer":
+		st = "special"
+	var n := {"at": _at(k), "state": st, "name": _def(k).name}
+	if ICON.has(k) and _visited.has(k):
+		n.icon = ICON[k]
+	if k == "mirror_hall":
+		n.icon_color = "#b89cf5"
+	if k == "vault" and _visited.has(k):
+		n.icon = ["key"]  # a list: the key beside the hatch mark
+	if k == "hallway" and _visited.has(k):
+		n.draw = "ladder"  # the author's override: a ladder instead of the stairs mark
+	if k == "vault" and _visited.has(k):
+		n.fill = "#d9534f"  # a server-chosen fill: the vault is trouble
+	return n
 
 
 func room_info_msg() -> Dictionary:
@@ -732,7 +763,7 @@ func _vocab_msg() -> Dictionary:
 		targets["Maya"] = "name.player"
 	return {"type": "vocab", "verbs": {
 		"look": "verb", "examine": "verb", "open": "verb", "take": "verb", "use": "verb",
-		"go": "verb", "north": "verb", "south": "verb", "east": "verb", "west": "verb",
+		"go": "verb", "north": "verb", "south": "verb", "east": "verb", "west": "verb", "up": "verb", "down": "verb",
 		"talk": "verb.social", "ask": "verb.social", "say": "verb.social", "shout": "verb.social",
 		"help": "verb", "chime": "verb", "restyle": "verb"}, "targets": targets}
 

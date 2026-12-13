@@ -1,0 +1,21 @@
+# proto-message: bellweather.world.v1.World
+
+name: "E2E Observatory — not the shipping hotel"
+entry: "atrium"
+arrival: {
+  value: "TEST ROAD: the dome comes into view."
+}
+arrival: {
+  value: "TEST ARRIVAL: enter the observatory."
+}
+clock: {
+  room: "atrium"
+  near: {
+    value: "TEST CLOCK: a clear strike."
+  }
+  far: {
+    value: "TEST CLOCK: a distant strike."
+  }
+}
+car: "car.textproto"
+hotel: "observatory.textproto"
