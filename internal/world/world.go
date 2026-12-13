@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"hotel-bellweather/internal/dialogue"
 	"io"
 	"os"
 	"path/filepath"
@@ -94,7 +95,16 @@ func Keys[V any](m map[string]V) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// Load reads and validates a world. NPC dialogue matches authored phrasing
+// patterns only; use LoadWith to match examples by meaning as well.
 func Load(directory string) (*World, error) {
+	return LoadWith(directory, nil)
+}
+
+// LoadWith is Load with an embedding model for dialogue examples; nil means
+// patterns only.
+func LoadWith(directory string, embedder dialogue.Embedder) (*World, error) {
 	root, err := filepath.Abs(directory)
 	if err != nil {
 		return nil, err
@@ -205,7 +215,7 @@ func Load(directory string) (*World, error) {
 	if err := w.validate(flags); err != nil {
 		return nil, err
 	}
-	if err := w.loadDialogue(read, flags); err != nil {
+	if err := w.loadDialogue(read, flags, embedder); err != nil {
 		return nil, err
 	}
 	w.Fingerprint = hex.EncodeToString(digest.Sum(nil))

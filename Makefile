@@ -7,7 +7,7 @@ export NAME
 WORLD ?= worlds/hotel
 export WORLD_DIR := $(abspath $(WORLD))
 
-.PHONY: test lint proto build server check client godot godot-test shell clean
+.PHONY: test lint proto build server check model dialogue-eval dialogue-triage client godot godot-test shell clean
 
 test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
@@ -26,6 +26,15 @@ server: ## Start the playtest server on 127.0.0.1:3000: make server WORLD=path/t
 
 check: ## Check that a world loads: make check WORLD=path/to/world
 	$(COMPOSE) run --rm --build -T server -world /world -check
+
+model: ## Download the dialogue matcher's embedding model to models/ (pinned, checksummed)
+	$(DEV) scripts/fetch-model.sh
+
+dialogue-eval: model ## Score NPC dialogue against the world's test sentences: make dialogue-eval WORLD=path/to/world
+	$(COMPOSE) run --rm -T -v "$(WORLD_DIR):/world:ro" dev go run ./cmd/dialogue-eval -world /world -model /src/models/potion-base-8M
+
+dialogue-triage: ## Summarize logged dialogue turns: make dialogue-triage EVENTS=path/to/events
+	$(COMPOSE) run --rm -T -v "$(abspath $(EVENTS)):/events:ro" dev go run ./cmd/dialogue-triage /events
 
 client: ## Start a playtest client: make client NAME=Driver
 	$(COMPOSE) run --rm --build client -name "$$NAME"

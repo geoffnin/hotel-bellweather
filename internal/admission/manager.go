@@ -48,9 +48,12 @@ type Manager struct {
 	// ReconnectPath is sent in draining events so dropped players can find this server
 	// again behind a proxy; set it before serving.
 	ReconnectPath string
-	draining      bool
-	deadline      time.Time // When a drain gives up and the server stops, ending every game.
-	closed        bool
+	// Record, if set, receives every dialogue turn after its command succeeds,
+	// outside the game's lock. Set it before serving.
+	Record   func(game, player, npc, said string, turn world.Turn)
+	draining bool
+	deadline time.Time // When a drain gives up and the server stops, ending every game.
+	closed   bool
 }
 
 // IdentityTTL is how long an identity without a seat (never seated, or whose game expired)
@@ -131,7 +134,13 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 		}
 		return protocol.SessionView{}, protocol.Fail("NOT_IN_GAME", "Start a game or join one with an invite code first.")
 	}
+	type spoken struct {
+		game, npc, said string
+		turn            world.Turn
+	}
+	var turns []spoken
 	value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
+		turns = turns[:0]
 		// Replacement tokens invalidate old connections even if a command was queued earlier.
 		m.mu.RLock()
 		current := m.online[c.identity.ID]
@@ -142,12 +151,21 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 		var events []game.Delivery
 		var err error
 		if r.Op == "command" {
-			events, _, err = game.Apply(session.World(), s, c.identity.ID, r.Text, now)
+			var hook game.DialogueHook
+			if m.Record != nil {
+				hook = func(npc, said string, turn world.Turn) {
+					turns = append(turns, spoken{s.Code, npc, said, turn})
+				}
+			}
+			events, _, err = game.ApplyWith(session.World(), s, c.identity.ID, r.Text, now, hook)
 		}
 		return game.View(session.World(), s, c.identity.ID), events, err
 	})
 	if err != nil {
 		return protocol.SessionView{}, err
+	}
+	for _, t := range turns {
+		m.Record(t.game, c.identity.ID, t.npc, t.said, t.turn)
 	}
 	return sessionView(c.identity, value.(*protocol.GameView)), nil
 }

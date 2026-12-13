@@ -122,3 +122,13 @@ Confirmed by the owner before implementation:
 - **Pending, placeholder chosen:** Authors can draw any icon in a room: a node's `icon` is a name from a default set or any symbol, with optional `icon_color`; a link's `icon` replaces its default mark. Drawn single-color from bundled Noto Sans Symbols 2 and Noto Emoji (about 3 MB), no system fallback. The world format will need a room (and exit) map icon field.
 - **Pending, placeholder chosen:** Room icons both add and override: `icon` (one or a list) adds beside the automatic marks; `draw` (one, a list, or empty) replaces everything drawn inside the room.
 - **Pending, placeholder chosen:** Worlds can define their own named icons, sent by the server on connect (`{type: "icons"}`) as a symbol or an SVG, so clients don't need updating for new icons. Server names win over built-in ones; unknown names draw `?`.
+
+## 2026-12-13 — Dialogue matching and its improvement loop
+
+- **Approved:** No AI calls in the live game. AI may help authors at build time (writing examples and replies), with provenance recorded.
+- **Approved:** Players can say anything to an NPC. The NPC answers when it is confident, asks which of two questions was meant when it is torn, and otherwise says it didn't understand. A confident wrong answer is the metric to drive down.
+- **Approved:** Build this first slice (matcher, eval, turn logging, triage) stacked on the typed world files PR.
+- **Selected:** Matching is layered: authored phrasings first, then the nearest example by meaning using the static embedding model minishlab/potion-base-8M (MIT, about 30 MB, microseconds a line, pinned by revision and checksum), with near misses and off-topic lines as negative examples. Chosen over TF-IDF and spaCy vectors after a prototype (84% right and 93% of off-topic lines rejected on held-out sentences, against 0% for phrasings alone).
+- **Pending placeholder:** threshold 0.45 and clarify margin 0.03 per dialogue; per-NPC tests files with a regression set that gates CI and a held-out set that is only scored.
+- **Pending placeholder:** the event log is local files only for now; upload to S3-compatible storage comes with the wider event log. Only dialogue turns are logged so far.
+- **Pending placeholder:** the clerk's new examples, near misses, off-topic lines and the who/place/going-on questions were written by Claude and are marked as AI-written, unreviewed.
