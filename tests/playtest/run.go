@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hotel-bellweather/internal/app"
 	"hotel-bellweather/internal/dialogue"
@@ -12,6 +13,7 @@ import (
 	"hotel-bellweather/internal/world"
 	"hotel-bellweather/tests/client"
 	"hotel-bellweather/tests/playtest/playtestpb"
+	"io/fs"
 	"log"
 	mathrand "math/rand/v2"
 	"os"
@@ -78,11 +80,9 @@ func Run(ctx context.Context, cfg *Config, opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	id := time.Now().UTC().Format("20060102-150405") + "-" + safeName(cfg.Run.Name)
-	dir := filepath.Join(opts.Out, id)
 	wallCtx, cancel := context.WithTimeout(ctx, time.Duration(cfg.Run.Limits.MaxWallMinutes)*time.Minute)
 	defer cancel()
-	r := &run{cfg: cfg, opts: opts, id: id, fingerprint: w.Fingerprint, worldDir: worldDir,
+	r := &run{cfg: cfg, opts: opts, fingerprint: w.Fingerprint, worldDir: worldDir,
 		clock: NewClock(cfg.Run.ClockSpeed), budget: NewBudget(cfg.Run.Limits.BudgetUsd), wallCtx: wallCtx}
 	if opts.NewMind == nil {
 		opts.NewMind = r.newMind()
@@ -108,16 +108,23 @@ func Run(ctx context.Context, cfg *Config, opts Options) (*Result, error) {
 		}
 		groups = append(groups, g)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	dir, err := newRunDir(opts.Out, time.Now().UTC().Format("20060102-150405")+"-"+safeName(cfg.Run.Name))
+	if err != nil {
 		return nil, err
 	}
+	r.id = filepath.Base(dir)
 	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var failures []error
 	for _, g := range groups {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			if err := g.play(wallCtx, filepath.Join(dir, fmt.Sprintf("group-%02d", g.index)), seed); err != nil {
 				log.Printf("group %d: %v", g.index, err)
+				mu.Lock()
+				failures = append(failures, fmt.Errorf("group %d: %w", g.index, err))
+				mu.Unlock()
 				for _, b := range g.bots {
 					if b.Stats.Stopped == "" {
 						b.stop("group failed: " + err.Error())
@@ -131,7 +138,29 @@ func Run(ctx context.Context, cfg *Config, opts Options) (*Result, error) {
 	for _, g := range groups {
 		res.Groups = append(res.Groups, g.bots)
 	}
-	return res, writeReport(r, res)
+	// A failed group still gets its row in the report; the run then reports the failure.
+	return res, errors.Join(append(failures, writeReport(r, res))...)
+}
+
+// newRunDir makes a results folder no other run is using, adding a number
+// when two runs start in the same second.
+func newRunDir(out, name string) (string, error) {
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return "", err
+	}
+	for i := 1; ; i++ {
+		dir := filepath.Join(out, name)
+		if i > 1 {
+			dir = fmt.Sprintf("%s-%d", dir, i)
+		}
+		err := os.Mkdir(dir, 0o755)
+		if err == nil {
+			return dir, nil
+		}
+		if !errors.Is(err, fs.ErrExist) || i == 100 {
+			return "", err
+		}
+	}
 }
 
 // play starts the group's own server, seats every bot and runs them.

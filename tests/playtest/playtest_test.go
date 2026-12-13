@@ -67,6 +67,18 @@ func TestLimitsAreCapped(t *testing.T) {
 	}
 }
 
+func TestRunDirsAreUnique(t *testing.T) {
+	out := t.TempDir()
+	a, err := newRunDir(out, "same")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := newRunDir(out, "same")
+	if err != nil || a == b {
+		t.Fatalf("two runs share %s (%v)", a, err)
+	}
+}
+
 func TestParsePlanEnforcesLimits(t *testing.T) {
 	p, err := parsePlan(`{"goal":"g","want":"w","commands":["look","","north","a","b","c","d"],"interrupt_on":["speech","bogus"],"wait_seconds":9999,"note_kind":"weird","note":"hm","done":false}`)
 	if err != nil {

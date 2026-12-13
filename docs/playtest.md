@@ -35,7 +35,7 @@ Run configs, personas and the price table are text protos with schemas in [`prot
 
 ## Spend
 
-- `limits.budget_usd` caps the whole run. Before each model call the harness reserves the call's worst case (whole prompt uncached, every output token used) and stops a bot once a call would no longer fit. The real cost comes from the usage the API reports, priced from `playtest/prices.textproto`. Keep that table's `checked` date current.
+- `limits.budget_usd` limits the whole run. Before each model call the harness reserves an estimate of the call's worst case (the whole prompt uncached, every output token used) and stops a bot once a call would no longer fit. The prompt size is estimated from its length, generously, but a call can still cost more than its reservation, so treat the limit as close rather than exact. Spend is recorded from the usage the API reports, priced from `playtest/prices.textproto`; keep that table's `checked` date current. A call that fails outright reports no usage and records no cost.
 - Other limits cap turns per bot, game minutes per group, wall minutes per run, prompt size, output tokens and concurrent calls. Every limit has a hard ceiling in `tests/playtest/config.go` that no config can exceed.
 - Prompts are ordered so they cache: the persona and brief first, then history that only grows at the end. History is trimmed by half at a time when it passes `max_context_tokens`, which by default keeps Haiku under its 100K long-prompt price.
 - As a backstop, create the API key in its own Claude Console workspace with a monthly spend limit.

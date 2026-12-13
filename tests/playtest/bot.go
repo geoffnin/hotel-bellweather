@@ -345,8 +345,12 @@ func (b *Bot) logTurn(turn int, read string, plan Plan) {
 			fmt.Fprintf(&b.transcript, " for: %s", strings.Join(plan.InterruptOn, ", "))
 		}
 		b.transcript.WriteString(".\n")
-	} else if len(plan.InterruptOn) > 0 {
-		fmt.Fprintf(&b.transcript, "Interrupt on: %s\n\n", strings.Join(plan.InterruptOn, ", "))
+	} else if len(plan.Commands) > 0 {
+		fmt.Fprintf(&b.transcript, "**Plan:** `%s`", strings.Join(plan.Commands, "`, `"))
+		if len(plan.InterruptOn) > 0 {
+			fmt.Fprintf(&b.transcript, " (interrupt on: %s)", strings.Join(plan.InterruptOn, ", "))
+		}
+		b.transcript.WriteString("\n\n")
 	}
 }
 
@@ -356,8 +360,8 @@ func (b *Bot) interrupt(turn int, t telemetrypb.Trigger, text string, dropped []
 		e.Payload = &telemetrypb.Event_BotInterrupt{BotInterrupt: &telemetrypb.BotInterrupt{
 			Turn: int32(turn), GameMs: b.gameMS(), Trigger: t, Text: text, Dropped: dropped}}
 	})
-	fmt.Fprintf(&b.transcript, "- interrupted by %s (%q), dropped %d command(s)\n",
-		strings.ToLower(strings.TrimPrefix(t.String(), "TRIGGER_")), firstLine(text), len(dropped))
+	fmt.Fprintf(&b.transcript, "- interrupted by %s (%q), dropped `%s`\n",
+		strings.ToLower(strings.TrimPrefix(t.String(), "TRIGGER_")), firstLine(text), strings.Join(dropped, "`, `"))
 }
 
 func firstLine(s string) string {

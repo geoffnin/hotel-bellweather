@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"hotel-bellweather/tests/playtest/playtestpb"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,14 +106,14 @@ func (c *Config) Check() error {
 		if g.Weight == 0 {
 			g.Weight = 1
 		}
-		if g.Weight < 0 {
-			return fmt.Errorf("group weights can't be negative")
+		if !(g.Weight > 0) || math.IsInf(g.Weight, 0) {
+			return fmt.Errorf("group weights must be positive numbers")
 		}
 	}
 	if r.ClockSpeed == 0 {
 		r.ClockSpeed = 1
 	}
-	if r.ClockSpeed < 0 || r.ClockSpeed > MaxClockSpeed {
+	if !(r.ClockSpeed > 0 && r.ClockSpeed <= MaxClockSpeed) {
 		return fmt.Errorf("clock_speed must be above 0 and at most %g", MaxClockSpeed)
 	}
 	if len(c.Personas) == 0 {
@@ -133,7 +134,7 @@ func (c *Config) Check() error {
 		if p.ReadingWpm < 30 || p.ReadingWpm > 2000 {
 			return fmt.Errorf("persona %s: reading_wpm must be 30 to 2000", p.Id)
 		}
-		if p.Patience < 0 || p.Patience > 1 || p.Talkativeness < 0 || p.Talkativeness > 1 {
+		if !(p.Patience >= 0 && p.Patience <= 1 && p.Talkativeness >= 0 && p.Talkativeness <= 1) {
 			return fmt.Errorf("persona %s: patience and talkativeness are 0 to 1", p.Id)
 		}
 		if len(p.Models) == 0 {
@@ -142,6 +143,9 @@ func (c *Config) Check() error {
 		for _, m := range p.Models {
 			if m.Weight == 0 {
 				m.Weight = 1
+			}
+			if !(m.Weight > 0) || math.IsInf(m.Weight, 0) {
+				return fmt.Errorf("persona %s: model weights must be positive numbers", p.Id)
 			}
 			switch m.Provider {
 			case ProviderScript:
@@ -152,8 +156,12 @@ func (c *Config) Check() error {
 				if m.Model == "" {
 					return fmt.Errorf("persona %s: model is required", p.Id)
 				}
-				if c.price(m.Provider, m.Model) == nil {
+				price := c.price(m.Provider, m.Model)
+				if price == nil {
 					return fmt.Errorf("persona %s: no price for %s/%s in the price table", p.Id, m.Provider, m.Model)
+				}
+				if err := checkPrice(price); err != nil {
+					return err
 				}
 			default:
 				return fmt.Errorf("persona %s: unknown provider %q", p.Id, m.Provider)
@@ -187,11 +195,38 @@ func (c *Config) Check() error {
 	if l.BudgetUsd == 0 {
 		l.BudgetUsd = 2
 	}
-	if l.BudgetUsd < 0 || l.BudgetUsd > MaxBudgetUSD {
+	// Written so NaN fails too: a NaN limit would let every reservation through.
+	if !(l.BudgetUsd > 0 && l.BudgetUsd <= MaxBudgetUSD) {
 		return fmt.Errorf("budget_usd must be above 0 and at most %g", MaxBudgetUSD)
 	}
 	if strings.TrimSpace(r.Brief) == "" {
 		return fmt.Errorf("brief is required")
+	}
+	return nil
+}
+
+// checkPrice rejects rates that would let the budget under-count: negative,
+// NaN or infinite. A model must have an input and an output rate.
+func checkPrice(p *playtestpb.ModelPrice) error {
+	check := func(name string, r *playtestpb.Rates) error {
+		for field, v := range map[string]float64{"input": r.GetInput(), "cache_write": r.GetCacheWrite(), "cache_read": r.GetCacheRead(), "output": r.GetOutput()} {
+			if !(v >= 0) || math.IsInf(v, 0) {
+				return fmt.Errorf("price %s/%s: %s.%s must be zero or more", p.Provider, p.Model, name, field)
+			}
+		}
+		return nil
+	}
+	if p.GetRates().GetInput() <= 0 || p.GetRates().GetOutput() <= 0 {
+		return fmt.Errorf("price %s/%s: rates.input and rates.output must be above zero", p.Provider, p.Model)
+	}
+	if err := check("rates", p.GetRates()); err != nil {
+		return err
+	}
+	if p.GetLongPromptTokens() < 0 {
+		return fmt.Errorf("price %s/%s: long_prompt_tokens can't be negative", p.Provider, p.Model)
+	}
+	if p.GetLongRates() != nil {
+		return check("long_rates", p.GetLongRates())
 	}
 	return nil
 }
