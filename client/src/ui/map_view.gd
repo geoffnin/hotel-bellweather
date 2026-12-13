@@ -18,9 +18,27 @@ extends Control
 ##   otherwise. mark: a dot the server sets to point at a room, e.g.
 ##   something special is there or it's where a sound came from; true is red.
 ##   Where you stand is always the amber fill.)
-##   "edges": [[a, b], [a, b, "fade"], [a, b, "locked"]],
+##   "edges": [[a, b], [a, b, "fade"], [a, b, "locked"], [a, b, "named"]],
 ##   "here": id,
+##   "map": "ground",
 ## }
+## A map is one floor, cellar, attic or other world; "floor" is its title.
+## When "map" changes the camera jumps to you on the new map.
+##
+## Compass exits are edges. A named exit to a room on the same map ("climb
+## out the window") is a "named" edge: a dotted line, never a doorway.
+## Exits that leave the map are marks on their room, from the node's
+## "links": [{"kind": "up|down|named|portal", "locked": bool}]:
+## up and down (stairs, ladders, hatches) are small triangles inside the
+## room, a portal is a violet ring and a named exit a small diamond. A
+## locked one is drawn orange. A link's "icon" replaces its default mark.
+##
+## The author can put any icons in a room: "icon" is a name from ICONS
+## ("bed", "skull") or any symbol typed as is ("⚗", "♜"), or a list of
+## them, with an optional "icon_color". They sit inside the box beside any
+## exit marks, cut out of the fill on a filled room. "draw" overrides
+## instead: the room shows exactly those icons and none of the automatic
+## marks ("draw": [] shows nothing).
 
 const VISITED := Color("#efe8d4")
 const REMEMBERED := Color("#77756d")
@@ -30,6 +48,82 @@ const MARK := Color("#e5322d")
 const LOCKED := Color("#d08a4a")
 const EDGE := Color("#c9c4b6")
 const BG := Color("#100e0b")
+const PORTAL := Color("#b89cf5")
+
+## The default icon set: names an author can use instead of typing a symbol.
+const ICONS := {
+	"bed": "🛏", "bell": "🔔", "book": "📖", "candle": "🕯", "clock": "🕰",
+	"coffin": "⚰", "door": "🚪", "eye": "👁", "fire": "🔥", "flag": "🚩",
+	"heart": "♥", "key": "🗝", "ladder": "🪜", "mirror": "🪞", "moon": "🌙",
+	"music": "🎵", "question": "?", "skull": "☠", "star": "★", "sun": "☀",
+	"tree": "🌲", "warning": "⚠", "water": "💧", "web": "🕸",
+}
+## Map symbols: the text font, then symbol and monochrome emoji fonts for
+## whatever it lacks, so any symbol an author picks draws in one color.
+static var icon_font: Font = _icon_font()
+
+
+static func _icon_font() -> Font:
+	# No system fallback: a system color emoji font would ignore the tint.
+	var fonts: Array[Font] = []
+	for path in ["res://fonts/JetBrainsMonoNL-Bold.ttf", "res://fonts/NotoSansSymbols2-Regular.ttf", "res://fonts/NotoEmoji-Regular.ttf"]:
+		var f: FontFile = load(path).duplicate()
+		f.allow_system_fallback = false
+		fonts.append(f)
+	# Bold strokes so small symbols survive in a 20 px box.
+	var emoji := FontVariation.new()
+	emoji.base_font = fonts[2]
+	emoji.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
+	fonts[0].fallbacks = [fonts[1], emoji]
+	return fonts[0]
+
+
+## Icons the server defined on connect, by name: a symbol, or a texture
+## from the world's own SVG. They win over ICONS, so a world can add or
+## redraw icons without a client update.
+static var server_icons := {}
+
+
+## Takes the server's {name: "symbol" | {"svg": "<svg ...>"}}. SVGs become
+## white masks so they tint like any other icon.
+static func set_server_icons(icons: Dictionary) -> void:
+	server_icons = {}
+	for name in icons:
+		var v: Variant = icons[name]
+		if v is Dictionary and v.has("svg"):
+			var img := Image.new()
+			if img.load_svg_from_string(str(v.svg), 1.0) != OK or img.is_empty():
+				continue
+			var side := 64.0 / maxf(img.get_width(), img.get_height())
+			img = Image.new()
+			img.load_svg_from_string(str(v.svg), side)
+			img.convert(Image.FORMAT_RGBA8)
+			for y in img.get_height():
+				for x in img.get_width():
+					img.set_pixel(x, y, Color(1, 1, 1, img.get_pixel(x, y).a))
+			server_icons[name] = ImageTexture.create_from_image(img)
+		elif str(v) != "":
+			server_icons[name] = str(v)
+
+
+## What to draw for an icon: a texture, or a symbol. A name from the
+## server's set or ICONS, else the text itself; an unknown name (a plain
+## word) shows "?" so the author can spot it.
+static func resolve(icon: Variant) -> Variant:
+	var t := str(icon) if icon != null else ""
+	if server_icons.has(t):
+		return server_icons[t]
+	if ICONS.has(t):
+		return ICONS[t]
+	if t.length() > 1 and RegEx.create_from_string("^[A-Za-z_-]+$").search(t) != null:
+		return "?"
+	return t
+
+
+## The symbol to draw for an icon, or "" when it is a texture.
+static func glyph(icon: Variant) -> String:
+	var v: Variant = resolve(icon)
+	return v if v is String else ""
 
 ## Pixels between grid columns and rows. Fixed: the map never zooms to fit.
 var spacing := Vector2(36, 32)
@@ -74,6 +168,8 @@ func _ready() -> void:
 
 
 func set_data(d: Dictionary) -> void:
+	if d.get("map") != data.get("map"):
+		_placed = false  # a different map: start the camera on you
 	data = d
 	_follow(not _placed)
 	queue_redraw()
@@ -143,7 +239,8 @@ func _draw() -> void:
 		if not view.intersects(Rect2(a, Vector2.ZERO).expand(b)):
 			continue
 		var locked: bool = e.size() > 2 and e[2] == "locked"
-		if node_style == "cluster" and (b - a).abs().is_equal_approx(_step() * (b - a).sign().abs()):
+		var named: bool = e.size() > 2 and e[2] == "named"
+		if node_style == "cluster" and not named and (b - a).abs().is_equal_approx(_step() * (b - a).sign().abs()):
 			# Neighbours share a wall; its doorway is the link.
 			if locked:
 				var w := (b - a).normalized()
@@ -154,7 +251,10 @@ func _draw() -> void:
 		var dir := (b - a).normalized()
 		a += offset + dir * r
 		b += offset - dir * r
-		if e.size() > 2 and e[2] == "fade":
+		if named:
+			# A way that isn't a doorway: a window, a chute, a gap in the hedge.
+			draw_dashed_line(a, b, ca.lerp(cb, 0.5), 1.6, 3.0, true, true)
+		elif e.size() > 2 and e[2] == "fade":
 			# A way you know of but haven't followed: it fades out in the middle.
 			var mid := (a + b) / 2.0
 			draw_polyline_colors(PackedVector2Array([a, mid.lerp(a, 0.25), mid, mid.lerp(b, 0.25), b]),
@@ -184,6 +284,9 @@ func _draw() -> void:
 			if fill != null:
 				draw_circle(p, fill_r, fill, true, -1.0, true)
 			draw_arc(p, r, 0, TAU, 32, col, ring, true)
+		var links: Array = n.get("links", [])
+		if not links.is_empty() or n.has("icon") or n.has("draw"):
+			_draw_inside(p, r, col, fill, n, links)
 		var mark: Variant = _color(n.get("mark"), MARK)
 		if mark != null:
 			marks.append([p, mark])
@@ -224,6 +327,144 @@ func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dicti
 		draw_rect(Rect2(p - Vector2(f, f), Vector2(f, f) * 2), fill)
 
 
+## What sits inside a room, left to right: the room's icons, each link's
+## own icon (it replaces that link's default mark), then one default mark
+## per kind for links without one. "draw" replaces all of them. An icon is
+## ["icon", symbol, "room" | "link" | "locked"]; kinds collects the default
+## marks' kinds, true when one of them is locked.
+static func _groups(n: Dictionary, links: Array, kinds: Dictionary) -> Array:
+	var groups := []
+	if n.has("draw"):
+		for i in _list(n.draw):
+			groups.append(["icon", i, "room"])
+		return groups
+	for i in _list(n.get("icon")):
+		groups.append(["icon", i, "room"])
+	for l in links:
+		var kind := str(l.get("kind", "")) if l is Dictionary else str(l)
+		var locked: bool = l is Dictionary and l.get("locked", false)
+		if l is Dictionary and str(l.get("icon", "")) != "":
+			groups.append(["icon", l.icon, "locked" if locked else "link"])
+		else:
+			kinds[kind] = kinds.get(kind, false) or locked
+	if kinds.has("up") or kinds.has("down"):
+		groups.append("stairs")
+	for k in ["portal", "named"]:
+		if kinds.has(k):
+			groups.append(k)
+	return groups
+
+
+## Draws what _groups lists: the author's icon, then marks for exits that
+## leave the map: stairs as a small triangle (up, down, or both stacked), a
+## portal as a violet ring, a named way out as a diamond. On a filled room
+## they are cut out of the fill.
+func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary, links: Array) -> void:
+	var kinds := {}
+	var groups := _groups(n, links, kinds)
+	if groups.is_empty():
+		return
+	var ink: Color = BG if fill != null else col
+	var inner := r - ring - gap  # half-size of the fill square
+	var w := inner * 2.0 / groups.size()
+	var s := minf(inner * 0.62, w * 0.42)
+	for i in groups.size():
+		var at := p + Vector2(-inner + w * (i + 0.5), 0)
+		if groups[i] is Array:
+			var tint: Variant = ink
+			if groups[i][2] == "room":
+				tint = _color(n.get("icon_color"), ink, ink)
+			elif groups[i][2] == "locked":
+				tint = LOCKED
+			# On its own the icon may use the whole inside of the box.
+			var room := (r - ring) * 2.0 if groups.size() == 1 else w
+			_draw_icon(at, groups[i][1], room, tint)
+			continue
+		match groups[i]:
+			"stairs":
+				var both: bool = kinds.has("up") and kinds.has("down")
+				for k in ["up", "down"]:
+					if not kinds.has(k):
+						continue
+					var dir := -1.0 if k == "up" else 1.0
+					var c := at + Vector2(0, dir * s * 0.55) if both else at
+					var h := s * 0.5 if both else s * 0.8
+					var tint: Color = LOCKED if kinds[k] else ink
+					draw_colored_polygon(PackedVector2Array([c + Vector2(0, dir * h), c + Vector2(-s, -dir * h), c + Vector2(s, -dir * h)]), tint)
+			"portal":
+				if fill != null:
+					draw_circle(at, s + 0.8, BG, true, -1.0, true)
+				draw_arc(at, s - 0.7, 0, TAU, 24, LOCKED if kinds.portal else PORTAL, 1.7, true)
+			"named":
+				var q := s * 0.9
+				draw_colored_polygon(PackedVector2Array([at + Vector2(0, -q), at + Vector2(q, 0), at + Vector2(0, q), at + Vector2(-q, 0)]),
+					LOCKED if kinds.named else ink)
+
+
+## One icon or a list of them, without blanks.
+static func _list(v: Variant) -> Array:
+	var a: Array = v if v is Array else ([] if v == null else [v])
+	return a.filter(func(x): return str(x) != "")
+
+
+## An icon centred on `at`: the server's texture, or a symbol.
+func _draw_icon(at: Vector2, icon: Variant, room: float, color: Color) -> void:
+	var v: Variant = resolve(icon)
+	if v is Texture2D:
+		var side := room * 0.85
+		draw_texture_rect(v, Rect2(at - Vector2(side, side) / 2.0, Vector2(side, side)), false, color)
+	else:
+		_draw_glyph(at, str(v), room, color)
+
+
+## A symbol centred on `at`, as large as fits a square `room` pixels wide.
+func _draw_glyph(at: Vector2, text: String, room: float, color: Color) -> void:
+	if text == "":
+		return
+	# Size and centre by the ink, not the font's line box: symbol and emoji
+	# fonts sit their glyphs at different heights in the line.
+	var size := maxi(int(room), 6)
+	var ink := ink_rect(text, size)
+	var big := maxf(ink.size.x, ink.size.y)
+	if big > 0.0 and absf(big - room * 0.9) > 0.5:
+		size = maxi(int(size * room * 0.9 / big), 6)
+		ink = ink_rect(text, size)
+	draw_string(icon_font, (at - ink.get_center()).round(), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+
+
+static var _ink_cache := {}
+
+
+## The drawn shape of text at a size, relative to where draw_string's pen
+## starts on the baseline.
+static func ink_rect(text: String, size: int) -> Rect2:
+	var key := "%s|%d" % [text, size]
+	if _ink_cache.has(key):
+		return _ink_cache[key]
+	var ts := TextServerManager.get_primary_interface()
+	var shaped := ts.create_shaped_text()
+	ts.shaped_text_add_string(shaped, text, icon_font.get_rids(), size)
+	var rect := Rect2()
+	var first := true
+	var pen := 0.0
+	for g in ts.shaped_text_get_glyphs(shaped):
+		var rid: RID = g.font_rid
+		if rid.is_valid():
+			var sz := Vector2i(size, 0)
+			var off: Vector2 = ts.font_get_glyph_offset(rid, sz, g.index)
+			var gs: Vector2 = ts.font_get_glyph_size(rid, sz, g.index)
+			if gs.x > 0 and gs.y > 0:
+				var r := Rect2(Vector2(pen, 0) + g.offset + off, gs)
+				rect = r if first else rect.merge(r)
+				first = false
+		pen += g.advance * g.repeat
+	ts.free_rid(shaped)
+	if first:
+		rect = Rect2(0, -size * 0.7, pen, size * 0.7)
+	_ink_cache[key] = rect
+	return rect
+
+
 ## Grid step: the fixed spacing, or box-to-box in the cluster style.
 func _step() -> Vector2:
 	return Vector2.ONE * (cluster_radius * 2.0 + cluster_gap) if node_style == "cluster" else spacing
@@ -252,6 +493,8 @@ func _doors(nodes: Dictionary) -> Dictionary:
 			out[e[0]] = {}
 		if not out.has(e[1]):
 			out[e[1]] = {}
+		if e.size() > 2 and e[2] == "named":
+			continue  # not a doorway
 		var how: Variant = "locked" if e.size() > 2 and e[2] == "locked" else true
 		out[e[0]][side] = how
 		# A way you know of but haven't followed ("fade") is open only on the

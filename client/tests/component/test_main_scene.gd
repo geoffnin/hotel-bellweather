@@ -243,3 +243,12 @@ func test_world_gets_a_short_room_note_and_look_the_full_one():
 	send("look")
 	assert_string_contains(command_text(), "strangely bare")
 	assert_string_contains(command_text(), "Exits:")
+
+
+func test_a_new_source_drops_the_old_servers_icons():
+	MapView.set_server_icons({"bed": "B"})
+	var fake := FakeServer.new()
+	fake.ambient = false
+	main.use_source(fake)
+	await wait_frames(1)
+	assert_ne(MapView.resolve("bed"), "B")

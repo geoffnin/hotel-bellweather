@@ -113,6 +113,16 @@ Confirmed by the owner before implementation:
 - **Selected:** NPC phrasings sit beside their question and reply in one dialogue file. The loader still matches them with the restricted RiveScript matcher underneath; redirects are gone because a question simply lists more phrasings. Replacing the matcher is a later step.
 - **Selected:** Breaking schema changes are caught in CI by `buf breaking` against main.
 
+## 2026-12-13 — Floors, stairs and portals on the map
+
+- **Pending, placeholder chosen:** Each world-editor map (floor, cellar, attic, mirror world) is its own map in the pane, named in the header ("MIRROR WORLD · Reversed lounge"). The map message carries a `map` id; a new id puts the camera on you.
+- **Pending, placeholder chosen:** Exits that leave the map are marks inside their room from a per-node `links` list: triangles for up and down (stacked when both), a violet ring for a portal, a diamond for a named way out. Cut out of the fill on filled rooms; orange when locked.
+- **Pending, placeholder chosen:** A named exit to a room on the same map is a dotted line (`[a, b, "named"]`), not a doorway. Compass exits are unchanged.
+- **Pending:** Hidden exits and rooms are never sent until revealed. The real server sends no map messages yet.
+- **Pending, placeholder chosen:** Authors can draw any icon in a room: a node's `icon` is a name from a default set or any symbol, with optional `icon_color`; a link's `icon` replaces its default mark. Drawn single-color from bundled Noto Sans Symbols 2 and Noto Emoji (about 3 MB), no system fallback. The world format will need a room (and exit) map icon field.
+- **Pending, placeholder chosen:** Room icons both add and override: `icon` (one or a list) adds beside the automatic marks; `draw` (one, a list, or empty) replaces everything drawn inside the room.
+- **Pending, placeholder chosen:** Worlds can define their own named icons, sent by the server on connect (`{type: "icons"}`) as a symbol or an SVG, so clients don't need updating for new icons. Server names win over built-in ones; unknown names draw `?`.
+
 ## 2026-12-13 — Dialogue matching and its improvement loop
 
 - **Approved:** No AI calls in the live game. AI may help authors at build time (writing examples and replies), with provenance recorded.
