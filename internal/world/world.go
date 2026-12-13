@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -13,66 +12,71 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"google.golang.org/protobuf/encoding/prototext"
+	"google.golang.org/protobuf/proto"
+
+	"hotel-bellweather/internal/world/worldpb"
 )
 
+// The types below are the engine's view of a world. Load builds them from the
+// typed textproto files described by proto/bellweather/world/v1/world.proto.
 type Exit struct {
-	To       string `json:"to"`
-	Sound    bool   `json:"sound"`
-	Requires string `json:"requires,omitempty"`
+	To       string
+	Sound    bool
+	Requires string
 }
 type Addition struct {
-	When string `json:"when"`
-	Text string `json:"text"`
+	When string
+	Text string
 }
 type Room struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	Exits       map[string]Exit `json:"exits"`
-	Additions   []Addition      `json:"additions,omitempty"`
+	Name        string
+	Description string
+	Exits       map[string]Exit
+	Additions   []Addition
 }
 type Effect struct {
-	Room string `json:"room"`
-	Text string `json:"text"`
+	Room string
+	Text string
 }
 type Action struct {
-	Result      string  `json:"result"`
-	Observation string  `json:"observation"`
-	Flag        string  `json:"flag,omitempty"`
-	Repeat      string  `json:"repeat,omitempty"`
-	Effect      *Effect `json:"effect,omitempty"`
+	Result      string
+	Observation string
+	Flag        string
+	Repeat      string
+	Effect      *Effect
 }
 type Item struct {
-	Name        string            `json:"name"`
-	Room        string            `json:"room"`
-	Description string            `json:"description"`
-	Takeable    bool              `json:"takeable,omitempty"`
-	Actions     map[string]Action `json:"actions,omitempty"`
+	Name        string
+	Room        string
+	Description string
+	Takeable    bool
+	Actions     map[string]Action
 }
 type NPC struct {
-	Name     string            `json:"name"`
-	Room     string            `json:"room"`
-	Greeting string            `json:"greeting"`
-	Topics   map[string]string `json:"topics"`
-	Dialogue string            `json:"dialogue,omitempty"`
+	Name     string
+	Room     string
+	Dialogue string
 	dialogue *npcDialogue
 }
 type Area struct {
-	Rooms map[string]Room `json:"rooms"`
-	Items map[string]Item `json:"items,omitempty"`
-	NPCs  map[string]NPC  `json:"npcs,omitempty"`
+	Rooms map[string]Room
+	Items map[string]Item
+	NPCs  map[string]NPC
 }
 type Clock struct {
-	Room string `json:"room"`
-	Near string `json:"near"`
-	Far  string `json:"far"`
+	Room string
+	Near string
+	Far  string
 }
 type Manifest struct {
-	Name    string   `json:"name"`
-	Car     string   `json:"car"`
-	Hotel   string   `json:"hotel"`
-	Entry   string   `json:"entry"`
-	Arrival []string `json:"arrival"`
-	Clock   Clock    `json:"clock"`
+	Name    string
+	Car     string
+	Hotel   string
+	Entry   string
+	Arrival []string
+	Clock   Clock
 }
 type World struct {
 	Manifest
@@ -130,24 +134,49 @@ func Load(directory string) (*World, error) {
 		}
 		return data, nil
 	}
-	read := func(file string, into any) error {
+	digest := sha256.New()
+	read := func(file string, into proto.Message) error {
 		data, err := readFile(file)
 		if err != nil {
 			return err
 		}
-		return decodeWorldFile(file, data, into)
+		if err := decodeWorldFile(file, data, into); err != nil {
+			return err
+		}
+		// The fingerprint covers every file's content in load order.
+		encoded, err := proto.MarshalOptions{Deterministic: true}.Marshal(into)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(digest, "%s\x00%d\x00", file, len(encoded))
+		digest.Write(encoded)
+		return nil
 	}
-	w := &World{}
-	if err := read("world.json", &w.Manifest); err != nil {
+	manifest := &worldpb.World{}
+	if err := read(manifestFile, manifest); err != nil {
 		return nil, err
 	}
-	var car, hotel Area
-	if err := read(w.Car, &car); err != nil {
-		return nil, err
+	w := &World{Manifest: Manifest{
+		Name: manifest.GetName(), Car: manifest.GetCar(), Hotel: manifest.GetHotel(), Entry: manifest.GetEntry(),
+		Clock: Clock{Room: manifest.GetClock().GetRoom(), Near: text(manifest.GetClock().GetNear()), Far: text(manifest.GetClock().GetFar())},
+	}}
+	for _, line := range manifest.GetArrival() {
+		w.Arrival = append(w.Arrival, text(line))
 	}
-	if err := read(w.Hotel, &hotel); err != nil {
-		return nil, err
+	var areas [2]Area
+	for i, file := range []string{w.Car, w.Hotel} {
+		if !filepath.IsLocal(file) {
+			return nil, fmt.Errorf("%s: area files must be relative paths within the world: %q", manifestFile, file)
+		}
+		area := &worldpb.Area{}
+		if err := read(file, area); err != nil {
+			return nil, err
+		}
+		if areas[i], err = convertArea(file, area); err != nil {
+			return nil, err
+		}
 	}
+	car, hotel := areas[0], areas[1]
 	if len(car.Rooms) != 1 || car.Rooms["car"].Name == "" || hotel.Rooms["car"].Name != "" {
 		return nil, fmt.Errorf("car content must define only the car room; hotel cannot redefine it")
 	}
@@ -176,33 +205,81 @@ func Load(directory string) (*World, error) {
 	if err := w.validate(flags); err != nil {
 		return nil, err
 	}
-	sources, err := w.loadDialogue(readFile, flags)
-	if err != nil {
+	if err := w.loadDialogue(read, flags); err != nil {
 		return nil, err
 	}
-	encoded, err := json.Marshal(struct {
-		*World
-		Dialogue map[string]dialogueSource `json:"dialogue,omitempty"`
-	}{w, sources})
-	if err != nil {
-		return nil, err
-	}
-	digest := sha256.Sum256(encoded)
-	w.Fingerprint = hex.EncodeToString(digest[:])
+	w.Fingerprint = hex.EncodeToString(digest.Sum(nil))
 	return w, nil
 }
 
-func decodeWorldFile(file string, data []byte, into any) error {
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
-	if err := d.Decode(into); err != nil {
+// manifestFile is the root file of every world directory.
+const manifestFile = "world.textproto"
+
+// decodeWorldFile parses one textproto file. Its first line must name the
+// file's message type, as the world editor writes it.
+func decodeWorldFile(file string, data []byte, into proto.Message) error {
+	want := "# proto-message: " + string(into.ProtoReflect().Descriptor().FullName())
+	first, _, _ := bytes.Cut(data, []byte("\n"))
+	if got := strings.TrimSpace(string(first)); got != want {
+		return fmt.Errorf("%s: first line must be %q, found %q", file, want, got)
+	}
+	if err := prototext.Unmarshal(data, into); err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
-	var extra any
-	if err := d.Decode(&extra); err != io.EOF {
-		return fmt.Errorf("%s: expected one JSON value", file)
-	}
 	return nil
+}
+
+func text(t *worldpb.Text) string { return t.GetValue() }
+
+func convertArea(file string, in *worldpb.Area) (Area, error) {
+	out := Area{Rooms: map[string]Room{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}
+	for _, r := range in.GetRooms() {
+		if _, dup := out.Rooms[r.GetId()]; dup {
+			return out, fmt.Errorf("%s: duplicate room %s", file, r.GetId())
+		}
+		room := Room{Name: text(r.GetName()), Description: text(r.GetDescription()), Exits: map[string]Exit{}}
+		for _, e := range r.GetExits() {
+			if _, dup := room.Exits[e.GetDirection()]; dup {
+				return out, fmt.Errorf("%s: room %s has two %s exits", file, r.GetId(), e.GetDirection())
+			}
+			room.Exits[e.GetDirection()] = Exit{To: e.GetTo(), Sound: e.GetSound(), Requires: e.GetRequires()}
+		}
+		for _, a := range r.GetAdditions() {
+			room.Additions = append(room.Additions, Addition{When: a.GetWhen(), Text: text(a.GetText())})
+		}
+		out.Rooms[r.GetId()] = room
+	}
+	for _, it := range in.GetItems() {
+		if _, dup := out.Items[it.GetId()]; dup {
+			return out, fmt.Errorf("%s: duplicate item %s", file, it.GetId())
+		}
+		item := Item{Name: text(it.GetName()), Room: it.GetRoom(), Description: text(it.GetDescription()), Takeable: it.GetTakeable()}
+		for _, a := range it.GetActions() {
+			verb := map[worldpb.Verb]string{worldpb.Verb_VERB_OPEN: "open", worldpb.Verb_VERB_USE: "use"}[a.GetVerb()]
+			if verb == "" {
+				return out, fmt.Errorf("%s: item %s has an action without a verb", file, it.GetId())
+			}
+			if item.Actions == nil {
+				item.Actions = map[string]Action{}
+			}
+			if _, dup := item.Actions[verb]; dup {
+				return out, fmt.Errorf("%s: item %s has two %s actions", file, it.GetId(), verb)
+			}
+			action := Action{Result: text(a.GetResult()), Observation: text(a.GetObservation()), Flag: a.GetFlag(), Repeat: text(a.GetRepeat())}
+			if e := a.GetEffect(); e != nil {
+				action.Effect = &Effect{Room: e.GetRoom(), Text: text(e.GetText())}
+			}
+			item.Actions[verb] = action
+		}
+		out.Items[it.GetId()] = item
+	}
+	for _, n := range in.GetNpcs() {
+		if _, dup := out.NPCs[n.GetId()]; dup {
+			return out, fmt.Errorf("%s: duplicate npc %s", file, n.GetId())
+		}
+		out.NPCs[n.GetId()] = NPC{Name: text(n.GetName()), Room: n.GetRoom(), Dialogue: n.GetDialogue()}
+	}
+	return out, nil
 }
 
 func (w *World) validate(flags map[string]bool) error {
@@ -258,22 +335,8 @@ func (w *World) validate(flags map[string]bool) error {
 		if !identifier.MatchString(id) || w.Rooms[npc.Room].Name == "" || strings.TrimSpace(npc.Name) == "" {
 			return fmt.Errorf("invalid npc %s", id)
 		}
-		if npc.Dialogue != "" {
-			if !filepath.IsLocal(npc.Dialogue) {
-				return fmt.Errorf("npc %s: dialogue must be a relative directory within the world: %s", id, npc.Dialogue)
-			}
-			if npc.Greeting != "" || npc.Topics != nil {
-				return fmt.Errorf("npc %s mixes a dialogue directory with inline dialogue", id)
-			}
-			continue
-		}
-		if npc.Greeting == "" || len(npc.Topics) == 0 {
-			return fmt.Errorf("invalid inline dialogue for npc %s", id)
-		}
-		for topic, text := range npc.Topics {
-			if !identifier.MatchString(topic) || text == "" {
-				return fmt.Errorf("invalid topic %s/%s", id, topic)
-			}
+		if !filepath.IsLocal(npc.Dialogue) {
+			return fmt.Errorf("npc %s: dialogue must be a relative file within the world: %q", id, npc.Dialogue)
 		}
 	}
 	return nil

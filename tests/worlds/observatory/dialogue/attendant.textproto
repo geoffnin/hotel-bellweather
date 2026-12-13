@@ -1,0 +1,20 @@
+# proto-message: bellweather.world.v1.Dialogue
+
+greeting: {
+  value: "TEST ATTENDANT: ask about the lens."
+}
+fallback: {
+  value: "TEST ATTENDANT FALLBACK: ask about the lens."
+}
+questions: {
+  id: "lens"
+  phrasings: {
+    value: "where is the lens stored"
+  }
+  phrasings: {
+    value: "where is the lens"
+  }
+  reply: {
+    value: "TEST ATTENDANT CLUE: the lens was last seen during the shuttle inspection."
+  }
+}
