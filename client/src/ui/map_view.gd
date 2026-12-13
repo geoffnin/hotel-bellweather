@@ -33,10 +33,12 @@ extends Control
 ## room, a portal is a violet ring and a named exit a small diamond. A
 ## locked one is drawn orange. A link's "icon" replaces its default mark.
 ##
-## The author can put any icon in a room: "icon" is a name from ICONS
-## ("bed", "skull") or any symbol typed as is ("⚗", "☾"), with an optional
-## "icon_color". It sits inside the box beside any exit marks, cut out of
-## the fill on a filled room.
+## The author can put any icons in a room: "icon" is a name from ICONS
+## ("bed", "skull") or any symbol typed as is ("⚗", "♜"), or a list of
+## them, with an optional "icon_color". They sit inside the box beside any
+## exit marks, cut out of the fill on a filled room. "draw" overrides
+## instead: the room shows exactly those icons and none of the automatic
+## marks ("draw": [] shows nothing).
 
 const VISITED := Color("#efe8d4")
 const REMEMBERED := Color("#77756d")
@@ -241,7 +243,7 @@ func _draw() -> void:
 				draw_circle(p, fill_r, fill, true, -1.0, true)
 			draw_arc(p, r, 0, TAU, 32, col, ring, true)
 		var links: Array = n.get("links", [])
-		if not links.is_empty() or n.get("icon", "") != "":
+		if not links.is_empty() or n.has("icon") or n.has("draw"):
 			_draw_inside(p, r, col, fill, n, links)
 		var mark: Variant = _color(n.get("mark"), MARK)
 		if mark != null:
@@ -296,14 +298,19 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 		kinds[kind] = kinds.get(kind, false) or locked
 		if l is Dictionary and str(l.get("icon", "")) != "":
 			icons[kind] = l.icon
+	# Each group is a mark or ["icon", symbol]. "draw" replaces them all.
 	var groups := []
-	if str(n.get("icon", "")) != "":
-		groups.append("icon")
-	if kinds.has("up") or kinds.has("down"):
-		groups.append("stairs")
-	for k in ["portal", "named"]:
-		if kinds.has(k):
-			groups.append(k)
+	if n.has("draw"):
+		for i in _list(n.draw):
+			groups.append(["icon", i])
+	else:
+		for i in _list(n.get("icon")):
+			groups.append(["icon", i])
+		if kinds.has("up") or kinds.has("down"):
+			groups.append("stairs")
+		for k in ["portal", "named"]:
+			if kinds.has(k):
+				groups.append(k)
 	if groups.is_empty():
 		return
 	var ink: Color = BG if fill != null else col
@@ -312,13 +319,13 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 	var s := minf(inner * 0.62, w * 0.42)
 	for i in groups.size():
 		var at := p + Vector2(-inner + w * (i + 0.5), 0)
-		var g: String = groups[i]
-		if g == "icon":
+		if groups[i] is Array:
 			var tint: Variant = _color(n.get("icon_color"), ink)
 			# On its own the icon may use the whole inside of the box.
 			var room := (r - ring) * 2.0 if groups.size() == 1 else w
-			_draw_glyph(at, glyph(n.icon), room, ink if tint == null else tint)
+			_draw_glyph(at, glyph(groups[i][1]), room, ink if tint == null else tint)
 			continue
+		var g: String = groups[i]
 		# An author's icon on a link replaces its default mark.
 		var own: Array = (["up", "down"] if g == "stairs" else [g]).filter(func(k): return icons.has(k))
 		if not own.is_empty():
@@ -343,6 +350,12 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 				var q := s * 0.9
 				draw_colored_polygon(PackedVector2Array([at + Vector2(0, -q), at + Vector2(q, 0), at + Vector2(0, q), at + Vector2(-q, 0)]),
 					LOCKED if kinds.named else ink)
+
+
+## One icon or a list of them, without blanks.
+static func _list(v: Variant) -> Array:
+	var a: Array = v if v is Array else ([] if v == null else [v])
+	return a.filter(func(x): return str(x) != "")
 
 
 ## A symbol centred on `at`, as large as fits a square `room` pixels wide.

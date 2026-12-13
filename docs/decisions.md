@@ -120,3 +120,4 @@ Confirmed by the owner before implementation:
 - **Pending, placeholder chosen:** A named exit to a room on the same map is a dotted line (`[a, b, "named"]`), not a doorway. Compass exits are unchanged.
 - **Pending:** Hidden exits and rooms are never sent until revealed. The real server sends no map messages yet.
 - **Pending, placeholder chosen:** Authors can draw any icon in a room: a node's `icon` is a name from a default set or any symbol, with optional `icon_color`; a link's `icon` replaces its default mark. Drawn single-color from bundled Noto Sans Symbols 2 and Noto Emoji (about 3 MB), no system fallback. The world format will need a room (and exit) map icon field.
+- **Pending, placeholder chosen:** Room icons both add and override: `icon` (one or a list) adds beside the automatic marks; `draw` (one, a list, or empty) replaces everything drawn inside the room.

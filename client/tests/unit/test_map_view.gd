@@ -151,3 +151,20 @@ func test_rooms_with_icons_draw():
 	map.queue_redraw()
 	await wait_frames(2)
 	assert_eq(map.drawn_nodes, 3)
+
+
+func test_icons_can_be_a_list_and_draw_overrides():
+	assert_eq(MapView._list(["key", "", "skull"]), ["key", "skull"])
+	assert_eq(MapView._list("bed"), ["bed"])
+	assert_eq(MapView._list(null), [])
+	var d := corridor(3, 1)
+	d.nodes.r0.icon = ["key", "skull"]
+	d.nodes.r0.links = [{"kind": "down"}]
+	d.nodes.r1.draw = "ladder"
+	d.nodes.r1.links = [{"kind": "up"}, {"kind": "portal"}]
+	d.nodes.r2.draw = []
+	d.nodes.r2.links = [{"kind": "up"}]
+	map.set_data(d)
+	map.queue_redraw()
+	await wait_frames(2)
+	assert_eq(map.drawn_nodes, 3)

@@ -461,6 +461,10 @@ func _node(k: String) -> Dictionary:
 	if k == "mirror_hall":
 		n.icon_color = "#b89cf5"
 	if k == "vault" and _visited.has(k):
+		n.icon = ["key"]  # a list: the key beside the hatch mark
+	if k == "hallway" and _visited.has(k):
+		n.draw = "ladder"  # the author's override: a ladder instead of the stairs mark
+	if k == "vault" and _visited.has(k):
 		n.fill = "#d9534f"  # a server-chosen fill: the vault is trouble
 	return n
 
