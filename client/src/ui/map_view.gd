@@ -31,7 +31,12 @@ extends Control
 ## "links": [{"kind": "up|down|named|portal", "locked": bool}]:
 ## up and down (stairs, ladders, hatches) are small triangles inside the
 ## room, a portal is a violet ring and a named exit a small diamond. A
-## locked one is drawn orange.
+## locked one is drawn orange. A link's "icon" replaces its default mark.
+##
+## The author can put any icon in a room: "icon" is a name from ICONS
+## ("bed", "skull") or any symbol typed as is ("⚗", "☾"), with an optional
+## "icon_color". It sits inside the box beside any exit marks, cut out of
+## the fill on a filled room.
 
 const VISITED := Color("#efe8d4")
 const REMEMBERED := Color("#77756d")
@@ -42,6 +47,39 @@ const LOCKED := Color("#d08a4a")
 const EDGE := Color("#c9c4b6")
 const BG := Color("#100e0b")
 const PORTAL := Color("#b89cf5")
+
+## The default icon set: names an author can use instead of typing a symbol.
+const ICONS := {
+	"bed": "🛏", "bell": "🔔", "book": "📖", "candle": "🕯", "clock": "🕰",
+	"coffin": "⚰", "door": "🚪", "eye": "👁", "fire": "🔥", "flag": "🚩",
+	"heart": "♥", "key": "🗝", "ladder": "🪜", "mirror": "🪞", "moon": "🌙",
+	"music": "🎵", "question": "?", "skull": "☠", "star": "★", "sun": "☀",
+	"tree": "🌲", "warning": "⚠", "water": "💧", "web": "🕸",
+}
+## Map symbols: the text font, then symbol and monochrome emoji fonts for
+## whatever it lacks, so any symbol an author picks draws in one color.
+static var icon_font: Font = _icon_font()
+
+
+static func _icon_font() -> Font:
+	# No system fallback: a system color emoji font would ignore the tint.
+	var fonts: Array[Font] = []
+	for path in ["res://fonts/JetBrainsMonoNL-Bold.ttf", "res://fonts/NotoSansSymbols2-Regular.ttf", "res://fonts/NotoEmoji-Regular.ttf"]:
+		var f: FontFile = load(path).duplicate()
+		f.allow_system_fallback = false
+		fonts.append(f)
+	# Bold strokes so small symbols survive in a 20 px box.
+	var emoji := FontVariation.new()
+	emoji.base_font = fonts[2]
+	emoji.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
+	fonts[0].fallbacks = [fonts[1], emoji]
+	return fonts[0]
+
+
+## The symbol to draw for an icon: a name from ICONS, or the text itself.
+static func glyph(icon: Variant) -> String:
+	var t := str(icon) if icon != null else ""
+	return ICONS.get(t, t)
 
 ## Pixels between grid columns and rows. Fixed: the map never zooms to fit.
 var spacing := Vector2(36, 32)
@@ -203,8 +241,8 @@ func _draw() -> void:
 				draw_circle(p, fill_r, fill, true, -1.0, true)
 			draw_arc(p, r, 0, TAU, 32, col, ring, true)
 		var links: Array = n.get("links", [])
-		if not links.is_empty():
-			_draw_links(p, r, col, fill, links)
+		if not links.is_empty() or n.get("icon", "") != "":
+			_draw_inside(p, r, col, fill, n, links)
 		var mark: Variant = _color(n.get("mark"), MARK)
 		if mark != null:
 			marks.append([p, mark])
@@ -245,16 +283,22 @@ func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dicti
 		draw_rect(Rect2(p - Vector2(f, f), Vector2(f, f) * 2), fill)
 
 
-## Marks for exits that leave the map, inside the room: stairs as a small
-## triangle (up, down, or both stacked), a portal as a violet ring, a named
-## way out as a diamond. On a filled room they are cut out of the fill.
-func _draw_links(p: Vector2, r: float, col: Color, fill: Variant, links: Array) -> void:
+## What sits inside a room: the author's icon, then marks for exits that
+## leave the map: stairs as a small triangle (up, down, or both stacked), a
+## portal as a violet ring, a named way out as a diamond. On a filled room
+## they are cut out of the fill.
+func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary, links: Array) -> void:
 	var kinds := {}
+	var icons := {}
 	for l in links:
 		var kind := str(l.get("kind", "")) if l is Dictionary else str(l)
 		var locked: bool = l is Dictionary and l.get("locked", false)
 		kinds[kind] = kinds.get(kind, false) or locked
+		if l is Dictionary and str(l.get("icon", "")) != "":
+			icons[kind] = l.icon
 	var groups := []
+	if str(n.get("icon", "")) != "":
+		groups.append("icon")
 	if kinds.has("up") or kinds.has("down"):
 		groups.append("stairs")
 	for k in ["portal", "named"]:
@@ -268,7 +312,19 @@ func _draw_links(p: Vector2, r: float, col: Color, fill: Variant, links: Array) 
 	var s := minf(inner * 0.62, w * 0.42)
 	for i in groups.size():
 		var at := p + Vector2(-inner + w * (i + 0.5), 0)
-		match groups[i]:
+		var g: String = groups[i]
+		if g == "icon":
+			var tint: Variant = _color(n.get("icon_color"), ink)
+			# On its own the icon may use the whole inside of the box.
+			var room := (r - ring) * 2.0 if groups.size() == 1 else w
+			_draw_glyph(at, glyph(n.icon), room, ink if tint == null else tint)
+			continue
+		# An author's icon on a link replaces its default mark.
+		var own: Array = (["up", "down"] if g == "stairs" else [g]).filter(func(k): return icons.has(k))
+		if not own.is_empty():
+			_draw_glyph(at, glyph(icons[own[0]]), w, LOCKED if kinds[own[0]] else ink)
+			continue
+		match g:
 			"stairs":
 				var both: bool = kinds.has("up") and kinds.has("down")
 				for k in ["up", "down"]:
@@ -287,6 +343,19 @@ func _draw_links(p: Vector2, r: float, col: Color, fill: Variant, links: Array) 
 				var q := s * 0.9
 				draw_colored_polygon(PackedVector2Array([at + Vector2(0, -q), at + Vector2(q, 0), at + Vector2(0, q), at + Vector2(-q, 0)]),
 					LOCKED if kinds.named else ink)
+
+
+## A symbol centred on `at`, as large as fits a square `room` pixels wide.
+func _draw_glyph(at: Vector2, text: String, room: float, color: Color) -> void:
+	if text == "":
+		return
+	var size := maxi(int(room * 0.95), 6)
+	var sz := icon_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
+	if sz.x > room:
+		size = maxi(int(size * room / sz.x), 6)
+		sz = icon_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
+	var base := at.y + (icon_font.get_ascent(size) - icon_font.get_descent(size)) / 2.0
+	draw_string(icon_font, Vector2(at.x - sz.x / 2.0, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 
 ## Grid step: the fixed spacing, or box-to-box in the cluster style.

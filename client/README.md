@@ -72,6 +72,16 @@ the garden and a mirror (`go through the mirror`) to the mirror world.
 
 ![Stairs, a hatch, a portal and a window on the ground floor](docs/screenshots/20-ground-floor-marks.png)
 
+Authors can put any icon in a room: `"icon"` on a node is a name from the
+default set in `MapView.ICONS` (`bed`, `skull`, `key`, `tree`...) or any
+symbol typed as is (`"♜"`, `"⚗"`), with an optional `"icon_color"`. A link
+can carry its own `"icon"` too, replacing the default stairs or portal mark.
+Icons draw in one color from the bundled Noto Sans Symbols 2 and Noto Emoji
+fonts (OFL, `fonts/Noto-OFL.txt`), never from system color emoji. Solid
+symbols read best at map size; detailed emoji get muddy in a 20 px box.
+
+![Author icons: tree, fire, alembic, rook, bed](docs/screenshots/27-icons-zoom.png)
+
 The fake server knows `look`, `examine`, `open`, `take`, `use`, the four
 directions, `up`, `down`, named ways, `talk clerk`, `say`, `shout` and `help`, plus `chime`. It also
 sends timed scenery, chimes, and another player, Maya. Ring the bell in the

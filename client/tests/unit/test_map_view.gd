@@ -121,3 +121,33 @@ func test_rooms_with_ways_off_the_map_draw():
 	map.queue_redraw()
 	await wait_frames(2)
 	assert_eq(map.drawn_nodes, 3)
+
+
+func test_icons_are_a_name_from_the_set_or_any_symbol():
+	assert_eq(MapView.glyph("bed"), MapView.ICONS.bed)
+	assert_eq(MapView.glyph("⚗"), "⚗", "a typed symbol is drawn as is")
+	assert_eq(MapView.glyph(null), "")
+
+
+func test_every_default_icon_has_a_glyph_in_the_bundled_fonts():
+	for k in MapView.ICONS:
+		var g: String = MapView.ICONS[k]
+		var f := MapView.icon_font
+		var ok := false
+		for font in [f] + Array(f.fallbacks):
+			if font.has_char(g.unicode_at(0)):
+				ok = true
+		assert_true(ok, "%s (%s) has a glyph" % [k, g])
+
+
+func test_rooms_with_icons_draw():
+	var d := corridor(3, 1)
+	d.nodes.r0.icon = "skull"
+	d.nodes.r1.icon = "♜"
+	d.nodes.r1.icon_color = "#b89cf5"
+	d.nodes.r2.icon = "bed"
+	d.nodes.r2.links = [{"kind": "down", "icon": "ladder"}]
+	map.set_data(d)
+	map.queue_redraw()
+	await wait_frames(2)
+	assert_eq(map.drawn_nodes, 3)

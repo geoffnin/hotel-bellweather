@@ -119,3 +119,4 @@ Confirmed by the owner before implementation:
 - **Pending, placeholder chosen:** Exits that leave the map are marks inside their room from a per-node `links` list: triangles for up and down (stacked when both), a violet ring for a portal, a diamond for a named way out. Cut out of the fill on filled rooms; orange when locked.
 - **Pending, placeholder chosen:** A named exit to a room on the same map is a dotted line (`[a, b, "named"]`), not a doorway. Compass exits are unchanged.
 - **Pending:** Hidden exits and rooms are never sent until revealed. The real server sends no map messages yet.
+- **Pending, placeholder chosen:** Authors can draw any icon in a room: a node's `icon` is a name from a default set or any symbol, with optional `icon_color`; a link's `icon` replaces its default mark. Drawn single-color from bundled Noto Sans Symbols 2 and Noto Emoji (about 3 MB), no system fallback. The world format will need a room (and exit) map icon field.

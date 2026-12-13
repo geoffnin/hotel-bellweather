@@ -224,3 +224,26 @@ func floors(fake: FakeServer) -> void:
 		await wait(0.3)
 	await wait(0.4)
 	await shot("22-first-floor")
+
+
+## Author-picked icons in rooms, beside the exit marks.
+func icons(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	fake.latency_ms = 0
+	await wait(0.5)
+	for cmd in ["east", "down", "up", "west", "north", "north", "use brass key", "east", "west", "climb out the window", "in the window"]:
+		await type_line(cmd)
+		await wait(0.2)
+	await wait(0.4)
+	await shot("24-icons-ground")
+	for cmd in ["mirror", "west"]:
+		await type_line(cmd)
+		await wait(0.2)
+	await wait(0.4)
+	await shot("25-icons-mirror")
+	for cmd in ["east", "mirror", "south", "up", "east"]:
+		await type_line(cmd)
+		await wait(0.2)
+	await wait(0.4)
+	await shot("26-icons-first")

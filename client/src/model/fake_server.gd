@@ -39,6 +39,8 @@ const MAPS := {"ground": "GROUND FLOOR", "first": "FIRST FLOOR", "cellar": "CELL
 const MAP_OF := {"landing": "first", "room6": "first", "cellar": "cellar", "mirror_lounge": "mirror", "mirror_hall": "mirror"}
 const COMPASS := ["north", "south", "east", "west"]
 const PORTALS := ["through the mirror"]
+## Author-picked map icons: a name from the default set or any symbol.
+const ICON := {"garden": "tree", "room6": "bed", "cellar": "skull", "mirror_hall": "♜", "staff": "⚗", "lounge": "fire"}
 const USABLE := ["reception bell", "brass key"]
 
 const SHEETS := [
@@ -454,6 +456,10 @@ func _node(k: String) -> Dictionary:
 	if k == "foyer":
 		st = "special"
 	var n := {"at": _at(k), "state": st, "name": _def(k).name}
+	if ICON.has(k) and _visited.has(k):
+		n.icon = ICON[k]
+	if k == "mirror_hall":
+		n.icon_color = "#b89cf5"
 	if k == "vault" and _visited.has(k):
 		n.fill = "#d9534f"  # a server-chosen fill: the vault is trouble
 	return n
