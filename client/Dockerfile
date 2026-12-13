@@ -75,11 +75,14 @@ ARG CLIENT_VERSION=0.0.0
 # the packs are what clients download to update in place (see
 # docs/client-updates.md). Fonts get their own pack because they rarely
 # change and are most of the size.
-RUN sed -i "s/^config\/version=.*/config\/version=\"${CLIENT_VERSION}\"/" project.godot && \
-    grep -q "config/version=\"${CLIENT_VERSION}\"" project.godot && \
-    mkdir -p /release/linux && \
-    godot --headless --export-release Linux /release/linux/hotel-bellweather.x86_64 && \
+# Fonts are exported before the build number goes in: every pack carries the
+# project settings, and a fonts pack that differed only by build number would
+# be downloaded again on every release.
+RUN mkdir -p /release/linux && \
     godot --headless --export-pack "Update fonts pack" /release/fonts.pck && \
+    sed -i "s/^config\/version=.*/config\/version=\"${CLIENT_VERSION}\"/" project.godot && \
+    grep -q "config/version=\"${CLIENT_VERSION}\"" project.godot && \
+    godot --headless --export-release Linux /release/linux/hotel-bellweather.x86_64 && \
     godot --headless --export-pack "Update app pack" /release/app.pck && \
     test -s /release/fonts.pck && test -s /release/app.pck && \
     /release/linux/hotel-bellweather.x86_64 --headless --quit-after 10 -- --no-update | tee /tmp/run.log && \

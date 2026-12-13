@@ -85,11 +85,11 @@ func TestSignVerifies(t *testing.T) {
 }
 
 func TestReadNotes(t *testing.T) {
-	notes, err := ReadNotes(strings.NewReader("- Inventory panel\n\n* Lift calls  \nFaster map\n"))
+	notes, err := ReadNotes(strings.NewReader("- Inventory panel\n\n* Lift calls  \nFaster map\n-5% load time\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(notes, "|") != "Inventory panel|Lift calls|Faster map" {
+	if strings.Join(notes, "|") != "Inventory panel|Lift calls|Faster map|-5% load time" {
 		t.Fatalf("notes = %q", notes)
 	}
 }

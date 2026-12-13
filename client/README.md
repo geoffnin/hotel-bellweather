@@ -25,7 +25,9 @@ network transport is the next piece of work: it plugs in as another
 
 The client updates itself: on start it checks for a newer release, downloads
 just the changed files (usually about 130 KB), checks their signature and
-restarts into them. Only an engine upgrade needs a new download. Updates are
+restarts into them. A new download is only needed for an engine upgrade, a
+change to the frozen updater in `boot/`, or a project setting that applies at
+start (such as a new autoload or the window defaults). Updates are
 off in the editor and until `boot/update_key.pub` exists. See
 [docs/client-updates.md](../docs/client-updates.md) for how it works and how
 to release.

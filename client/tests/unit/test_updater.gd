@@ -31,12 +31,30 @@ func _clear(path: String) -> void:
 	DirAccess.remove_absolute(path)
 
 
-## Writes a pack-like file and returns its Pack entry.
-func _pack(name: String, body := "pack") -> Dictionary:
+## Writes a real resource pack holding one small text file and returns its
+## Pack entry.
+func _pack(name: String) -> Dictionary:
 	DirAccess.make_dir_recursive_absolute(up.packs_dir())
+	var src := DIR.path_join("marker.txt")
+	FileAccess.open(src, FileAccess.WRITE).store_string(name)
 	var path: String = up.packs_dir().path_join(name)
-	FileAccess.open(path, FileAccess.WRITE).store_string(body)
-	return {"file": name, "sha256": FileAccess.get_sha256(path), "size": body.length()}
+	var packer := PCKPacker.new()
+	packer.pck_start(path)
+	packer.add_file("res://tests/_pack_marker_%s.txt" % name.get_basename(), src)
+	packer.flush()
+	return _entry(name)
+
+
+## Writes a file that isn't a pack (but has the right hash).
+func _not_a_pack(name: String) -> Dictionary:
+	DirAccess.make_dir_recursive_absolute(up.packs_dir())
+	FileAccess.open(up.packs_dir().path_join(name), FileAccess.WRITE).store_string("not a pack")
+	return _entry(name)
+
+
+func _entry(name: String) -> Dictionary:
+	var path: String = up.packs_dir().path_join(name)
+	return {"file": name, "sha256": FileAccess.get_sha256(path), "size": FileAccess.get_file_as_bytes(path).size()}
 
 
 func _install(build: String, packs: Array, engine := "") -> Dictionary:
@@ -59,12 +77,28 @@ func test_nothing_installed_runs_built_in():
 	assert_eq(up.start(st), "")
 
 
-func test_newer_build_counts_an_unconfirmed_start():
-	# Not a real pack, so load_resource_pack fails, but the choice is made.
+func test_newer_build_loads_and_counts_an_unconfirmed_start():
 	var st := {"current": _install("0.4.1", [_pack("app.pck")]), "confirmed": false}
 	assert_eq(up.start(st), "0.4.1")
+	assert_eq(up.build(), "0.4.1")
 	assert_eq(st.unconfirmed_starts, 1)
+	assert_true(FileAccess.file_exists("res://tests/_pack_marker_app.txt"), "pack content is in res://")
+
+
+func test_pack_that_fails_to_load_restarts_and_then_falls_back():
+	var good := _install("0.4.1", [_pack("good.pck")])
+	var st := {"current": _install("0.4.2", [_not_a_pack("bad.pck")]), "previous": good, "confirmed": true}
+	assert_eq(up.start(st), "")
+	assert_eq(up.loaded_build, "")
+	assert_true(up.restart_needed)
 	assert_push_error_count(1)
+	# The next start goes back to 0.4.1 and remembers 0.4.2 was rejected.
+	var next: Node = UpdaterScript.new()
+	next.dir = DIR
+	next.base_build = "0.4.0"
+	add_child_autofree(next)
+	assert_eq(next.start(st), "0.4.1")
+	assert_eq(st.rejected_build, "0.4.2")
 
 
 func test_falls_back_after_two_failed_starts():
@@ -75,7 +109,7 @@ func test_falls_back_after_two_failed_starts():
 	assert_eq(st.current, good)
 	assert_false(st.has("previous"))
 	assert_true(st.confirmed)
-	assert_push_error_count(1)
+	assert_eq(st.rejected_build, "0.4.2")
 
 
 func test_falls_back_to_built_in_when_no_previous():
@@ -126,10 +160,11 @@ func test_install_over_unconfirmed_build_keeps_older_fallback():
 
 
 func test_state_file_is_text_format():
-	up.write_state({"current": _install("0.4.1", [_pack("a.pck")]), "confirmed": true})
+	up.write_state({"current": _install("0.4.1", [_pack("a.pck")]), "confirmed": true, "rejected_build": "0.4.2"})
 	var text := FileAccess.get_file_as_string(up.state_path())
 	assert_string_contains(text, "proto-message: bellweather.client.v1.InstallState")
 	assert_string_contains(text, 'build: "0.4.1"')
+	assert_eq(up.read_state().rejected_build, "0.4.2")
 
 
 func test_verify_signature():

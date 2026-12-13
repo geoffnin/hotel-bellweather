@@ -29,6 +29,9 @@ var loaded_build := ""
 var disabled_reason := ""
 ## The install state as read at start (see InstallState in updates.proto).
 var state := {}
+## True when a pack failed to load at start: the process restarts in _ready
+## (some packs may already be in) and the next start falls back.
+var restart_needed := false
 ## The public key update manifests are signed with; null when this build has
 ## none, which turns updates off.
 var key: CryptoKey
@@ -51,12 +54,27 @@ func _init() -> void:
 	write_state(state)
 
 
+func _ready() -> void:
+	if restart_needed:
+		var args := OS.get_cmdline_args()
+		if not OS.get_cmdline_user_args().is_empty():
+			args += PackedStringArray(["--"]) + OS.get_cmdline_user_args()
+		OS.set_restart_on_exit(true, args)
+		get_tree().quit()
+
+
 func packs_dir() -> String:
 	return dir.path_join("packs")
 
 
 func state_path() -> String:
 	return dir.path_join("state.textproto")
+
+
+## A build that was rolled back, so the update screen doesn't install it
+## again; "" when none. A newer build than this one still installs.
+func rejected_build() -> String:
+	return str(state.get("rejected_build", ""))
 
 
 ## The build running now.
@@ -95,6 +113,7 @@ func start(st: Dictionary) -> String:
 	if not st.get("confirmed", false):
 		if int(st.get("unconfirmed_starts", 0)) >= MAX_UNCONFIRMED_STARTS:
 			push_warning("Update %s never started; going back" % st.current.get("build", "?"))
+			st.rejected_build = st.current.get("build", "")
 			st.current = st.get("previous")
 			st.erase("previous")
 			st.confirmed = true
@@ -115,7 +134,13 @@ func start(st: Dictionary) -> String:
 			return ""
 	for p in cur.packs:
 		if not ProjectSettings.load_resource_pack(packs_dir().path_join(p.file), true):
+			# Earlier packs may already be in, so this process can't go on
+			# as either build: restart, and fall back on the next start.
 			push_error("Could not load update pack %s" % p.file)
+			st.confirmed = false
+			st.unconfirmed_starts = MAX_UNCONFIRMED_STARTS
+			restart_needed = true
+			return ""
 	loaded_build = cur.build
 	print("Hotel Bellweather update %s loaded" % loaded_build)
 	return loaded_build
@@ -187,7 +212,7 @@ func write_state(st: Dictionary) -> void:
 		return
 	f.store_string("# proto-file: proto/bellweather/client/v1/updates.proto\n# proto-message: bellweather.client.v1.InstallState\n\n")
 	var out := {}
-	for key in ["current", "previous", "confirmed", "unconfirmed_starts"]:
+	for key in ["current", "previous", "confirmed", "unconfirmed_starts", "rejected_build"]:
 		if st.has(key):
 			out[key] = st[key]
 	f.store_string(TextProto.write(out))

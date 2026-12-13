@@ -21,7 +21,7 @@ func main() {
 	engine := flag.String("engine", "", "Godot version the packs were exported with (required)")
 	notesPath := flag.String("notes", "", "File of release notes, one per line")
 	out := flag.String("out", "dist", "Directory to write the packs, manifest and signature to")
-	unsigned := flag.Bool("unsigned", false, "Write no signature, even without a key (for local tests)")
+	unsigned := flag.Bool("unsigned", false, "Write no signature, even if a key is set (for local tests)")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: client-release -build B -engine E [flags] <pack>... (in load order)")
 		flag.PrintDefaults()
@@ -63,7 +63,7 @@ func main() {
 		log.Fatal(err)
 	}
 	fmt.Println("wrote", manifest)
-	if keyPEM == "" {
+	if keyPEM == "" || *unsigned {
 		return
 	}
 	key, err := clientupdate.LoadKey([]byte(keyPEM))

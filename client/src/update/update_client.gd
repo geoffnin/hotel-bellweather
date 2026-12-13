@@ -60,8 +60,12 @@ static func parse_manifest(text: String) -> Dictionary:
 	return {"manifest": m}
 
 
-## Whether `m` is newer than the build running now and loads in this engine.
+## Whether `m` is newer than the build running now, and newer than any build
+## the client fell back from.
 func is_newer(m: Dictionary) -> bool:
+	var rejected: String = updater.rejected_build()
+	if rejected != "" and updater.compare(m.build, rejected) <= 0:
+		return false
 	return updater.compare(m.build, updater.build()) > 0
 
 
@@ -109,8 +113,12 @@ func download(m: Dictionary) -> String:
 		if FileAccess.get_sha256(tmp) != str(p.sha256).to_lower():
 			DirAccess.remove_absolute(tmp)
 			return "%s arrived damaged" % p.file
-		DirAccess.remove_absolute(final_path)
-		DirAccess.rename_absolute(tmp, final_path)
+		if FileAccess.file_exists(final_path):
+			DirAccess.remove_absolute(final_path)
+		var moved := DirAccess.rename_absolute(tmp, final_path)
+		if moved != OK:
+			DirAccess.remove_absolute(tmp)
+			return "couldn't save %s (%s)" % [p.file, error_string(moved)]
 		_done_before += int(p.get("size", 0))
 	progress.emit(_total, _total)
 	return ""

@@ -47,6 +47,9 @@ message InstallState {
   // Starts of the current build since it was installed that never reached
   // the main screen. At the limit the client falls back to previous.
   int32 unconfirmed_starts = 4;
+  // The last build the client fell back from. The client doesn't install it
+  // again; a newer build still installs.
+  string rejected_build = 5;
 }
 
 message Install {

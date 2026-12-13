@@ -181,8 +181,11 @@ type InstallState struct {
 	// Starts of the current build since it was installed that never reached
 	// the main screen. At the limit the client falls back to previous.
 	UnconfirmedStarts int32 `protobuf:"varint,4,opt,name=unconfirmed_starts,json=unconfirmedStarts,proto3" json:"unconfirmed_starts,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The last build the client fell back from. The client doesn't install it
+	// again; a newer build still installs.
+	RejectedBuild string `protobuf:"bytes,5,opt,name=rejected_build,json=rejectedBuild,proto3" json:"rejected_build,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InstallState) Reset() {
@@ -241,6 +244,13 @@ func (x *InstallState) GetUnconfirmedStarts() int32 {
 		return x.UnconfirmedStarts
 	}
 	return 0
+}
+
+func (x *InstallState) GetRejectedBuild() string {
+	if x != nil {
+		return x.RejectedBuild
+	}
+	return ""
 }
 
 type Install struct {
@@ -317,12 +327,13 @@ const file_bellweather_client_v1_updates_proto_rawDesc = "" +
 	"\x04Pack\x12\x12\n" +
 	"\x04file\x18\x01 \x01(\tR\x04file\x12\x16\n" +
 	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x12\n" +
-	"\x04size\x18\x03 \x01(\x03R\x04size\"\xd1\x01\n" +
+	"\x04size\x18\x03 \x01(\x03R\x04size\"\xf8\x01\n" +
 	"\fInstallState\x128\n" +
 	"\acurrent\x18\x01 \x01(\v2\x1e.bellweather.client.v1.InstallR\acurrent\x12:\n" +
 	"\bprevious\x18\x02 \x01(\v2\x1e.bellweather.client.v1.InstallR\bprevious\x12\x1c\n" +
 	"\tconfirmed\x18\x03 \x01(\bR\tconfirmed\x12-\n" +
-	"\x12unconfirmed_starts\x18\x04 \x01(\x05R\x11unconfirmedStarts\"j\n" +
+	"\x12unconfirmed_starts\x18\x04 \x01(\x05R\x11unconfirmedStarts\x12%\n" +
+	"\x0erejected_build\x18\x05 \x01(\tR\rrejectedBuild\"j\n" +
 	"\aInstall\x12\x14\n" +
 	"\x05build\x18\x01 \x01(\tR\x05build\x12\x16\n" +
 	"\x06engine\x18\x02 \x01(\tR\x06engine\x121\n" +

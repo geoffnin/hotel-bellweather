@@ -91,6 +91,19 @@ func test_up_to_date():
 	assert_eq(server.hits.get("/rel/app-bbb.pck", 0), 0)
 
 
+func test_rolled_back_build_is_not_installed_again():
+	up.state = {"rejected_build": "0.4.2"}
+	_publish("0.4.2", {"app-bbb.pck": "app"})
+	assert_eq(await screen.run(), "current")
+	assert_eq(server.hits.get("/rel/app-bbb.pck", 0), 0)
+
+
+func test_build_newer_than_rolled_back_one_installs():
+	up.state = {"rejected_build": "0.4.2"}
+	_publish("0.4.3", {"app-ccc.pck": "app"})
+	assert_eq(await screen.run(), "restarting")
+
+
 func test_unsigned_manifest_is_refused():
 	_publish("0.4.2", {"app-bbb.pck": "app"}, "", false)
 	assert_eq(await screen.run(), "failed")

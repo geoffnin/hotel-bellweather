@@ -108,8 +108,8 @@ func Sign(key *rsa.PrivateKey, data []byte) ([]byte, error) {
 	return rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, h[:])
 }
 
-// ReadNotes reads release notes, one per non-empty line; "-" or "*" bullets
-// are dropped.
+// ReadNotes reads release notes, one per non-empty line; a "- " or "* "
+// bullet is dropped, a leading minus sign in "-5% load time" is kept.
 func ReadNotes(r io.Reader) ([]string, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
@@ -118,7 +118,12 @@ func ReadNotes(r io.Reader) ([]string, error) {
 	var notes []string
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
-		line = strings.TrimSpace(strings.TrimLeft(line, "-*"))
+		for _, bullet := range []string{"- ", "* ", "-\t", "*\t"} {
+			if strings.HasPrefix(line, bullet) {
+				line = strings.TrimSpace(line[len(bullet):])
+				break
+			}
+		}
 		if line != "" {
 			notes = append(notes, line)
 		}
