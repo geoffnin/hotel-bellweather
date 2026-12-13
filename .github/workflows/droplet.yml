@@ -1,0 +1,105 @@
+name: Droplet
+
+# Runs the deploy/ scripts against the DigitalOcean Droplet over SSH.
+#   push to main      deploy (skipped for client-only and docs-only changes)
+#   Run workflow      deploy, rollback (deploy with an image tag), setup, status,
+#                     or collect-events (the event log, as a workflow artifact)
+# Setup and the settings this reads are in deploy/README.md. Every job skips
+# until the DEPLOY_HOST repository variable exists.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["client/**", "docs/**", "**.md"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to run
+        type: choice
+        options: [deploy, setup, status, collect-events]
+        default: deploy
+      image:
+        description: "deploy only: an image already on the Droplet, such as bellweather:1a2b3c4, to roll back to (status lists them). Empty builds this commit."
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# One run at a time, and never cancel a deploy halfway through its swap.
+concurrency:
+  group: droplet
+  cancel-in-progress: false
+
+jobs:
+  droplet:
+    name: ${{ inputs.action || 'deploy' }}
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.DEPLOY_DOMAIN && format('https://{0}/health', vars.DEPLOY_DOMAIN) || '' }}
+    env:
+      ACTION: ${{ inputs.action || 'deploy' }}
+      IMAGE: ${{ inputs.image }}
+      HOST: ${{ vars.DEPLOY_HOST }}
+      DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: SSH key
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          : "${KEY:?set the DEPLOY_SSH_KEY secret (see deploy/README.md)}"
+          : "${KNOWN_HOSTS:?set the DEPLOY_KNOWN_HOSTS variable (see deploy/README.md)}"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" >~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" >~/.ssh/known_hosts
+          printf 'Host *\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' >~/.ssh/config
+
+      - name: Run
+        run: |
+          case "$ACTION" in
+          deploy)
+            if [ -n "$IMAGE" ] && ! [[ "$IMAGE" =~ ^bellweather:[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::image must look like bellweather:1a2b3c4"
+              exit 1
+            fi
+            deploy/deploy.sh "$HOST" ${IMAGE:+"$IMAGE"}
+            ;;
+          setup)
+            : "${DOMAIN:?set the DEPLOY_DOMAIN variable}"
+            deploy/setup.sh "$HOST" "$DOMAIN"
+            ;;
+          status) deploy/status.sh "$HOST" ;;
+          collect-events) deploy/collect-events.sh "$HOST" events ;;
+          esac 2>&1 | tee "$RUNNER_TEMP/out.txt"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Check the live server
+        if: env.ACTION == 'deploy' && env.DOMAIN != ''
+        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "https://$DOMAIN/health"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### $ACTION"
+            echo '```'
+            cat "$RUNNER_TEMP/out.txt" 2>/dev/null
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the event log
+        if: env.ACTION == 'collect-events'
+        uses: actions/upload-artifact@v7
+        with:
+          name: events-${{ github.run_number }}
+          path: events/
+          if-no-files-found: warn

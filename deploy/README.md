@@ -1,8 +1,9 @@
 # Hosting on a DigitalOcean Droplet
 
 The game runs on one Droplet: Caddy for TLS in front of the server's Docker container.
-There is no load balancer, registry, database or Terraform. You deploy from your own
-machine over SSH with the scripts here; each needs only `ssh`, and `deploy.sh` also Docker.
+There is no load balancer, registry, database or Terraform. The scripts here do
+everything over SSH. GitHub Actions runs them for you (the **Droplet** workflow), and
+you can run the same scripts from your own machine with `ssh` and Docker.
 
 | Script | Runs | Does |
 |---|---|---|
@@ -13,17 +14,37 @@ machine over SSH with the scripts here; each needs only `ssh`, and `deploy.sh` a
 
 `HOST` is anything `ssh` accepts, such as `root@203.0.113.10` or a `Host` alias from `~/.ssh/config`.
 
+## Through GitHub
+
+The [Droplet workflow](../.github/workflows/droplet.yml) deploys every push to `main`
+(except client-only and docs-only changes). From **Actions → Droplet → Run workflow** you
+can also pick `setup`, `status`, `collect-events` (the event log comes back as a workflow
+artifact), or `deploy` with an image tag to roll back. Each run's summary shows the
+script's output. Runs queue one at a time.
+
 ## First time
 
-1. Create a Droplet: Ubuntu 24.04 LTS, Basic, Regular CPU, 1 GB / $6 a month (two servers
-   share memory during a deploy, so the 512 MB size is too small). Add your SSH key.
-2. Point an A record for your domain (for example `play.example.com`) at the Droplet's IP.
-3. Run `deploy/setup.sh root@IP play.example.com`. Caddy fetches a certificate once DNS resolves.
-4. Run `deploy/deploy.sh root@IP`, then check `https://play.example.com/health`.
+1. Make a deploy key on your machine: `ssh-keygen -t ed25519 -N '' -C github-deploy -f deploy_key`.
+2. Create a Droplet: Ubuntu 24.04 LTS, Basic, Regular CPU, 1 GB / $6 a month (two servers
+   share memory during a deploy, so the 512 MB size is too small). Add your own SSH key
+   and `deploy_key.pub`.
+3. Point an A record for your domain (for example `play.example.com`) at the Droplet's IP.
+4. In the repository's **Settings → Secrets and variables → Actions**, add:
+   - secret `DEPLOY_SSH_KEY`: the contents of `deploy_key` (then delete the file);
+   - variable `DEPLOY_HOST`: `root@IP`;
+   - variable `DEPLOY_DOMAIN`: `play.example.com`;
+   - variable `DEPLOY_KNOWN_HOSTS`: the output of `ssh-keyscan -t ed25519 IP`, which pins
+     the Droplet's host key.
+5. Run the workflow with `setup`, then with `deploy`. Caddy fetches a certificate once DNS
+   resolves; the deploy run checks `https://play.example.com/health` at the end.
 
-Clients connect to `wss://play.example.com/ws`.
+Clients connect to `wss://play.example.com/ws`. To require your approval before each
+deploy, add yourself as a required reviewer on the `production` environment.
 
-## Deploying
+From your own machine the same steps are `deploy/setup.sh root@IP play.example.com` and
+`deploy/deploy.sh root@IP`.
+
+## What a deploy does
 
 `deploy/deploy.sh root@IP` builds the `server` image for linux/amd64, tagged with the
 commit (plus `-dirty-<time>` if you have uncommitted changes), streams it to the Droplet
@@ -41,13 +62,14 @@ names in its draining event. A deploy started while an older drain is still runn
 the idle slot ends that drain at once.
 
 To roll back, redeploy an image that's still on the Droplet (the last five are kept):
-`deploy/deploy.sh root@IP bellweather:1a2b3c4`. `status.sh` lists them.
+run the workflow with that tag, or `deploy/deploy.sh root@IP bellweather:1a2b3c4`.
+`status` lists them.
 
 ## Event log
 
 Each server writes its event log under `/var/lib/bellweather/events` on the Droplet.
-`deploy/collect-events.sh root@IP` copies new and grown files down with `rsync`; run it as
-often as you like. Nothing is deleted on the Droplet yet; its 25 GB disk is plenty for now.
+The workflow's `collect-events` action, or `deploy/collect-events.sh root@IP` locally,
+copies them down with `rsync`; run it as often as you like. Nothing is deleted on the Droplet yet; its 25 GB disk is plenty for now.
 
 ## Debugging
 
