@@ -1,0 +1,131 @@
+// Run configuration for the LLM playtest harness (tests/cmd/playtest). Files
+// are text-format protobuf (.textproto) and start with a `# proto-message:`
+// line naming their message type, like world files. A breaking change gets a
+// new package version (v2).
+syntax = "proto3";
+
+package bellweather.playtest.v1;
+
+option go_package = "hotel-bellweather/tests/playtest/playtestpb";
+
+// Run is one playtest: groups of bots, each group in its own world.
+message Run {
+  // Shown in reports and used in the results folder name.
+  string name = 1;
+  // World directory, relative to the repository root.
+  string world = 2;
+  // Seeds group forming and persona picks. 0 picks a random seed, which the
+  // report records so the run can be repeated.
+  uint64 seed = 3;
+  // How many groups to run. Every group gets its own server and world.
+  int32 groups = 4;
+  // Group sizes to draw from, by weight. Sizes are 1 to 4.
+  repeated GroupSize group_mix = 5;
+  // Personas defined inline.
+  repeated Persona personas = 6;
+  // Persona files, relative to this file.
+  repeated string persona_files = 7;
+  Limits limits = 8;
+  // How fast game time runs compared to real time: 1 is real time, 10 runs a
+  // 30-minute session in 3 minutes. World timers and bot reading and typing
+  // delays all scale together. Defaults to 1.
+  double clock_speed = 9;
+  // What every bot is told about the game before it starts. Keep it short.
+  string brief = 10;
+  // Price table file, relative to this file.
+  string prices_file = 11;
+}
+
+message GroupSize {
+  // 1 to 4 players.
+  int32 size = 1;
+  // Relative weight; defaults to 1.
+  double weight = 2;
+}
+
+// Persona is one kind of player.
+message Persona {
+  // Stable id for reports and analysis.
+  string id = 1;
+  // Display name in the game. Groups add a number if two bots share one.
+  string name = 2;
+  // Who they are, what they enjoy and what they want from a game, in a few
+  // sentences, written to the bot as "you".
+  string about = 3;
+  Experience experience = 4;
+  // Reading speed in words per minute; defaults to 230.
+  int32 reading_wpm = 5;
+  // 0 to 1: how much of a long text they read. Used by the attention model.
+  double patience = 6;
+  // 0 to 1: how much they talk to their group.
+  double talkativeness = 7;
+  // Models this persona may run on, picked by weight per bot.
+  repeated ModelChoice models = 8;
+  // Commands for the scripted mind (provider "script"), one per turn.
+  repeated string script = 9;
+}
+
+enum Experience {
+  EXPERIENCE_UNSPECIFIED = 0;
+  // Has never played a text adventure.
+  EXPERIENCE_NONE = 1;
+  // Has played a few.
+  EXPERIENCE_SOME = 2;
+  // Knows the conventions well.
+  EXPERIENCE_VETERAN = 3;
+}
+
+message ModelChoice {
+  // "anthropic", or "script" for the scripted mind used in tests.
+  string provider = 1;
+  // The provider's model id, e.g. "claude-haiku-5-5".
+  string model = 2;
+  // Provider effort setting, e.g. "low". Empty uses the provider default.
+  string effort = 3;
+  // Relative weight; defaults to 1.
+  double weight = 4;
+}
+
+// Limits cap a run's size and spend. The harness also clamps each to a hard
+// ceiling in code.
+message Limits {
+  // Total spend across every model call in the run, in US dollars.
+  double budget_usd = 1;
+  // Model calls per bot.
+  int32 max_turns_per_bot = 2;
+  // Game time per group, in minutes.
+  int32 max_game_minutes = 3;
+  // Real time for the whole run, in minutes.
+  int32 max_wall_minutes = 4;
+  // Estimated prompt size a bot's history is trimmed to.
+  int32 max_context_tokens = 5;
+  // Most model calls in flight at once per provider.
+  int32 max_concurrent_calls = 6;
+  // Most output tokens per call, thinking included.
+  int32 max_output_tokens = 7;
+}
+
+// Prices is a price table, in US dollars per million tokens.
+message Prices {
+  // When the prices were last checked, YYYY-MM-DD.
+  string checked = 1;
+  // Where they were checked.
+  string source = 2;
+  repeated ModelPrice models = 3;
+}
+
+message ModelPrice {
+  string provider = 1;
+  string model = 2;
+  Rates rates = 3;
+  // Some models charge more once a prompt passes a size. Zero means never.
+  int64 long_prompt_tokens = 4;
+  Rates long_rates = 5;
+}
+
+message Rates {
+  double input = 1;
+  double cache_write = 2;
+  double cache_read = 3;
+  double output = 4;
+}

@@ -7,3 +7,4 @@ bin/
 .env
 *.sqlite.lock
 models/
+playtest-results/

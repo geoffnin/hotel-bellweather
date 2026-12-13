@@ -3,11 +3,17 @@ COMPOSE ?= docker compose
 DEV := $(COMPOSE) run --rm dev
 NAME ?= Visitor
 export NAME
+# API keys for `make playtest`, from a git-ignored .env file (KEY=value lines).
+-include .env
+export ANTHROPIC_API_KEY
+# The playtest run config, and extra flags such as ARGS="-groups 4 -budget 2".
+RUN ?= playtest/runs/quick.textproto
+ARGS ?=
 # The world the server loads, as a path on the host.
 WORLD ?= worlds/hotel
 export WORLD_DIR := $(abspath $(WORLD))
 
-.PHONY: test lint proto build server check model dialogue-eval dialogue-triage client godot godot-test shell clean
+.PHONY: test lint proto build server check model dialogue-eval dialogue-triage playtest client godot godot-test shell clean
 
 test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
@@ -35,6 +41,9 @@ dialogue-eval: model ## Score NPC dialogue against the world's test sentences: m
 
 dialogue-triage: ## Summarize logged dialogue turns: make dialogue-triage EVENTS=path/to/events
 	$(COMPOSE) run --rm -T -v "$(abspath $(EVENTS)):/events:ro" dev go run ./cmd/dialogue-triage /events
+
+playtest: model ## Run LLM bots through a world: make playtest RUN=playtest/runs/quick.textproto ARGS="-groups 4"
+	$(COMPOSE) run --rm -T -e ANTHROPIC_API_KEY dev go run ./tests/cmd/playtest -run "$(RUN)" $(ARGS)
 
 client: ## Start a playtest client: make client NAME=Driver
 	$(COMPOSE) run --rm --build client -name "$$NAME"

@@ -1,0 +1,36 @@
+# proto-message: bellweather.playtest.v1.Run
+
+# A small, cheap run: two groups of 1 to 4 Haiku bots in the hotel at 5x speed.
+name: "quick"
+world: "worlds/hotel"
+groups: 2
+group_mix: {
+  size: 1
+  weight: 20
+}
+group_mix: {
+  size: 2
+  weight: 35
+}
+group_mix: {
+  size: 3
+  weight: 30
+}
+group_mix: {
+  size: 4
+  weight: 15
+}
+persona_files: "../personas/explorer.textproto"
+persona_files: "../personas/skimmer.textproto"
+persona_files: "../personas/talker.textproto"
+persona_files: "../personas/newcomer.textproto"
+persona_files: "../personas/veteran.textproto"
+prices_file: "../prices.textproto"
+clock_speed: 5
+brief: "Hotel Bellweather is a multiplayer text adventure. You and up to three others are driving at night, in the rain, toward a roadside hotel. You play by typing commands, and the game answers in text. Results of your own commands come back directly; things happening around you are marked [around you]. Typing help lists the commands."
+limits: {
+  budget_usd: 1
+  max_turns_per_bot: 40
+  max_game_minutes: 30
+  max_wall_minutes: 20
+}
