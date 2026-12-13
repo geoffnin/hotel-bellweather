@@ -132,3 +132,11 @@ Confirmed by the owner before implementation:
 - **Pending placeholder:** threshold 0.45 and clarify margin 0.03 per dialogue; per-NPC tests files with a regression set that gates CI and a held-out set that is only scored.
 - **Pending placeholder:** the event log is local files only for now; upload to S3-compatible storage comes with the wider event log. Only dialogue turns are logged so far.
 - **Pending placeholder:** the clerk's new examples, near misses, off-topic lines and the who/place/going-on questions were written by Claude and are marked as AI-written, unreviewed.
+
+## 2026-12-13 — Plain Droplet hosting
+
+- **Approved:** Host on one DigitalOcean Droplet with no load balancer, database, registry or Terraform. Replaces the GCP design (Terraform via Infrastructure Manager, Container-Optimized OS, metadata watcher, Workload Identity Federation), which was never provisioned. Chosen for ergonomics over the free GCP tier.
+- **Approved:** Deploys run over SSH from `deploy/` scripts: build the image, upload it, blue/green swap with a drain behind Caddy. Clients reach the server through a DNS name.
+- **Approved:** GitHub runs the scripts: the Droplet workflow deploys every push to main and offers setup, status, rollback and event collection as manual runs. The same scripts still work from a laptop.
+- **Selected:** The event log stays on the Droplet's disk and is collected periodically with `deploy/collect-events.sh`. S3-compatible upload remains optional for later.
+- **Pending:** No staging environment for now.

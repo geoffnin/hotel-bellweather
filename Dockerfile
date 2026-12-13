@@ -15,10 +15,13 @@ ARG GOLANGCI_LINT_VERSION=v2.16.0
 ARG BUF_VERSION=1.76.0
 ARG PROTOC_GEN_GO_VERSION=v1.36.12
 
-FROM golangci/golangci-lint:${GOLANGCI_LINT_VERSION} AS golangci-lint
-FROM bufbuild/buf:${BUF_VERSION} AS buf
+# The toolchain stages run on the build host's own platform. The build stage
+# cross-compiles, so `docker build --platform linux/amd64` on an arm64 Mac
+# (deploy/deploy.sh) doesn't run Go under emulation.
+FROM --platform=$BUILDPLATFORM golangci/golangci-lint:${GOLANGCI_LINT_VERSION} AS golangci-lint
+FROM --platform=$BUILDPLATFORM bufbuild/buf:${BUF_VERSION} AS buf
 
-FROM golang:${GO_VERSION}-bookworm AS dev
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS dev
 COPY --from=golangci-lint /usr/bin/golangci-lint /usr/local/bin/golangci-lint
 COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
 ARG PROTOC_GEN_GO_VERSION
@@ -31,13 +34,14 @@ ENV CGO_ENABLED=1
 WORKDIR /src
 
 FROM dev AS build
+ARG TARGETOS TARGETARCH
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -o /out/hotel-server ./cmd/server && \
-    CGO_ENABLED=0 go build -trimpath -o /out/headless ./tests/cmd/headless
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/hotel-server ./cmd/server && \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/headless ./tests/cmd/headless
 
 # The dialogue matcher's embedding model (minishlab/potion-base-8M, MIT), pinned
 # and checksummed by the script. The server finds it at /opt/bellweather/models.
@@ -57,7 +61,7 @@ USER 65532:65532
 ENTRYPOINT ["headless", "-url", "ws://server:3000/ws"]
 
 FROM debian:bookworm-slim AS server
-# Same user as deploy/bellweather.service. Nothing is stored: games live in memory.
+# Nothing is stored: games live in memory. The event log goes to -telemetry-dir.
 RUN useradd --system --no-create-home bellweather
 COPY --from=build /out/hotel-server /opt/bellweather/hotel-server
 COPY worlds /opt/bellweather/worlds
