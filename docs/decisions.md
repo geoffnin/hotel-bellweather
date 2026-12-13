@@ -103,3 +103,10 @@ Confirmed by the owner before implementation:
 
 - **Approved:** Map rooms are bracketed boxes packed side by side with a narrow gap, open on each side with a way through, with a filled square inside (gap between fill and outline). Neighbours have no connector line; rooms more than a cell apart still get one. Chosen over rings, small boxes with path lines, and a floor plan with shared walls. The ring style stays available as `node_style = "ring"`.
 - **Approved:** Locked doors are an orange bar across the doorway; the server marks an edge `[a, b, "locked"]`.
+
+## 2026-12-13 — Floors, stairs and portals on the map
+
+- **Pending, placeholder chosen:** Each world-editor map (floor, cellar, attic, mirror world) is its own map in the pane, named in the header ("MIRROR WORLD · Reversed lounge"). The map message carries a `map` id; a new id puts the camera on you.
+- **Pending, placeholder chosen:** Exits that leave the map are marks inside their room from a per-node `links` list: triangles for up and down (stacked when both), a violet ring for a portal, a diamond for a named way out. Cut out of the fill on filled rooms; orange when locked.
+- **Pending, placeholder chosen:** A named exit to a room on the same map is a dotted line (`[a, b, "named"]`), not a doorway. Compass exits are unchanged.
+- **Pending:** Hidden exits and rooms are never sent until revealed. The real server sends no map messages yet.

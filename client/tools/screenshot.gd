@@ -203,3 +203,24 @@ func colors(fake: FakeServer) -> void:
 	await wait(0.8)
 	await shot("08-map-colors")
 
+
+
+## Stairs, the cellar hatch, the window and the mirror: ways off the map
+## are marks on their room, and taking one switches maps.
+func floors(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	fake.latency_ms = 0
+	await wait(0.5)
+	for cmd in ["east", "west", "north", "north", "climb out the window", "in the window"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await shot("20-ground-floor-marks")
+	await type_line("go through the mirror")
+	await wait(0.6)
+	await shot("21-mirror-world")
+	for cmd in ["mirror", "south", "up"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await wait(0.4)
+	await shot("22-first-floor")

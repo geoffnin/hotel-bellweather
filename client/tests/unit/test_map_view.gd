@@ -93,3 +93,29 @@ func test_a_fading_link_opens_only_the_near_side():
 	var d: Dictionary = map._doors(map.data.nodes)
 	assert_true(d.a.has("e"))
 	assert_false(d.get("b", {}).has("w"))
+
+
+func test_a_named_way_is_not_a_doorway():
+	map.data = {"here": "a", "nodes": {"a": {"at": [0, 0]}, "b": {"at": [1, 0]}}, "edges": [["a", "b", "named"]]}
+	var d: Dictionary = map._doors(map.data.nodes)
+	assert_false(d.get("a", {}).has("e"), "a window leaves the wall closed")
+	assert_false(d.get("b", {}).has("w"))
+
+
+func test_a_new_map_puts_the_camera_on_you():
+	map.set_data(corridor(40, 30))
+	var other := corridor(3, 0)
+	other.map = "cellar"
+	map.set_data(other)
+	assert_eq(map.camera, map.node_pos("r0"), "no glide from the old floor's position")
+
+
+func test_rooms_with_ways_off_the_map_draw():
+	var d := corridor(3, 1)
+	d.nodes.r0.links = [{"kind": "up"}, {"kind": "down", "locked": true}]
+	d.nodes.r1.links = [{"kind": "portal"}, {"kind": "named"}]
+	d.nodes.r2.links = ["up", {"kind": "unknown"}]
+	map.set_data(d)
+	map.queue_redraw()
+	await wait_frames(2)
+	assert_eq(map.drawn_nodes, 3)

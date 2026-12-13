@@ -18,9 +18,20 @@ extends Control
 ##   otherwise. mark: a dot the server sets to point at a room, e.g.
 ##   something special is there or it's where a sound came from; true is red.
 ##   Where you stand is always the amber fill.)
-##   "edges": [[a, b], [a, b, "fade"], [a, b, "locked"]],
+##   "edges": [[a, b], [a, b, "fade"], [a, b, "locked"], [a, b, "named"]],
 ##   "here": id,
+##   "map": "ground",
 ## }
+## A map is one floor, cellar, attic or other world; "floor" is its title.
+## When "map" changes the camera jumps to you on the new map.
+##
+## Compass exits are edges. A named exit to a room on the same map ("climb
+## out the window") is a "named" edge: a dotted line, never a doorway.
+## Exits that leave the map are marks on their room, from the node's
+## "links": [{"kind": "up|down|named|portal", "locked": bool}]:
+## up and down (stairs, ladders, hatches) are small triangles inside the
+## room, a portal is a violet ring and a named exit a small diamond. A
+## locked one is drawn orange.
 
 const VISITED := Color("#efe8d4")
 const REMEMBERED := Color("#77756d")
@@ -30,6 +41,7 @@ const MARK := Color("#e5322d")
 const LOCKED := Color("#d08a4a")
 const EDGE := Color("#c9c4b6")
 const BG := Color("#100e0b")
+const PORTAL := Color("#b89cf5")
 
 ## Pixels between grid columns and rows. Fixed: the map never zooms to fit.
 var spacing := Vector2(36, 32)
@@ -74,6 +86,8 @@ func _ready() -> void:
 
 
 func set_data(d: Dictionary) -> void:
+	if d.get("map") != data.get("map"):
+		_placed = false  # a different map: start the camera on you
 	data = d
 	_follow(not _placed)
 	queue_redraw()
@@ -143,7 +157,8 @@ func _draw() -> void:
 		if not view.intersects(Rect2(a, Vector2.ZERO).expand(b)):
 			continue
 		var locked: bool = e.size() > 2 and e[2] == "locked"
-		if node_style == "cluster" and (b - a).abs().is_equal_approx(_step() * (b - a).sign().abs()):
+		var named: bool = e.size() > 2 and e[2] == "named"
+		if node_style == "cluster" and not named and (b - a).abs().is_equal_approx(_step() * (b - a).sign().abs()):
 			# Neighbours share a wall; its doorway is the link.
 			if locked:
 				var w := (b - a).normalized()
@@ -154,7 +169,10 @@ func _draw() -> void:
 		var dir := (b - a).normalized()
 		a += offset + dir * r
 		b += offset - dir * r
-		if e.size() > 2 and e[2] == "fade":
+		if named:
+			# A way that isn't a doorway: a window, a chute, a gap in the hedge.
+			draw_dashed_line(a, b, ca.lerp(cb, 0.5), 1.6, 3.0, true, true)
+		elif e.size() > 2 and e[2] == "fade":
 			# A way you know of but haven't followed: it fades out in the middle.
 			var mid := (a + b) / 2.0
 			draw_polyline_colors(PackedVector2Array([a, mid.lerp(a, 0.25), mid, mid.lerp(b, 0.25), b]),
@@ -184,6 +202,9 @@ func _draw() -> void:
 			if fill != null:
 				draw_circle(p, fill_r, fill, true, -1.0, true)
 			draw_arc(p, r, 0, TAU, 32, col, ring, true)
+		var links: Array = n.get("links", [])
+		if not links.is_empty():
+			_draw_links(p, r, col, fill, links)
 		var mark: Variant = _color(n.get("mark"), MARK)
 		if mark != null:
 			marks.append([p, mark])
@@ -224,6 +245,50 @@ func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dicti
 		draw_rect(Rect2(p - Vector2(f, f), Vector2(f, f) * 2), fill)
 
 
+## Marks for exits that leave the map, inside the room: stairs as a small
+## triangle (up, down, or both stacked), a portal as a violet ring, a named
+## way out as a diamond. On a filled room they are cut out of the fill.
+func _draw_links(p: Vector2, r: float, col: Color, fill: Variant, links: Array) -> void:
+	var kinds := {}
+	for l in links:
+		var kind := str(l.get("kind", "")) if l is Dictionary else str(l)
+		var locked: bool = l is Dictionary and l.get("locked", false)
+		kinds[kind] = kinds.get(kind, false) or locked
+	var groups := []
+	if kinds.has("up") or kinds.has("down"):
+		groups.append("stairs")
+	for k in ["portal", "named"]:
+		if kinds.has(k):
+			groups.append(k)
+	if groups.is_empty():
+		return
+	var ink: Color = BG if fill != null else col
+	var inner := r - ring - gap  # half-size of the fill square
+	var w := inner * 2.0 / groups.size()
+	var s := minf(inner * 0.62, w * 0.42)
+	for i in groups.size():
+		var at := p + Vector2(-inner + w * (i + 0.5), 0)
+		match groups[i]:
+			"stairs":
+				var both: bool = kinds.has("up") and kinds.has("down")
+				for k in ["up", "down"]:
+					if not kinds.has(k):
+						continue
+					var dir := -1.0 if k == "up" else 1.0
+					var c := at + Vector2(0, dir * s * 0.55) if both else at
+					var h := s * 0.5 if both else s * 0.8
+					var tint: Color = LOCKED if kinds[k] else ink
+					draw_colored_polygon(PackedVector2Array([c + Vector2(0, dir * h), c + Vector2(-s, -dir * h), c + Vector2(s, -dir * h)]), tint)
+			"portal":
+				if fill != null:
+					draw_circle(at, s + 0.8, BG, true, -1.0, true)
+				draw_arc(at, s - 0.7, 0, TAU, 24, LOCKED if kinds.portal else PORTAL, 1.7, true)
+			"named":
+				var q := s * 0.9
+				draw_colored_polygon(PackedVector2Array([at + Vector2(0, -q), at + Vector2(q, 0), at + Vector2(0, q), at + Vector2(-q, 0)]),
+					LOCKED if kinds.named else ink)
+
+
 ## Grid step: the fixed spacing, or box-to-box in the cluster style.
 func _step() -> Vector2:
 	return Vector2.ONE * (cluster_radius * 2.0 + cluster_gap) if node_style == "cluster" else spacing
@@ -252,6 +317,8 @@ func _doors(nodes: Dictionary) -> Dictionary:
 			out[e[0]] = {}
 		if not out.has(e[1]):
 			out[e[1]] = {}
+		if e.size() > 2 and e[2] == "named":
+			continue  # not a doorway
 		var how: Variant = "locked" if e.size() > 2 and e[2] == "locked" else true
 		out[e[0]][side] = how
 		# A way you know of but haven't followed ("fade") is open only on the

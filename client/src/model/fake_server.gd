@@ -32,7 +32,13 @@ var _marks := {}
 ## The unnumbered room opens onto a corridor this many rooms long, to show
 ## how the map copes with a floor far bigger than its pane.
 const CORRIDOR := 1000
-const AT := {"foyer": [0, 0], "hallway": [0, -1], "lounge": [0, -2], "vault": [1, 0], "hidden": [1, -1], "staff": [1, -2]}
+const AT := {"foyer": [0, 0], "hallway": [0, -1], "lounge": [0, -2], "vault": [1, 0], "hidden": [1, -1], "staff": [1, -2],
+	"garden": [-2, -2], "landing": [0, -1], "room6": [1, -1], "mirror_lounge": [0, 0], "mirror_hall": [-1, 0], "cellar": [0, 0]}
+## Each map is a floor, the cellar or another world; rooms not listed are on the ground floor.
+const MAPS := {"ground": "GROUND FLOOR", "first": "FIRST FLOOR", "cellar": "CELLAR", "mirror": "MIRROR WORLD"}
+const MAP_OF := {"landing": "first", "room6": "first", "cellar": "cellar", "mirror_lounge": "mirror", "mirror_hall": "mirror"}
+const COMPASS := ["north", "south", "east", "west"]
+const PORTALS := ["through the mirror"]
 const USABLE := ["reception bell", "brass key"]
 
 const SHEETS := [
@@ -91,7 +97,7 @@ const ROOMS := {
 	"hallway": {
 		"name": "Hallway",
 		"text": "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare.",
-		"exits": {"south": "foyer", "north": "lounge"},
+		"exits": {"south": "foyer", "north": "lounge", "up": "landing"},
 		"items": {
 			"wallpaper": "Roses, repeating. In one panel a rose has been drawn in by hand.",
 			"bare wall": "Paler than the rest, as if something hung here for years.",
@@ -104,7 +110,7 @@ const ROOMS := {
 	"lounge": {
 		"name": "Lounge",
 		"text": "Cold tea sits beside a fireplace. Rain taps the windows.",
-		"exits": {"south": "hallway", "east": "staff"},
+		"exits": {"south": "hallway", "east": "staff", "through the mirror": "mirror_lounge", "out the window": "garden"},
 		"items": {
 			"cold tea": "Two cups. One has lipstick on the rim.",
 			"fireplace": "Ash, still faintly warm.",
@@ -129,9 +135,51 @@ const ROOMS := {
 	"vault": {
 		"name": "Vault",
 		"text": "The heavy vault door shuts out every voice from reception.",
-		"exits": {"west": "foyer"},
+		"exits": {"west": "foyer", "down": "cellar"},
 		"items": {"deposit boxes": "Numbered one to forty. Box 13 is warm to the touch."},
 		"scenery": ["The air is very still.", "Something in box 13 shifts."],
+	},
+	"garden": {
+		"name": "Garden",
+		"text": "Wet gravel and a stone bench. The lounge window glows behind you.",
+		"exits": {"in the window": "lounge"},
+		"items": {"stone bench": "Someone has carved the hotel's floor plan into it. There's one room too many."},
+		"scenery": ["Rain drips from the hedge."],
+	},
+	"landing": {
+		"name": "Landing",
+		"text": "The stairs creak up to a landing. A runner leads east to room 6.",
+		"exits": {"down": "hallway", "east": "room6"},
+		"items": {},
+		"scenery": ["The light above room 6 flickers."],
+	},
+	"room6": {
+		"name": "Room 6",
+		"text": "Your room. The bed is made. Your suitcase is already open.",
+		"exits": {"west": "landing"},
+		"items": {"suitcase": "Packed by someone who knows you well."},
+		"scenery": ["The radiator knocks twice."],
+	},
+	"cellar": {
+		"name": "Cellar",
+		"text": "Under the vault hatch: racks of empty bottles and the smell of earth.",
+		"exits": {"up": "vault"},
+		"items": {},
+		"scenery": ["Something drips in the dark."],
+	},
+	"mirror_lounge": {
+		"name": "Reversed lounge",
+		"text": "The lounge again, backwards. The fire is cold and the tea is hot.",
+		"exits": {"through the mirror": "lounge", "west": "mirror_hall"},
+		"items": {},
+		"scenery": ["The rain falls upward past the windows."],
+	},
+	"mirror_hall": {
+		"name": "Reversed hallway",
+		"text": "Every door number reads backwards.",
+		"exits": {"east": "mirror_lounge"},
+		"items": {},
+		"scenery": ["A clock somewhere ticks the wrong way."],
 	},
 }
 
@@ -223,7 +271,7 @@ func _handle(text: String) -> Array:
 		return []
 	var verb := words[0].to_lower()
 	var rest := " ".join(words.slice(1))
-	var dirs := {"n": "north", "s": "south", "e": "east", "w": "west"}
+	var dirs := {"n": "north", "s": "south", "e": "east", "w": "west", "u": "up", "d": "down"}
 	if dirs.has(verb):
 		verb = dirs[verb]
 	if verb == "go" and rest != "":
@@ -234,7 +282,7 @@ func _handle(text: String) -> Array:
 			var m := _room_msg()
 			m.stream = "command"
 			return [m]
-		"north", "south", "east", "west":
+		"north", "south", "east", "west", "up", "down":
 			return _move(verb)
 		"examine", "x", "look at":
 			return [_examine(rest)]
@@ -261,7 +309,7 @@ func _handle(text: String) -> Array:
 		"help":
 			return [{"stream": "command", "kind": "help", "text":
 				"Commands: look, examine <thing>, open <thing>, take <thing>, use <thing>,\n" +
-				"north/south/east/west, talk <someone>, say <words>, shout <words>.\n" +
+				"north/south/east/west/up/down, talk <someone>, say <words>, shout <words>.\n" +
 				"Fake server only: chime, restyle. Client settings: type /help."}]
 		"chime":
 			_chime()
@@ -270,7 +318,37 @@ func _handle(text: String) -> Array:
 			sheet_index = (sheet_index + 1) % SHEETS.size()
 			return [SHEETS[sheet_index], {"stream": "command", "kind": "system",
 				"text": "Style sheet %d of %d applied." % [sheet_index + 1, SHEETS.size()]}]
+	var named := _named_exit(text)
+	if named != "":
+		return _move(named)
 	return [_error("I don't know how to \"%s\". Type help for commands." % words[0])]
+
+
+## A named exit from the words typed: "go through the mirror", "climb out
+## the window", or just "mirror".
+func _named_exit(text: String) -> String:
+	var t := text.to_lower().strip_edges()
+	for verb in ["go ", "climb ", "step ", "enter "]:
+		t = t.trim_prefix(verb)
+	for key in _exits():
+		if key in COMPASS or key in ["up", "down"]:
+			continue
+		if t == key or str(key).get_slice(" ", str(key).get_slice_count(" ") - 1) == t.get_slice(" ", t.get_slice_count(" ") - 1):
+			return key
+	return ""
+
+
+static func map_of(id: String) -> String:
+	return MAP_OF.get(id, "ground")
+
+
+## How an exit reads on the map: a compass doorway, up, down, a portal or a named way.
+static func exit_kind(key: String) -> String:
+	if key in COMPASS:
+		return "compass"
+	if key in ["up", "down"]:
+		return key
+	return "portal" if key in PORTALS else "named"
 
 
 func _move(dir: String) -> Array:
@@ -285,7 +363,8 @@ func _move(dir: String) -> Array:
 	_visited[room] = true
 	_marks.erase(room)  # you went to look
 	_see_maya()
-	var out: Array = [_result("You head %s." % dir), _arrive_msg(), map_msg(), room_info_msg()]
+	var went := ("You head %s." % dir) if dir in COMPASS else ("You go %s." % dir)
+	var out: Array = [_result(went), _arrive_msg(), map_msg(), room_info_msg()]
 	if room == "vault":
 		out.append({"stream": "world", "kind": "scenery", "style": "vault-whisper",
 			"text": "Something whispers your room number."})
@@ -325,23 +404,29 @@ func _at(id: String) -> Array:
 	return [1 + int(id.trim_prefix("corr")), -1]
 
 
-## The floor as you know it: rooms you've been in, and their neighbours as
-## remembered rooms. A revealed door you haven't used is a fading link.
+## The map you're on as you know it: rooms you've been in, and their
+## neighbours as remembered rooms. A revealed door you haven't used is a
+## fading link. Ways off this map (stairs, the mirror) are marks on their room.
 func map_msg() -> Dictionary:
+	var here_map := map_of(room)
 	var nodes := {}
 	var edges := []
 	var seen_edges := {}
 	for id in _visited:
+		if map_of(id) != here_map:
+			continue
 		for dir in _exits(id):
 			var to: String = _exits(id)[dir]
+			if map_of(to) != here_map:
+				if not nodes.has(id):
+					nodes[id] = _node(id)
+				if not nodes[id].has("links"):
+					nodes[id].links = []
+				nodes[id].links.append({"kind": exit_kind(dir)})
+				continue
 			for k in [id, to]:
 				if not nodes.has(k):
-					var st := "visited" if _visited.has(k) else "remembered"
-					if k == "foyer":
-						st = "special"
-					nodes[k] = {"at": _at(k), "state": st, "name": _def(k).name}
-					if k == "vault" and _visited.has(k):
-						nodes[k].fill = "#d9534f"  # a server-chosen fill: the vault is trouble
+					nodes[k] = _node(k)
 			var key := [id, to] if id < to else [to, id]
 			if seen_edges.has(str(key)):
 				continue
@@ -351,13 +436,27 @@ func map_msg() -> Dictionary:
 				e.append("fade")
 			if "staff" in e and not staff_unlocked:
 				e.append("locked")
+			if exit_kind(dir) == "named":
+				e.append("named")
 			edges.append(e)
 	for k in _marks:
+		if map_of(k) != here_map:
+			continue
 		# A heard room shows up even before you know the way there.
 		if not nodes.has(k):
 			nodes[k] = {"at": _at(k), "state": "remembered", "name": _def(k).name}
 		nodes[k].mark = _marks[k]
-	return {"type": "map", "floor": "GROUND FLOOR", "here": room, "nodes": nodes, "edges": edges}
+	return {"type": "map", "map": here_map, "floor": MAPS[here_map], "here": room, "nodes": nodes, "edges": edges}
+
+
+func _node(k: String) -> Dictionary:
+	var st := "visited" if _visited.has(k) else "remembered"
+	if k == "foyer":
+		st = "special"
+	var n := {"at": _at(k), "state": st, "name": _def(k).name}
+	if k == "vault" and _visited.has(k):
+		n.fill = "#d9534f"  # a server-chosen fill: the vault is trouble
+	return n
 
 
 func room_info_msg() -> Dictionary:
@@ -520,7 +619,7 @@ func _vocab_msg() -> Dictionary:
 		targets["Maya"] = "name.player"
 	return {"type": "vocab", "verbs": {
 		"look": "verb", "examine": "verb", "open": "verb", "take": "verb", "use": "verb",
-		"go": "verb", "north": "verb", "south": "verb", "east": "verb", "west": "verb",
+		"go": "verb", "north": "verb", "south": "verb", "east": "verb", "west": "verb", "up": "verb", "down": "verb",
 		"talk": "verb.social", "ask": "verb.social", "say": "verb.social", "shout": "verb.social",
 		"help": "verb", "chime": "verb", "restyle": "verb"}, "targets": targets}
 
