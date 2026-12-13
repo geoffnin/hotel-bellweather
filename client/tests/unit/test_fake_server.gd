@@ -103,7 +103,7 @@ func test_stairs_and_the_mirror_switch_maps():
 	fake.send_intent(2, "up")
 	assert_eq(last_map().map, "first")
 	assert_eq(last_map().floor, "FIRST FLOOR")
-	assert_eq(last_map().nodes.landing.links, [{"kind": "down"}])
+	assert_eq(last_map().nodes.landing.links, [{"kind": "down", "seen": true}], "you came up from there")
 	assert_false(last_map().nodes.has("hallway"))
 	for c in ["down", "north", "go through the mirror"]:
 		fake.send_intent(3, c)

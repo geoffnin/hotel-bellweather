@@ -531,7 +531,12 @@ func map_msg() -> Dictionary:
 					nodes[id] = _node(id)
 				if not nodes[id].has("links"):
 					nodes[id].links = []
-				nodes[id].links.append({"kind": exit_kind(dir)})
+				var link := {"kind": exit_kind(dir)}
+				if exit_kind(dir) in ["up", "down"] and _visited.has(to):
+					link.seen = true  # you've been up there: show it, distant
+				if id == "vault" and dir == "down":
+					link.icon = "ladder"  # the author's pick: a ladder down the hatch
+				nodes[id].links.append(link)
 				continue
 			for k in [id, to]:
 				if not nodes.has(k):
@@ -596,8 +601,6 @@ func _node(k: String) -> Dictionary:
 		n.icon_color = "#b89cf5"
 	if k == "vault" and _visited.has(k):
 		n.icon = ["key"]  # a list: the key beside the hatch mark
-	if k == "hallway" and _visited.has(k):
-		n.draw = "ladder"  # the author's override: a ladder instead of the stairs mark
 	if k == "vault" and _visited.has(k):
 		n.fill = "#d9534f"  # a server-chosen fill: the vault is trouble
 	return n
