@@ -105,6 +105,9 @@ func use_source(src: MessageSource) -> void:
 		await ready
 	if source:
 		source.queue_free()
+	# A new server sends its own icons; drop the old one's.
+	MapView.set_server_icons({})
+	map_view.queue_redraw()
 	source = src
 	if source.get_parent() == null:
 		add_child(source)

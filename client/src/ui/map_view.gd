@@ -327,32 +327,41 @@ func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dicti
 		draw_rect(Rect2(p - Vector2(f, f), Vector2(f, f) * 2), fill)
 
 
-## What sits inside a room: the author's icon, then marks for exits that
+## What sits inside a room, left to right: the room's icons, each link's
+## own icon (it replaces that link's default mark), then one default mark
+## per kind for links without one. "draw" replaces all of them. An icon is
+## ["icon", symbol, "room" | "link" | "locked"]; kinds collects the default
+## marks' kinds, true when one of them is locked.
+static func _groups(n: Dictionary, links: Array, kinds: Dictionary) -> Array:
+	var groups := []
+	if n.has("draw"):
+		for i in _list(n.draw):
+			groups.append(["icon", i, "room"])
+		return groups
+	for i in _list(n.get("icon")):
+		groups.append(["icon", i, "room"])
+	for l in links:
+		var kind := str(l.get("kind", "")) if l is Dictionary else str(l)
+		var locked: bool = l is Dictionary and l.get("locked", false)
+		if l is Dictionary and str(l.get("icon", "")) != "":
+			groups.append(["icon", l.icon, "locked" if locked else "link"])
+		else:
+			kinds[kind] = kinds.get(kind, false) or locked
+	if kinds.has("up") or kinds.has("down"):
+		groups.append("stairs")
+	for k in ["portal", "named"]:
+		if kinds.has(k):
+			groups.append(k)
+	return groups
+
+
+## Draws what _groups lists: the author's icon, then marks for exits that
 ## leave the map: stairs as a small triangle (up, down, or both stacked), a
 ## portal as a violet ring, a named way out as a diamond. On a filled room
 ## they are cut out of the fill.
 func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary, links: Array) -> void:
 	var kinds := {}
-	var icons := {}
-	for l in links:
-		var kind := str(l.get("kind", "")) if l is Dictionary else str(l)
-		var locked: bool = l is Dictionary and l.get("locked", false)
-		kinds[kind] = kinds.get(kind, false) or locked
-		if l is Dictionary and str(l.get("icon", "")) != "":
-			icons[kind] = l.icon
-	# Each group is a mark or ["icon", symbol]. "draw" replaces them all.
-	var groups := []
-	if n.has("draw"):
-		for i in _list(n.draw):
-			groups.append(["icon", i])
-	else:
-		for i in _list(n.get("icon")):
-			groups.append(["icon", i])
-		if kinds.has("up") or kinds.has("down"):
-			groups.append("stairs")
-		for k in ["portal", "named"]:
-			if kinds.has(k):
-				groups.append(k)
+	var groups := _groups(n, links, kinds)
 	if groups.is_empty():
 		return
 	var ink: Color = BG if fill != null else col
@@ -362,18 +371,16 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 	for i in groups.size():
 		var at := p + Vector2(-inner + w * (i + 0.5), 0)
 		if groups[i] is Array:
-			var tint: Variant = _color(n.get("icon_color"), ink)
+			var tint: Variant = ink
+			if groups[i][2] == "room":
+				tint = _color(n.get("icon_color"), ink, ink)
+			elif groups[i][2] == "locked":
+				tint = LOCKED
 			# On its own the icon may use the whole inside of the box.
 			var room := (r - ring) * 2.0 if groups.size() == 1 else w
-			_draw_icon(at, groups[i][1], room, ink if tint == null else tint)
+			_draw_icon(at, groups[i][1], room, tint)
 			continue
-		var g: String = groups[i]
-		# An author's icon on a link replaces its default mark.
-		var own: Array = (["up", "down"] if g == "stairs" else [g]).filter(func(k): return icons.has(k))
-		if not own.is_empty():
-			_draw_icon(at, icons[own[0]], w, LOCKED if kinds[own[0]] else ink)
-			continue
-		match g:
+		match groups[i]:
 			"stairs":
 				var both: bool = kinds.has("up") and kinds.has("down")
 				for k in ["up", "down"]:

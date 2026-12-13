@@ -181,3 +181,16 @@ func test_the_server_can_add_icons_on_connect():
 	assert_eq(MapView.resolve("♜"), "♜")
 	MapView.set_server_icons({})
 	assert_eq(MapView.resolve("bed"), MapView.ICONS.bed)
+
+
+func test_link_icons_replace_only_their_own_mark():
+	var kinds := {}
+	var g := MapView._groups({}, [{"kind": "up", "icon": "ladder"}, {"kind": "down"}], kinds)
+	assert_eq(g, [["icon", "ladder", "link"], "stairs"], "the down triangle stays")
+	assert_eq(kinds, {"down": false})
+	kinds = {}
+	g = MapView._groups({}, [{"kind": "portal", "icon": "mirror"}, {"kind": "portal", "icon": "moon", "locked": true}], kinds)
+	assert_eq(g, [["icon", "mirror", "link"], ["icon", "moon", "locked"]], "two portals keep both icons")
+	kinds = {}
+	g = MapView._groups({"icon": "bed", "draw": ["key"]}, [{"kind": "up"}], kinds)
+	assert_eq(g, [["icon", "key", "room"]], "draw replaces everything")
