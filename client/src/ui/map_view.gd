@@ -447,7 +447,7 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 ## Stairs, ladders and hatches in the box style: a dotted line off a free
 ## side of the room with an up or down triangle on it. Until you've taken
 ## them ("seen" false) it's grey and stops just past the triangle; after,
-## it's cream and runs on to a dim box two steps away, the room at the
+## it's cream and runs on to a dim box 2.5 steps away, the room at the
 ## other end. A link
 ## may pick its side with "side": "n|e|s|w"; otherwise the first side with
 ## no door and no room in the way. Returns [{id, kind, dir, locked, icon, seen}].
@@ -465,7 +465,7 @@ func _stairs(nodes: Dictionary, doors: Dictionary) -> Array:
 				doors[id] = {}
 			var at := Vector2(at_of(nodes[id]))
 			var seen: bool = l.get("seen", false)
-			var reach := 2 if seen else 1
+			var reach := 3 if seen else 2
 			var side := str(l.get("side", ""))
 			if not dirs.has(side):
 				side = ""
@@ -500,22 +500,29 @@ func _draw_stair(p: Vector2, st: Dictionary, r: float) -> void:
 	var dir: Vector2 = st.dir
 	var step := _step().x
 	var col: Color = LOCKED if st.locked else (EDGE if st.seen else REMEMBERED)
-	var a := p + dir * (r + 2.0)
-	var end := p + dir * step * (2.0 if st.seen else 1.25)
-	if st.seen:
-		_draw_box(end, Vector2(r, r), DISTANT, null, {})
-		end -= dir * (r + 2.0)
-	var mid := p + dir * (r + 2.0 + step * 0.55)
 	var h := r * 0.5
-	# Dots up to the arrow and on past it, with a clear ring round the arrow.
-	draw_dashed_line(a, mid - dir * (h + 3.0), col, 1.6, 3.0, true, true)
-	if end.distance_to(p) > mid.distance_to(p) + h + 3.0:
-		draw_dashed_line(mid + dir * (h + 3.0), end, col, 1.6, 3.0, true, true)
+	var a := p + dir * (r + 3.0)
+	var mid := a + dir * (h + 12.0)
+	var end := mid + dir * (h + 6.0)
+	if st.seen:
+		var q := p + dir * step * 2.5
+		_draw_box(q, Vector2(r, r), DISTANT, null, {})
+		end = q - dir * (r + 3.0)
+	# Dots both sides of the arrow, with a clear gap round it.
+	_dots(a, mid - dir * (h + 3.0), col)
+	_dots(mid + dir * (h + 3.0), end, col)
 	if str(st.icon) != "":
 		_draw_icon(mid, st.icon, r * 2.0, col)
 		return
 	var d := -1.0 if st.kind == "up" else 1.0
 	draw_colored_polygon(PackedVector2Array([mid + Vector2(0, d * h * 0.8), mid + Vector2(-h, -d * h * 0.8), mid + Vector2(h, -d * h * 0.8)]), col)
+
+
+## Round dots every 4 px from a to b, so even a short run reads as dotted.
+func _dots(a: Vector2, b: Vector2, col: Color) -> void:
+	var n := int(a.distance_to(b) / 4.0)
+	for i in n + 1:
+		draw_circle(a.lerp(b, float(i) / maxf(n, 1)), 0.9, col, true, -1.0, true)
 
 
 ## One icon or a list of them, without blanks.
