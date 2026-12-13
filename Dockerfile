@@ -39,6 +39,12 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 go build -trimpath -o /out/hotel-server ./cmd/server && \
     CGO_ENABLED=0 go build -trimpath -o /out/headless ./tests/cmd/headless
 
+# The dialogue matcher's embedding model (minishlab/potion-base-8M, MIT), pinned
+# and checksummed by the script. The server finds it at /opt/bellweather/models.
+FROM dev AS model
+COPY scripts/fetch-model.sh /usr/local/bin/fetch-model
+RUN fetch-model /model
+
 FROM scratch AS bin
 COPY --from=build /out/ /
 
@@ -55,6 +61,7 @@ FROM debian:bookworm-slim AS server
 RUN useradd --system --no-create-home bellweather
 COPY --from=build /out/hotel-server /opt/bellweather/hotel-server
 COPY worlds /opt/bellweather/worlds
+COPY --from=model /model /opt/bellweather/models/potion-base-8M
 USER bellweather
 WORKDIR /opt/bellweather
 EXPOSE 3000

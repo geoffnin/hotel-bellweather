@@ -5,6 +5,7 @@ import (
 	"hotel-bellweather/internal/world"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 func Parse(input string) (verb, argument string) {
@@ -26,6 +27,14 @@ func Parse(input string) (verb, argument string) {
 
 // Apply mutates only the supplied candidate. The session publishes it after persistence succeeds.
 func Apply(w *world.World, s *State, id, input string, now int64) ([]Delivery, bool, error) {
+	return ApplyWith(w, s, id, input, now, nil)
+}
+
+// DialogueHook receives each line a player said to an NPC and how it was handled.
+type DialogueHook func(npc, said string, turn world.Turn)
+
+// ApplyWith is Apply that also reports dialogue turns to hook (which may be nil).
+func ApplyWith(w *world.World, s *State, id, input string, now int64, hook DialogueHook) ([]Delivery, bool, error) {
 	p := s.Player(id)
 	if p == nil {
 		return nil, false, protocol.Fail("NOT_IN_GAME", "Join a game first.")
@@ -124,10 +133,12 @@ func Apply(w *world.World, s *State, id, input string, now int64) ([]Delivery, b
 		if verb == "talk" {
 			text, topics = npc.Hello()
 		} else {
-			var found bool
-			text, topics, found = npc.Answer(strings.Join(parts[1:], " "), s.Flags)
-			if !found {
-				return bad("NO_TOPIC", "Available topics: "+strings.Join(topics, ", "))
+			// Log what the player typed, untouched: Parse folds case and spaces.
+			said := afterFields(input, 2)
+			turn := npc.Respond(said, s.Flags)
+			text = turn.Reply
+			if hook != nil {
+				hook(parts[0], said, turn)
 			}
 		}
 		data := map[string]any{"npc": parts[0]}
@@ -205,4 +216,18 @@ func Apply(w *world.World, s *State, id, input string, now int64) ([]Delivery, b
 		return bad("UNKNOWN_COMMAND", "Unknown command. Type help.")
 	}
 	return out, changed, nil
+}
+
+// afterFields returns s after its first n whitespace-separated fields, with
+// the rest's case and inner spacing kept.
+func afterFields(s string, n int) string {
+	for i := 0; i < n; i++ {
+		s = strings.TrimLeftFunc(s, unicode.IsSpace)
+		end := strings.IndexFunc(s, unicode.IsSpace)
+		if end < 0 {
+			return ""
+		}
+		s = s[end:]
+	}
+	return strings.TrimSpace(s)
 }

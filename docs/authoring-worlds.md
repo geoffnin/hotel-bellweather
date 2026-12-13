@@ -27,6 +27,33 @@ A dialogue file has a `greeting`, a `fallback` for questions it doesn't understa
 
 Phrasings are lowercase patterns: `(where is|have you seen)` for alternatives, `[please]` for optional words (up to 16 per phrasing) and `*` for a wildcard. The best-matching phrasing wins, and the same phrasing can't appear twice in one file. When a phrase could mean two questions, add a `clarifications` entry with its phrasings and the question ids to choose between, and the NPC asks the player which they meant. Common contractions such as “where’s” are matched as “where is”.
 
+### Matching by meaning
+
+Phrasings only catch the wordings someone thought of. A question can also list `examples`: whole sentences a player might say, such as “is there a key somewhere?”. When no phrasing matches, the server compares the player's line with every example by meaning (a small static embedding model, [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M), run in the server with no AI service). Then:
+
+- If the closest example is close enough (the dialogue's `threshold`, 0.45 by default) and clearly closer than any other question's (by `clarify_margin`, 0.03), the NPC answers that question.
+- If two questions are about as close, the NPC asks which one the player meant, naming each question's `label` (“the key or the bell”). Give every question a short label.
+- Otherwise the NPC gives its fallback: it says it didn't understand rather than guess.
+
+`near_misses` on a question are sentences that look like it but must not get its answer (“what does the key open?” is not “where is the key?”). The dialogue's `off_topic` lines are things players say that this NPC should not answer at all. Both win against examples when they are the closest match, so add one whenever the NPC answers something it shouldn't.
+
+A wrong answer given confidently is the worst outcome, worse than “I didn't understand”, so prefer near misses and off-topic lines over lowering the threshold.
+
+Fetch the model with `make model` (it goes in `models/`, which is not committed). The server finds it there or in the image; without it NPCs match phrasings only. `-model none` turns it off.
+
+### Test sentences
+
+Each NPC can have a tests file, `tests/<npc>.textproto` (`DialogueTests`), listing `cases`: what a player `says`, the `question` id it should reach (empty for a line the NPC should not understand), or `clarify_between` for a line that should be clarified, and a `set`:
+
+- `CASE_SET_REGRESSION` cases must all pass. CI fails if one doesn't. Add a sentence here once it has been fixed, so it stays fixed.
+- `CASE_SET_HELDOUT` cases are scored but don't fail CI. Keep sentences here that were not used to write the examples: they estimate how well the NPC does on wordings nobody planned for.
+
+`make dialogue-eval WORLD=path/to/world` prints the score per set: right, wrong (answered the wrong question), clarified, and missed, then every miss with the matcher's top guesses.
+
+### Improving dialogue from play
+
+Run the server with `-telemetry-dir DIR` and every line said to an NPC is logged (length-delimited `bellweather.telemetry.v1.Event` records, a new file every 50 MB). `make dialogue-triage EVENTS=DIR` groups the lines NPCs did not understand or had to clarify, most frequent first, with the nearest question and a suggested fix, and lists the weakest answers given by meaning, so wrong answers can be caught. Fix by adding examples, near misses, off-topic lines or a new question, then add the sentence to the tests file.
+
 ## Who wrote it
 
 Every piece of prose is a `Text` with a `value` and an optional `provenance`: whether a person or an AI wrote it (`ORIGIN_HUMAN`, `ORIGIN_AI`, or `ORIGIN_HUMAN_THEN_AI` with the person's wording kept in `human_original`), who, when, and whether a person has reviewed AI text. The editor will set it. Content written before provenance tracking has no origin recorded.

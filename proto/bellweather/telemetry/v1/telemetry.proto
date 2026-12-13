@@ -1,0 +1,66 @@
+// Records of what happens in a game, for analysis after the fact. The server
+// writes them as length-delimited binary protobuf; nothing in the game reads
+// them back. Fields are only ever added, never renumbered or reused, so old
+// records decode with any later version of this file.
+syntax = "proto3";
+
+package bellweather.telemetry.v1;
+
+option go_package = "hotel-bellweather/internal/telemetry/telemetrypb";
+
+message Event {
+  // Unix time in milliseconds.
+  int64 time_ms = 1;
+  // The game's invite code.
+  string game = 2;
+  // The player's random id (not their name).
+  string player = 3;
+  // Which world content this happened in.
+  string world_fingerprint = 4;
+  oneof payload {
+    DialogueTurn dialogue_turn = 10;
+  }
+}
+
+// One line a player said to an NPC and what the NPC made of it.
+message DialogueTurn {
+  string npc = 1;
+  // The line as typed.
+  string said = 2;
+  // The line after clean-up, as the matcher saw it.
+  string normalized = 3;
+  Layer layer = 4;
+  Outcome outcome = 5;
+  // The question answered, when outcome is answered.
+  string question = 6;
+  // The questions offered, when outcome is clarified.
+  repeated string clarify_between = 7;
+  // The best few questions by similarity, best first.
+  repeated Candidate candidates = 8;
+  string reply = 9;
+}
+
+// Which part of the matcher decided.
+enum Layer {
+  LAYER_UNSPECIFIED = 0;
+  // An authored phrasing pattern matched.
+  LAYER_PATTERN = 1;
+  // Similarity to the examples decided.
+  LAYER_SIMILARITY = 2;
+}
+
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  OUTCOME_ANSWERED = 1;
+  OUTCOME_CLARIFIED = 2;
+  OUTCOME_NOT_UNDERSTOOD = 3;
+}
+
+message Candidate {
+  // The question id; empty for a near miss.
+  string question = 1;
+  // Cosine similarity of the closest example, 0 to 1.
+  float score = 2;
+  // The closest example.
+  string example = 3;
+}

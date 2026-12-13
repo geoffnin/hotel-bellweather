@@ -22,17 +22,19 @@ type npcDialogue struct {
 	Greeting string
 	Fallback string
 	Topics   map[string]dialogueTopic
+	Labels   map[string]string
 	matcher  *dialogue.Matcher
+	index    *dialogue.Index
 }
 
-func (w *World) loadDialogue(read func(string, proto.Message) error, flags map[string]bool) error {
+func (w *World) loadDialogue(read func(string, proto.Message) error, flags map[string]bool, embedder dialogue.Embedder) error {
 	for _, id := range Keys(w.NPCs) {
 		npc := w.NPCs[id]
 		file := &worldpb.Dialogue{}
 		if err := read(npc.Dialogue, file); err != nil {
 			return fmt.Errorf("npc %s: %w", id, err)
 		}
-		bundle, err := compileNPCDialogue(npc.Dialogue, file, flags)
+		bundle, err := compileNPCDialogue(npc.Dialogue, file, flags, embedder)
 		if err != nil {
 			return fmt.Errorf("npc %s: %w", id, err)
 		}
@@ -45,8 +47,18 @@ func (w *World) loadDialogue(read func(string, proto.Message) error, flags map[s
 // scriptLine finds the line number in a matcher error.
 var scriptLine = regexp.MustCompile(`^line (\d+): `)
 
-func compileNPCDialogue(file string, in *worldpb.Dialogue, flags map[string]bool) (*npcDialogue, error) {
-	bundle := &npcDialogue{Greeting: text(in.GetGreeting()), Fallback: text(in.GetFallback()), Topics: map[string]dialogueTopic{}}
+func compileNPCDialogue(file string, in *worldpb.Dialogue, flags map[string]bool, embedder dialogue.Embedder) (*npcDialogue, error) {
+	bundle := &npcDialogue{Greeting: text(in.GetGreeting()), Fallback: text(in.GetFallback()), Topics: map[string]dialogueTopic{}, Labels: map[string]string{}}
+	var examples []dialogue.Example
+	sentences := func(where string, list []*worldpb.Text, question string) error {
+		for _, t := range list {
+			if strings.TrimSpace(text(t)) == "" || strings.ContainsAny(text(t), "\r\n") {
+				return fmt.Errorf("%s: %s has an empty sentence or one with a line break", file, where)
+			}
+			examples = append(examples, dialogue.Example{Question: question, Text: text(t)})
+		}
+		return nil
+	}
 	if strings.TrimSpace(bundle.Greeting) == "" || strings.TrimSpace(bundle.Fallback) == "" || len(in.GetQuestions()) == 0 {
 		return nil, fmt.Errorf("%s: expected a greeting, fallback, and at least one question", file)
 	}
@@ -64,8 +76,18 @@ func compileNPCDialogue(file string, in *worldpb.Dialogue, flags map[string]bool
 		if _, dup := bundle.Topics[id]; dup {
 			return nil, fmt.Errorf("%s: duplicate question %q", file, id)
 		}
-		if !identifier.MatchString(id) || strings.TrimSpace(text(q.GetReply())) == "" || len(q.GetPhrasings()) == 0 {
-			return nil, fmt.Errorf("%s: question %q needs a valid id, a reply, and at least one phrasing", file, id)
+		if !identifier.MatchString(id) || strings.TrimSpace(text(q.GetReply())) == "" || len(q.GetPhrasings())+len(q.GetExamples()) == 0 {
+			return nil, fmt.Errorf("%s: question %q needs a valid id, a reply, and at least one phrasing or example", file, id)
+		}
+		if err := sentences("question "+id+" examples", q.GetExamples(), id); err != nil {
+			return nil, err
+		}
+		if err := sentences("question "+id+" near_misses", q.GetNearMisses(), ""); err != nil {
+			return nil, err
+		}
+		bundle.Labels[id] = id
+		if l := strings.TrimSpace(text(q.GetLabel())); l != "" {
+			bundle.Labels[id] = l
 		}
 		topic := dialogueTopic{Reply: text(q.GetReply())}
 		if v := q.GetVariant(); v != nil {
@@ -101,6 +123,24 @@ func compileNPCDialogue(file string, in *worldpb.Dialogue, flags map[string]bool
 			addRule("clarification "+strconv.Itoa(i+1), text(p), "clarify:"+strings.Join(c.GetQuestions(), ","))
 		}
 	}
+	if err := sentences("off_topic", in.GetOffTopic(), ""); err != nil {
+		return nil, err
+	}
+	if t, m := in.GetThreshold(), in.GetClarifyMargin(); t < 0 || t > 1 || m < 0 || m > 1 {
+		return nil, fmt.Errorf("%s: threshold and clarify_margin must be between 0 and 1", file)
+	}
+	if embedder != nil && len(examples) > 0 {
+		bundle.index = dialogue.NewIndex(embedder, examples)
+		if t := in.GetThreshold(); t > 0 {
+			bundle.index.Threshold = t
+		}
+		if m := in.GetClarifyMargin(); m > 0 {
+			bundle.index.Margin = m
+		}
+	}
+	if len(script) == 1 {
+		return bundle, nil
+	}
 	matcher, err := dialogue.Compile(strings.Join(script, "\n")+"\n", Keys(bundle.Topics))
 	if err != nil {
 		if m := scriptLine.FindStringSubmatch(err.Error()); m != nil {
@@ -119,19 +159,71 @@ func (n NPC) Hello() (string, []string) {
 	return n.dialogue.Greeting, nil
 }
 
-// Answer matches an authored phrasing and uses the authored fallback on a miss.
-func (n NPC) Answer(question string, flags map[string]bool) (text string, topics []string, ok bool) {
+// Layer says which part of the matcher decided a turn.
+type Layer int
+
+const (
+	LayerNone Layer = iota
+	LayerPattern
+	LayerSimilarity
+)
+
+// Turn is how an NPC handled one line, with the matcher's evidence for logs
+// and evals.
+type Turn struct {
+	Layer      Layer
+	Outcome    dialogue.Outcome
+	Question   string
+	Choices    []string
+	Candidates []dialogue.Candidate
+	Normalized string
+	Reply      string
+}
+
+// Respond answers a line: an authored phrasing pattern wins when one matches;
+// otherwise the line is matched by meaning against the examples; a line
+// neither understands gets the fallback.
+func (n NPC) Respond(line string, flags map[string]bool) Turn {
 	bundle := n.dialogue
-	match := bundle.matcher.Match(question)
-	if len(match.Choices) > 0 {
-		return "Which did you want to ask about, " + strings.Join(match.Choices, " or ") + "?", nil, true
+	turn := Turn{Normalized: dialogue.Normalize(line)}
+	if bundle.matcher != nil {
+		match := bundle.matcher.Match(line)
+		if len(match.Choices) > 0 {
+			turn.Layer, turn.Outcome, turn.Choices = LayerPattern, dialogue.Clarify, match.Choices
+		} else if _, ok := bundle.Topics[match.Topic]; ok {
+			turn.Layer, turn.Outcome, turn.Question = LayerPattern, dialogue.Answer, match.Topic
+		}
 	}
-	topic, found := bundle.Topics[match.Topic]
-	if !found {
-		return bundle.Fallback, nil, true
+	if turn.Layer == LayerNone && bundle.index != nil {
+		d := bundle.index.Decide(line, nil)
+		turn.Layer, turn.Outcome, turn.Question, turn.Choices, turn.Candidates, turn.Normalized = LayerSimilarity, d.Outcome, d.Question, d.Choices, d.Candidates, d.Normalized
 	}
-	if topic.VariantFlag != "" && flags[topic.VariantFlag] {
-		return topic.Variant, nil, true
+	switch turn.Outcome {
+	case dialogue.Clarify:
+		labels := make([]string, len(turn.Choices))
+		for i, q := range turn.Choices {
+			labels[i] = bundle.Labels[q]
+		}
+		turn.Reply = "Which did you want to ask about, " + strings.Join(labels, " or ") + "?"
+	case dialogue.Answer:
+		topic := bundle.Topics[turn.Question]
+		turn.Reply = topic.Reply
+		if topic.VariantFlag != "" && flags[topic.VariantFlag] {
+			turn.Reply = topic.Variant
+		}
+	default:
+		turn.Reply = bundle.Fallback
 	}
-	return topic.Reply, nil, true
+	return turn
+}
+
+// Answer is Respond's reply alone.
+func (n NPC) Answer(question string, flags map[string]bool) (text string, topics []string, ok bool) {
+	return n.Respond(question, flags).Reply, nil, true
+}
+
+// HasQuestion reports whether the NPC can answer a question id.
+func (n NPC) HasQuestion(id string) bool {
+	_, ok := n.dialogue.Topics[id]
+	return ok
 }

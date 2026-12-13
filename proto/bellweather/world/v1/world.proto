@@ -146,6 +146,15 @@ message Dialogue {
   repeated Question questions = 3;
   // Phrasings that could mean more than one question.
   repeated Clarification clarifications = 4;
+  // How close (cosine similarity, 0 to 1) a player's line must come to a
+  // question's examples to be answered. 0 means the default, 0.45.
+  float threshold = 5;
+  // When the two best questions score within this much of each other, the
+  // NPC asks which one the player meant. 0 means the default, 0.03.
+  float clarify_margin = 6;
+  // Lines this NPC should not understand at all (asking for a room, the
+  // weather): a player's line closest to one of these is not understood.
+  repeated Text off_topic = 7;
 }
 
 message Question {
@@ -156,6 +165,16 @@ message Question {
   Text reply = 3;
   // Replaces the reply once a flag is set.
   Variant variant = 4;
+  // Plain sentences a player might say, matched by meaning: the matcher
+  // compares a line with every example and keeps the closest. Phrasings are
+  // tried first and win when they match.
+  repeated Text examples = 5;
+  // Sentences that look like this question but must not be answered by it.
+  // A player's line closest to a near miss is not understood.
+  repeated Text near_misses = 6;
+  // A short name for the question in a clarification, e.g. "the key": "Did
+  // you mean the key, or the bell?". Defaults to the id.
+  Text label = 7;
 }
 
 message Variant {
@@ -167,4 +186,31 @@ message Clarification {
   repeated Text phrasings = 1;
   // The question ids the NPC asks the player to choose between.
   repeated string questions = 2;
+}
+
+// Test sentences for one NPC's dialogue, in tests/<npc id>.textproto in the
+// world directory. The dialogue eval runs them on every change.
+message DialogueTests {
+  repeated DialogueCase cases = 1;
+}
+
+message DialogueCase {
+  // What the player types.
+  Text says = 1;
+  // The question id it should reach; empty when the NPC should not
+  // understand it (off-topic lines).
+  string question = 2;
+  // Set when the NPC should ask the player to choose between these
+  // questions instead.
+  repeated string clarify_between = 3;
+  CaseSet set = 4;
+}
+
+enum CaseSet {
+  CASE_SET_UNSPECIFIED = 0;
+  // Must pass: a failure fails the eval.
+  CASE_SET_REGRESSION = 1;
+  // Measured, not required: lines written apart from the examples, to see
+  // how well the matcher generalises.
+  CASE_SET_HELDOUT = 2;
 }

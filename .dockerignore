@@ -10,3 +10,5 @@ coverage.out
 .env
 # The Godot client builds from its own context (client/Dockerfile).
 client/
+# The image fetches its own pinned copy of the model.
+models/

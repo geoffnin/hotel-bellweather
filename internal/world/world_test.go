@@ -44,7 +44,7 @@ func TestHotelContentSurvivesConversion(t *testing.T) {
 	for question, want := range map[string]string{
 		"where did you leave the brass key?": "I left the brass key in the lounge, beside the cold tea.",
 		"what is the bell for":               "It calls me to the desk. That's what it's supposed to do.",
-		"about the key and the bell":         "Which did you want to ask about, key or bell?",
+		"about the key and the bell":         "Which did you want to ask about, the key or the bell?",
 		"sing me a song":                     "What would you like to know? You could ask, “Where did you leave the key?” or “What does the bell do?”",
 	} {
 		if got, _, _ := clerk.Answer(question, nil); got != want {
