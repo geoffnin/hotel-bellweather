@@ -154,3 +154,14 @@ func test_an_unwalked_way_to_a_known_room_shows_its_doorway():
 	var msg := m.to_message("d", ["east", "south"])
 	assert_true(msg.edges.has(["d", "a", "fade"]))
 	assert_eq(msg.nodes.size(), 4, "no unknown room drawn over A")
+
+
+func test_after_a_restart_the_old_game_is_cleared():
+	_login()
+	_reply(0, _game("foyer", "Foyer\nA clock.\nExits: north."))
+	net._on_open()  # reconnected: resume with the token
+	_reply(1, {"code": "INVALID_TOKEN", "message": "Unknown token."}, false)
+	got.clear()
+	_reply(2, {"name": "Geoff", "token": "cd".repeat(32), "game": null})
+	assert_true(got.has({"type": "map", "nodes": {}, "edges": []}))
+	assert_true(got.has({"type": "room"}))

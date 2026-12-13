@@ -231,9 +231,8 @@ func _on_result(m: Dictionary) -> void:
 		var msg := str(err.get("message", "The server refused that."))
 		if req.op == "resume":
 			# A restart forgets everyone; start again as a new arrival.
+			# The login's empty view then clears the old game's panes.
 			_token = ""
-			_view = {}
-			_map.clear()
 			_system("The server no longer knows you (%s). Logging in again." % msg)
 			_request("login", {"name": player_name})
 			return
