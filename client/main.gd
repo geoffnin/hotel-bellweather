@@ -96,6 +96,8 @@ func _ready() -> void:
 		var fake := FakeServer.new()
 		fake.name = "FakeServer"
 		use_source(fake)
+	# The update loaded at start (if any) got this far, so keep it.
+	Updater.confirm()
 	print("Hotel Bellweather client ready")
 
 

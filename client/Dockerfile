@@ -7,6 +7,9 @@
 #   export  Exports the Linux build and checks it starts.
 #   out     The exported build alone, for
 #           `docker build --target out --output build .` (see `make godot`).
+#   release A release: the Linux build and the update packs, with
+#           CLIENT_VERSION as the build number (see client-release.yml).
+#   release-out  Those files alone, for `--output`.
 #
 # To move to another Godot release, change GODOT_VERSION and both SHA-512
 # values, copied from that release's SHA512-SUMS.txt on GitHub.
@@ -59,8 +62,28 @@ RUN mkdir -p build/linux && \
     godot --headless --export-release Linux build/linux/hotel-bellweather.x86_64 && \
     test -x build/linux/hotel-bellweather.x86_64
 # Smoke test: the exported build starts and runs the main scene.
-RUN build/linux/hotel-bellweather.x86_64 --headless --quit-after 10 | tee /tmp/run.log && \
+# --no-update keeps it off the network.
+RUN build/linux/hotel-bellweather.x86_64 --headless --quit-after 10 -- --no-update | tee /tmp/run.log && \
     grep -q "Hotel Bellweather client ready" /tmp/run.log
 
 FROM scratch AS out
 COPY --from=export /project/build/ /
+
+FROM import AS release
+ARG CLIENT_VERSION=0.0.0
+# The build number goes into the executable (application/config/version);
+# the packs are what clients download to update in place (see
+# docs/client-updates.md). Fonts get their own pack because they rarely
+# change and are most of the size.
+RUN sed -i "s/^config\/version=.*/config\/version=\"${CLIENT_VERSION}\"/" project.godot && \
+    grep -q "config/version=\"${CLIENT_VERSION}\"" project.godot && \
+    mkdir -p /release/linux && \
+    godot --headless --export-release Linux /release/linux/hotel-bellweather.x86_64 && \
+    godot --headless --export-pack "Update fonts pack" /release/fonts.pck && \
+    godot --headless --export-pack "Update app pack" /release/app.pck && \
+    test -s /release/fonts.pck && test -s /release/app.pck && \
+    /release/linux/hotel-bellweather.x86_64 --headless --quit-after 10 -- --no-update | tee /tmp/run.log && \
+    grep -q "Hotel Bellweather client ready" /tmp/run.log
+
+FROM scratch AS release-out
+COPY --from=release /release/ /

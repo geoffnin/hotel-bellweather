@@ -1,0 +1,57 @@
+// Over-the-air updates for the desktop client. A release publishes the
+// client's content as resource packs (Godot .pck files) and one Manifest that
+// names them; the client downloads the packs it doesn't have and loads them
+// over the content built into its executable. Both files are protobuf text
+// format: the manifest beside the packs, the install state in the player's
+// user data folder. Fields are only ever added, never renumbered or reused.
+syntax = "proto3";
+
+package bellweather.client.v1;
+
+option go_package = "hotel-bellweather/internal/clientupdate/updatepb";
+
+// manifest.textproto, published with each client release and signed: the
+// release also carries manifest.textproto.sig, an RSA PKCS #1 v1.5 SHA-256
+// signature of the manifest's exact bytes.
+message Manifest {
+  // The client build, as dot-separated numbers ("0.4.2").
+  string build = 1;
+  // The Godot version the packs were exported with ("4.7.2"). Packs only load
+  // in a client running that same engine; any other needs a new download.
+  string engine = 2;
+  // What's new, one line each, shown while the update downloads.
+  repeated string notes = 3;
+  // The packs, in the order they load; later packs replace earlier files.
+  repeated Pack packs = 4;
+}
+
+message Pack {
+  // The file name, resolved against the manifest's own URL. Names carry the
+  // content hash, so a pack that didn't change keeps its name across builds.
+  string file = 1;
+  // Lowercase hex SHA-256 of the file.
+  string sha256 = 2;
+  // Size in bytes.
+  int64 size = 3;
+}
+
+// user://updates/state.textproto: which downloaded build the client loads at
+// start. It is written only by the client.
+message InstallState {
+  // The build to load. Unset: run what the executable was built with.
+  Install current = 1;
+  // The build before it, kept to fall back to.
+  Install previous = 2;
+  // False until the current build has once reached its main screen.
+  bool confirmed = 3;
+  // Starts of the current build since it was installed that never reached
+  // the main screen. At the limit the client falls back to previous.
+  int32 unconfirmed_starts = 4;
+}
+
+message Install {
+  string build = 1;
+  string engine = 2;
+  // Files under user://updates/packs/, in load order.
+  repeated Pack packs = 3;
+}

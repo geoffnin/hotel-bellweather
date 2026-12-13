@@ -21,6 +21,17 @@ network transport is the next piece of work: it plugs in as another
 
 ![The client with effects on](docs/screenshots/01-plain-effects-idle.png)
 
+## Updates
+
+The client updates itself: on start it checks for a newer release, downloads
+just the changed files (usually about 130 KB), checks their signature and
+restarts into them. Only an engine upgrade needs a new download. Updates are
+off in the editor and until `boot/update_key.pub` exists. See
+[docs/client-updates.md](../docs/client-updates.md) for how it works and how
+to release.
+
+![The update screen](docs/screenshots/51-update-downloading.png)
+
 ## Play
 
 Open the project in Godot 4.7.2 and press Play, or run an exported build

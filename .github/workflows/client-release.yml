@@ -1,0 +1,97 @@
+name: Client release
+
+# Publishes a desktop client release when a desktop/v* tag is pushed:
+#   git tag -a desktop/v0.4.2 -m "- Inventory panel
+#   - Call the lift from any floor"
+#   git push origin desktop/v0.4.2
+# The tag message becomes the release notes and the "What's new" lines on the
+# client's update screen. The release carries the full Linux build and the
+# update files: the packs, manifest.textproto and its signature. Clients fetch
+# releases/latest/download/manifest.textproto, so this release is marked
+# latest; any other release in this repository must not be.
+# Needs client/boot/update_key.pub and the CLIENT_UPDATE_SIGNING_KEY secret
+# (scripts/client-update-key.sh makes both). See docs/client-updates.md.
+
+on:
+  push:
+    tags: ["desktop/v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: client-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Read the version and notes from the tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#desktop/v}"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+(\.[0-9]+)*$'; then
+            echo "::error::$TAG is not desktop/v followed by dot-separated numbers"
+            exit 1
+          fi
+          if [ ! -s client/boot/update_key.pub ]; then
+            echo "::error::client/boot/update_key.pub is missing; run scripts/client-update-key.sh"
+            exit 1
+          fi
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git tag -l --format='%(contents)' "$TAG" | sed '/^-----BEGIN PGP/,$d' > "$RUNNER_TEMP/notes.txt"
+          engine=$(sed -n 's/^ARG GODOT_VERSION=//p' client/Dockerfile)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "engine=$engine" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Export the build and the packs
+        uses: docker/build-push-action@v7
+        with:
+          context: client
+          target: release-out
+          build-args: CLIENT_VERSION=${{ steps.tag.outputs.version }}
+          outputs: type=local,dest=${{ runner.temp }}/release
+          cache-from: type=gha,scope=godot
+
+      - name: Write and sign the manifest
+        env:
+          CLIENT_UPDATE_SIGNING_KEY: ${{ secrets.CLIENT_UPDATE_SIGNING_KEY }}
+          VERSION: ${{ steps.tag.outputs.version }}
+          ENGINE: ${{ steps.tag.outputs.engine }}
+        run: |
+          if [ -z "$CLIENT_UPDATE_SIGNING_KEY" ]; then
+            echo "::error::The CLIENT_UPDATE_SIGNING_KEY secret is not set; run scripts/client-update-key.sh"
+            exit 1
+          fi
+          go_version=$(sed -n 's/^ARG GO_VERSION=//p' Dockerfile)
+          mkdir -p "$RUNNER_TEMP/dist"
+          docker run --rm -e CLIENT_UPDATE_SIGNING_KEY \
+            -v "$PWD:/src" -v "$RUNNER_TEMP:/work" -w /src "golang:${go_version}-bookworm" \
+            go run ./cmd/client-release -build "$VERSION" -engine "$ENGINE" \
+              -notes /work/notes.txt -out /work/dist /work/release/fonts.pck /work/release/app.pck
+          # The signature must check out against the key clients have.
+          openssl dgst -sha256 -verify client/boot/update_key.pub \
+            -signature "$RUNNER_TEMP/dist/manifest.textproto.sig" "$RUNNER_TEMP/dist/manifest.textproto"
+          (cd "$RUNNER_TEMP/release/linux" && zip -q -r "$RUNNER_TEMP/dist/hotel-bellweather-$VERSION-linux-x86_64.zip" .)
+          ls -l "$RUNNER_TEMP/dist"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "Client $VERSION" --notes-file "$RUNNER_TEMP/notes.txt" "$RUNNER_TEMP"/dist/*
