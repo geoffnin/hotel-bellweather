@@ -77,7 +77,14 @@ default set in `MapView.ICONS` (`bed`, `skull`, `key`, `tree`...) or any
 symbol typed as is (`"♜"`, `"⚗"`), or a list of them, with an optional
 `"icon_color"`; they sit beside the automatic exit marks. `"draw"` overrides
 instead: the room shows exactly those icons and no automatic marks
-(`"draw": []` leaves it empty). The fake hallway uses `"draw": "ladder"`. A link
+(`"draw": []` leaves it empty). The fake hallway uses `"draw": "ladder"`.
+
+A world can define icons the client doesn't ship. On connect the server
+sends `{type: "icons", icons: {name: "♜" | {"svg": "<svg ...>"}}}`; those
+names win over the built-in set, so an older client draws a newer world's
+icons without an update. An SVG is turned into a white mask and tinted like
+any icon. An unknown name shows as `?` so the author can spot it. The fake
+server defines a `rook` symbol and an SVG `lantern` (in the cellar). A link
 can carry its own `"icon"` too, replacing the default stairs or portal mark.
 Icons draw in one color from the bundled Noto Sans Symbols 2 and Noto Emoji
 fonts (OFL, `fonts/Noto-OFL.txt`), never from system color emoji. Solid

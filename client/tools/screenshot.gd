@@ -232,7 +232,12 @@ func icons(fake: FakeServer) -> void:
 	settings.changed.emit()
 	fake.latency_ms = 0
 	await wait(0.5)
-	for cmd in ["east", "down", "up", "west", "north", "north", "use brass key", "east", "west", "climb out the window", "in the window"]:
+	for cmd in ["east", "down"]:
+		await type_line(cmd)
+		await wait(0.2)
+	await wait(0.4)
+	await shot("28-icons-cellar")
+	for cmd in ["up", "west", "north", "north", "use brass key", "east", "west", "climb out the window", "in the window"]:
 		await type_line(cmd)
 		await wait(0.2)
 	await wait(0.4)

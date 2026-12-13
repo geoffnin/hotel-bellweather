@@ -78,10 +78,52 @@ static func _icon_font() -> Font:
 	return fonts[0]
 
 
-## The symbol to draw for an icon: a name from ICONS, or the text itself.
-static func glyph(icon: Variant) -> String:
+## Icons the server defined on connect, by name: a symbol, or a texture
+## from the world's own SVG. They win over ICONS, so a world can add or
+## redraw icons without a client update.
+static var server_icons := {}
+
+
+## Takes the server's {name: "symbol" | {"svg": "<svg ...>"}}. SVGs become
+## white masks so they tint like any other icon.
+static func set_server_icons(icons: Dictionary) -> void:
+	server_icons = {}
+	for name in icons:
+		var v: Variant = icons[name]
+		if v is Dictionary and v.has("svg"):
+			var img := Image.new()
+			if img.load_svg_from_string(str(v.svg), 1.0) != OK or img.is_empty():
+				continue
+			var side := 64.0 / maxf(img.get_width(), img.get_height())
+			img = Image.new()
+			img.load_svg_from_string(str(v.svg), side)
+			img.convert(Image.FORMAT_RGBA8)
+			for y in img.get_height():
+				for x in img.get_width():
+					img.set_pixel(x, y, Color(1, 1, 1, img.get_pixel(x, y).a))
+			server_icons[name] = ImageTexture.create_from_image(img)
+		elif str(v) != "":
+			server_icons[name] = str(v)
+
+
+## What to draw for an icon: a texture, or a symbol. A name from the
+## server's set or ICONS, else the text itself; an unknown name (a plain
+## word) shows "?" so the author can spot it.
+static func resolve(icon: Variant) -> Variant:
 	var t := str(icon) if icon != null else ""
-	return ICONS.get(t, t)
+	if server_icons.has(t):
+		return server_icons[t]
+	if ICONS.has(t):
+		return ICONS[t]
+	if t.length() > 1 and RegEx.create_from_string("^[A-Za-z_-]+$").search(t) != null:
+		return "?"
+	return t
+
+
+## The symbol to draw for an icon, or "" when it is a texture.
+static func glyph(icon: Variant) -> String:
+	var v: Variant = resolve(icon)
+	return v if v is String else ""
 
 ## Pixels between grid columns and rows. Fixed: the map never zooms to fit.
 var spacing := Vector2(36, 32)
@@ -323,13 +365,13 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 			var tint: Variant = _color(n.get("icon_color"), ink)
 			# On its own the icon may use the whole inside of the box.
 			var room := (r - ring) * 2.0 if groups.size() == 1 else w
-			_draw_glyph(at, glyph(groups[i][1]), room, ink if tint == null else tint)
+			_draw_icon(at, groups[i][1], room, ink if tint == null else tint)
 			continue
 		var g: String = groups[i]
 		# An author's icon on a link replaces its default mark.
 		var own: Array = (["up", "down"] if g == "stairs" else [g]).filter(func(k): return icons.has(k))
 		if not own.is_empty():
-			_draw_glyph(at, glyph(icons[own[0]]), w, LOCKED if kinds[own[0]] else ink)
+			_draw_icon(at, icons[own[0]], w, LOCKED if kinds[own[0]] else ink)
 			continue
 		match g:
 			"stairs":
@@ -356,6 +398,16 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 static func _list(v: Variant) -> Array:
 	var a: Array = v if v is Array else ([] if v == null else [v])
 	return a.filter(func(x): return str(x) != "")
+
+
+## An icon centred on `at`: the server's texture, or a symbol.
+func _draw_icon(at: Vector2, icon: Variant, room: float, color: Color) -> void:
+	var v: Variant = resolve(icon)
+	if v is Texture2D:
+		var side := room * 0.85
+		draw_texture_rect(v, Rect2(at - Vector2(side, side) / 2.0, Vector2(side, side)), false, color)
+	else:
+		_draw_glyph(at, str(v), room, color)
 
 
 ## A symbol centred on `at`, as large as fits a square `room` pixels wide.

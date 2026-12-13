@@ -168,3 +168,16 @@ func test_icons_can_be_a_list_and_draw_overrides():
 	map.queue_redraw()
 	await wait_frames(2)
 	assert_eq(map.drawn_nodes, 3)
+
+
+func test_the_server_can_add_icons_on_connect():
+	MapView.set_server_icons({"rook": "♜", "lantern": {"svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='4' y='2' width='8' height='12' fill='#f00'/></svg>"}, "bed": "B"})
+	assert_eq(MapView.resolve("rook"), "♜")
+	assert_true(MapView.resolve("lantern") is Texture2D, "an SVG becomes a texture")
+	var img: Image = MapView.resolve("lantern").get_image()
+	assert_eq(img.get_pixel(img.get_width() / 2, img.get_height() / 2), Color(1, 1, 1, 1), "drawn white so it tints")
+	assert_eq(MapView.resolve("bed"), "B", "the server's icon wins over the client's")
+	assert_eq(MapView.resolve("chandelier"), "?", "an unknown name shows up as a question mark")
+	assert_eq(MapView.resolve("♜"), "♜")
+	MapView.set_server_icons({})
+	assert_eq(MapView.resolve("bed"), MapView.ICONS.bed)

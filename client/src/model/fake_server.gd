@@ -40,7 +40,7 @@ const MAP_OF := {"landing": "first", "room6": "first", "cellar": "cellar", "mirr
 const COMPASS := ["north", "south", "east", "west"]
 const PORTALS := ["through the mirror"]
 ## Author-picked map icons: a name from the default set or any symbol.
-const ICON := {"garden": "tree", "room6": "bed", "cellar": "skull", "mirror_hall": "♜", "staff": "⚗", "lounge": "fire"}
+const ICON := {"garden": "tree", "room6": "bed", "cellar": "lantern", "mirror_hall": "rook", "staff": "⚗", "lounge": "fire"}
 const USABLE := ["reception bell", "brass key"]
 
 const SHEETS := [
@@ -204,9 +204,18 @@ func _init() -> void:
 	_rng.seed = 7
 
 
+## Icons this world defines that a client may not ship: a symbol, and an
+## author-drawn SVG lantern.
+const WORLD_ICONS := {"type": "icons", "icons": {
+	"rook": "♜",
+	"lantern": {"svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M6 1h4v2H6z M5 3h6l1 2v8l-1 2H5l-1-2V5z' fill='#fff'/><path d='M7 6h2v5H7z' fill='#000'/></svg>"},
+}}
+
+
 func start() -> void:
 	_see_maya()
 	_emit(SHEETS[0])
+	_emit(WORLD_ICONS)
 	_emit({"stream": "command", "kind": "system",
 		"text": "Connected to the fake server. Type help for commands."})
 	_emit(_arrive_msg())
