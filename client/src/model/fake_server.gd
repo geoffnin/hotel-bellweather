@@ -28,6 +28,10 @@ var _maya_seen_room := ""
 var _maya_seen_at := 0.0
 ## Rooms the server marks with a red dot: where a sound came from, until you go look.
 var _marks := {}
+## Stairs you've taken, either way, keyed by the pair of rooms.
+var _climbed := {}
+## Author icons in rooms. Off for now: the map mockups leave them out.
+var author_icons := false
 ## The lift: the map it is on, and while moving, where it's going and when
 ## it gets there.
 var lift_at := "ground"
@@ -408,6 +412,8 @@ func _move(dir: String) -> Array:
 		return [_error("The lift doors are shut. It's on another floor. Try: call lift")]
 	if _maya_room == room:
 		_maya_seen_at = _now  # last sighting is when you walk away
+	if exit_kind(dir) in ["up", "down"]:
+		_climbed[_way(room, exits[dir])] = true
 	room = exits[dir]
 	_visited[room] = true
 	_marks.erase(room)  # you went to look
@@ -532,9 +538,9 @@ func map_msg() -> Dictionary:
 				if not nodes[id].has("links"):
 					nodes[id].links = []
 				var link := {"kind": exit_kind(dir)}
-				if exit_kind(dir) in ["up", "down"] and _visited.has(to):
-					link.seen = true  # you've been up there: show it, distant
-				if id == "vault" and dir == "down":
+				if exit_kind(dir) in ["up", "down"] and _climbed.has(_way(id, to)):
+					link.seen = true  # you've taken these stairs: show where they go
+				if author_icons and id == "vault" and dir == "down":
 					link.icon = "ladder"  # the author's pick: a ladder down the hatch
 				nodes[id].links.append(link)
 				continue
@@ -590,16 +596,22 @@ func map_msg() -> Dictionary:
 		"here": room, "nodes": nodes, "edges": edges}
 
 
+static func _way(a: String, b: String) -> String:
+	return a + "|" + b if a < b else b + "|" + a
+
+
 func _node(k: String) -> Dictionary:
 	var st := "visited" if _visited.has(k) else "remembered"
 	if k == "foyer":
 		st = "special"
 	var n := {"at": _at(k), "state": st, "name": _def(k).name}
-	if ICON.has(k) and _visited.has(k):
+	if not author_icons:
+		pass
+	elif ICON.has(k) and _visited.has(k):
 		n.icon = ICON[k]
-	if k == "mirror_hall":
+	if author_icons and k == "mirror_hall":
 		n.icon_color = "#b89cf5"
-	if k == "vault" and _visited.has(k):
+	if author_icons and k == "vault" and _visited.has(k):
 		n.icon = ["key"]  # a list: the key beside the hatch mark
 	if k == "vault" and _visited.has(k):
 		n.fill = "#d9534f"  # a server-chosen fill: the vault is trouble

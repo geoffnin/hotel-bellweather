@@ -228,6 +228,7 @@ func floors(fake: FakeServer) -> void:
 
 ## Author-picked icons in rooms, beside the exit marks.
 func icons(fake: FakeServer) -> void:
+	fake.author_icons = true
 	settings.screen_shader = false
 	settings.changed.emit()
 	fake.latency_ms = 0
