@@ -94,15 +94,23 @@ if [ -z "$healthy" ]; then
 	fail "the new server did not become healthy (crashed or no /health within ${health_wait}s); the old server is still live"
 fi
 
-if [ -n "$current" ] && running "$current"; then
-	# Without this, Docker would restart the old server when its drain ends.
-	docker update --restart no "$(container "$current")" >/dev/null ||
-		fail "could not hand over from slot $current; both slots are up, rerun the deploy"
-	if ! docker kill --signal TERM "$(container "$current")" >/dev/null && running "$current"; then
-		fail "could not signal slot $current; both slots are up, rerun the deploy"
+# The old server's state must be known for sure: if it kept serving unnoticed,
+# recording the new slot would make a rerun skip the handoff.
+slot_state() { docker ps -a --filter "name=^$(container "$1")\$" --format '{{.State}}'; }
+if [ -n "$current" ]; then
+	old_state=$(slot_state "$current") || fail "could not read slot $current's state; both slots may be up, rerun the deploy"
+	if [ "$old_state" = running ]; then
+		# Without this, Docker would restart the old server when its drain ends.
+		docker update --restart no "$(container "$current")" >/dev/null ||
+			fail "could not hand over from slot $current; both slots are up, rerun the deploy"
+		if ! docker kill --signal TERM "$(container "$current")" >/dev/null; then
+			old_state=$(slot_state "$current") || old_state=unknown
+			[ "$old_state" = running ] || [ "$old_state" = unknown ] &&
+				fail "could not signal slot $current; both slots are up, rerun the deploy"
+		fi
+		date +%s >"$state/drain-$current"
+		echo "slot $current is draining (up to $drain)"
 	fi
-	date +%s >"$state/drain-$current"
-	echo "slot $current is draining (up to $drain)"
 fi
 echo "$new" >"$state/active"
 echo "live: $image in slot $new"
