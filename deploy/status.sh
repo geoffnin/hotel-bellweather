@@ -6,7 +6,12 @@ host=${1:?usage: deploy/status.sh user@host}
 ssh "$host" bash -s <<'REMOTE'
 echo "active slot: $(cat /var/lib/bellweather/active 2>/dev/null || echo none)"
 for slot in a b; do
-	[ -f "/var/lib/bellweather/drain-$slot" ] && echo "slot $slot is draining"
+	[ -f "/var/lib/bellweather/drain-$slot" ] || continue
+	if [ "$(docker inspect -f '{{.State.Running}}' "bellweather-$slot" 2>/dev/null)" = true ]; then
+		echo "slot $slot is draining"
+	else
+		echo "slot $slot finished draining (removed on the next deploy)"
+	fi
 done
 docker ps -a --filter name=bellweather- --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
 echo

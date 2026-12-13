@@ -16,10 +16,9 @@ set -euo pipefail
 domain=$1
 export DEBIAN_FRONTEND=noninteractive
 
-if ! command -v docker >/dev/null; then
-	apt-get update -q
-	apt-get install -y -q docker.io ufw rsync curl
-fi
+apt-get update -q
+apt-get install -y -q ufw rsync curl
+command -v docker >/dev/null || apt-get install -y -q docker.io
 systemctl enable --now docker
 
 ufw allow OpenSSH >/dev/null

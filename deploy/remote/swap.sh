@@ -20,6 +20,13 @@ state=/var/lib/bellweather
 events=$state/events
 mkdir -p "$events"
 
+# One swap at a time: a second one could remove this one's new server mid-handoff.
+exec 9>"$state/swap.lock"
+flock -n 9 || {
+	echo "FAILED: another deploy is running on this host" >&2
+	exit 1
+}
+
 container() { echo "bellweather-$1"; }
 port() { if [ "$1" = a ]; then echo 3000; else echo 3002; fi; }
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$(container "$1")" 2>/dev/null)" = true ]; }
@@ -41,7 +48,7 @@ docker image inspect "$image" >/dev/null 2>&1 || fail "no image $image on this h
 
 current=$(cat "$state/active" 2>/dev/null || true)
 if [ -n "$current" ] && running "$current" &&
-	[ "$(docker inspect -f '{{.Config.Image}}' "$(container "$current")")" = "$image" ]; then
+	[ "$(docker inspect -f '{{.Image}}' "$(container "$current")")" = "$(docker image inspect -f '{{.Id}}' "$image")" ]; then
 	echo "$image is already live in slot $current"
 	exit 0
 fi
@@ -87,14 +94,17 @@ if [ -z "$healthy" ]; then
 	fail "the new server did not become healthy (crashed or no /health within ${health_wait}s); the old server is still live"
 fi
 
-echo "$new" >"$state/active"
 if [ -n "$current" ] && running "$current"; then
 	# Without this, Docker would restart the old server when its drain ends.
-	docker update --restart no "$(container "$current")" >/dev/null
+	docker update --restart no "$(container "$current")" >/dev/null ||
+		fail "could not hand over from slot $current; both slots are up, rerun the deploy"
+	if ! docker kill --signal TERM "$(container "$current")" >/dev/null && running "$current"; then
+		fail "could not signal slot $current; both slots are up, rerun the deploy"
+	fi
 	date +%s >"$state/drain-$current"
-	docker kill --signal TERM "$(container "$current")" >/dev/null
 	echo "slot $current is draining (up to $drain)"
 fi
+echo "$new" >"$state/active"
 echo "live: $image in slot $new"
 
 docker images bellweather --format '{{.Repository}}:{{.Tag}}' | tail -n +$((keep_images + 1)) |

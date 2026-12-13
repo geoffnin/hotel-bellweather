@@ -6,4 +6,4 @@ set -euo pipefail
 host=${1:?usage: deploy/collect-events.sh user@host [local-dir]}
 dest=${2:-events}
 mkdir -p "$dest"
-rsync -az --info=stats1 "$host:/var/lib/bellweather/events/" "$dest/"
+rsync -az "$host:/var/lib/bellweather/events/" "$dest/"
