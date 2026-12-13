@@ -23,6 +23,62 @@ questions: {
       value: "It rang here. Something answered from the hallway."
     }
   }
+  examples: {
+    value: "what does the bell do"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what is the bell for"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "why is there a bell on the desk"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what happens if i ring the bell"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "should i ring the bell"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what's the reception bell for"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "tell me about the bell"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "is the bell important"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what did the bell do"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "does the bell do anything"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "why would i ring the bell"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  near_misses: {
+    value: "can i take the bell"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  near_misses: {
+    value: "ring the bell for me"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  label: {
+    value: "the bell"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
 }
 questions: {
   id: "hotel"
@@ -34,6 +90,50 @@ questions: {
   }
   reply: {
     value: "The lounge is at the far end of the hallway. Please make yourself comfortable."
+  }
+  examples: {
+    value: "where is the lounge"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "how do i get to the lounge"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "where does the hallway lead"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what's at the end of the hallway"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "which way to the lounge"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "where can i sit down"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "is there somewhere to rest"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "where does that corridor go"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what's down the hall"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "point me to the lounge"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  label: {
+    value: "the lounge"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
   }
 }
 questions: {
@@ -47,6 +147,223 @@ questions: {
   reply: {
     value: "I left the brass key in the lounge, beside the cold tea."
   }
+  examples: {
+    value: "where is the key"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "where did you leave the brass key"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "have you seen the key"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "where can i find the staff key"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "do you know where the key is"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "where's the key kept"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "i need the brass key"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "any idea where the key went"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "where would i find a key"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "who has the key"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "is there a key around here"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "where do you keep the keys"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "tell me where the key is"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "i'm looking for the key"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  near_misses: {
+    value: "what does the key open"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  near_misses: {
+    value: "what door does the key unlock"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  label: {
+    value: "the key"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+}
+questions: {
+  id: "who"
+  reply: {
+    value: "I'm the night clerk. I've kept this desk longer than I care to count."
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "who are you"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what's your name"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what is your name"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what do you do here"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "are you the clerk"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "do you work here"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what's your job"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "how long have you worked here"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "tell me about yourself"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "who am i talking to"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  label: {
+    value: "who I am"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+}
+questions: {
+  id: "place"
+  reply: {
+    value: "This is the Hotel Bellweather. It has stood here a very long time."
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what is this place"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "where am i"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what hotel is this"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "tell me about the hotel"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what is the hotel bellweather"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "how old is this hotel"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "who owns this place"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what kind of place is this"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "is this a hotel"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  label: {
+    value: "the hotel"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+}
+questions: {
+  id: "goingon"
+  reply: {
+    value: "Nothing that need concern a guest. Though I'd keep to the lit rooms tonight."
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what's going on"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what is happening here"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what happened"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "is something wrong"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "why is it so quiet"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what's wrong with this place"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "are we in danger"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "something feels off"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "why is everyone acting strange"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  examples: {
+    value: "what's the matter"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
+  label: {
+    value: "what's going on"
+    provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+  }
 }
 clarifications: {
   phrasings: {
@@ -54,4 +371,40 @@ clarifications: {
   }
   questions: "key"
   questions: "bell"
+}
+off_topic: {
+  value: "can i have a room"
+  provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+}
+off_topic: {
+  value: "i'd like to check in"
+  provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+}
+off_topic: {
+  value: "what time is it"
+  provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+}
+off_topic: {
+  value: "is there a restaurant"
+  provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+}
+off_topic: {
+  value: "do you have wifi"
+  provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+}
+off_topic: {
+  value: "tell me a joke"
+  provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+}
+off_topic: {
+  value: "where is the bathroom"
+  provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+}
+off_topic: {
+  value: "can i use the phone"
+  provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
+}
+off_topic: {
+  value: "is it still raining outside"
+  provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (eval fix)" changed_at: "2026-12-13T21:00:00Z" }
 }

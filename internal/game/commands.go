@@ -26,6 +26,14 @@ func Parse(input string) (verb, argument string) {
 
 // Apply mutates only the supplied candidate. The session publishes it after persistence succeeds.
 func Apply(w *world.World, s *State, id, input string, now int64) ([]Delivery, bool, error) {
+	return ApplyWith(w, s, id, input, now, nil)
+}
+
+// DialogueHook receives each line a player said to an NPC and how it was handled.
+type DialogueHook func(npc, said string, turn world.Turn)
+
+// ApplyWith is Apply that also reports dialogue turns to hook (which may be nil).
+func ApplyWith(w *world.World, s *State, id, input string, now int64, hook DialogueHook) ([]Delivery, bool, error) {
 	p := s.Player(id)
 	if p == nil {
 		return nil, false, protocol.Fail("NOT_IN_GAME", "Join a game first.")
@@ -124,10 +132,11 @@ func Apply(w *world.World, s *State, id, input string, now int64) ([]Delivery, b
 		if verb == "talk" {
 			text, topics = npc.Hello()
 		} else {
-			var found bool
-			text, topics, found = npc.Answer(strings.Join(parts[1:], " "), s.Flags)
-			if !found {
-				return bad("NO_TOPIC", "Available topics: "+strings.Join(topics, ", "))
+			said := strings.Join(parts[1:], " ")
+			turn := npc.Respond(said, s.Flags)
+			text = turn.Reply
+			if hook != nil {
+				hook(parts[0], said, turn)
 			}
 		}
 		data := map[string]any{"npc": parts[0]}

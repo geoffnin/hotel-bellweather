@@ -133,6 +133,58 @@ func (Verb) EnumDescriptor() ([]byte, []int) {
 	return file_bellweather_world_v1_world_proto_rawDescGZIP(), []int{1}
 }
 
+type CaseSet int32
+
+const (
+	CaseSet_CASE_SET_UNSPECIFIED CaseSet = 0
+	// Must pass: a failure fails the eval.
+	CaseSet_CASE_SET_REGRESSION CaseSet = 1
+	// Measured, not required: lines written apart from the examples, to see
+	// how well the matcher generalises.
+	CaseSet_CASE_SET_HELDOUT CaseSet = 2
+)
+
+// Enum value maps for CaseSet.
+var (
+	CaseSet_name = map[int32]string{
+		0: "CASE_SET_UNSPECIFIED",
+		1: "CASE_SET_REGRESSION",
+		2: "CASE_SET_HELDOUT",
+	}
+	CaseSet_value = map[string]int32{
+		"CASE_SET_UNSPECIFIED": 0,
+		"CASE_SET_REGRESSION":  1,
+		"CASE_SET_HELDOUT":     2,
+	}
+)
+
+func (x CaseSet) Enum() *CaseSet {
+	p := new(CaseSet)
+	*p = x
+	return p
+}
+
+func (x CaseSet) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CaseSet) Descriptor() protoreflect.EnumDescriptor {
+	return file_bellweather_world_v1_world_proto_enumTypes[2].Descriptor()
+}
+
+func (CaseSet) Type() protoreflect.EnumType {
+	return &file_bellweather_world_v1_world_proto_enumTypes[2]
+}
+
+func (x CaseSet) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CaseSet.Descriptor instead.
+func (CaseSet) EnumDescriptor() ([]byte, []int) {
+	return file_bellweather_world_v1_world_proto_rawDescGZIP(), []int{2}
+}
+
 // Provenance records who wrote a piece of text, so the author's own words
 // can guide later changes.
 type Provenance struct {
@@ -985,8 +1037,17 @@ type Dialogue struct {
 	Questions []*Question `protobuf:"bytes,3,rep,name=questions,proto3" json:"questions,omitempty"`
 	// Phrasings that could mean more than one question.
 	Clarifications []*Clarification `protobuf:"bytes,4,rep,name=clarifications,proto3" json:"clarifications,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// How close (cosine similarity, 0 to 1) a player's line must come to a
+	// question's examples to be answered. 0 means the default, 0.45.
+	Threshold float32 `protobuf:"fixed32,5,opt,name=threshold,proto3" json:"threshold,omitempty"`
+	// When the two best questions score within this much of each other, the
+	// NPC asks which one the player meant. 0 means the default, 0.03.
+	ClarifyMargin float32 `protobuf:"fixed32,6,opt,name=clarify_margin,json=clarifyMargin,proto3" json:"clarify_margin,omitempty"`
+	// Lines this NPC should not understand at all (asking for a room, the
+	// weather): a player's line closest to one of these is not understood.
+	OffTopic      []*Text `protobuf:"bytes,7,rep,name=off_topic,json=offTopic,proto3" json:"off_topic,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Dialogue) Reset() {
@@ -1047,6 +1108,27 @@ func (x *Dialogue) GetClarifications() []*Clarification {
 	return nil
 }
 
+func (x *Dialogue) GetThreshold() float32 {
+	if x != nil {
+		return x.Threshold
+	}
+	return 0
+}
+
+func (x *Dialogue) GetClarifyMargin() float32 {
+	if x != nil {
+		return x.ClarifyMargin
+	}
+	return 0
+}
+
+func (x *Dialogue) GetOffTopic() []*Text {
+	if x != nil {
+		return x.OffTopic
+	}
+	return nil
+}
+
 type Question struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1055,7 +1137,17 @@ type Question struct {
 	Phrasings []*Text `protobuf:"bytes,2,rep,name=phrasings,proto3" json:"phrasings,omitempty"`
 	Reply     *Text   `protobuf:"bytes,3,opt,name=reply,proto3" json:"reply,omitempty"`
 	// Replaces the reply once a flag is set.
-	Variant       *Variant `protobuf:"bytes,4,opt,name=variant,proto3" json:"variant,omitempty"`
+	Variant *Variant `protobuf:"bytes,4,opt,name=variant,proto3" json:"variant,omitempty"`
+	// Plain sentences a player might say, matched by meaning: the matcher
+	// compares a line with every example and keeps the closest. Phrasings are
+	// tried first and win when they match.
+	Examples []*Text `protobuf:"bytes,5,rep,name=examples,proto3" json:"examples,omitempty"`
+	// Sentences that look like this question but must not be answered by it.
+	// A player's line closest to a near miss is not understood.
+	NearMisses []*Text `protobuf:"bytes,6,rep,name=near_misses,json=nearMisses,proto3" json:"near_misses,omitempty"`
+	// A short name for the question in a clarification, e.g. "the key": "Did
+	// you mean the key, or the bell?". Defaults to the id.
+	Label         *Text `protobuf:"bytes,7,opt,name=label,proto3" json:"label,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1114,6 +1206,27 @@ func (x *Question) GetReply() *Text {
 func (x *Question) GetVariant() *Variant {
 	if x != nil {
 		return x.Variant
+	}
+	return nil
+}
+
+func (x *Question) GetExamples() []*Text {
+	if x != nil {
+		return x.Examples
+	}
+	return nil
+}
+
+func (x *Question) GetNearMisses() []*Text {
+	if x != nil {
+		return x.NearMisses
+	}
+	return nil
+}
+
+func (x *Question) GetLabel() *Text {
+	if x != nil {
+		return x.Label
 	}
 	return nil
 }
@@ -1223,6 +1336,125 @@ func (x *Clarification) GetQuestions() []string {
 	return nil
 }
 
+// Test sentences for one NPC's dialogue, in tests/<npc id>.textproto in the
+// world directory. The dialogue eval runs them on every change.
+type DialogueTests struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Cases         []*DialogueCase        `protobuf:"bytes,1,rep,name=cases,proto3" json:"cases,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DialogueTests) Reset() {
+	*x = DialogueTests{}
+	mi := &file_bellweather_world_v1_world_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DialogueTests) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DialogueTests) ProtoMessage() {}
+
+func (x *DialogueTests) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_world_v1_world_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DialogueTests.ProtoReflect.Descriptor instead.
+func (*DialogueTests) Descriptor() ([]byte, []int) {
+	return file_bellweather_world_v1_world_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *DialogueTests) GetCases() []*DialogueCase {
+	if x != nil {
+		return x.Cases
+	}
+	return nil
+}
+
+type DialogueCase struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What the player types.
+	Says *Text `protobuf:"bytes,1,opt,name=says,proto3" json:"says,omitempty"`
+	// The question id it should reach; empty when the NPC should not
+	// understand it (off-topic lines).
+	Question string `protobuf:"bytes,2,opt,name=question,proto3" json:"question,omitempty"`
+	// Set when the NPC should ask the player to choose between these
+	// questions instead.
+	ClarifyBetween []string `protobuf:"bytes,3,rep,name=clarify_between,json=clarifyBetween,proto3" json:"clarify_between,omitempty"`
+	Set            CaseSet  `protobuf:"varint,4,opt,name=set,proto3,enum=bellweather.world.v1.CaseSet" json:"set,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DialogueCase) Reset() {
+	*x = DialogueCase{}
+	mi := &file_bellweather_world_v1_world_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DialogueCase) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DialogueCase) ProtoMessage() {}
+
+func (x *DialogueCase) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_world_v1_world_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DialogueCase.ProtoReflect.Descriptor instead.
+func (*DialogueCase) Descriptor() ([]byte, []int) {
+	return file_bellweather_world_v1_world_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *DialogueCase) GetSays() *Text {
+	if x != nil {
+		return x.Says
+	}
+	return nil
+}
+
+func (x *DialogueCase) GetQuestion() string {
+	if x != nil {
+		return x.Question
+	}
+	return ""
+}
+
+func (x *DialogueCase) GetClarifyBetween() []string {
+	if x != nil {
+		return x.ClarifyBetween
+	}
+	return nil
+}
+
+func (x *DialogueCase) GetSet() CaseSet {
+	if x != nil {
+		return x.Set
+	}
+	return CaseSet_CASE_SET_UNSPECIFIED
+}
+
 var File_bellweather_world_v1_world_proto protoreflect.FileDescriptor
 
 const file_bellweather_world_v1_world_proto_rawDesc = "" +
@@ -1291,23 +1523,37 @@ const file_bellweather_world_v1_world_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12.\n" +
 	"\x04name\x18\x02 \x01(\v2\x1a.bellweather.world.v1.TextR\x04name\x12\x12\n" +
 	"\x04room\x18\x03 \x01(\tR\x04room\x12\x1a\n" +
-	"\bdialogue\x18\x04 \x01(\tR\bdialogue\"\x85\x02\n" +
+	"\bdialogue\x18\x04 \x01(\tR\bdialogue\"\x83\x03\n" +
 	"\bDialogue\x126\n" +
 	"\bgreeting\x18\x01 \x01(\v2\x1a.bellweather.world.v1.TextR\bgreeting\x126\n" +
 	"\bfallback\x18\x02 \x01(\v2\x1a.bellweather.world.v1.TextR\bfallback\x12<\n" +
 	"\tquestions\x18\x03 \x03(\v2\x1e.bellweather.world.v1.QuestionR\tquestions\x12K\n" +
-	"\x0eclarifications\x18\x04 \x03(\v2#.bellweather.world.v1.ClarificationR\x0eclarifications\"\xbf\x01\n" +
+	"\x0eclarifications\x18\x04 \x03(\v2#.bellweather.world.v1.ClarificationR\x0eclarifications\x12\x1c\n" +
+	"\tthreshold\x18\x05 \x01(\x02R\tthreshold\x12%\n" +
+	"\x0eclarify_margin\x18\x06 \x01(\x02R\rclarifyMargin\x127\n" +
+	"\toff_topic\x18\a \x03(\v2\x1a.bellweather.world.v1.TextR\boffTopic\"\xe6\x02\n" +
 	"\bQuestion\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x128\n" +
 	"\tphrasings\x18\x02 \x03(\v2\x1a.bellweather.world.v1.TextR\tphrasings\x120\n" +
 	"\x05reply\x18\x03 \x01(\v2\x1a.bellweather.world.v1.TextR\x05reply\x127\n" +
-	"\avariant\x18\x04 \x01(\v2\x1d.bellweather.world.v1.VariantR\avariant\"X\n" +
+	"\avariant\x18\x04 \x01(\v2\x1d.bellweather.world.v1.VariantR\avariant\x126\n" +
+	"\bexamples\x18\x05 \x03(\v2\x1a.bellweather.world.v1.TextR\bexamples\x12;\n" +
+	"\vnear_misses\x18\x06 \x03(\v2\x1a.bellweather.world.v1.TextR\n" +
+	"nearMisses\x120\n" +
+	"\x05label\x18\a \x01(\v2\x1a.bellweather.world.v1.TextR\x05label\"X\n" +
 	"\aVariant\x12\x1b\n" +
 	"\twhen_flag\x18\x01 \x01(\tR\bwhenFlag\x120\n" +
 	"\x05reply\x18\x02 \x01(\v2\x1a.bellweather.world.v1.TextR\x05reply\"g\n" +
 	"\rClarification\x128\n" +
 	"\tphrasings\x18\x01 \x03(\v2\x1a.bellweather.world.v1.TextR\tphrasings\x12\x1c\n" +
-	"\tquestions\x18\x02 \x03(\tR\tquestions*[\n" +
+	"\tquestions\x18\x02 \x03(\tR\tquestions\"I\n" +
+	"\rDialogueTests\x128\n" +
+	"\x05cases\x18\x01 \x03(\v2\".bellweather.world.v1.DialogueCaseR\x05cases\"\xb4\x01\n" +
+	"\fDialogueCase\x12.\n" +
+	"\x04says\x18\x01 \x01(\v2\x1a.bellweather.world.v1.TextR\x04says\x12\x1a\n" +
+	"\bquestion\x18\x02 \x01(\tR\bquestion\x12'\n" +
+	"\x0fclarify_between\x18\x03 \x03(\tR\x0eclarifyBetween\x12/\n" +
+	"\x03set\x18\x04 \x01(\x0e2\x1d.bellweather.world.v1.CaseSetR\x03set*[\n" +
 	"\x06Origin\x12\x16\n" +
 	"\x12ORIGIN_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fORIGIN_HUMAN\x10\x01\x12\r\n" +
@@ -1316,7 +1562,11 @@ const file_bellweather_world_v1_world_proto_rawDesc = "" +
 	"\x04Verb\x12\x14\n" +
 	"\x10VERB_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tVERB_OPEN\x10\x01\x12\f\n" +
-	"\bVERB_USE\x10\x02B*Z(hotel-bellweather/internal/world/worldpbb\x06proto3"
+	"\bVERB_USE\x10\x02*R\n" +
+	"\aCaseSet\x12\x18\n" +
+	"\x14CASE_SET_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13CASE_SET_REGRESSION\x10\x01\x12\x14\n" +
+	"\x10CASE_SET_HELDOUT\x10\x02B*Z(hotel-bellweather/internal/world/worldpbb\x06proto3"
 
 var (
 	file_bellweather_world_v1_world_proto_rawDescOnce sync.Once
@@ -1330,67 +1580,77 @@ func file_bellweather_world_v1_world_proto_rawDescGZIP() []byte {
 	return file_bellweather_world_v1_world_proto_rawDescData
 }
 
-var file_bellweather_world_v1_world_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_bellweather_world_v1_world_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_bellweather_world_v1_world_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_bellweather_world_v1_world_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_bellweather_world_v1_world_proto_goTypes = []any{
 	(Origin)(0),           // 0: bellweather.world.v1.Origin
 	(Verb)(0),             // 1: bellweather.world.v1.Verb
-	(*Provenance)(nil),    // 2: bellweather.world.v1.Provenance
-	(*Text)(nil),          // 3: bellweather.world.v1.Text
-	(*World)(nil),         // 4: bellweather.world.v1.World
-	(*Clock)(nil),         // 5: bellweather.world.v1.Clock
-	(*Area)(nil),          // 6: bellweather.world.v1.Area
-	(*Room)(nil),          // 7: bellweather.world.v1.Room
-	(*Exit)(nil),          // 8: bellweather.world.v1.Exit
-	(*Addition)(nil),      // 9: bellweather.world.v1.Addition
-	(*Item)(nil),          // 10: bellweather.world.v1.Item
-	(*Action)(nil),        // 11: bellweather.world.v1.Action
-	(*Effect)(nil),        // 12: bellweather.world.v1.Effect
-	(*Npc)(nil),           // 13: bellweather.world.v1.Npc
-	(*Dialogue)(nil),      // 14: bellweather.world.v1.Dialogue
-	(*Question)(nil),      // 15: bellweather.world.v1.Question
-	(*Variant)(nil),       // 16: bellweather.world.v1.Variant
-	(*Clarification)(nil), // 17: bellweather.world.v1.Clarification
+	(CaseSet)(0),          // 2: bellweather.world.v1.CaseSet
+	(*Provenance)(nil),    // 3: bellweather.world.v1.Provenance
+	(*Text)(nil),          // 4: bellweather.world.v1.Text
+	(*World)(nil),         // 5: bellweather.world.v1.World
+	(*Clock)(nil),         // 6: bellweather.world.v1.Clock
+	(*Area)(nil),          // 7: bellweather.world.v1.Area
+	(*Room)(nil),          // 8: bellweather.world.v1.Room
+	(*Exit)(nil),          // 9: bellweather.world.v1.Exit
+	(*Addition)(nil),      // 10: bellweather.world.v1.Addition
+	(*Item)(nil),          // 11: bellweather.world.v1.Item
+	(*Action)(nil),        // 12: bellweather.world.v1.Action
+	(*Effect)(nil),        // 13: bellweather.world.v1.Effect
+	(*Npc)(nil),           // 14: bellweather.world.v1.Npc
+	(*Dialogue)(nil),      // 15: bellweather.world.v1.Dialogue
+	(*Question)(nil),      // 16: bellweather.world.v1.Question
+	(*Variant)(nil),       // 17: bellweather.world.v1.Variant
+	(*Clarification)(nil), // 18: bellweather.world.v1.Clarification
+	(*DialogueTests)(nil), // 19: bellweather.world.v1.DialogueTests
+	(*DialogueCase)(nil),  // 20: bellweather.world.v1.DialogueCase
 }
 var file_bellweather_world_v1_world_proto_depIdxs = []int32{
 	0,  // 0: bellweather.world.v1.Provenance.origin:type_name -> bellweather.world.v1.Origin
-	2,  // 1: bellweather.world.v1.Text.provenance:type_name -> bellweather.world.v1.Provenance
-	3,  // 2: bellweather.world.v1.World.arrival:type_name -> bellweather.world.v1.Text
-	5,  // 3: bellweather.world.v1.World.clock:type_name -> bellweather.world.v1.Clock
-	3,  // 4: bellweather.world.v1.Clock.near:type_name -> bellweather.world.v1.Text
-	3,  // 5: bellweather.world.v1.Clock.far:type_name -> bellweather.world.v1.Text
-	7,  // 6: bellweather.world.v1.Area.rooms:type_name -> bellweather.world.v1.Room
-	10, // 7: bellweather.world.v1.Area.items:type_name -> bellweather.world.v1.Item
-	13, // 8: bellweather.world.v1.Area.npcs:type_name -> bellweather.world.v1.Npc
-	3,  // 9: bellweather.world.v1.Room.name:type_name -> bellweather.world.v1.Text
-	3,  // 10: bellweather.world.v1.Room.description:type_name -> bellweather.world.v1.Text
-	8,  // 11: bellweather.world.v1.Room.exits:type_name -> bellweather.world.v1.Exit
-	9,  // 12: bellweather.world.v1.Room.additions:type_name -> bellweather.world.v1.Addition
-	3,  // 13: bellweather.world.v1.Addition.text:type_name -> bellweather.world.v1.Text
-	3,  // 14: bellweather.world.v1.Item.name:type_name -> bellweather.world.v1.Text
-	3,  // 15: bellweather.world.v1.Item.description:type_name -> bellweather.world.v1.Text
-	11, // 16: bellweather.world.v1.Item.actions:type_name -> bellweather.world.v1.Action
+	3,  // 1: bellweather.world.v1.Text.provenance:type_name -> bellweather.world.v1.Provenance
+	4,  // 2: bellweather.world.v1.World.arrival:type_name -> bellweather.world.v1.Text
+	6,  // 3: bellweather.world.v1.World.clock:type_name -> bellweather.world.v1.Clock
+	4,  // 4: bellweather.world.v1.Clock.near:type_name -> bellweather.world.v1.Text
+	4,  // 5: bellweather.world.v1.Clock.far:type_name -> bellweather.world.v1.Text
+	8,  // 6: bellweather.world.v1.Area.rooms:type_name -> bellweather.world.v1.Room
+	11, // 7: bellweather.world.v1.Area.items:type_name -> bellweather.world.v1.Item
+	14, // 8: bellweather.world.v1.Area.npcs:type_name -> bellweather.world.v1.Npc
+	4,  // 9: bellweather.world.v1.Room.name:type_name -> bellweather.world.v1.Text
+	4,  // 10: bellweather.world.v1.Room.description:type_name -> bellweather.world.v1.Text
+	9,  // 11: bellweather.world.v1.Room.exits:type_name -> bellweather.world.v1.Exit
+	10, // 12: bellweather.world.v1.Room.additions:type_name -> bellweather.world.v1.Addition
+	4,  // 13: bellweather.world.v1.Addition.text:type_name -> bellweather.world.v1.Text
+	4,  // 14: bellweather.world.v1.Item.name:type_name -> bellweather.world.v1.Text
+	4,  // 15: bellweather.world.v1.Item.description:type_name -> bellweather.world.v1.Text
+	12, // 16: bellweather.world.v1.Item.actions:type_name -> bellweather.world.v1.Action
 	1,  // 17: bellweather.world.v1.Action.verb:type_name -> bellweather.world.v1.Verb
-	3,  // 18: bellweather.world.v1.Action.result:type_name -> bellweather.world.v1.Text
-	3,  // 19: bellweather.world.v1.Action.observation:type_name -> bellweather.world.v1.Text
-	3,  // 20: bellweather.world.v1.Action.repeat:type_name -> bellweather.world.v1.Text
-	12, // 21: bellweather.world.v1.Action.effect:type_name -> bellweather.world.v1.Effect
-	3,  // 22: bellweather.world.v1.Effect.text:type_name -> bellweather.world.v1.Text
-	3,  // 23: bellweather.world.v1.Npc.name:type_name -> bellweather.world.v1.Text
-	3,  // 24: bellweather.world.v1.Dialogue.greeting:type_name -> bellweather.world.v1.Text
-	3,  // 25: bellweather.world.v1.Dialogue.fallback:type_name -> bellweather.world.v1.Text
-	15, // 26: bellweather.world.v1.Dialogue.questions:type_name -> bellweather.world.v1.Question
-	17, // 27: bellweather.world.v1.Dialogue.clarifications:type_name -> bellweather.world.v1.Clarification
-	3,  // 28: bellweather.world.v1.Question.phrasings:type_name -> bellweather.world.v1.Text
-	3,  // 29: bellweather.world.v1.Question.reply:type_name -> bellweather.world.v1.Text
-	16, // 30: bellweather.world.v1.Question.variant:type_name -> bellweather.world.v1.Variant
-	3,  // 31: bellweather.world.v1.Variant.reply:type_name -> bellweather.world.v1.Text
-	3,  // 32: bellweather.world.v1.Clarification.phrasings:type_name -> bellweather.world.v1.Text
-	33, // [33:33] is the sub-list for method output_type
-	33, // [33:33] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	4,  // 18: bellweather.world.v1.Action.result:type_name -> bellweather.world.v1.Text
+	4,  // 19: bellweather.world.v1.Action.observation:type_name -> bellweather.world.v1.Text
+	4,  // 20: bellweather.world.v1.Action.repeat:type_name -> bellweather.world.v1.Text
+	13, // 21: bellweather.world.v1.Action.effect:type_name -> bellweather.world.v1.Effect
+	4,  // 22: bellweather.world.v1.Effect.text:type_name -> bellweather.world.v1.Text
+	4,  // 23: bellweather.world.v1.Npc.name:type_name -> bellweather.world.v1.Text
+	4,  // 24: bellweather.world.v1.Dialogue.greeting:type_name -> bellweather.world.v1.Text
+	4,  // 25: bellweather.world.v1.Dialogue.fallback:type_name -> bellweather.world.v1.Text
+	16, // 26: bellweather.world.v1.Dialogue.questions:type_name -> bellweather.world.v1.Question
+	18, // 27: bellweather.world.v1.Dialogue.clarifications:type_name -> bellweather.world.v1.Clarification
+	4,  // 28: bellweather.world.v1.Dialogue.off_topic:type_name -> bellweather.world.v1.Text
+	4,  // 29: bellweather.world.v1.Question.phrasings:type_name -> bellweather.world.v1.Text
+	4,  // 30: bellweather.world.v1.Question.reply:type_name -> bellweather.world.v1.Text
+	17, // 31: bellweather.world.v1.Question.variant:type_name -> bellweather.world.v1.Variant
+	4,  // 32: bellweather.world.v1.Question.examples:type_name -> bellweather.world.v1.Text
+	4,  // 33: bellweather.world.v1.Question.near_misses:type_name -> bellweather.world.v1.Text
+	4,  // 34: bellweather.world.v1.Question.label:type_name -> bellweather.world.v1.Text
+	4,  // 35: bellweather.world.v1.Variant.reply:type_name -> bellweather.world.v1.Text
+	4,  // 36: bellweather.world.v1.Clarification.phrasings:type_name -> bellweather.world.v1.Text
+	20, // 37: bellweather.world.v1.DialogueTests.cases:type_name -> bellweather.world.v1.DialogueCase
+	4,  // 38: bellweather.world.v1.DialogueCase.says:type_name -> bellweather.world.v1.Text
+	2,  // 39: bellweather.world.v1.DialogueCase.set:type_name -> bellweather.world.v1.CaseSet
+	40, // [40:40] is the sub-list for method output_type
+	40, // [40:40] is the sub-list for method input_type
+	40, // [40:40] is the sub-list for extension type_name
+	40, // [40:40] is the sub-list for extension extendee
+	0,  // [0:40] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_world_v1_world_proto_init() }
@@ -1403,8 +1663,8 @@ func file_bellweather_world_v1_world_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_world_v1_world_proto_rawDesc), len(file_bellweather_world_v1_world_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   16,
+			NumEnums:      3,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

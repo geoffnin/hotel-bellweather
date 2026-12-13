@@ -6,7 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"hotel-bellweather/internal/admission"
+	"hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/game"
+	"hotel-bellweather/internal/telemetry"
+	"hotel-bellweather/internal/telemetry/telemetrypb"
 	"hotel-bellweather/internal/transport/websocket"
 	"hotel-bellweather/internal/world"
 	"log"
@@ -25,6 +28,11 @@ type Config struct {
 	ReconnectPath string
 	Clock         game.Clock
 	DisableTicker bool
+	// Embedder, if set, lets NPCs match lines by meaning; without it only
+	// authored phrasings match.
+	Embedder dialogue.Embedder
+	// TelemetryDir, if set, is where the event log is written.
+	TelemetryDir string
 }
 type Server struct {
 	URL       string
@@ -36,10 +44,11 @@ type Server struct {
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
 	once      sync.Once
+	events    *telemetry.Writer
 }
 
 func Start(config Config) (*Server, error) {
-	w, err := world.Load(config.WorldDirectory)
+	w, err := world.LoadWith(config.WorldDirectory, config.Embedder)
 	if err != nil {
 		return nil, err
 	}
@@ -55,9 +64,26 @@ func Start(config Config) (*Server, error) {
 	}
 	manager := admission.New(w, config.Clock)
 	manager.ReconnectPath = config.ReconnectPath
+	var events *telemetry.Writer
+	if config.TelemetryDir != "" {
+		if events, err = telemetry.Open(config.TelemetryDir); err != nil {
+			_ = listener.Close()
+			return nil, err
+		}
+		fingerprint := w.Fingerprint
+		manager.Record = func(game, player, npc, said string, turn world.Turn) {
+			err := events.Write(&telemetrypb.Event{
+				TimeMs: time.Now().UnixMilli(), Game: game, Player: player, WorldFingerprint: fingerprint,
+				Payload: &telemetrypb.Event_DialogueTurn{DialogueTurn: telemetry.DialogueTurn(npc, said, turn)},
+			})
+			if err != nil {
+				log.Printf("event log: %v", err)
+			}
+		}
+	}
 	transport := websocket.New(manager)
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel}
+	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel, events: events}
 	mux := http.NewServeMux()
 	mux.Handle("/ws", transport)
 	mux.HandleFunc("GET /health", func(wr http.ResponseWriter, r *http.Request) {
@@ -142,5 +168,10 @@ func (s *Server) Close() {
 		s.transport.Close()
 		s.wg.Wait()
 		s.manager.Close()
+		if s.events != nil {
+			if err := s.events.Close(); err != nil {
+				log.Printf("event log: %v", err)
+			}
+		}
 	})
 }

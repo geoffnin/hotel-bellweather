@@ -64,8 +64,32 @@ jobs:
             go-race-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'go.sum') }}-
             go-race-${{ runner.os }}-${{ runner.arch }}-
 
+      # The dialogue matcher's model, pinned and checksummed by the script.
+      # With it present the shipping world's regression sentences are tested.
+      - name: Restore the dialogue model
+        id: model
+        uses: actions/cache/restore@v6
+        with:
+          path: models/potion-base-8M
+          key: dialogue-model-${{ hashFiles('scripts/fetch-model.sh') }}
+
+      - name: Fetch the dialogue model
+        if: steps.model.outputs.cache-hit != 'true'
+        run: docker compose run --rm -T dev scripts/fetch-model.sh
+
+      - name: Save the dialogue model
+        if: github.ref == 'refs/heads/main' && steps.model.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: models/potion-base-8M
+          key: ${{ steps.model.outputs.cache-primary-key }}
+
       - name: Run tests with the race detector
         run: docker compose run --rm -T dev go test -race -count=1 ./...
+
+      # The report goes to the run summary; a failed regression sentence fails the job.
+      - name: Dialogue eval
+        run: docker compose run --rm -T dev go run ./cmd/dialogue-eval -world worlds/hotel | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Only main saves caches. Pull request caches would be visible to that
       # pull request alone and would crowd main's caches out of the
@@ -146,7 +170,7 @@ jobs:
         run: |
           docker compose run --rm -T dev sh -c 'buf lint && buf generate'
           # Porcelain status also catches newly generated, untracked files.
-          stale=$(git status --porcelain --untracked-files=all -- internal/world/worldpb)
+          stale=$(git status --porcelain --untracked-files=all -- internal/world/worldpb internal/telemetry/telemetrypb)
           if [ -n "$stale" ]; then
             echo "Generated code is out of date; run make proto and commit:"
             echo "$stale"

@@ -458,7 +458,7 @@ func TestShippingHotelContent(t *testing.T) {
 		t.Fatal("the clerk replied to another player in the foyer")
 	}
 	if count(a[0], "dialogue", "beside the cold tea") != 3 ||
-		count(a[0], "dialogue", "Which did you want to ask about, key or bell?") != 1 ||
+		count(a[0], "dialogue", "Which did you want to ask about, the key or the bell?") != 1 ||
 		count(a[0], "dialogue", "What would you like to know?") != 3 ||
 		count(a[0], "dialogue", "It calls me to the desk.") != 1 {
 		t.Fatal("unexpected dialogue before ringing the bell")
