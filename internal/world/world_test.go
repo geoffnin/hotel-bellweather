@@ -1,7 +1,6 @@
 package world
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,93 +24,133 @@ func TestIndependentWorldDirectories(t *testing.T) {
 		t.Fatal("unstable fingerprint", err)
 	}
 }
-func TestInvalidWorldsFailBeforeListening(t *testing.T) {
-	for _, variant := range []string{"missing-exit", "unknown-flag", "escape"} {
-		t.Run(variant, func(t *testing.T) {
-			dir := t.TempDir()
-			if err := os.CopyFS(dir, os.DirFS("../../tests/worlds/observatory")); err != nil {
-				t.Fatal(err)
-			}
-			if variant == "escape" {
-				outside := filepath.Join(t.TempDir(), "external.json")
-				_ = os.WriteFile(outside, []byte(`{}`), 0600)
-				_ = os.Remove(filepath.Join(dir, "observatory.json"))
-				if err := os.Symlink(outside, filepath.Join(dir, "observatory.json")); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				path := filepath.Join(dir, "observatory.json")
-				data, _ := os.ReadFile(path)
-				var area Area
-				_ = json.Unmarshal(data, &area)
-				r := area.Rooms["atrium"]
-				e := r.Exits["north"]
-				if variant == "missing-exit" {
-					e.To = "missing"
-				} else {
-					e.Requires = "missing"
-				}
-				r.Exits["north"] = e
-				data, _ = json.Marshal(area)
-				_ = os.WriteFile(path, data, 0600)
-			}
-			if _, err := Load(dir); err == nil {
-				t.Fatal("invalid content accepted")
-			} else if variant == "escape" && !strings.Contains(err.Error(), "escapes") {
-				t.Fatal(err)
-			}
-		})
+
+func TestHotelContentSurvivesConversion(t *testing.T) {
+	w, err := Load("../../worlds/hotel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hallway := w.Rooms["hallway"]
+	if e := hallway.Exits["east"]; e.To != "hidden-room" || !e.Sound || e.Requires != "door-revealed" {
+		t.Fatalf("hallway east exit: %+v", e)
+	}
+	if w.Rooms["foyer"].Exits["east"].Sound {
+		t.Fatal("the vault door must not carry sound")
+	}
+	if a := w.Items["bell"].Actions["use"]; a.Flag != "door-revealed" || a.Effect == nil || a.Effect.Room != "hallway" {
+		t.Fatalf("bell action: %+v", a)
+	}
+	clerk := w.NPCs["clerk"]
+	for question, want := range map[string]string{
+		"where did you leave the brass key?": "I left the brass key in the lounge, beside the cold tea.",
+		"what is the bell for":               "It calls me to the desk. That's what it's supposed to do.",
+		"about the key and the bell":         "Which did you want to ask about, key or bell?",
+		"sing me a song":                     "What would you like to know? You could ask, “Where did you leave the key?” or “What does the bell do?”",
+	} {
+		if got, _, _ := clerk.Answer(question, nil); got != want {
+			t.Errorf("%q: got %q, want %q", question, got, want)
+		}
+	}
+	if got, _, _ := clerk.Answer("what did the bell do", map[string]bool{"door-revealed": true}); got != "It rang here. Something answered from the hallway." {
+		t.Errorf("flag variant: %q", got)
 	}
 }
 
-func TestInvalidDialogueBundlesFailAtLoad(t *testing.T) {
+// copyWorld copies a world into a temporary directory and applies one edit.
+func copyWorld(t *testing.T, src, file string, edit func(string) string) string {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(src)); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, file)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if edit != nil {
+		changed := edit(string(data))
+		if changed == string(data) {
+			t.Fatalf("edit did not change %s", file)
+		}
+		if err := os.WriteFile(path, []byte(changed), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return root
+	}
+	// No edit: replace the file with a symlink that leaves the world directory.
+	outside := filepath.Join(t.TempDir(), filepath.Base(file))
+	if err := os.WriteFile(outside, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, path); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func TestInvalidWorldsFailBeforeListening(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		file string
 		edit func(string) string
 		want string
 	}{
-		{"unknown topic", "input.rive", func(s string) string {
-			return strings.Replace(s, "topic:key", "topic:missing", 1)
-		}, "line 4: unknown or invalid routing reply"},
-		{"malformed trigger", "input.rive", func(s string) string {
-			return s + "\n+ [where is the key\n- topic:key\n"
-		}, "invalid trigger"},
-		{"redirect cycle", "input.rive", func(s string) string {
-			return s + "\n+ first\n@ second\n\n+ second\n@ first\n"
-		}, "redirect cycle"},
-		{"unknown flag", "replies.json", func(s string) string {
-			return strings.ReplaceAll(s, "door-revealed", "missing")
+		{"missing exit", "observatory.textproto", func(s string) string {
+			return strings.Replace(s, `to: "gallery"`, `to: "missing"`, 1)
+		}, "unknown exit target"},
+		{"unknown flag", "observatory.textproto", func(s string) string {
+			return strings.Replace(s, `requires: "annex-open"`, `requires: "missing"`, 1)
 		}, "unknown flag"},
-		{"escape", "input.rive", nil, "escapes directory"},
+		{"unknown field", "observatory.textproto", func(s string) string {
+			return strings.Replace(s, `id: "atrium"`, `id: "atrium"`+"\n  colour: \"red\"", 1)
+		}, `observatory.textproto: proto:`},
+		{"wrong header", "car.textproto", func(s string) string {
+			return strings.Replace(s, "bellweather.world.v1.Area", "bellweather.world.v1.Room", 1)
+		}, `first line must be "# proto-message: bellweather.world.v1.Area"`},
+		{"escape", "observatory.textproto", nil, "escapes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
-			if err := os.CopyFS(root, os.DirFS("../../worlds/hotel")); err != nil {
-				t.Fatal(err)
+			root := copyWorld(t, "../../tests/worlds/observatory", tc.file, tc.edit)
+			if _, err := Load(root); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
 			}
-			rel := filepath.Join("dialogue", "clerk", tc.file)
-			path := filepath.Join(root, rel)
-			data, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if tc.edit != nil {
-				if err := os.WriteFile(path, []byte(tc.edit(string(data))), 0600); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				outside := filepath.Join(t.TempDir(), tc.file)
-				if err := os.WriteFile(outside, data, 0600); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Remove(path); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Symlink(outside, path); err != nil {
-					t.Fatal(err)
-				}
-			}
+		})
+	}
+}
+
+func TestInvalidDialogueFailsAtLoad(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(string) string
+		want string
+	}{
+		{"unknown clarification question", func(s string) string {
+			return strings.Replace(s, `questions: "bell"`, `questions: "missing"`, 1)
+		}, `clarification 1 names unknown question "missing"`},
+		{"clarification without phrasings", func(s string) string {
+			return strings.Replace(s, "phrasings: {\n    value: \"[about] the (key and the bell|bell and the key)\"\n  }\n", "", 1)
+		}, "clarification 1 needs at least one phrasing"},
+		{"phrasing with a line break", func(s string) string {
+			return strings.Replace(s, `value: "what is the [reception] bell for"`, `value: "what is the [reception] bell for\n- topic:key"`, 1)
+		}, "question bell has a phrasing with a line break"},
+		{"malformed phrasing", func(s string) string {
+			return strings.Replace(s, `value: "what is the [reception] bell for"`, `value: "what is the [reception bell for"`, 1)
+		}, `question bell phrasing "what is the [reception bell for": invalid trigger`},
+		{"phrasing in two questions", func(s string) string {
+			return strings.Replace(s, `value: "(where does|where did) the hallway lead"`, `value: "what is the [reception] bell for"`, 1)
+		}, "duplicate trigger"},
+		{"unknown flag", func(s string) string {
+			return strings.ReplaceAll(s, "door-revealed", "missing")
+		}, "unknown flag"},
+		{"escape", nil, "escapes directory"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rel := filepath.Join("dialogue", "clerk.textproto")
+			root := copyWorld(t, "../../worlds/hotel", rel, tc.edit)
 			if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "npc clerk") ||
 				!strings.Contains(err.Error(), rel) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("expected contextual error containing %q for %s, got %v", tc.want, rel, err)
@@ -121,28 +160,18 @@ func TestInvalidDialogueBundlesFailAtLoad(t *testing.T) {
 }
 
 func TestWorldFingerprintIncludesDialogueFiles(t *testing.T) {
-	root := t.TempDir()
-	if err := os.CopyFS(root, os.DirFS("../../worlds/hotel")); err != nil {
-		t.Fatal(err)
-	}
-	before, err := Load(root)
+	before, err := Load("../../worlds/hotel")
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(root, "dialogue", "clerk", "input.rive")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	changed := strings.Replace(string(data), "where can i find", "where do i find", 1)
-	if err := os.WriteFile(path, []byte(changed), 0600); err != nil {
-		t.Fatal(err)
-	}
+	root := copyWorld(t, "../../worlds/hotel", filepath.Join("dialogue", "clerk.textproto"), func(s string) string {
+		return strings.Replace(s, "where can i find", "where do i find", 1)
+	})
 	after, err := Load(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if before.Fingerprint == after.Fingerprint {
-		t.Fatal("script changes must change the world fingerprint")
+		t.Fatal("dialogue changes must change the world fingerprint")
 	}
 }

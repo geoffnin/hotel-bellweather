@@ -1,0 +1,148 @@
+# proto-message: bellweather.world.v1.Area
+
+rooms: {
+  id: "atrium"
+  name: {
+    value: "Test atrium"
+  }
+  description: {
+    value: "TEST ATRIUM: a switch and a keeper."
+  }
+  exits: {
+    direction: "east"
+    to: "quiet"
+  }
+  exits: {
+    direction: "north"
+    to: "gallery"
+    sound: true
+  }
+}
+rooms: {
+  id: "gallery"
+  name: {
+    value: "Test gallery"
+  }
+  description: {
+    value: "TEST GALLERY: a blank eastern wall."
+  }
+  exits: {
+    direction: "east"
+    to: "annex"
+    sound: true
+    requires: "annex-open"
+  }
+  exits: {
+    direction: "north"
+    to: "tower"
+    sound: true
+  }
+  exits: {
+    direction: "south"
+    to: "atrium"
+    sound: true
+  }
+  additions: {
+    when: "annex-open"
+    text: {
+      value: "TEST REVEALED: an eastern hatch."
+    }
+  }
+}
+rooms: {
+  id: "tower"
+  name: {
+    value: "Test tower"
+  }
+  description: {
+    value: "TEST TOWER: two steps from the atrium."
+  }
+  exits: {
+    direction: "south"
+    to: "gallery"
+    sound: true
+  }
+}
+rooms: {
+  id: "quiet"
+  name: {
+    value: "Test quiet room"
+  }
+  description: {
+    value: "TEST QUIET: a soundproof room."
+  }
+  exits: {
+    direction: "west"
+    to: "atrium"
+  }
+}
+rooms: {
+  id: "annex"
+  name: {
+    value: "Test annex"
+  }
+  description: {
+    value: "TEST ANNEX: the hidden observation chamber."
+  }
+  exits: {
+    direction: "west"
+    to: "gallery"
+    sound: true
+  }
+}
+items: {
+  id: "coin"
+  name: {
+    value: "test coin"
+  }
+  room: "atrium"
+  description: {
+    value: "TEST COIN: only one per game."
+  }
+  takeable: true
+}
+items: {
+  id: "switch"
+  name: {
+    value: "test switch"
+  }
+  room: "atrium"
+  description: {
+    value: "TEST SWITCH: a red lever."
+  }
+  actions: {
+    verb: VERB_USE
+    result: {
+      value: "TEST SWITCH USED."
+    }
+    observation: {
+      value: "pulls the test switch."
+    }
+    flag: "annex-open"
+    repeat: {
+      value: "TEST SWITCH ALREADY USED."
+    }
+    effect: {
+      room: "gallery"
+      text: {
+        value: "TEST EFFECT: an eastern hatch appears."
+      }
+    }
+  }
+}
+npcs: {
+  id: "attendant"
+  name: {
+    value: "Test attendant"
+  }
+  room: "atrium"
+  dialogue: "dialogue/attendant.textproto"
+}
+npcs: {
+  id: "keeper"
+  name: {
+    value: "Test keeper"
+  }
+  room: "atrium"
+  dialogue: "dialogue/keeper.textproto"
+}

@@ -25,7 +25,7 @@ Confirmed by the owner before implementation:
 ## 2026-12-09 — Implementation choices
 
 - **Superseded:** TypeScript on Node.js 24 was the initial implementation choice. Replaced by the owner's Go/JSON decision below before completing the milestone.
-- **Selected:** A directory with a `world.json` entry point, referencing separate car and hotel JSON files. Validate references at startup and fingerprint content so incompatible saved games cannot silently load under changed content.
+- **Superseded** by [2026-12-12 — Typed world files](#2026-12-12--typed-world-files): A directory with a `world.json` entry point, referencing separate car and hotel JSON files. Validate references at startup and fingerprint content so incompatible saved games cannot silently load under changed content.
 - **Superseded** by [2026-12-10 — Batched game saves](#2026-12-10--batched-game-saves): Save complete game snapshots transactionally after mutations, before publishing observations. Store hashed reconnect tokens; memory serves reads. SQLite is local to one process, not shared across Droplets.
 - **Selected default:** Shouts include the source room and speaker; speech has exactly one world-stream echo. NPC replies are private command-stream messages for this prototype. No partial/muffled speech experiment yet.
 - **Selected default:** 30-second empty-game grace, 24-hour empty-game retention. Server downtime pauses games on restoration. Reconnect restores a current authorized view; full historical transcript replay is deferred.
@@ -103,3 +103,12 @@ Confirmed by the owner before implementation:
 
 - **Approved:** Map rooms are bracketed boxes packed side by side with a narrow gap, open on each side with a way through, with a filled square inside (gap between fill and outline). Neighbours have no connector line; rooms more than a cell apart still get one. Chosen over rings, small boxes with path lines, and a floor plan with shared walls. The ring style stays available as `node_style = "ring"`.
 - **Approved:** Locked doors are an orange bar across the doorway; the server marks an edge `[a, b, "locked"]`.
+
+## 2026-12-12 — Typed world files
+
+- **Approved:** World content moves from JSON and RiveScript files to text-format protobuf (`.textproto`) with a versioned schema, `bellweather.world.v1`, so every format change can be checked and converted. It is not used on the wire. Each file's only comment is a first line naming its message type.
+- **Approved:** World files are edited through the world editor, not by hand, so formatting and comments don't need to survive a save.
+- **Approved:** Every piece of prose records who wrote it: a person, an AI, or a person and then an AI, keeping the person's original wording. Content converted from JSON has no origin recorded.
+- **Approved:** The world editor is a local JavaScript web app. The server runs on any world directory (`make server WORLD=…`) and can check a world without starting (`-check`).
+- **Selected:** NPC phrasings sit beside their question and reply in one dialogue file. The loader still matches them with the restricted RiveScript matcher underneath; redirects are gone because a question simply lists more phrasings. Replacing the matcher is a later step.
+- **Selected:** Breaking schema changes are caught in CI by `buf breaking` against main.
