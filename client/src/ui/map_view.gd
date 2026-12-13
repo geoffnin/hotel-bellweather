@@ -421,13 +421,48 @@ func _draw_icon(at: Vector2, icon: Variant, room: float, color: Color) -> void:
 func _draw_glyph(at: Vector2, text: String, room: float, color: Color) -> void:
 	if text == "":
 		return
-	var size := maxi(int(room * 0.95), 6)
-	var sz := icon_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
-	if sz.x > room:
-		size = maxi(int(size * room / sz.x), 6)
-		sz = icon_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
-	var base := at.y + (icon_font.get_ascent(size) - icon_font.get_descent(size)) / 2.0
-	draw_string(icon_font, Vector2(at.x - sz.x / 2.0, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+	# Size and centre by the ink, not the font's line box: symbol and emoji
+	# fonts sit their glyphs at different heights in the line.
+	var size := maxi(int(room), 6)
+	var ink := ink_rect(text, size)
+	var big := maxf(ink.size.x, ink.size.y)
+	if big > 0.0 and absf(big - room * 0.9) > 0.5:
+		size = maxi(int(size * room * 0.9 / big), 6)
+		ink = ink_rect(text, size)
+	draw_string(icon_font, (at - ink.get_center()).round(), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+
+
+static var _ink_cache := {}
+
+
+## The drawn shape of text at a size, relative to where draw_string's pen
+## starts on the baseline.
+static func ink_rect(text: String, size: int) -> Rect2:
+	var key := "%s|%d" % [text, size]
+	if _ink_cache.has(key):
+		return _ink_cache[key]
+	var ts := TextServerManager.get_primary_interface()
+	var shaped := ts.create_shaped_text()
+	ts.shaped_text_add_string(shaped, text, icon_font.get_rids(), size)
+	var rect := Rect2()
+	var first := true
+	var pen := 0.0
+	for g in ts.shaped_text_get_glyphs(shaped):
+		var rid: RID = g.font_rid
+		if rid.is_valid():
+			var sz := Vector2i(size, 0)
+			var off: Vector2 = ts.font_get_glyph_offset(rid, sz, g.index)
+			var gs: Vector2 = ts.font_get_glyph_size(rid, sz, g.index)
+			if gs.x > 0 and gs.y > 0:
+				var r := Rect2(Vector2(pen, 0) + g.offset + off, gs)
+				rect = r if first else rect.merge(r)
+				first = false
+		pen += g.advance * g.repeat
+	ts.free_rid(shaped)
+	if first:
+		rect = Rect2(0, -size * 0.7, pen, size * 0.7)
+	_ink_cache[key] = rect
+	return rect
 
 
 ## Grid step: the fixed spacing, or box-to-box in the cluster style.

@@ -252,3 +252,25 @@ func icons(fake: FakeServer) -> void:
 		await wait(0.2)
 	await wait(0.4)
 	await shot("26-icons-first")
+
+
+## Every default icon in a room box, for checking size and centring.
+func icon_sheet(_fake: FakeServer) -> void:
+	main.visible = false
+	var bg := ColorRect.new()
+	bg.color = MapView.BG
+	bg.size = Vector2(1280, 800)
+	root.add_child(bg)
+	var m := MapView.new()
+	m.follow_speed = 0.0
+	m.size = Vector2(1280, 200)
+	root.add_child(m)
+	var nodes := {}
+	var i := 0
+	for k in MapView.ICONS:
+		nodes[k] = {"at": [i % 12 * 2, i / 12 * 2], "state": "visited", "icon": k}
+		i += 1
+	nodes["here"] = {"at": [-4, 0], "state": "visited", "icon": "bed"}
+	m.set_data({"nodes": nodes, "edges": [], "here": "here"})
+	await wait(0.3)
+	await shot("29-icon-sheet")

@@ -194,3 +194,11 @@ func test_link_icons_replace_only_their_own_mark():
 	kinds = {}
 	g = MapView._groups({"icon": "bed", "draw": ["key"]}, [{"kind": "up"}], kinds)
 	assert_eq(g, [["icon", "key", "room"]], "draw replaces everything")
+
+
+func test_ink_is_measured_per_glyph():
+	var a := MapView.ink_rect("★", 16)
+	assert_gt(a.size.x, 4.0)
+	assert_lt(a.position.y, 0.0, "a star sits above the baseline")
+	var b := MapView.ink_rect(MapView.ICONS.bed, 16)
+	assert_gt(b.size.x, 4.0, "emoji from the fallback font are measured too")
