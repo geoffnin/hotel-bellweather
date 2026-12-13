@@ -89,6 +89,7 @@ jobs:
 
       # The report goes to the run summary; a failed regression sentence fails the job.
       - name: Dialogue eval
+        shell: bash  # with pipefail, so a failed eval fails the step despite tee
         run: docker compose run --rm -T dev go run ./cmd/dialogue-eval -world worlds/hotel | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Only main saves caches. Pull request caches would be visible to that

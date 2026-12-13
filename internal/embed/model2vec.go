@@ -133,8 +133,12 @@ func readTable(path string) (rows, dim int, table []float32, err error) {
 	}
 	body := data[8+n:]
 	start, end := t.Offsets[0], t.Offsets[1]
-	want := uint64(t.Shape[0]) * uint64(t.Shape[1]) * 4
-	if start > end || end > uint64(len(body)) || end-start != want {
+	// Divide rather than multiply the shape, so a huge shape can't wrap around.
+	if start > end || end > uint64(len(body)) || (end-start)%4 != 0 {
+		return 0, 0, nil, fmt.Errorf("%s: embeddings data does not match its shape", path)
+	}
+	elements, nRows, nCols := (end-start)/4, uint64(t.Shape[0]), uint64(t.Shape[1])
+	if elements%nCols != 0 || elements/nCols != nRows {
 		return 0, 0, nil, fmt.Errorf("%s: embeddings data does not match its shape", path)
 	}
 	table = make([]float32, t.Shape[0]*t.Shape[1])

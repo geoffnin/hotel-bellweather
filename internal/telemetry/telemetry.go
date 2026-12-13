@@ -11,6 +11,7 @@ import (
 	"hotel-bellweather/internal/telemetry/telemetrypb"
 	"hotel-bellweather/internal/world"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -22,7 +23,7 @@ import (
 // RotateBytes is the default size at which a log file is closed and a new one started.
 const RotateBytes int64 = 50 << 20
 
-// Writer appends events to files named events-<UTC start>-<seq>.binpb in Dir.
+// Writer appends events to files named events-<UTC start>-<pid>-<seq>.binpb in Dir.
 // It is safe for concurrent use. Every record is flushed, so a crash loses at
 // most the record being written.
 type Writer struct {
@@ -57,19 +58,35 @@ func (w *Writer) Write(e *telemetrypb.Event) error {
 	}
 	if w.file == nil {
 		w.seq++
-		name := filepath.Join(w.Dir, fmt.Sprintf("events-%s-%04d.binpb", w.started, w.seq))
-		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
-		if err != nil {
-			return err
+		// The process id keeps two servers sharing a directory (a blue/green
+		// deploy) apart; a name already taken moves on to the next number.
+		var f *os.File
+		for {
+			name := filepath.Join(w.Dir, fmt.Sprintf("events-%s-%d-%04d.binpb", w.started, os.Getpid(), w.seq))
+			var err error
+			f, err = os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, fs.ErrExist) {
+				return err
+			}
+			w.seq++
 		}
 		w.file, w.buf, w.written = f, bufio.NewWriter(f), 0
 	}
 	n, err := protodelim.MarshalTo(w.buf, e)
 	w.written += int64(n)
+	if err == nil {
+		err = w.buf.Flush()
+	}
 	if err != nil {
+		// A failed write sticks to the buffer; start a fresh file next time so
+		// logging resumes once the disk recovers.
+		_ = w.closeFile()
 		return err
 	}
-	return w.buf.Flush()
+	return nil
 }
 
 func (w *Writer) closeFile() error {

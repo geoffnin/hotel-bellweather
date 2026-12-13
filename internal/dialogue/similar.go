@@ -111,7 +111,7 @@ func (ix *Index) Decide(line string, eligible func(question string) bool) Decisi
 		if c.Question == "" {
 			continue
 		}
-		if c.Score >= ix.Threshold && top.Score-c.Score < ix.Margin {
+		if top.Score-c.Score < ix.Margin {
 			d.Outcome, d.Choices = Clarify, []string{top.Question, c.Question}
 			return d
 		}

@@ -5,6 +5,7 @@ import (
 	"hotel-bellweather/internal/world"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 func Parse(input string) (verb, argument string) {
@@ -132,7 +133,8 @@ func ApplyWith(w *world.World, s *State, id, input string, now int64, hook Dialo
 		if verb == "talk" {
 			text, topics = npc.Hello()
 		} else {
-			said := strings.Join(parts[1:], " ")
+			// Log what the player typed, untouched: Parse folds case and spaces.
+			said := afterFields(input, 2)
 			turn := npc.Respond(said, s.Flags)
 			text = turn.Reply
 			if hook != nil {
@@ -214,4 +216,18 @@ func ApplyWith(w *world.World, s *State, id, input string, now int64, hook Dialo
 		return bad("UNKNOWN_COMMAND", "Unknown command. Type help.")
 	}
 	return out, changed, nil
+}
+
+// afterFields returns s after its first n whitespace-separated fields, with
+// the rest's case and inner spacing kept.
+func afterFields(s string, n int) string {
+	for i := 0; i < n; i++ {
+		s = strings.TrimLeftFunc(s, unicode.IsSpace)
+		end := strings.IndexFunc(s, unicode.IsSpace)
+		if end < 0 {
+			return ""
+		}
+		s = s[end:]
+	}
+	return strings.TrimSpace(s)
 }

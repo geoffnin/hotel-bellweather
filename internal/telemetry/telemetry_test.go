@@ -58,3 +58,39 @@ func TestReadFileRejectsTruncated(t *testing.T) {
 		t.Fatal("a truncated record must be an error")
 	}
 }
+
+func TestNameCollisionMovesOn(t *testing.T) {
+	dir := t.TempDir()
+	a, _ := Open(dir)
+	b, _ := Open(dir)
+	b.started = a.started
+	e := &telemetrypb.Event{Game: "G"}
+	if err := a.Write(e); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Write(e); err != nil {
+		t.Fatalf("a taken name must not drop the event: %v", err)
+	}
+	_ = a.Close()
+	_ = b.Close()
+	if files, _ := filepath.Glob(filepath.Join(dir, "*.binpb")); len(files) != 2 {
+		t.Fatalf("want 2 files, got %v", files)
+	}
+}
+
+func TestWriteRecoversAfterFailure(t *testing.T) {
+	dir := t.TempDir()
+	w, _ := Open(dir)
+	e := &telemetrypb.Event{Game: "G"}
+	if err := w.Write(e); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.file.Close() // Simulate the disk failing under the open file.
+	if err := w.Write(e); err == nil {
+		t.Fatal("want an error from the closed file")
+	}
+	if err := w.Write(e); err != nil {
+		t.Fatalf("logging should resume in a new file: %v", err)
+	}
+	_ = w.Close()
+}

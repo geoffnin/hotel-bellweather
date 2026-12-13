@@ -18,6 +18,7 @@ const NearBand = 0.10
 
 // Line is one distinct normalized line an NPC heard, with how often.
 type Line struct {
+	World                 string // Fingerprint of the world version that heard it.
 	NPC, Normalized, Said string // Said is the first raw form seen.
 	Outcome               telemetrypb.Outcome
 	Count                 int
@@ -75,10 +76,11 @@ func (b *Builder) Add(e *telemetrypb.Event) {
 	if normalized == "" {
 		normalized = dialogue.Normalize(t.GetSaid())
 	}
-	key := t.GetNpc() + "\x00" + t.GetOutcome().String() + "\x00" + normalized
+	// Lines from different world versions are kept apart: a fix may have changed the answer.
+	key := e.GetWorldFingerprint() + "\x00" + t.GetNpc() + "\x00" + t.GetOutcome().String() + "\x00" + normalized
 	l, ok := b.lines[key]
 	if !ok {
-		l = &Line{NPC: t.GetNpc(), Normalized: normalized, Said: t.GetSaid(), Outcome: t.GetOutcome(), Between: t.GetClarifyBetween()}
+		l = &Line{World: e.GetWorldFingerprint(), NPC: t.GetNpc(), Normalized: normalized, Said: t.GetSaid(), Outcome: t.GetOutcome(), Between: t.GetClarifyBetween()}
 		if c := t.GetCandidates(); len(c) > 0 {
 			l.Nearest, l.Score = c[0].GetQuestion(), c[0].GetScore()
 		}
@@ -106,14 +108,20 @@ func (b *Builder) Report() Report {
 		if a.NPC != b.NPC {
 			return a.NPC < b.NPC
 		}
-		return a.Normalized < b.Normalized
+		if a.Normalized != b.Normalized {
+			return a.Normalized < b.Normalized
+		}
+		return a.World < b.World
 	})
 	sort.Slice(r.Weakest, func(i, j int) bool {
 		a, b := r.Weakest[i], r.Weakest[j]
 		if a.Score != b.Score {
 			return a.Score < b.Score
 		}
-		return a.Normalized < b.Normalized
+		if a.Normalized != b.Normalized {
+			return a.Normalized < b.Normalized
+		}
+		return a.World < b.World
 	})
 	return r
 }
@@ -138,7 +146,7 @@ func (r Report) Markdown(threshold float32, limit int) string {
 			s.WriteString("None.\n\n")
 			return
 		}
-		s.WriteString("| Times | NPC | Line | Outcome | Nearest | Score | Suggestion |\n|---:|---|---|---|---|---:|---|\n")
+		s.WriteString("| Times | World | NPC | Line | Outcome | Nearest | Score | Suggestion |\n|---:|---|---|---|---|---|---:|---|\n")
 		for i, l := range lines {
 			if i == limit {
 				fmt.Fprintf(&s, "\n%d more not shown.\n", len(lines)-limit)
@@ -149,7 +157,11 @@ func (r Report) Markdown(threshold float32, limit int) string {
 				nearest = "(near miss / off topic)"
 			}
 			outcome := strings.ToLower(strings.TrimPrefix(l.Outcome.String(), "OUTCOME_"))
-			fmt.Fprintf(&s, "| %d | %s | %s | %s | %s | %.2f | %s |\n", l.Count, l.NPC, cell(l.Said), outcome, nearest, l.Score, l.Suggestion(threshold))
+			world := l.World
+			if len(world) > 8 {
+				world = world[:8]
+			}
+			fmt.Fprintf(&s, "| %d | %s | %s | %s | %s | %s | %.2f | %s |\n", l.Count, world, l.NPC, cell(l.Said), outcome, nearest, l.Score, l.Suggestion(threshold))
 		}
 		s.WriteString("\n")
 	}
