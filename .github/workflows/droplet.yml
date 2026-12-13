@@ -26,10 +26,12 @@ on:
 permissions:
   contents: read
 
-# One run at a time, and never cancel a deploy halfway through its swap.
+# One run at a time, never cancel a deploy halfway through its swap, and keep
+# every queued run (the default keeps only the newest pending one).
 concurrency:
   group: droplet
   cancel-in-progress: false
+  queue: max
 
 jobs:
   droplet:

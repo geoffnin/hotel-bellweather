@@ -99,18 +99,30 @@ fi
 slot_state() { docker ps -a --filter "name=^$(container "$1")\$" --format '{{.State}}'; }
 if [ -n "$current" ]; then
 	old_state=$(slot_state "$current") || fail "could not read slot $current's state; both slots may be up, rerun the deploy"
-	if [ "$old_state" = running ]; then
+	case "$old_state" in
+	running)
 		# Without this, Docker would restart the old server when its drain ends.
 		docker update --restart no "$(container "$current")" >/dev/null ||
 			fail "could not hand over from slot $current; both slots are up, rerun the deploy"
 		if ! docker kill --signal TERM "$(container "$current")" >/dev/null; then
 			old_state=$(slot_state "$current") || old_state=unknown
-			[ "$old_state" = running ] || [ "$old_state" = unknown ] &&
-				fail "could not signal slot $current; both slots are up, rerun the deploy"
+			case "$old_state" in
+			"" | exited | dead) ;;
+			*) fail "could not signal slot $current ($old_state); both slots may be up, rerun the deploy" ;;
+			esac
 		fi
 		date +%s >"$state/drain-$current"
 		echo "slot $current is draining (up to $drain)"
-	fi
+		;;
+	restarting)
+		# It crashed, so it holds no games; make sure Docker doesn't bring it back.
+		docker rm -f "$(container "$current")" >/dev/null ||
+			fail "could not remove slot $current, which was crash-looping; rerun the deploy"
+		echo "removed slot $current, which was crash-looping"
+		;;
+	"" | exited | dead | created) ;; # nothing there serves players
+	*) fail "slot $current is $old_state; resolve it on the host, then rerun the deploy" ;;
+	esac
 fi
 echo "$new" >"$state/active"
 echo "live: $image in slot $new"
