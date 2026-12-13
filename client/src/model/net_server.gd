@@ -127,10 +127,14 @@ func _on_closed(why: String) -> void:
 	_connected = false
 	_connecting = false
 	_logged_in = false
+	if not was and _reconnect_path != "":
+		# The draining server has stopped: go back to the usual address,
+		# where the new server is (it won't know us, so we log in again).
+		_reconnect_path = ""
 	for id in _requests:
 		var intent: int = _requests[id].intent
 		if intent >= 0:
-			_emit({"re": intent, "stream": "command", "kind": "error", "text": "Not sent: the connection dropped."})
+			_emit({"re": intent, "stream": "command", "kind": "error", "text": "The connection dropped before the reply; it may or may not have happened."})
 	_requests.clear()
 	# Say so once; later retries only show in the status bar.
 	if was:
@@ -328,7 +332,13 @@ static func parse_room(text: String) -> Dictionary:
 func _apply_view(game: Variant, move: String) -> void:
 	if not game is Dictionary:
 		if not _view.is_empty():
+			# Out of the game (the server restarted): clear its map and room.
 			_map.clear()
+			if not _server_map:
+				_emit({"type": "map", "nodes": {}, "edges": []})
+			if not _server_room:
+				_emit({"type": "room"})
+			_emit({"type": "vocab", "targets": {}})
 		_view = {}
 		return
 	var prev := _view

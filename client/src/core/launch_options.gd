@@ -12,6 +12,7 @@ extends RefCounted
 ## --join=CODE       Join the game with this invite code once logged in.
 
 const FAKE := "fake"
+const FLAGS := ["--server", "--name", "--join"]
 
 var server := FAKE
 var url := ""
@@ -24,12 +25,19 @@ var unknown: Array[String] = []
 static func from_os() -> LaunchOptions:
 	# Exported builds pass unknown flags through get_cmdline_args too, so
 	# `--server=...` works with or without the `--` separator.
-	var args := Array(OS.get_cmdline_user_args())
-	for a in OS.get_cmdline_args():
-		if str(a).begins_with("--server=") or str(a).begins_with("--name=") or str(a).begins_with("--join="):
-			if not args.has(a):
-				args.append(a)
-	var o := parse(PackedStringArray(args))
+	var engine := OS.get_cmdline_args()
+	var args := PackedStringArray()
+	var i := 0
+	while i < engine.size():
+		var a := engine[i]
+		if a in FLAGS and i + 1 < engine.size():
+			args.append_array([a, engine[i + 1]])
+			i += 1
+		elif a.get_slice("=", 0) in FLAGS:
+			args.append(a)
+		i += 1
+	args.append_array(OS.get_cmdline_user_args())
+	var o := parse(args)
 	if o.name == "":
 		o.name = default_name()
 	return o
@@ -46,7 +54,12 @@ static func parse(args: PackedStringArray) -> LaunchOptions:
 		if eq >= 0:
 			key = a.substr(0, eq)
 			value = a.substr(eq + 1)
-		elif a in ["--server", "--name", "--join"] and i + 1 < args.size():
+		elif a in FLAGS:
+			# A value is the next word, unless that's another flag.
+			if i + 1 >= args.size() or args[i + 1].begins_with("--"):
+				o.unknown.append(a + " (missing a value)")
+				i += 1
+				continue
 			i += 1
 			value = args[i]
 		match key:

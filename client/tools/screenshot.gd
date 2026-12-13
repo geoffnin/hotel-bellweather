@@ -127,10 +127,18 @@ func live() -> void:
 	await wait(1.5)
 	await shot("live-lobby")
 	await type_line("create")
-	await wait(0.8)
+	var code := ""
+	for i in 50:
+		await wait(0.1)
+		code = str(main.source._view.get("code", ""))
+		if code != "":
+			break
+	if code == "":
+		push_error("live: no game code after create; is the server up?")
+		return
 	# A second player joins with the invite code, off screen.
 	var url: String = main.source.url
-	var maya := NetServer.new(url, "Maya", main.source._view.get("code", ""))
+	var maya := NetServer.new(url, "Maya", code)
 	main.add_child(maya)
 	maya.start()
 	await wait(1.0)

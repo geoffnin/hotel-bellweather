@@ -127,3 +127,30 @@ func test_direction_of_a_command():
 	assert_eq(NetServer._direction(PackedStringArray(["go", "North"])), "north")
 	assert_eq(NetServer._direction(PackedStringArray(["e"])), "east")
 	assert_eq(NetServer._direction(PackedStringArray(["look"])), "")
+
+
+func test_leaving_the_game_clears_the_panes():
+	_login()
+	_reply(0, _game("foyer", "Foyer\nA clock.\nExits: north."))
+	got.clear()
+	net._apply_view(null, "")
+	assert_eq(got[0], {"type": "map", "nodes": {}, "edges": []})
+	assert_eq(got[1], {"type": "room"})
+	assert_eq(got[2].targets, {})
+
+
+func test_a_drop_from_a_stopped_draining_server_falls_back():
+	net._reconnect_path = "/slot/a/ws"
+	net._on_closed("Can't reach it.")
+	assert_eq(net._reconnect_path, "", "the next try uses the usual address")
+
+
+func test_an_unwalked_way_to_a_known_room_shows_its_doorway():
+	var m := WalkedMap.new()
+	m.visit("a", "A")
+	m.visit("b", "B", "a", "east")
+	m.visit("c", "C", "b", "north")
+	m.visit("d", "D", "c", "west")
+	var msg := m.to_message("d", ["east", "south"])
+	assert_true(msg.edges.has(["d", "a", "fade"]))
+	assert_eq(msg.nodes.size(), 4, "no unknown room drawn over A")

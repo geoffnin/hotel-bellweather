@@ -34,3 +34,12 @@ func test_unknown_flags_are_reported():
 	var o := LaunchOptions.parse(PackedStringArray(["--sever=x"]))
 	assert_eq(o.unknown, ["--sever=x"] as Array[String])
 	assert_true(o.is_fake())
+
+
+func test_a_flag_without_a_value_does_not_eat_the_next_flag():
+	var o := LaunchOptions.parse(PackedStringArray(["--server", "--name=Geoff"]))
+	assert_true(o.is_fake())
+	assert_eq(o.name, "Geoff")
+	assert_eq(o.unknown, ["--server (missing a value)"] as Array[String])
+	o = LaunchOptions.parse(PackedStringArray(["--join"]))
+	assert_eq(o.unknown, ["--join (missing a value)"] as Array[String])

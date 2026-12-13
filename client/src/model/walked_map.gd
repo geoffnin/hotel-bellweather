@@ -59,18 +59,20 @@ func to_message(here: String, exits: Array) -> Dictionary:
 		nodes[id] = {"at": [at[id].x, at[id].y], "state": "visited", "name": names.get(id, "")}
 	var out := edges.values()
 	if at.has(here):
-		var taken := at.values()
 		for dir in exits:
 			if not STEP.has(dir):
 				continue
 			var p: Vector2i = at[here] + STEP[dir]
-			var walked := false
-			for e in edges.values():
-				if here in e:
-					var other: String = e[1] if e[0] == here else e[0]
-					if at[other] == p:
-						walked = true
-			if walked or taken.has(p):
+			var neighbour := ""
+			for id in at:
+				if at[id] == p:
+					neighbour = id
+			if neighbour != "" and edges.has(_key(here, neighbour)):
+				continue  # already walked
+			if neighbour != "":
+				# A room you know sits there, but you haven't walked this way:
+				# show the doorway on this side only.
+				out.append([here, neighbour, "fade"])
 				continue
 			var id := "%s%s:%s" % [UNKNOWN, here, dir]
 			nodes[id] = {"at": [p.x, p.y], "state": "remembered", "name": ""}
