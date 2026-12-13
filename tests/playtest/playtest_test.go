@@ -47,11 +47,26 @@ func scriptedConfig(size int, script ...string) *Config {
 
 func TestLimitsAreCapped(t *testing.T) {
 	for name, edit := range map[string]func(*Config){
-		"budget":     func(c *Config) { c.Run.Limits.BudgetUsd = MaxBudgetUSD + 1 },
-		"group size": func(c *Config) { c.Run.GroupMix[0].Size = 5 },
-		"turns":      func(c *Config) { c.Run.Limits.MaxTurnsPerBot = MaxTurnsPerBot + 1 },
-		"speed":      func(c *Config) { c.Run.ClockSpeed = MaxClockSpeed * 2 },
-		"provider":   func(c *Config) { c.Personas[0].Models[0].Provider = "mystery" },
+		"budget":       func(c *Config) { c.Run.Limits.BudgetUsd = MaxBudgetUSD + 1 },
+		"group size":   func(c *Config) { c.Run.GroupMix[0].Size = 5 },
+		"turns":        func(c *Config) { c.Run.Limits.MaxTurnsPerBot = MaxTurnsPerBot + 1 },
+		"speed":        func(c *Config) { c.Run.ClockSpeed = MaxClockSpeed * 2 },
+		"provider":     func(c *Config) { c.Personas[0].Models[0].Provider = "mystery" },
+		"NaN budget":   func(c *Config) { c.Run.Limits.BudgetUsd = math.NaN() },
+		"NaN speed":    func(c *Config) { c.Run.ClockSpeed = math.NaN() },
+		"group weight": func(c *Config) { c.Run.GroupMix[0].Weight = -1 },
+		"huge weight":  func(c *Config) { c.Personas[0].Models[0].Weight = 1e308 },
+		"model weight": func(c *Config) { c.Personas[0].Models[0].Weight = -1 },
+		"negative price": func(c *Config) {
+			c.Personas[0].Models[0] = &playtestpb.ModelChoice{Provider: ProviderAnthropic, Model: "m"}
+			c.Prices = &playtestpb.Prices{Models: []*playtestpb.ModelPrice{{Provider: ProviderAnthropic, Model: "m",
+				Rates: &playtestpb.Rates{Input: 1, Output: -1}}}}
+		},
+		"zero long rates": func(c *Config) {
+			c.Personas[0].Models[0] = &playtestpb.ModelChoice{Provider: ProviderAnthropic, Model: "m"}
+			c.Prices = &playtestpb.Prices{Models: []*playtestpb.ModelPrice{{Provider: ProviderAnthropic, Model: "m",
+				Rates: &playtestpb.Rates{Input: 1, Output: 1}, LongPromptTokens: 1, LongRates: &playtestpb.Rates{}}}}
+		},
 		"no price": func(c *Config) {
 			c.Personas[0].Models[0] = &playtestpb.ModelChoice{Provider: ProviderAnthropic, Model: "claude-haiku-5-5"}
 		},

@@ -17,16 +17,18 @@ import (
 
 // Ceilings no run config can exceed, so a typo can't run up a bill.
 const (
-	MaxBudgetUSD      = 20.0
-	MaxGroups         = 50
-	MaxGroupSize      = 4
-	MaxTurnsPerBot    = 300
-	MaxGameMinutes    = 120
-	MaxWallMinutes    = 120
-	MaxContextTokens  = 90_000
-	MaxConcurrent     = 16
-	MaxOutputTokens   = 16_000
-	MaxClockSpeed     = 60.0
+	MaxBudgetUSD     = 20.0
+	MaxGroups        = 50
+	MaxGroupSize     = 4
+	MaxTurnsPerBot   = 300
+	MaxGameMinutes   = 120
+	MaxWallMinutes   = 120
+	MaxContextTokens = 90_000
+	MaxConcurrent    = 16
+	MaxOutputTokens  = 16_000
+	MaxClockSpeed    = 60.0
+	// MaxWeight keeps weight totals finite.
+	MaxWeight         = 1e6
 	defaultReadingWPM = 230
 )
 
@@ -106,8 +108,8 @@ func (c *Config) Check() error {
 		if g.Weight == 0 {
 			g.Weight = 1
 		}
-		if !(g.Weight > 0) || math.IsInf(g.Weight, 0) {
-			return fmt.Errorf("group weights must be positive numbers")
+		if !(g.Weight > 0 && g.Weight <= MaxWeight) {
+			return fmt.Errorf("group weights must be above 0 and at most %g", MaxWeight)
 		}
 	}
 	if r.ClockSpeed == 0 {
@@ -144,8 +146,8 @@ func (c *Config) Check() error {
 			if m.Weight == 0 {
 				m.Weight = 1
 			}
-			if !(m.Weight > 0) || math.IsInf(m.Weight, 0) {
-				return fmt.Errorf("persona %s: model weights must be positive numbers", p.Id)
+			if !(m.Weight > 0 && m.Weight <= MaxWeight) {
+				return fmt.Errorf("persona %s: model weights must be above 0 and at most %g", p.Id, MaxWeight)
 			}
 			switch m.Provider {
 			case ProviderScript:
@@ -209,15 +211,15 @@ func (c *Config) Check() error {
 // NaN or infinite. A model must have an input and an output rate.
 func checkPrice(p *playtestpb.ModelPrice) error {
 	check := func(name string, r *playtestpb.Rates) error {
+		if r.GetInput() <= 0 || r.GetOutput() <= 0 {
+			return fmt.Errorf("price %s/%s: %s.input and %s.output must be above zero", p.Provider, p.Model, name, name)
+		}
 		for field, v := range map[string]float64{"input": r.GetInput(), "cache_write": r.GetCacheWrite(), "cache_read": r.GetCacheRead(), "output": r.GetOutput()} {
 			if !(v >= 0) || math.IsInf(v, 0) {
 				return fmt.Errorf("price %s/%s: %s.%s must be zero or more", p.Provider, p.Model, name, field)
 			}
 		}
 		return nil
-	}
-	if p.GetRates().GetInput() <= 0 || p.GetRates().GetOutput() <= 0 {
-		return fmt.Errorf("price %s/%s: rates.input and rates.output must be above zero", p.Provider, p.Model)
 	}
 	if err := check("rates", p.GetRates()); err != nil {
 		return err
