@@ -4,6 +4,8 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
 ##     --rendering-driver opengl3 --audio-driver Dummy \
 ##     --script res://tools/screenshot.gd -- OUT_DIR [scenario]
+## The "live" scenario plays against a real server instead:
+##   ... -- OUT_DIR live ws://127.0.0.1:3000/ws
 
 var main: Control
 var settings: Node
@@ -30,6 +32,11 @@ func _initialize() -> void:
 	main.use_saved_settings = false
 	main.autostart = false
 	root.add_child(main)
+	if scenario == "live":
+		main.use_source(NetServer.new(args[2] if args.size() > 2 else "ws://127.0.0.1:3000/ws", "Geoff"))
+		await live()
+		quit()
+		return
 	var fake := FakeServer.new()
 	fake.ambient = false
 	main.use_source(fake)
@@ -110,6 +117,50 @@ func tour(fake: FakeServer) -> void:
 	await wait(1.0)
 	await type_line("ask clerk about the vault", false)
 	await shot("04-screen-shader")
+
+
+## Against a real server (the hotel world): log in, start a game, walk.
+func live() -> void:
+	settings.effects_enabled = true
+	settings.screen_shader = false
+	settings.changed.emit()
+	await wait(1.5)
+	await shot("live-lobby")
+	await type_line("create")
+	await wait(0.8)
+	# A second player joins with the invite code, off screen.
+	var url: String = main.source.url
+	var maya := NetServer.new(url, "Maya", main.source._view.get("code", ""))
+	main.add_child(maya)
+	maya.start()
+	await wait(1.0)
+	await shot("live-car")
+	await type_line("start")
+	await wait(1.0)
+	await type_line("look")
+	await wait(0.6)
+	await type_line("north")
+	await wait(0.6)
+	await type_line("north")
+	await wait(0.6)
+	await type_line("south")
+	await wait(0.6)
+	await type_line("say Hello, is anyone here?")
+	await wait(0.6)
+	await type_line("south")
+	await wait(0.6)
+	await type_line("east")
+	await wait(0.6)
+	await type_line("west")
+	await wait(0.8)
+	await type_line("examine bell")
+	await wait(0.8)
+	maya.send_intent(1, "north")
+	await wait(0.6)
+	maya.send_intent(2, "say Found anything?")
+	await wait(0.8)
+	await type_line("talk cl", false)
+	await shot("live-walked")
 
 
 func grid() -> void:

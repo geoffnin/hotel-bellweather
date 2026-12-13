@@ -88,6 +88,9 @@ func receive(msg: Dictionary) -> void:
 			room_received.emit(msg)
 			return
 	var m := msg.duplicate()
+	if m.has("re") and not (m.has("text") or m.has("runs")):
+		_resolve(int(m.re))  # a bare reply: the echo is no longer pending
+		return
 	if m.has("re"):
 		m.stream = "command"
 		_resolve(int(m.re))
