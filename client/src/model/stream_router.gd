@@ -7,6 +7,9 @@ signal message_added(stream: String, msg: Dictionary)
 signal message_updated(stream: String, msg: Dictionary)
 signal styles_received(sheet: Dictionary)
 signal vocab_received(vocab: Dictionary)
+## Icons the world defines beyond the client's own set ({type: "icons"}),
+## sent on connect so an older client can still draw them.
+signal icons_received(icons: Dictionary)
 ## The floor map ({type: "map", ...}) and the current room's details
 ## ({type: "room", ...}). Shown in their own panes, never in a stream.
 signal map_received(map: Dictionary)
@@ -74,6 +77,9 @@ func receive(msg: Dictionary) -> void:
 			return
 		"vocab":
 			vocab_received.emit(msg)
+			return
+		"icons":
+			icons_received.emit(msg)
 			return
 		"map":
 			map_received.emit(msg)

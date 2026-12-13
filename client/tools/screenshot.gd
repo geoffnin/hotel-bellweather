@@ -203,3 +203,74 @@ func colors(fake: FakeServer) -> void:
 	await wait(0.8)
 	await shot("08-map-colors")
 
+
+
+## Stairs, the cellar hatch, the window and the mirror: ways off the map
+## are marks on their room, and taking one switches maps.
+func floors(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	fake.latency_ms = 0
+	await wait(0.5)
+	for cmd in ["east", "west", "north", "north", "climb out the window", "in the window"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await shot("20-ground-floor-marks")
+	await type_line("go through the mirror")
+	await wait(0.6)
+	await shot("21-mirror-world")
+	for cmd in ["mirror", "south", "up"]:
+		await type_line(cmd)
+		await wait(0.3)
+	await wait(0.4)
+	await shot("22-first-floor")
+
+
+## Author-picked icons in rooms, beside the exit marks.
+func icons(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	fake.latency_ms = 0
+	await wait(0.5)
+	for cmd in ["east", "down"]:
+		await type_line(cmd)
+		await wait(0.2)
+	await wait(0.4)
+	await shot("28-icons-cellar")
+	for cmd in ["up", "west", "north", "north", "use brass key", "east", "west", "climb out the window", "in the window"]:
+		await type_line(cmd)
+		await wait(0.2)
+	await wait(0.4)
+	await shot("24-icons-ground")
+	for cmd in ["mirror", "west"]:
+		await type_line(cmd)
+		await wait(0.2)
+	await wait(0.4)
+	await shot("25-icons-mirror")
+	for cmd in ["east", "mirror", "south", "up", "east"]:
+		await type_line(cmd)
+		await wait(0.2)
+	await wait(0.4)
+	await shot("26-icons-first")
+
+
+## Every default icon in a room box, for checking size and centring.
+func icon_sheet(_fake: FakeServer) -> void:
+	main.visible = false
+	var bg := ColorRect.new()
+	bg.color = MapView.BG
+	bg.size = Vector2(1280, 800)
+	root.add_child(bg)
+	var m := MapView.new()
+	m.follow_speed = 0.0
+	m.size = Vector2(1280, 200)
+	root.add_child(m)
+	var nodes := {}
+	var i := 0
+	for k in MapView.ICONS:
+		nodes[k] = {"at": [i % 12 * 2, i / 12 * 2], "state": "visited", "icon": k}
+		i += 1
+	nodes["here"] = {"at": [-4, 0], "state": "visited", "icon": "bed"}
+	m.set_data({"nodes": nodes, "edges": [], "here": "here"})
+	await wait(0.3)
+	await shot("29-icon-sheet")

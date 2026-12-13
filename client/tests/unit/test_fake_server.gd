@@ -88,3 +88,35 @@ func test_the_staff_door_is_locked_until_the_key():
 	assert_eq(fake.room, "staff")
 	m = got.filter(func(x): return x.get("type") == "map")[-1]
 	assert_false(m.edges.any(func(e): return e.has("locked")))
+
+
+func last_map() -> Dictionary:
+	return got.filter(func(x): return x.get("type") == "map")[-1]
+
+
+func test_stairs_and_the_mirror_switch_maps():
+	fake.latency_ms = 0
+	fake.send_intent(1, "north")
+	var links: Array = last_map().nodes.hallway.links
+	assert_eq(links, [{"kind": "up"}], "the stairs are a mark, not a room")
+	assert_false(last_map().nodes.has("landing"), "the next floor isn't on this map")
+	fake.send_intent(2, "up")
+	assert_eq(last_map().map, "first")
+	assert_eq(last_map().floor, "FIRST FLOOR")
+	assert_eq(last_map().nodes.landing.links, [{"kind": "down"}])
+	assert_false(last_map().nodes.has("hallway"))
+	for c in ["down", "north", "go through the mirror"]:
+		fake.send_intent(3, c)
+	assert_eq(fake.room, "mirror_lounge")
+	assert_eq(last_map().floor, "MIRROR WORLD")
+	assert_eq(last_map().nodes.mirror_lounge.links, [{"kind": "portal"}])
+
+
+func test_the_window_is_a_named_way_on_the_same_map():
+	fake.latency_ms = 0
+	for c in ["north", "north", "climb out the window"]:
+		fake.send_intent(1, c)
+	assert_eq(fake.room, "garden")
+	var m := last_map()
+	assert_eq(m.map, "ground")
+	assert_true(m.edges.any(func(e): return e.has("garden") and e.has("named")))

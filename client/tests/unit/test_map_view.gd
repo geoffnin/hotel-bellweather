@@ -93,3 +93,112 @@ func test_a_fading_link_opens_only_the_near_side():
 	var d: Dictionary = map._doors(map.data.nodes)
 	assert_true(d.a.has("e"))
 	assert_false(d.get("b", {}).has("w"))
+
+
+func test_a_named_way_is_not_a_doorway():
+	map.data = {"here": "a", "nodes": {"a": {"at": [0, 0]}, "b": {"at": [1, 0]}}, "edges": [["a", "b", "named"]]}
+	var d: Dictionary = map._doors(map.data.nodes)
+	assert_false(d.get("a", {}).has("e"), "a window leaves the wall closed")
+	assert_false(d.get("b", {}).has("w"))
+
+
+func test_a_new_map_puts_the_camera_on_you():
+	map.follow_speed = 10.0
+	map.set_data(corridor(40, 30))
+	var other := corridor(3, 0)
+	other.map = "cellar"
+	map.set_data(other)
+	assert_eq(map.camera, map.node_pos("r0"))
+	assert_eq(map.camera_drawn, map.node_pos("r0"), "no glide from the old floor's position")
+
+
+func test_rooms_with_ways_off_the_map_draw():
+	var d := corridor(3, 1)
+	d.nodes.r0.links = [{"kind": "up"}, {"kind": "down", "locked": true}]
+	d.nodes.r1.links = [{"kind": "portal"}, {"kind": "named"}]
+	d.nodes.r2.links = ["up", {"kind": "unknown"}]
+	map.set_data(d)
+	map.queue_redraw()
+	await wait_frames(2)
+	assert_eq(map.drawn_nodes, 3)
+
+
+func test_icons_are_a_name_from_the_set_or_any_symbol():
+	assert_eq(MapView.glyph("bed"), MapView.ICONS.bed)
+	assert_eq(MapView.glyph("⚗"), "⚗", "a typed symbol is drawn as is")
+	assert_eq(MapView.glyph(null), "")
+
+
+func test_every_default_icon_has_a_glyph_in_the_bundled_fonts():
+	for k in MapView.ICONS:
+		var g: String = MapView.ICONS[k]
+		var f := MapView.icon_font
+		var ok := false
+		for font in [f] + Array(f.fallbacks):
+			if font.has_char(g.unicode_at(0)):
+				ok = true
+		assert_true(ok, "%s (%s) has a glyph" % [k, g])
+
+
+func test_rooms_with_icons_draw():
+	var d := corridor(3, 1)
+	d.nodes.r0.icon = "skull"
+	d.nodes.r1.icon = "♜"
+	d.nodes.r1.icon_color = "#b89cf5"
+	d.nodes.r2.icon = "bed"
+	d.nodes.r2.links = [{"kind": "down", "icon": "ladder"}]
+	map.set_data(d)
+	map.queue_redraw()
+	await wait_frames(2)
+	assert_eq(map.drawn_nodes, 3)
+
+
+func test_icons_can_be_a_list_and_draw_overrides():
+	assert_eq(MapView._list(["key", "", "skull"]), ["key", "skull"])
+	assert_eq(MapView._list("bed"), ["bed"])
+	assert_eq(MapView._list(null), [])
+	var d := corridor(3, 1)
+	d.nodes.r0.icon = ["key", "skull"]
+	d.nodes.r0.links = [{"kind": "down"}]
+	d.nodes.r1.draw = "ladder"
+	d.nodes.r1.links = [{"kind": "up"}, {"kind": "portal"}]
+	d.nodes.r2.draw = []
+	d.nodes.r2.links = [{"kind": "up"}]
+	map.set_data(d)
+	map.queue_redraw()
+	await wait_frames(2)
+	assert_eq(map.drawn_nodes, 3)
+
+
+func test_the_server_can_add_icons_on_connect():
+	MapView.set_server_icons({"rook": "♜", "lantern": {"svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='4' y='2' width='8' height='12' fill='#f00'/></svg>"}, "bed": "B"})
+	assert_eq(MapView.resolve("rook"), "♜")
+	assert_true(MapView.resolve("lantern") is Texture2D, "an SVG becomes a texture")
+	var img: Image = MapView.resolve("lantern").get_image()
+	assert_eq(img.get_pixel(img.get_width() / 2, img.get_height() / 2), Color(1, 1, 1, 1), "drawn white so it tints")
+	assert_eq(MapView.resolve("bed"), "B", "the server's icon wins over the client's")
+	assert_eq(MapView.resolve("chandelier"), "?", "an unknown name shows up as a question mark")
+	assert_eq(MapView.resolve("♜"), "♜")
+	MapView.set_server_icons({})
+	assert_eq(MapView.resolve("bed"), MapView.ICONS.bed)
+
+
+func test_link_icons_replace_only_their_own_mark():
+	var kinds := {}
+	var g := MapView._groups({}, [{"kind": "up", "icon": "ladder"}, {"kind": "down"}], kinds)
+	assert_eq(g, [["icon", "ladder", "link"], "stairs"], "the down triangle stays")
+	assert_eq(kinds, {"down": false})
+	kinds = {}
+	g = MapView._groups({}, [{"kind": "portal", "icon": "mirror"}, {"kind": "portal", "icon": "moon", "locked": true}], kinds)
+	assert_eq(g, [["icon", "mirror", "link"], ["icon", "moon", "locked"]], "two portals keep both icons")
+	kinds = {}
+	g = MapView._groups({"icon": "bed", "draw": ["key"]}, [{"kind": "up"}], kinds)
+	assert_eq(g, [["icon", "key", "room"]], "draw replaces everything")
+
+
+func test_ink_is_measured_per_glyph():
+	var a := MapView.ink_rect("★", 16)
+	assert_gt(a.size.x, 4.0)
+	assert_lt(a.position.y, 0.0, "a star sits above the baseline")
+	var b := MapView.ink_rect(MapView.ICONS.bed, 16)
+	assert_gt(b.size.x, 4.0, "emoji from the fallback font are measured too")

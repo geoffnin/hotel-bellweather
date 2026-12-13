@@ -72,6 +72,7 @@ func _ready() -> void:
 	StreamRouter.styles_received.connect(_on_styles)
 	StreamRouter.vocab_received.connect(_on_vocab)
 	StreamRouter.map_received.connect(_on_map)
+	StreamRouter.icons_received.connect(func(m): MapView.set_server_icons(m.get("icons", {})); map_view.queue_redraw())
 	StreamRouter.room_received.connect(_on_room)
 	Settings.changed.connect(_apply_settings)
 
@@ -104,6 +105,9 @@ func use_source(src: MessageSource) -> void:
 		await ready
 	if source:
 		source.queue_free()
+	# A new server sends its own icons; drop the old one's.
+	MapView.set_server_icons({})
+	map_view.queue_redraw()
 	source = src
 	if source.get_parent() == null:
 		add_child(source)

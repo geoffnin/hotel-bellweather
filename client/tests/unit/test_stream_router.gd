@@ -34,9 +34,11 @@ func test_styles_and_vocab_are_not_appended():
 	var got := []
 	router.styles_received.connect(func(s): got.append(s))
 	router.vocab_received.connect(func(v): got.append(v))
+	router.icons_received.connect(func(i): got.append(i))
 	router.receive({"type": "styles", "version": 1, "rules": {}})
 	router.receive({"type": "vocab", "verbs": {}})
-	assert_eq(got.size(), 2)
+	router.receive({"type": "icons", "icons": {}})
+	assert_eq(got.size(), 3)
 	assert_eq(added.size(), 0)
 
 
