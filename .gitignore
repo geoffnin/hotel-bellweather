@@ -8,3 +8,4 @@ bin/
 *.sqlite.lock
 models/
 playtest-results/
+/events/

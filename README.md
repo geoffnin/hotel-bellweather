@@ -54,4 +54,4 @@ The end-to-end suite points the server at `tests/worlds/observatory` and starts 
 
 LLM-driven playtests run with `make playtest`; see [LLM playtests](docs/playtest.md).
 
-See the [wire protocol](docs/protocol.md), [world authoring guide](docs/authoring-worlds.md), [decision log](docs/decisions.md), and [Droplet setup](deploy/README.md).
+See the [wire protocol](docs/protocol.md), [world authoring guide](docs/authoring-worlds.md), [decision log](docs/decisions.md), and [hosting guide](deploy/README.md).
