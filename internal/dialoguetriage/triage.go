@@ -139,7 +139,9 @@ func (r Report) Markdown(threshold float32, limit int) string {
 		parts[i] = fmt.Sprintf("%s %d", n, r.ByNPC[n])
 	}
 	fmt.Fprintf(&s, "## Dialogue triage\n\n%d turns (%s); %d matched an authored phrasing.\n\n", r.Turns, strings.Join(parts, ", "), r.Patterns)
-	cell := func(text string) string { return strings.ReplaceAll(text, "|", "\\|") }
+	cell := func(text string) string {
+		return strings.NewReplacer("|", "\\|", "\r\n", " ", "\r", " ", "\n", " ").Replace(text)
+	}
 	table := func(title string, lines []Line) {
 		fmt.Fprintf(&s, "### %s (%d distinct)\n\n", title, len(lines))
 		if len(lines) == 0 {
