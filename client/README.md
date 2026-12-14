@@ -36,6 +36,9 @@ godot --path client -- --server=localhost:3000 --join=AB12CD34
 | `--name=NAME` | Your display name, up to 32 characters (default: your computer user name) |
 | `--join=CODE` | Joins the game with that invite code once logged in |
 
+Before the game starts you're in the car: the map is that one room, with no
+exits, until the host types `start`. The fake server opens there too.
+
 After logging in, type `create` to start a game (you get an invite code to
 share) or `join CODE` to join one, then the host types `start`. If the server
 can't be reached or the connection drops, the client says so once and keeps

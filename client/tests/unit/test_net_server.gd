@@ -165,3 +165,13 @@ func test_after_a_restart_the_old_game_is_cleared():
 	_reply(2, {"name": "Geoff", "token": "cd".repeat(32), "game": null})
 	assert_true(got.has({"type": "map", "nodes": {}, "edges": []}))
 	assert_true(got.has({"type": "room"}))
+
+
+func test_the_car_map_has_no_exits_before_start():
+	_login()
+	var view := _game("car", "The car\nRain.\nExits: north.")
+	view.game.phase = "car"
+	_reply(0, view)
+	var map: Dictionary = got.filter(func(m): return m.get("type") == "map")[-1]
+	assert_eq(map.nodes.keys(), ["car"])
+	assert_eq(map.edges, [])

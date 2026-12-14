@@ -351,7 +351,9 @@ func _apply_view(game: Variant, move: String) -> void:
 	var from := str(prev.get("self", {}).get("room", ""))
 	_map.visit(room_id, room.name, from if from != room_id else "", move if from != room_id else "")
 	if not _server_map:
-		var map_msg := _map.to_message(room_id, room.exits)
+		# Before the game starts you're in the car: one room, no way out.
+		var map_exits: Array = [] if game.get("phase") == "car" else room.exits
+		var map_msg := _map.to_message(room_id, map_exits)
 		_emit(map_msg)
 	if not _server_room:
 		_emit(room_message(game, room, _map))

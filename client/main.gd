@@ -104,6 +104,7 @@ static func source_from_flags(o: LaunchOptions) -> MessageSource:
 	if o.is_fake():
 		src = FakeServer.new()
 		src.name = "FakeServer"
+		src.in_car = true
 	else:
 		src = NetServer.new(o.url, o.name, o.join)
 		src.name = "NetServer"
