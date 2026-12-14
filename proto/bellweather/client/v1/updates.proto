@@ -23,6 +23,9 @@ message Manifest {
   repeated string notes = 3;
   // The packs, in the order they load; later packs replace earlier files.
   repeated Pack packs = 4;
+  // FROZEN_VERSION in client/boot/updater.gd for the executable these packs
+  // fit. A client built with another number needs a new download.
+  int32 frozen_version = 5;
 }
 
 message Pack {
@@ -57,4 +60,5 @@ message Install {
   string engine = 2;
   // Files under user://updates/packs/, in load order.
   repeated Pack packs = 3;
+  int32 frozen_version = 4;
 }

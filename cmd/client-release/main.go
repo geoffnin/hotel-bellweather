@@ -3,7 +3,7 @@
 // manifest.textproto naming them, and signs the manifest when
 // CLIENT_UPDATE_SIGNING_KEY holds an RSA private key in PEM.
 //
-//	client-release -build 0.4.2 -engine 4.7.2 -notes notes.txt -out dist fonts.pck app.pck
+//	client-release -build 0.4.2 -engine 4.7.2 -frozen 1 -notes notes.txt -out dist fonts.pck app.pck
 package main
 
 import (
@@ -21,13 +21,14 @@ func main() {
 	engine := flag.String("engine", "", "Godot version the packs were exported with (required)")
 	notesPath := flag.String("notes", "", "File of release notes, one per line")
 	out := flag.String("out", "dist", "Directory to write the packs, manifest and signature to")
+	frozen := flag.Int("frozen", 0, "FROZEN_VERSION of client/boot/updater.gd the packs need (required, 1 or more)")
 	unsigned := flag.Bool("unsigned", false, "Write no signature, even if a key is set (for local tests)")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: client-release -build B -engine E [flags] <pack>... (in load order)")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: client-release -build B -engine E -frozen N [flags] <pack>... (in load order)")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
-	if *build == "" || *engine == "" || flag.NArg() == 0 {
+	if *build == "" || *engine == "" || *frozen < 1 || flag.NArg() == 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -54,6 +55,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	m.FrozenVersion = int32(*frozen)
 	data, err := clientupdate.Marshal(m)
 	if err != nil {
 		log.Fatal(err)

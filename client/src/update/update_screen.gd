@@ -68,13 +68,14 @@ func run() -> String:
 	show_update(m)
 	if client.needs_new_download(m):
 		_set_phase("new download", "Build %s needs a new download" % m.build, "", ACCENT)
-		detail.text = "It runs on a newer engine. Press Enter to open the download page, or Esc to play %s." % client.updater.build()
+		detail.text = "It needs a newer client download. Press Enter to open the download page, or Esc to play %s." % client.updater.build()
 		return phase
 	_set_phase("downloading", "Downloading update", "", FG)
 	var err := await client.download(m)
 	if err != "":
 		return await _fail("Couldn't download the update: %s." % err)
-	client.updater.install(m)
+	if not client.updater.install(m):
+		return await _fail("Couldn't save the update in the user data folder.")
 	_set_phase("restarting", "Restarting the client…", "", ACCENT)
 	_on_progress(1, 1)
 	detail.text = "Downloaded and checked."

@@ -16,7 +16,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	root.size = Vector2i(1280, 800)
 	var m := {
-		"build": "0.4.2", "engine": UpdaterScript.engine_version(),
+		"build": "0.4.2", "engine": UpdaterScript.engine_version(), "frozen_version": UpdaterScript.FROZEN_VERSION,
 		"notes": ["Inventory panel beside the room pane", "Call the lift from any floor", "Faster map on long corridors"],
 		"packs": [{"file": "fonts-x.pck", "sha256": "0".repeat(64), "size": 2491356}, {"file": "app-y.pck", "sha256": "1".repeat(64), "size": 132412}],
 	}

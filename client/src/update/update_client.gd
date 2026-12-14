@@ -10,6 +10,9 @@ signal progress(done: int, total: int)
 
 const MANIFEST_TIMEOUT := 6.0
 const PACK_TIMEOUT := 180.0
+## Before its signature is checked, the manifest is only trusted this far.
+const MANIFEST_MAX_BYTES := 256 * 1024
+const SIGNATURE_MAX_BYTES := 4096
 
 var manifest_url: String = ProjectSettings.get_setting("bellweather/updates/manifest_url", "")
 ## The frozen updater (boot/updater.gd); tests pass their own.
@@ -37,10 +40,10 @@ func _process(_delta: float) -> void:
 func check() -> Dictionary:
 	if manifest_url == "":
 		return {"error": "no update address set"}
-	var body := await _fetch(manifest_url)
+	var body := await _fetch(manifest_url, MANIFEST_MAX_BYTES)
 	if body.has("error"):
 		return body
-	var sig := await _fetch(manifest_url + ".sig")
+	var sig := await _fetch(manifest_url + ".sig", SIGNATURE_MAX_BYTES)
 	if sig.has("error"):
 		return {"error": "the update isn't signed"}
 	if not updater.verify(body.data, sig.data):
@@ -69,8 +72,10 @@ func is_newer(m: Dictionary) -> bool:
 	return updater.compare(m.build, updater.build()) > 0
 
 
+## Whether `m` needs a new executable: another engine, or a change to the
+## frozen updater or start-up settings (boot/updater.gd FROZEN_VERSION).
 func needs_new_download(m: Dictionary) -> bool:
-	return m.engine != updater.engine_version()
+	return m.engine != updater.engine_version() or int(m.get("frozen_version", 0)) != updater.FROZEN_VERSION
 
 
 ## Bytes still to download for `m`.
@@ -97,6 +102,8 @@ func download(m: Dictionary) -> String:
 		var req := HTTPRequest.new()
 		req.timeout = PACK_TIMEOUT
 		req.download_file = tmp
+		# The signed size: a bigger answer stops before it fills the disk.
+		req.body_size_limit = maxi(int(p.get("size", 0)), 1)
 		add_child(req)
 		_downloading = req
 		var err := req.request(base.path_join(p.file))
@@ -107,6 +114,9 @@ func download(m: Dictionary) -> String:
 			await get_tree().process_frame
 		_downloading = null
 		req.queue_free()
+		if result[0] == HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
+			DirAccess.remove_absolute(tmp)
+			return "%s arrived damaged (bigger than the signed size)" % p.file
 		if result[0] != HTTPRequest.RESULT_SUCCESS or result[1] != 200:
 			DirAccess.remove_absolute(tmp)
 			return "couldn't download %s (%s)" % [p.file, _describe(result[0], result[1])]
@@ -124,9 +134,10 @@ func download(m: Dictionary) -> String:
 	return ""
 
 
-func _fetch(url: String) -> Dictionary:
+func _fetch(url: String, max_bytes: int) -> Dictionary:
 	var req := HTTPRequest.new()
 	req.timeout = MANIFEST_TIMEOUT
+	req.body_size_limit = max_bytes
 	add_child(req)
 	var err := req.request(url)
 	var result: Array = [HTTPRequest.RESULT_CANT_CONNECT, 0, [], PackedByteArray()]
@@ -134,6 +145,8 @@ func _fetch(url: String) -> Dictionary:
 		result = await req.request_completed
 		await get_tree().process_frame
 	req.queue_free()
+	if result[0] == HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
+		return {"error": "the update server sent a file bigger than %d bytes" % max_bytes}
 	if result[0] != HTTPRequest.RESULT_SUCCESS or result[1] != 200:
 		return {"error": "couldn't reach the update server (%s)" % _describe(result[0], result[1])}
 	return {"data": result[3]}

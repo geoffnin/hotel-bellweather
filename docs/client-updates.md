@@ -28,6 +28,12 @@ A release exports the client as two packs, `fonts.pck` and `app.pck`
    fails to get there twice is dropped, and the client goes back to the build
    before it (or to the one in the executable).
 
+The client caps what it will download: 256 KB for the manifest, 4 KB for the
+signature, and each pack's signed `size`, so a bad server can't fill the disk.
+The state file is written to `state.textproto.new` and renamed into place, so
+a crash mid-save keeps the old state; if the save fails, the update isn't
+installed and no old packs are removed.
+
 Pack names carry their content hash (`app-c61b429cfb0e.pck`), so a pack that
 didn't change between releases is never downloaded twice. The files are
 described by `proto/bellweather/client/v1/updates.proto`.
@@ -49,6 +55,12 @@ These need a new download:
 
 - **The frozen part**: `client/boot/` (the updater, its text-format reader
   and the public key). It loads before any pack, so a pack can't replace it.
+  Bump `FROZEN_VERSION` in `client/boot/updater.gd` whenever anything in
+  `client/boot/` changes. Each manifest carries the release's value, and a
+  client whose executable has a different one is sent to the download page
+  instead of installing packs that expect other boot code. The release
+  workflow fails if `client/boot/` changed since the last `desktop/v*` tag
+  but `FROZEN_VERSION` didn't.
 - **The engine**: packs only load on the Godot version they were exported
   with. When `GODOT_VERSION` in `client/Dockerfile` changes, the update
   screen tells players to download the new client and links to the releases.

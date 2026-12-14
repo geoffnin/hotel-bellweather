@@ -54,8 +54,8 @@ func _sha(data: PackedByteArray) -> String:
 
 
 ## Serves a release: `packs` maps file name -> contents.
-func _publish(build: String, packs: Dictionary, engine := "", sign := true) -> void:
-	var text := 'build: "%s"\nengine: "%s"\nnotes: "Inventory panel"\n' % [build, engine if engine != "" else UpdaterScript.engine_version()]
+func _publish(build: String, packs: Dictionary, engine := "", sign := true, frozen := UpdaterScript.FROZEN_VERSION) -> void:
+	var text := 'build: "%s"\nengine: "%s"\nfrozen_version: %d\nnotes: "Inventory panel"\n' % [build, engine if engine != "" else UpdaterScript.engine_version(), frozen]
 	for name in packs:
 		var data: PackedByteArray = packs[name].to_utf8_buffer()
 		server.files["/rel/" + name] = data
@@ -128,10 +128,28 @@ func test_damaged_pack_is_refused():
 	assert_false(FileAccess.file_exists(up.packs_dir().path_join("app-bbb.pck")))
 
 
+func test_same_size_tampered_pack_is_refused():
+	_publish("0.4.2", {"app-bbb.pck": "app"})
+	server.files["/rel/app-bbb.pck"] = "apq".to_utf8_buffer()
+	assert_eq(await screen.run(), "failed")
+	assert_string_contains(screen.status_row.text, "damaged")
+
+
+func test_oversized_manifest_is_refused():
+	server.files["/rel/manifest.textproto"] = ("#".repeat(1024) + "\n").repeat(300).to_utf8_buffer()
+	assert_eq(await screen.run(), "failed")
+	assert_string_contains(screen.status_row.text, "bigger")
+
+
 func test_other_engine_needs_new_download():
 	_publish("0.5.0", {"app-bbb.pck": "app"}, "9.0.0")
 	assert_eq(await screen.run(), "new download")
 	assert_eq(server.hits.get("/rel/app-bbb.pck", 0), 0)
+
+
+func test_other_frozen_version_needs_new_download():
+	_publish("0.4.2", {"app-bbb.pck": "app v2"}, "", true, UpdaterScript.FROZEN_VERSION + 1)
+	assert_eq(await screen.run(), "new download")
 
 
 func test_unreachable_server():

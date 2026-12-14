@@ -51,8 +51,24 @@ jobs:
           git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
           git tag -l --format='%(contents)' "$TAG" | sed '/^-----BEGIN PGP/,$d' > "$RUNNER_TEMP/notes.txt"
           engine=$(sed -n 's/^ARG GODOT_VERSION=//p' client/Dockerfile)
+          frozen=$(sed -n 's/^const FROZEN_VERSION := \([0-9][0-9]*\)$/\1/p' client/boot/updater.gd)
+          if [ -z "$frozen" ]; then
+            echo "::error::Could not read FROZEN_VERSION from client/boot/updater.gd"
+            exit 1
+          fi
+          # Packs can't change client/boot/, so a release that changes it
+          # must bump FROZEN_VERSION: older clients then get a download link.
+          previous=$(git tag -l 'desktop/v*' --sort=-creatordate --merged HEAD | grep -vxF "$TAG" | head -n 1 || true)
+          if [ -n "$previous" ] && ! git diff --quiet "$previous" HEAD -- client/boot/; then
+            old=$(git show "$previous:client/boot/updater.gd" | sed -n 's/^const FROZEN_VERSION := \([0-9][0-9]*\)$/\1/p')
+            if [ "$old" = "$frozen" ]; then
+              echo "::error::client/boot/ changed since $previous; bump FROZEN_VERSION in client/boot/updater.gd"
+              exit 1
+            fi
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "engine=$engine" >> "$GITHUB_OUTPUT"
+          echo "frozen=$frozen" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v4
 
@@ -70,6 +86,7 @@ jobs:
           CLIENT_UPDATE_SIGNING_KEY: ${{ secrets.CLIENT_UPDATE_SIGNING_KEY }}
           VERSION: ${{ steps.tag.outputs.version }}
           ENGINE: ${{ steps.tag.outputs.engine }}
+          FROZEN: ${{ steps.tag.outputs.frozen }}
         run: |
           if [ -z "$CLIENT_UPDATE_SIGNING_KEY" ]; then
             echo "::error::The CLIENT_UPDATE_SIGNING_KEY secret is not set; run scripts/client-update-key.sh"
@@ -79,7 +96,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dist"
           docker run --rm -e CLIENT_UPDATE_SIGNING_KEY \
             -v "$PWD:/src" -v "$RUNNER_TEMP:/work" -w /src "golang:${go_version}-bookworm" \
-            go run ./cmd/client-release -build "$VERSION" -engine "$ENGINE" \
+            go run ./cmd/client-release -build "$VERSION" -engine "$ENGINE" -frozen "$FROZEN" \
               -notes /work/notes.txt -out /work/dist /work/release/fonts.pck /work/release/app.pck
           # The signature must check out against the key clients have.
           openssl dgst -sha256 -verify client/boot/update_key.pub \

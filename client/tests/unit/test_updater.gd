@@ -58,7 +58,10 @@ func _entry(name: String) -> Dictionary:
 
 
 func _install(build: String, packs: Array, engine := "") -> Dictionary:
-	return {"build": build, "engine": engine if engine != "" else UpdaterScript.engine_version(), "packs": packs}
+	return {
+		"build": build, "engine": engine if engine != "" else UpdaterScript.engine_version(),
+		"packs": packs, "frozen_version": UpdaterScript.FROZEN_VERSION,
+	}
 
 
 func test_in_the_editor_updates_are_off():
@@ -128,6 +131,12 @@ func test_skips_other_engine():
 	assert_eq(up.start(st), "")
 
 
+func test_skips_build_for_other_frozen_version():
+	var inst := _install("0.4.1", [_pack("app.pck")])
+	inst.frozen_version = UpdaterScript.FROZEN_VERSION + 1
+	assert_eq(up.start({"current": inst, "confirmed": true}), "")
+
+
 func test_skips_damaged_pack():
 	var p := _pack("app.pck")
 	p.sha256 = "0".repeat(64)
@@ -140,8 +149,9 @@ func test_install_keeps_confirmed_build_as_fallback_and_prunes():
 	_pack("stray.pck")
 	up.write_state({"current": old, "confirmed": true})
 	var m := _install("0.4.2", [_pack("new.pck")])
-	up.install(m)
+	assert_true(up.install(m))
 	var st: Dictionary = up.read_state()
+	assert_eq(int(st.current.frozen_version), UpdaterScript.FROZEN_VERSION)
 	assert_eq(st.current.build, "0.4.2")
 	assert_eq(st.previous.build, "0.4.1")
 	assert_false(st.confirmed)
@@ -157,6 +167,20 @@ func test_install_over_unconfirmed_build_keeps_older_fallback():
 	var st: Dictionary = up.read_state()
 	assert_eq(st.current.build, "0.4.3")
 	assert_eq(st.previous.build, "0.4.1")
+
+
+func test_install_that_cannot_save_state_keeps_packs():
+	var old := _install("0.4.1", [_pack("old.pck")])
+	up.write_state({"current": old, "confirmed": true})
+	# A directory where the state file goes makes every write fail.
+	DirAccess.remove_absolute(up.state_path())
+	DirAccess.make_dir_recursive_absolute(up.state_path())
+	DirAccess.make_dir_recursive_absolute(up.state_path() + ".new")
+	assert_false(up.install(_install("0.4.2", [_pack("new.pck")])))
+	assert_push_error_count(1)
+	assert_true(FileAccess.file_exists(up.packs_dir().path_join("old.pck")))
+	DirAccess.remove_absolute(up.state_path() + ".new")
+	DirAccess.remove_absolute(up.state_path())
 
 
 func test_state_file_is_text_format():

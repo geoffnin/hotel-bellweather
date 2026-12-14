@@ -14,6 +14,11 @@ extends Node
 const TextProto := preload("res://boot/textproto.gd")
 
 const KEY_PATH := "res://boot/update_key.pub"
+## Bump when this folder or a start-time project setting (autoloads, window,
+## renderer) changes. A release whose manifest names another number needs a
+## new download; client-release.yml refuses a release that changed client/boot
+## without bumping it.
+const FROZEN_VERSION := 1
 ## Starts of a new build that never reached the main screen before the
 ## client goes back to the previous build: one try and one retry.
 const MAX_UNCONFIRMED_STARTS := 2
@@ -128,6 +133,8 @@ func start(st: Dictionary) -> String:
 		return "" # This executable is as new or newer.
 	if cur.get("engine", "") != engine_version():
 		return "" # Packs from another engine version don't load.
+	if int(cur.get("frozen_version", 0)) != FROZEN_VERSION:
+		return "" # Packs made for another updater or start-up settings.
 	for p in cur.get("packs", []):
 		if not pack_ok(p):
 			push_warning("Update pack %s is missing or damaged" % p.get("file", "?"))
@@ -165,15 +172,18 @@ func confirm() -> void:
 ## Records `manifest`'s build, whose packs are already in packs_dir(), as the
 ## one to load at the next start. The build running now becomes the fallback
 ## if it was confirmed. Removes packs neither build uses.
-func install(manifest: Dictionary) -> void:
+## Returns false, changing nothing on disk, when the state can't be saved.
+func install(manifest: Dictionary) -> bool:
 	var st := read_state()
 	var cur = st.get("current")
 	if cur != null and st.get("confirmed", false):
 		st.previous = cur
-	st.current = {"build": manifest.build, "engine": manifest.engine, "packs": manifest.packs}
+	st.current = {"build": manifest.build, "engine": manifest.engine,
+		"frozen_version": int(manifest.get("frozen_version", 0)), "packs": manifest.packs}
 	st.confirmed = false
 	st.unconfirmed_starts = 0
-	write_state(st)
+	if not write_state(st):
+		return false
 	var keep := {}
 	for b in [st.get("current"), st.get("previous")]:
 		if b != null:
@@ -182,6 +192,7 @@ func install(manifest: Dictionary) -> void:
 	for f in DirAccess.get_files_at(packs_dir()):
 		if not keep.has(f):
 			DirAccess.remove_absolute(packs_dir().path_join(f))
+	return true
 
 
 ## Checks an RSA PKCS #1 v1.5 SHA-256 signature against the update key.
@@ -195,24 +206,48 @@ func verify(data: PackedByteArray, signature: PackedByteArray) -> bool:
 
 
 func read_state() -> Dictionary:
-	if not FileAccess.file_exists(state_path()):
-		return {}
-	var parsed = TextProto.parse(FileAccess.get_file_as_string(state_path()), REPEATED)
+	var path := state_path()
+	if not FileAccess.file_exists(path):
+		# A save stopped between removing the old file and renaming the new
+		# one (only possible where rename can't replace a file).
+		path += ".new"
+		if not FileAccess.file_exists(path):
+			return {}
+	var parsed = TextProto.parse(FileAccess.get_file_as_string(path), REPEATED)
 	if parsed == null:
-		push_warning("Ignoring unreadable %s" % state_path())
+		push_warning("Ignoring unreadable %s" % path)
 		return {}
 	return parsed
 
 
-func write_state(st: Dictionary) -> void:
+## Saves the state whole or not at all: writes a new file, then renames it
+## over the old one. Returns false when it couldn't.
+func write_state(st: Dictionary) -> bool:
 	DirAccess.make_dir_recursive_absolute(dir)
-	var f := FileAccess.open(state_path(), FileAccess.WRITE)
-	if f == null:
-		push_error("Could not write %s" % state_path())
-		return
-	f.store_string("# proto-file: proto/bellweather/client/v1/updates.proto\n# proto-message: bellweather.client.v1.InstallState\n\n")
 	var out := {}
 	for key in ["current", "previous", "confirmed", "unconfirmed_starts", "rejected_build"]:
 		if st.has(key):
 			out[key] = st[key]
-	f.store_string(TextProto.write(out))
+	var text := "# proto-file: proto/bellweather/client/v1/updates.proto\n# proto-message: bellweather.client.v1.InstallState\n\n" + TextProto.write(out)
+	var tmp := state_path() + ".new"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		push_error("Could not write %s" % tmp)
+		return false
+	f.store_string(text)
+	f.flush()
+	var err := f.get_error()
+	f.close()
+	if err != OK or FileAccess.get_file_as_string(tmp) != text:
+		push_error("Could not write %s" % tmp)
+		DirAccess.remove_absolute(tmp)
+		return false
+	err = DirAccess.rename_absolute(tmp, state_path())
+	if err != OK and FileAccess.file_exists(state_path()):
+		# Some platforms won't rename over a file.
+		DirAccess.remove_absolute(state_path())
+		err = DirAccess.rename_absolute(tmp, state_path())
+	if err != OK:
+		push_error("Could not save %s (%s)" % [state_path(), error_string(err)])
+		return false
+	return true

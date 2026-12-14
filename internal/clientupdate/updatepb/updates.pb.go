@@ -41,7 +41,10 @@ type Manifest struct {
 	// What's new, one line each, shown while the update downloads.
 	Notes []string `protobuf:"bytes,3,rep,name=notes,proto3" json:"notes,omitempty"`
 	// The packs, in the order they load; later packs replace earlier files.
-	Packs         []*Pack `protobuf:"bytes,4,rep,name=packs,proto3" json:"packs,omitempty"`
+	Packs []*Pack `protobuf:"bytes,4,rep,name=packs,proto3" json:"packs,omitempty"`
+	// FROZEN_VERSION in client/boot/updater.gd for the executable these packs
+	// fit. A client built with another number needs a new download.
+	FrozenVersion int32 `protobuf:"varint,5,opt,name=frozen_version,json=frozenVersion,proto3" json:"frozen_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -102,6 +105,13 @@ func (x *Manifest) GetPacks() []*Pack {
 		return x.Packs
 	}
 	return nil
+}
+
+func (x *Manifest) GetFrozenVersion() int32 {
+	if x != nil {
+		return x.FrozenVersion
+	}
+	return 0
 }
 
 type Pack struct {
@@ -259,6 +269,7 @@ type Install struct {
 	Engine string                 `protobuf:"bytes,2,opt,name=engine,proto3" json:"engine,omitempty"`
 	// Files under user://updates/packs/, in load order.
 	Packs         []*Pack `protobuf:"bytes,3,rep,name=packs,proto3" json:"packs,omitempty"`
+	FrozenVersion int32   `protobuf:"varint,4,opt,name=frozen_version,json=frozenVersion,proto3" json:"frozen_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -314,16 +325,24 @@ func (x *Install) GetPacks() []*Pack {
 	return nil
 }
 
+func (x *Install) GetFrozenVersion() int32 {
+	if x != nil {
+		return x.FrozenVersion
+	}
+	return 0
+}
+
 var File_bellweather_client_v1_updates_proto protoreflect.FileDescriptor
 
 const file_bellweather_client_v1_updates_proto_rawDesc = "" +
 	"\n" +
-	"#bellweather/client/v1/updates.proto\x12\x15bellweather.client.v1\"\x81\x01\n" +
+	"#bellweather/client/v1/updates.proto\x12\x15bellweather.client.v1\"\xa8\x01\n" +
 	"\bManifest\x12\x14\n" +
 	"\x05build\x18\x01 \x01(\tR\x05build\x12\x16\n" +
 	"\x06engine\x18\x02 \x01(\tR\x06engine\x12\x14\n" +
 	"\x05notes\x18\x03 \x03(\tR\x05notes\x121\n" +
-	"\x05packs\x18\x04 \x03(\v2\x1b.bellweather.client.v1.PackR\x05packs\"F\n" +
+	"\x05packs\x18\x04 \x03(\v2\x1b.bellweather.client.v1.PackR\x05packs\x12%\n" +
+	"\x0efrozen_version\x18\x05 \x01(\x05R\rfrozenVersion\"F\n" +
 	"\x04Pack\x12\x12\n" +
 	"\x04file\x18\x01 \x01(\tR\x04file\x12\x16\n" +
 	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x12\n" +
@@ -333,11 +352,12 @@ const file_bellweather_client_v1_updates_proto_rawDesc = "" +
 	"\bprevious\x18\x02 \x01(\v2\x1e.bellweather.client.v1.InstallR\bprevious\x12\x1c\n" +
 	"\tconfirmed\x18\x03 \x01(\bR\tconfirmed\x12-\n" +
 	"\x12unconfirmed_starts\x18\x04 \x01(\x05R\x11unconfirmedStarts\x12%\n" +
-	"\x0erejected_build\x18\x05 \x01(\tR\rrejectedBuild\"j\n" +
+	"\x0erejected_build\x18\x05 \x01(\tR\rrejectedBuild\"\x91\x01\n" +
 	"\aInstall\x12\x14\n" +
 	"\x05build\x18\x01 \x01(\tR\x05build\x12\x16\n" +
 	"\x06engine\x18\x02 \x01(\tR\x06engine\x121\n" +
-	"\x05packs\x18\x03 \x03(\v2\x1b.bellweather.client.v1.PackR\x05packsB2Z0hotel-bellweather/internal/clientupdate/updatepbb\x06proto3"
+	"\x05packs\x18\x03 \x03(\v2\x1b.bellweather.client.v1.PackR\x05packs\x12%\n" +
+	"\x0efrozen_version\x18\x04 \x01(\x05R\rfrozenVersionB2Z0hotel-bellweather/internal/clientupdate/updatepbb\x06proto3"
 
 var (
 	file_bellweather_client_v1_updates_proto_rawDescOnce sync.Once
