@@ -236,6 +236,12 @@ func _input(event: InputEvent) -> void:
 			title.paste(DisplayServer.clipboard_get())
 			get_viewport().set_input_as_handled()
 			return
+		# Only the display keys (F2, F3, Ctrl +/-) go on; everything else,
+		# releases included, stops here so the hidden prompt never sees it.
+		var size_key := k.ctrl_pressed and k.keycode in [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD, KEY_MINUS, KEY_KP_SUBTRACT]
+		if not (k.pressed and (k.keycode in [KEY_F2, KEY_F3] or size_key)):
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed:
 		match event.keycode:
 			KEY_F2:
@@ -262,10 +268,6 @@ func _input(event: InputEvent) -> void:
 					Settings.set_value("text_size", Settings.text_size - 1)
 					get_viewport().set_input_as_handled()
 					return
-		# The hidden prompt gets nothing while the title is up.
-		if title.visible:
-			get_viewport().set_input_as_handled()
-			return
 		# Stray keys always reach the prompt.
 		if not input.has_focus():
 			input.grab_focus()
