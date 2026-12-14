@@ -30,7 +30,7 @@ The **Data** workspace is the complete workflow:
 - **Batch edit.** Shift or Ctrl click selects several rows (Ctrl+A selects every visible row; Shift+arrows extend). The inspector then shows only the components they all share, with fields that differ shown empty. A value set there is set on all of them, and adding or removing a component applies to all. Each change is one undo step.
 - **Textproto.** The selected rows as Save will write them, unsaved edits included.
 - **New entity** (N, or + above the hierarchy) works like Godot's Create New Node: search the templates (Recent on the left), see what each starts with and where it will go, and press Enter. It goes under the selected entity, or the nearest place up its location chain that can hold it, is named after its template, and the hierarchy opens an inline rename (F2 or double-click renames later).
-- **Delete** **delete** (Del, every selected row), **undo** (Ctrl+Z) and **redo** (Ctrl+Shift+Z). Up and down arrows move through the rows.
+- **Delete** (Del, every selected row), **undo** (Ctrl+Z) and **redo** (Ctrl+Shift+Z). Up and down arrows move through the rows.
 
 The other workspaces are placeholders that describe what is planned: Map, Logic, Dialogue and Playtest.
 
