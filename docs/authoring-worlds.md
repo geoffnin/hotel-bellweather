@@ -6,7 +6,7 @@ A world is a directory of typed text-format protobuf files (`.textproto`). The s
 # proto-message: bellweather.world.v2.Collection
 ```
 
-The world editor will be the normal way to change these files. Until it exists, edit them by hand and check them with `make check WORLD=path/to/world`. The loader rejects unknown fields, a missing or wrong first line, and broken references, and reports the file and line where it can.
+The normal way to change these files is the [world editor](world-editor.md): `make editor WORLD=path/to/world`. You can also edit them by hand and check them with `make check WORLD=path/to/world`. The loader rejects unknown fields, a missing or wrong first line, and broken references, and reports the file and line where it can.
 
 ## One table of entities
 
@@ -92,7 +92,7 @@ Run the server with `-telemetry-dir DIR` and every line said to an NPC is logged
 
 ## Who wrote it
 
-Every piece of prose is a `Text` with a `value` and an optional `provenance`: whether a person or an AI wrote it (`ORIGIN_HUMAN`, `ORIGIN_AI`, or `ORIGIN_HUMAN_THEN_AI` with the person's wording kept in `human_original`), who, when, and whether a person has reviewed AI text. The editor will set it. Content written before provenance tracking has no origin recorded.
+Every piece of prose is a `Text` with a `value` and an optional `provenance`: whether a person or an AI wrote it (`ORIGIN_HUMAN`, `ORIGIN_AI`, or `ORIGIN_HUMAN_THEN_AI` with the person's wording kept in `human_original`), who, when, and whether a person has reviewed AI text. The editor sets it when you change a piece of text. Content written before provenance tracking has no origin recorded.
 
 ## Loading
 

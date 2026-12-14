@@ -1,0 +1,317 @@
+package editor
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	"hotel-bellweather/internal/world"
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
+)
+
+// hotel copies the shipping world into a temporary folder.
+func hotel(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	src := filepath.Join("..", "..", "worlds", "hotel")
+	err := filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		if d.IsDir() {
+			return os.MkdirAll(filepath.Join(dir, rel), 0o755)
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(dir, rel), data, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func open(t *testing.T, dir string) *Workspace {
+	t.Helper()
+	w, err := Open(dir, "Geoff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.now = func() time.Time { return time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { w.Close() })
+	return w
+}
+
+func entity(t *testing.T, w *Workspace, id string) *worldpb.Entity {
+	t.Helper()
+	c, i := w.find(id)
+	if c == nil {
+		t.Fatalf("no entity %s", id)
+	}
+	return proto.Clone(c.data.Entities[i]).(*worldpb.Entity)
+}
+
+func TestShippingWorldOpensClean(t *testing.T) {
+	w := open(t, hotel(t))
+	s, err := w.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Problem != "" {
+		t.Fatalf("problem: %s", s.Problem)
+	}
+	kinds := map[string]string{}
+	for _, e := range s.Entities {
+		kinds[e.ID] = e.Kind
+	}
+	for id, want := range map[string]string{"world": "world", "hotel": "zone", "foyer": "room", "foyer-north": "exit", "key": "item", "clerk": "npc"} {
+		if kinds[id] != want {
+			t.Errorf("%s: kind %q, want %q", id, kinds[id], want)
+		}
+	}
+}
+
+// Saving files the editor didn't change in meaning must not change a byte.
+func TestSaveRewritesFilesByteForByte(t *testing.T) {
+	dir := hotel(t)
+	before := map[string][]byte{}
+	w := open(t, dir)
+	for _, c := range w.files {
+		data, _ := os.ReadFile(filepath.Join(dir, c.path))
+		before[c.path] = data
+		c.dirty = true
+	}
+	if err := w.Save(); err != nil {
+		t.Fatal(err)
+	}
+	for file, data := range before {
+		after, _ := os.ReadFile(filepath.Join(dir, file))
+		if !bytes.Equal(data, after) {
+			t.Errorf("%s changed on a no-op save", file)
+		}
+	}
+}
+
+func TestEditStampsChangedTextAndSaves(t *testing.T) {
+	dir := hotel(t)
+	w := open(t, dir)
+	foyer := entity(t, w, "foyer")
+	foyer.Description.Text.Value = "A taller clock now."
+	if err := w.Update("foyer", foyer); err != nil {
+		t.Fatal(err)
+	}
+	got := entity(t, w, "foyer")
+	if p := got.GetDescription().GetText().GetProvenance(); p.GetOrigin() != worldpb.Origin_ORIGIN_HUMAN || p.GetAuthor() != "Geoff" || p.GetChangedAt() != "2026-12-14T12:00:00Z" {
+		t.Errorf("changed text provenance = %v", p)
+	}
+	if got.GetName().GetProvenance() != nil || got.GetClock().GetNear().GetProvenance() != nil {
+		t.Error("unchanged text was stamped")
+	}
+	if err := w.Save(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := world.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Rooms["foyer"].Description != "A taller clock now." {
+		t.Errorf("saved description = %q", loaded.Rooms["foyer"].Description)
+	}
+}
+
+func TestBrokenWorldIsNotSaved(t *testing.T) {
+	dir := hotel(t)
+	w := open(t, dir)
+	disk, _ := os.ReadFile(filepath.Join(dir, "hotel.textproto"))
+	key := entity(t, w, "key")
+	key.Location.In = "nowhere"
+	if err := w.Update("key", key); err != nil {
+		t.Fatal(err)
+	}
+	if w.problem == "" || !strings.Contains(w.problem, "nowhere") {
+		t.Fatalf("problem = %q", w.problem)
+	}
+	if err := w.Save(); err == nil {
+		t.Fatal("saved a world that doesn't load")
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, "hotel.textproto")); !bytes.Equal(disk, after) {
+		t.Fatal("file changed")
+	}
+	if err := w.Revert(); err != nil || w.problem != "" || entity(t, w, "key").GetLocation().GetIn() != "lounge" {
+		t.Fatalf("revert: %v, problem %q", err, w.problem)
+	}
+}
+
+func TestSaveRefusesFilesChangedOnDisk(t *testing.T) {
+	dir := hotel(t)
+	w := open(t, dir)
+	foyer := entity(t, w, "foyer")
+	foyer.Name.Value = "Lobby"
+	if err := w.Update("foyer", foyer); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "hotel.textproto")
+	data, _ := os.ReadFile(file)
+	if err := os.WriteFile(file, append(data, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Save(); err == nil || !strings.Contains(err.Error(), "changed on disk") {
+		t.Fatalf("save = %v", err)
+	}
+}
+
+func TestCreateDeleteAndRestore(t *testing.T) {
+	w := open(t, hotel(t))
+	e, file, err := w.Create(NewEntity{Kind: "item", ID: "umbrella", Name: "umbrella", In: "foyer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file != "hotel.textproto" || e.GetLocation().GetIn() != "foyer" {
+		t.Fatalf("created %v in %s", e, file)
+	}
+	if w.problem != "" {
+		t.Fatalf("a new item should load: %s", w.problem)
+	}
+	if _, _, err := w.Create(NewEntity{Kind: "item", ID: "umbrella", In: "foyer"}); err == nil {
+		t.Fatal("duplicate id accepted")
+	}
+	// A new exit needs its direction and target before the world loads.
+	if _, _, err := w.Create(NewEntity{Kind: "exit", ID: "lounge-up", In: "lounge"}); err != nil {
+		t.Fatal(err)
+	}
+	if w.problem == "" {
+		t.Fatal("an unfinished exit loaded")
+	}
+	if _, err := w.Delete("lounge-up"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := w.Delete("key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Insert(r.File, r.Index, r.Entity); err != nil {
+		t.Fatal(err)
+	}
+	if c, i := w.find("key"); c.path != r.File || i != r.Index || w.problem != "" {
+		t.Fatalf("restored key at %s[%d], problem %q", c.path, i, w.problem)
+	}
+}
+
+func TestIDsCantChange(t *testing.T) {
+	w := open(t, hotel(t))
+	key := entity(t, w, "key")
+	key.Id = "skeleton-key"
+	if err := w.Update("key", key); err == nil {
+		t.Fatal("renamed an entity")
+	}
+}
+
+func TestSchemaCarriesRefs(t *testing.T) {
+	s := BuildSchema()
+	refs := map[string]string{}
+	for _, f := range s.Messages["bellweather.world.v2.Exit"].Fields {
+		refs[f.Name] = f.Ref
+	}
+	if refs["from"] != "room" || refs["to"] != "room" || refs["requires"] != "flag" {
+		t.Errorf("exit refs = %v", refs)
+	}
+	if len(s.Components) == 0 || s.Components[0].Name != "world" {
+		t.Errorf("components = %v", s.Components)
+	}
+}
+
+func TestGuard(t *testing.T) {
+	h := Handler(open(t, hotel(t)))
+	do := func(method, host, origin string, header bool) int {
+		r := httptest.NewRequest(method, "http://"+host+"/api/save", nil)
+		if method == http.MethodGet {
+			r = httptest.NewRequest(method, "http://"+host+"/api/state", nil)
+		}
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		if header {
+			r.Header.Set("X-Bellweather-Editor", "1")
+		}
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, r)
+		return rw.Code
+	}
+	cases := []struct {
+		name         string
+		method, host string
+		origin       string
+		header       bool
+		want         int
+	}{
+		{"read on localhost", "GET", "localhost:4000", "", false, 200},
+		{"read on 127.0.0.1", "GET", "127.0.0.1:4000", "", false, 200},
+		{"rebound host name", "GET", "evil.example:4000", "", false, 403},
+		{"write without header", "POST", "localhost:4000", "", false, 403},
+		{"write from another site", "POST", "localhost:4000", "https://evil.example", true, 403},
+		{"write from the editor", "POST", "localhost:4000", "http://localhost:4000", true, 200},
+	}
+	for _, c := range cases {
+		if got := do(c.method, c.host, c.origin, c.header); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+func TestAPIEditRoundTrip(t *testing.T) {
+	h := Handler(open(t, hotel(t)))
+	call := func(method, path string, body any) (int, map[string]any) {
+		var buf bytes.Buffer
+		if body != nil {
+			if err := json.NewEncoder(&buf).Encode(body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := httptest.NewRequest(method, "http://localhost:4000"+path, &buf)
+		r.Header.Set("X-Bellweather-Editor", "1")
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, r)
+		var out map[string]any
+		_ = json.Unmarshal(rw.Body.Bytes(), &out)
+		return rw.Code, out
+	}
+	code, _ := call("PUT", "/api/entities/key", map[string]any{"id": "key", "name": map[string]any{"value": "brass key"}, "location": map[string]any{"in": "vault"}, "description": map[string]any{"text": map[string]any{"value": "Heavy."}}, "portable": map[string]any{}})
+	if code != 200 {
+		t.Fatalf("put: %d", code)
+	}
+	code, out := call("DELETE", "/api/entities/key", nil)
+	if code != 200 || out["removed"] == nil {
+		t.Fatalf("delete: %d %v", code, out)
+	}
+	code, out = call("POST", "/api/entities", map[string]any{"restore": out["removed"]})
+	if code != 200 || out["problem"] != "" {
+		t.Fatalf("restore: %d %v", code, out["problem"])
+	}
+	code, out = call("PUT", "/api/entities/key", map[string]any{"id": "key", "bogus": 1})
+	if code != 400 {
+		t.Fatalf("unknown field: %d %v", code, out)
+	}
+}
+
+func TestEmptyTextIsDropped(t *testing.T) {
+	w := open(t, hotel(t))
+	bell := entity(t, w, "bell")
+	bell.Usable.Actions = append(bell.Usable.Actions, &worldpb.Action{Verb: worldpb.Verb_VERB_OPEN, Result: &worldpb.Text{Value: "It opens."}, Observation: &worldpb.Text{Value: "Someone opens it."}, Repeat: &worldpb.Text{}})
+	if err := w.Update("bell", bell); err != nil {
+		t.Fatal(err)
+	}
+	if got := entity(t, w, "bell").Usable.Actions[1]; got.Repeat != nil || got.Result.GetValue() != "It opens." {
+		t.Fatalf("action = %v", got)
+	}
+}

@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -16,6 +15,7 @@ import (
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 
+	"hotel-bellweather/internal/world"
 	v1 "hotel-bellweather/internal/world/worldpb"
 	v2 "hotel-bellweather/internal/world/worldpbv2"
 )
@@ -465,20 +465,5 @@ func title(s string) string {
 	return strings.Join(words, " ")
 }
 
-// extraSpace undoes the whitespace prototext randomly adds after a field
-// name, so files written by different builds are byte-identical.
-var extraSpace = regexp.MustCompile(`(?m)^(\s*[a-z_]+):\s+`)
-
-// Marshal writes a world file the way the editor will: a header line naming
-// the message type, then multi-line text format with two-space indents.
-func Marshal(m proto.Message) ([]byte, error) {
-	body, err := prototext.MarshalOptions{Multiline: true, Indent: "  "}.Marshal(m)
-	if err != nil {
-		return nil, err
-	}
-	body = extraSpace.ReplaceAll(body, []byte("$1: "))
-	var out bytes.Buffer
-	fmt.Fprintf(&out, "# proto-message: %s\n\n", m.ProtoReflect().Descriptor().FullName())
-	out.Write(body)
-	return out.Bytes(), nil
-}
+// Marshal writes a world file the way the editor does.
+func Marshal(m proto.Message) ([]byte, error) { return world.MarshalFile(m) }

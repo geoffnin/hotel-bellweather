@@ -148,6 +148,12 @@ func LoadWith(directory string, embedder dialogue.Embedder) (*World, error) {
 		}
 		return data, nil
 	}
+	return LoadFrom(readFile, embedder)
+}
+
+// LoadFrom loads a world whose files come from readFile, given paths relative
+// to the world directory. The world editor uses it to check unsaved edits.
+func LoadFrom(readFile func(file string) ([]byte, error), embedder dialogue.Embedder) (*World, error) {
 	digest := sha256.New()
 	read := func(file string, into proto.Message) error {
 		data, err := readFile(file)
@@ -183,6 +189,32 @@ func LoadWith(directory string, embedder dialogue.Embedder) (*World, error) {
 
 // manifestFile is the root file of every world directory.
 const manifestFile = "world.textproto"
+
+// ManifestFile is the root file of every world directory.
+const ManifestFile = manifestFile
+
+// DecodeFile parses one world file, checking its header line.
+func DecodeFile(file string, data []byte, into proto.Message) error {
+	return decodeWorldFile(file, data, into)
+}
+
+// extraSpace undoes the whitespace prototext randomly adds after a field
+// name, so files written by different builds are byte-identical.
+var extraSpace = regexp.MustCompile(`(?m)^(\s*[a-z_]+):\s+`)
+
+// MarshalFile writes a world file the way the editor and converter do: the
+// header line naming the message type, a blank line, then multiline text.
+func MarshalFile(m proto.Message) ([]byte, error) {
+	body, err := prototext.MarshalOptions{Multiline: true, Indent: "  "}.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	body = extraSpace.ReplaceAll(body, []byte("$1: "))
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "# proto-message: %s\n\n", m.ProtoReflect().Descriptor().FullName())
+	out.Write(body)
+	return out.Bytes(), nil
+}
 
 // decodeWorldFile parses one textproto file. Its first line must name the
 // file's message type, as the world editor writes it.

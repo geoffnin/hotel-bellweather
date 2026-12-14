@@ -1,0 +1,220 @@
+// Forms built from the schema: every component and nested message is edited
+// by the same few field editors, so a new schema field shows up without UI
+// work. A Text field also shows who wrote it (provenance).
+import { useEffect, useState } from "react";
+import type { Field, Json, Schema, State } from "./api";
+import { Icon } from "./icons";
+import { blank, get, label, refKinds, TEXT, title } from "./model";
+
+export interface Ctx {
+  schema: Schema;
+  state: State;
+  /** Replace the value at a path within the entity; undefined removes it. */
+  set: (path: (string | number)[], value: unknown) => void;
+}
+
+export function MessageFields({ message, value, path, ctx }: { message: string; value: Json; path: (string | number)[]; ctx: Ctx }) {
+  const shape = ctx.schema.messages[message];
+  if (!shape || shape.fields.length === 0) return <div className="muted">No settings. Having this component is what counts.</div>;
+  return (
+    <>
+      {shape.fields.map((f) => (
+        <FieldRow key={f.name} field={f} value={value?.[f.name]} path={[...path, f.name]} ctx={ctx} />
+      ))}
+    </>
+  );
+}
+
+function FieldRow({ field, value, path, ctx }: { field: Field; value: unknown; path: (string | number)[]; ctx: Ctx }) {
+  const name = title(field.name);
+  if (field.repeated) {
+    const list = (value as unknown[]) ?? [];
+    const one = field.name.endsWith("s") ? title(field.name.slice(0, -1)) : name;
+    if (field.type === "message" && field.message !== TEXT) {
+      return (
+        <div className="sub">
+          <div className="subh">{name}</div>
+          {list.map((item, i) => (
+            <div className="sub" key={i}>
+              <div className="subh">
+                {one} {i + 1}
+                <button className="iconbtn r" title={`Remove ${one.toLowerCase()}`} onClick={() => ctx.set([...path, i], undefined)}>
+                  <Icon name="x" />
+                </button>
+              </div>
+              <MessageFields message={field.message!} value={item as Json} path={[...path, i]} ctx={ctx} />
+            </div>
+          ))}
+          <button className="add" onClick={() => ctx.set([...path, list.length], blank({ ...field, repeated: false }, ctx.schema))}>
+            <Icon name="plus" />
+            Add {one.toLowerCase()}
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="f">
+        <label>{name}</label>
+        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+          {list.map((item, i) => (
+            <div className="v" key={i}>
+              <Scalar field={{ ...field, repeated: false }} value={item} path={[...path, i]} ctx={ctx} />
+              <button className="iconbtn" title="Remove" onClick={() => ctx.set([...path, i], undefined)}>
+                <Icon name="x" />
+              </button>
+            </div>
+          ))}
+          <button className="add" onClick={() => ctx.set([...path, list.length], blank({ ...field, repeated: false }, ctx.schema))}>
+            <Icon name="plus" />
+            Add {one.toLowerCase()}
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (field.type === "message" && field.message !== TEXT) {
+    if (value === undefined) {
+      return (
+        <div className="f">
+          <label>{name}</label>
+          <div>
+            <button className="add" onClick={() => ctx.set(path, blank(field, ctx.schema))}>
+              <Icon name="plus" />
+              Add {field.name}
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="sub">
+        <div className="subh">
+          {name}
+          <button className="iconbtn r" title={`Remove ${field.name}`} onClick={() => ctx.set(path, undefined)}>
+            <Icon name="x" />
+          </button>
+        </div>
+        <MessageFields message={field.message!} value={value as Json} path={path} ctx={ctx} />
+      </div>
+    );
+  }
+  return (
+    <div className="f">
+      <label>{name}</label>
+      <div className="v">
+        <Scalar field={field} value={value} path={path} ctx={ctx} />
+      </div>
+    </div>
+  );
+}
+
+function Scalar({ field, value, path, ctx }: { field: Field; value: unknown; path: (string | number)[]; ctx: Ctx }) {
+  const { schema, state } = ctx;
+  if (field.type === "message") return <TextField value={value as Json} path={path} ctx={ctx} long={field.name !== "name"} />;
+  if (field.type === "bool")
+    return <input type="checkbox" checked={!!value} onChange={(e) => ctx.set(path, e.target.checked || undefined)} />;
+  if (field.type === "enum") {
+    const names = schema.enums[field.enum!] ?? [];
+    return (
+      <select value={(value as string) ?? names[0]} onChange={(e) => ctx.set(path, e.target.value === names[0] ? undefined : e.target.value)}>
+        {names.map((n, i) => (
+          <option key={n} value={n}>
+            {i === 0 ? "—" : title(n.replace(/^[A-Z]+_/, "").toLowerCase())}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  if (field.type === "float" || field.type === "int")
+    return <Commit value={value === undefined ? "" : String(value)} type="number" onCommit={(v) => ctx.set(path, v === "" ? undefined : Number(v))} />;
+  const kinds = refKinds(field.ref);
+  if (kinds.length) {
+    const options = state.entities.filter((r) => (kinds as string[]).includes(r.kind));
+    const v = (value as string) ?? "";
+    const known = !v || options.some((o) => o.id === v);
+    return (
+      <select value={v} className={known ? "" : "bad"} onChange={(e) => ctx.set(path, e.target.value || undefined)}>
+        <option value="">— none —</option>
+        {!known && <option value={v}>{v} (missing)</option>}
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {label(o)} · {o.id}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  if (field.ref === "dialogue") {
+    const v = (value as string) ?? "";
+    return (
+      <select value={v} onChange={(e) => ctx.set(path, e.target.value || undefined)}>
+        <option value="">— choose a dialogue file —</option>
+        {v && !state.dialogues.includes(v) && <option value={v}>{v} (missing)</option>}
+        {state.dialogues.map((d) => (
+          <option key={d} value={d}>
+            {d}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  const list = field.ref === "flag" ? `flags-${path.join("-")}` : undefined;
+  return (
+    <>
+      <Commit value={(value as string) ?? ""} list={list} mono={!!field.ref} onCommit={(v) => ctx.set(path, v || undefined)} />
+      {list && (
+        <datalist id={list}>
+          {state.flags.map((f) => (
+            <option key={f} value={f} />
+          ))}
+        </datalist>
+      )}
+    </>
+  );
+}
+
+/** A text field that keeps typing local and commits on blur or Enter. */
+function Commit({ value, onCommit, long, type, list, mono }: { value: string; onCommit: (v: string) => void; long?: boolean; type?: string; list?: string; mono?: boolean }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => {
+    if (draft !== value) onCommit(draft);
+  };
+  const props = {
+    value: draft,
+    onChange: (e: { target: { value: string } }) => setDraft(e.target.value),
+    onBlur: commit,
+    className: mono ? "mono" : undefined,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === "Escape") setDraft(value);
+      if (e.key === "Enter" && (!long || e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        commit();
+      }
+    },
+  };
+  return long ? <textarea rows={Math.min(10, Math.max(2, Math.ceil((draft.length + 8) / 34)))} {...props} /> : <input type={type ?? "text"} list={list} {...props} />;
+}
+
+const origins: Record<string, [string, string]> = {
+  ORIGIN_HUMAN: ["Human", "h"],
+  ORIGIN_AI: ["AI", "ai"],
+  ORIGIN_HUMAN_THEN_AI: ["AI edited", "ai2"],
+};
+
+function TextField({ value, path, ctx, long }: { value: Json | undefined; path: (string | number)[]; ctx: Ctx; long: boolean }) {
+  const text = (get(value, "value") as string) ?? "";
+  const origin = get(value, "provenance", "origin") as string | undefined;
+  const [name, cls] = origins[origin ?? ""] ?? [];
+  const who = [get(value, "provenance", "author"), get(value, "provenance", "changed_at")].filter(Boolean).join(" · ");
+  return (
+    <div style={{ position: "relative" }}>
+      <Commit value={text} long={long} onCommit={(v) => ctx.set([...path, "value"], v)} />
+      {name && (
+        <span className={`prov ${cls}`} title={who} style={{ position: "absolute", right: 6, bottom: long ? 8 : 6, background: "var(--bg)" }}>
+          {name}
+        </span>
+      )}
+    </div>
+  );
+}

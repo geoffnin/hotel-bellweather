@@ -1,0 +1,190 @@
+package editor
+
+import (
+	"embed"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+// dist holds the built UI (editor/, built with npm into this folder). A
+// checkout without it still builds and tests; the page then says how to
+// build it.
+//
+//go:embed all:dist
+var dist embed.FS
+
+// maxBody caps a request; an entity is far smaller.
+const maxBody = 1 << 20
+
+// Handler serves the UI and its API for one workspace.
+func Handler(w *Workspace) http.Handler {
+	mux := http.NewServeMux()
+	schema := BuildSchema()
+	mux.HandleFunc("GET /api/schema", func(rw http.ResponseWriter, _ *http.Request) { writeJSON(rw, http.StatusOK, schema) })
+	mux.HandleFunc("GET /api/state", func(rw http.ResponseWriter, _ *http.Request) { respond(rw, w, nil) })
+	mux.HandleFunc("PUT /api/entities/{id}", func(rw http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(io.LimitReader(r.Body, maxBody))
+		if err != nil {
+			fail(rw, http.StatusBadRequest, err)
+			return
+		}
+		e, err := decodeEntity(data)
+		if err != nil {
+			fail(rw, http.StatusBadRequest, err)
+			return
+		}
+		respond(rw, w, w.Update(r.PathValue("id"), e))
+	})
+	mux.HandleFunc("POST /api/entities", func(rw http.ResponseWriter, r *http.Request) {
+		var req struct {
+			NewEntity
+			// Restore puts back a deleted entity (undo): its file, index and body.
+			Restore *struct {
+				File   string          `json:"file"`
+				Index  int             `json:"index"`
+				Entity json.RawMessage `json:"entity"`
+			} `json:"restore"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&req); err != nil {
+			fail(rw, http.StatusBadRequest, err)
+			return
+		}
+		if req.Restore != nil {
+			e, err := decodeEntity(req.Restore.Entity)
+			if err != nil {
+				fail(rw, http.StatusBadRequest, err)
+				return
+			}
+			respond(rw, w, w.Insert(req.Restore.File, req.Restore.Index, e))
+			return
+		}
+		_, _, err := w.Create(req.NewEntity)
+		respond(rw, w, err)
+	})
+	mux.HandleFunc("DELETE /api/entities/{id}", func(rw http.ResponseWriter, r *http.Request) {
+		removed, err := w.Delete(r.PathValue("id"))
+		if err != nil {
+			respond(rw, w, err)
+			return
+		}
+		entity, err := marshal.Marshal(removed.Entity)
+		if err != nil {
+			fail(rw, http.StatusInternalServerError, err)
+			return
+		}
+		s, err := w.State()
+		if err != nil {
+			fail(rw, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(rw, http.StatusOK, map[string]any{
+			"state":   s,
+			"removed": map[string]any{"file": removed.File, "index": removed.Index, "entity": json.RawMessage(entity)},
+		})
+	})
+	mux.HandleFunc("GET /api/entities/{id}/text", func(rw http.ResponseWriter, r *http.Request) {
+		text, err := w.Text(r.PathValue("id"))
+		if err != nil {
+			fail(rw, status(err), err)
+			return
+		}
+		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = rw.Write(text)
+	})
+	mux.HandleFunc("POST /api/save", func(rw http.ResponseWriter, _ *http.Request) { respond(rw, w, w.Save()) })
+	mux.HandleFunc("POST /api/revert", func(rw http.ResponseWriter, _ *http.Request) { respond(rw, w, w.Revert()) })
+	ui, _ := fs.Sub(dist, "dist")
+	files := http.FileServerFS(ui)
+	mux.HandleFunc("GET /", func(rw http.ResponseWriter, r *http.Request) {
+		if _, err := fs.Stat(ui, "index.html"); err != nil {
+			rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(rw, notBuilt)
+			return
+		}
+		files.ServeHTTP(rw, r)
+	})
+	return guard(mux)
+}
+
+const notBuilt = `<!doctype html><meta charset="utf-8"><title>World editor</title>
+<p style="font:15px system-ui;margin:3em">This editor binary was built without its UI.
+Run <code>make editor</code>, or <code>npm run build</code> in <code>editor/</code> and rebuild.</p>`
+
+// guard keeps other websites out. The editor writes files, so a page on
+// another origin must not be able to drive it: requests must name a loopback
+// host (against DNS rebinding), and writes must come from the editor's own
+// origin with its header, which a cross-site form can't send.
+func guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if !loopback(r.Host) {
+			http.Error(rw, "the world editor only answers on localhost", http.StatusForbidden)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			if r.Header.Get("X-Bellweather-Editor") != "1" {
+				http.Error(rw, "missing editor header", http.StatusForbidden)
+				return
+			}
+			if o := r.Header.Get("Origin"); o != "" {
+				u, err := url.Parse(o)
+				if err != nil || u.Host != r.Host {
+					http.Error(rw, "cross-origin request refused", http.StatusForbidden)
+					return
+				}
+			}
+		}
+		rw.Header().Set("X-Content-Type-Options", "nosniff")
+		rw.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+		next.ServeHTTP(rw, r)
+	})
+}
+
+func loopback(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// respond answers a change with the new state, or with the error and the
+// state, so the UI always shows what the working copy holds.
+func respond(rw http.ResponseWriter, w *Workspace, err error) {
+	s, serr := w.State()
+	if serr != nil {
+		fail(rw, http.StatusInternalServerError, serr)
+		return
+	}
+	if err != nil {
+		writeJSON(rw, status(err), map[string]any{"error": err.Error(), "state": s})
+		return
+	}
+	writeJSON(rw, http.StatusOK, s)
+}
+
+func status(err error) int {
+	if errors.Is(err, ErrNotFound) {
+		return http.StatusNotFound
+	}
+	return http.StatusUnprocessableEntity
+}
+
+func fail(rw http.ResponseWriter, code int, err error) {
+	writeJSON(rw, code, map[string]any{"error": err.Error()})
+}
+
+func writeJSON(rw http.ResponseWriter, code int, v any) {
+	rw.Header().Set("Content-Type", "application/json")
+	rw.WriteHeader(code)
+	_ = json.NewEncoder(rw).Encode(v)
+}

@@ -260,3 +260,22 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	}
 	return w, nil
 }
+
+// KindOf names an entity's kind (world, zone, room, exit, item or npc) the
+// way the loader decides it.
+func KindOf(e *worldpb.Entity) (string, error) {
+	k, err := kindOf(e)
+	return string(k), err
+}
+
+// Components names the components set on an entity, in schema order.
+func Components(e *worldpb.Entity) []string { return components(e) }
+
+// AllowedComponents lists, per kind, the components the loader accepts.
+func AllowedComponents() map[string][]string {
+	out := map[string][]string{}
+	for k, names := range allowed {
+		out[string(k)] = slices.Clone(names)
+	}
+	return out
+}

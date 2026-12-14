@@ -10,6 +10,16 @@ package bellweather.world.v2;
 
 option go_package = "hotel-bellweather/internal/world/worldpbv2";
 
+import "google/protobuf/descriptor.proto";
+
+// ref tells the world editor what a string field points at, so it can offer
+// a picker and find what uses an entity: entity kinds separated by commas
+// ("room", "zone,room"), "flag" for a flag name, or "dialogue" for a dialogue
+// file in the world. The loader still does all validation.
+extend google.protobuf.FieldOptions {
+  string ref = 50001;
+}
+
 // Who wrote a piece of text.
 enum Origin {
   // Not recorded. Content written before provenance tracking has no origin.
@@ -96,11 +106,11 @@ message Room {}
 // one state whichever side players see it from.
 message Exit {
   // The room the exit leads from.
-  string from = 1;
+  string from = 1 [(ref) = "room"];
   // The word players type in `from`, such as `north`.
   string direction = 2;
   // The room the exit leads to.
-  string to = 3;
+  string to = 3 [(ref) = "room"];
   // The word players type in `to` to come back, such as `south`. Empty
   // means the exit is one-way.
   string back = 4;
@@ -108,7 +118,7 @@ message Exit {
   bool sound = 5;
   // A flag that must be set before the exit is visible or usable, from
   // either side.
-  string requires = 6;
+  string requires = 6 [(ref) = "flag"];
 }
 
 // Location says where an entity is: a room's zone, or the room a thing
@@ -117,7 +127,7 @@ message Exit {
 // nowhere, until something places it.
 message Location {
   // The id of the containing entity.
-  string in = 1;
+  string in = 1 [(ref) = "zone,room"];
 }
 
 // Description is what players see when they look at the entity.
@@ -135,9 +145,9 @@ message Intro {
 // Spawn says where players appear. World entity only.
 message Spawn {
   // Room where the host and guests gather before the adventure starts.
-  string start = 1;
+  string start = 1 [(ref) = "room"];
   // Room players enter when the host starts the adventure.
-  string entry = 2;
+  string entry = 2 [(ref) = "room"];
 }
 
 // Portable things can be picked up and carried.
@@ -151,7 +161,7 @@ message Usable {
 // Speech lets an NPC talk. A thing with speech is an NPC.
 message Speech {
   // Dialogue file, relative to the world directory.
-  string dialogue = 1;
+  string dialogue = 1 [(ref) = "dialogue"];
 }
 
 // Clock chimes on a schedule. Players in its room hear `near`, everyone else
@@ -163,7 +173,7 @@ message Clock {
 }
 
 message Addition {
-  string when = 1;
+  string when = 1 [(ref) = "flag"];
   Text text = 2;
 }
 
@@ -180,14 +190,14 @@ message Action {
   // Shown to others in the room, after the player's name.
   Text observation = 3;
   // Set by the first use. Later uses show `repeat` instead.
-  string flag = 4;
+  string flag = 4 [(ref) = "flag"];
   Text repeat = 5;
   // Text sent to another room on the first use.
   Effect effect = 6;
 }
 
 message Effect {
-  string room = 1;
+  string room = 1 [(ref) = "room"];
   Text text = 2;
 }
 
