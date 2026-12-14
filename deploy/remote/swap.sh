@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs on the Droplet (deploy/deploy.sh pipes it over SSH). Swaps the game server to
+# Runs on the server (deploy/deploy.sh pipes it over SSH). Swaps the game server to
 # the image named in $1, blue/green with a drain:
 #   1. starts the image in the idle slot and waits for its /health;
 #   2. if it never turns healthy, removes it, and the old server keeps serving;

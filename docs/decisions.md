@@ -140,3 +140,8 @@ Confirmed by the owner before implementation:
 - **Approved:** GitHub runs the scripts: the Droplet workflow deploys every push to main and offers setup, status, rollback and event collection as manual runs. The same scripts still work from a laptop.
 - **Selected:** The event log stays on the Droplet's disk and is collected periodically with `deploy/collect-events.sh`. S3-compatible upload remains optional for later.
 - **Pending:** No staging environment for now.
+
+## 2026-12-14 — Two GCP VMs: dev and play
+
+- **Approved:** The server runs on two plain Compute Engine VMs instead of a Droplet: `dev.hotelbellweather.com` and `play.hotelbellweather.com`. The `deploy/` scripts are unchanged in shape; they now run over SSH as a sudo user rather than root, since GCP disables root SSH.
+- **Selected:** The Deploy workflow (renamed from Droplet) has two GitHub environments, `dev` and `play`, each with its own host, domain, host key and SSH key. Every push to main deploys to dev; play deploys only from a manual run. Replaces "no staging environment for now".

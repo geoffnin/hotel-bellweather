@@ -1,11 +1,12 @@
-name: Droplet
+name: Deploy
 
-# Runs the deploy/ scripts against the DigitalOcean Droplet over SSH.
-#   push to main      deploy (skipped for client-only and docs-only changes)
-#   Run workflow      deploy, rollback (deploy with an image tag), setup, status,
-#                     or collect-events (the event log, as a workflow artifact)
-# Setup and the settings this reads are in deploy/README.md. Every job skips
-# until the DEPLOY_HOST repository variable exists.
+# Runs the deploy/ scripts against the game servers over SSH. There are two
+# targets, each a GitHub environment with its own settings (deploy/README.md):
+#   dev    every push to main deploys here
+#   play   only a manual run deploys here
+# Run workflow offers deploy, rollback (deploy with an image tag), setup, status
+# and collect-events (the event log, as a workflow artifact) for either target.
+# A target whose environment has no DEPLOY_HOST variable is skipped.
 
 on:
   push:
@@ -13,34 +14,38 @@ on:
     paths-ignore: ["client/**", "docs/**", "**.md"]
   workflow_dispatch:
     inputs:
+      target:
+        description: Which server
+        type: choice
+        options: [dev, play]
+        default: dev
       action:
         description: What to run
         type: choice
         options: [deploy, setup, status, collect-events]
         default: deploy
       image:
-        description: "deploy only: an image already on the Droplet, such as bellweather:1a2b3c4, to roll back to (status lists them). Empty builds this commit."
+        description: "deploy only: an image already on the server, such as bellweather:1a2b3c4, to roll back to (status lists them). Empty builds this commit."
         type: string
         required: false
 
 permissions:
   contents: read
 
-# One run at a time, never cancel a deploy halfway through its swap, and keep
-# every queued run (the default keeps only the newest pending one).
+# One run at a time per server, never cancel a deploy halfway through its swap,
+# and keep every queued run (the default keeps only the newest pending one).
 concurrency:
-  group: droplet
+  group: deploy-${{ inputs.target || 'dev' }}
   cancel-in-progress: false
   queue: max
 
 jobs:
-  droplet:
-    name: ${{ inputs.action || 'deploy' }}
-    if: vars.DEPLOY_HOST != ''
+  deploy:
+    name: ${{ inputs.target || 'dev' }} ${{ inputs.action || 'deploy' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
-      name: production
+      name: ${{ inputs.target || 'dev' }}
       url: ${{ vars.DEPLOY_DOMAIN && format('https://{0}/health', vars.DEPLOY_DOMAIN) || '' }}
     env:
       ACTION: ${{ inputs.action || 'deploy' }}
@@ -48,11 +53,26 @@ jobs:
       HOST: ${{ vars.DEPLOY_HOST }}
       DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
     steps:
+      # Environment variables can't be read in a job's `if`, so the check is a step.
+      - name: Check settings
+        id: check
+        env:
+          TARGET: ${{ inputs.target || 'dev' }}
+        run: |
+          if [ -z "$HOST" ]; then
+            echo "::notice::Skipped: the $TARGET environment has no DEPLOY_HOST variable (see deploy/README.md)"
+            echo "ready=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >>"$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v7
+        if: steps.check.outputs.ready == 'true'
         with:
           persist-credentials: false
 
       - name: SSH key
+        if: steps.check.outputs.ready == 'true'
         env:
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
@@ -66,6 +86,7 @@ jobs:
           printf 'Host *\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' >~/.ssh/config
 
       - name: Run
+        if: steps.check.outputs.ready == 'true'
         run: |
           case "$ACTION" in
           deploy)
@@ -85,11 +106,11 @@ jobs:
           exit "${PIPESTATUS[0]}"
 
       - name: Check the live server
-        if: env.ACTION == 'deploy' && env.DOMAIN != ''
+        if: steps.check.outputs.ready == 'true' && env.ACTION == 'deploy' && env.DOMAIN != ''
         run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "https://$DOMAIN/health"
 
       - name: Summary
-        if: always()
+        if: always() && steps.check.outputs.ready == 'true'
         run: |
           {
             echo "### $ACTION"
@@ -99,9 +120,9 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
 
       - name: Upload the event log
-        if: env.ACTION == 'collect-events'
+        if: steps.check.outputs.ready == 'true' && env.ACTION == 'collect-events'
         uses: actions/upload-artifact@v7
         with:
-          name: events-${{ github.run_number }}
+          name: events-${{ inputs.target || 'dev' }}-${{ github.run_number }}
           path: events/
           if-no-files-found: warn
