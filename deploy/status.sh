@@ -1,9 +1,9 @@
 #!/bin/bash
-# Shows what runs on the Droplet: each slot's image and state, and the images kept for redeploys.
-#   deploy/status.sh root@203.0.113.10
+# Shows what runs on the server: each slot's image and state, and the images kept for redeploys.
+#   deploy/status.sh deploy@dev.example.com
 set -euo pipefail
 host=${1:?usage: deploy/status.sh user@host}
-ssh "$host" bash -s <<'REMOTE'
+ssh "$host" sudo -n bash -s <<'REMOTE'
 echo "active slot: $(cat /var/lib/bellweather/active 2>/dev/null || echo none)"
 for slot in a b; do
 	[ -f "/var/lib/bellweather/drain-$slot" ] || continue

@@ -1,6 +1,7 @@
 #!/bin/bash
-# Prepares a fresh Ubuntu Droplet to run the game server. Safe to run again.
-#   deploy/setup.sh root@203.0.113.10 hotel.example.com
+# Prepares a fresh Ubuntu or Debian VM to run the game server. Safe to run again.
+#   deploy/setup.sh deploy@dev.example.com dev.example.com
+# The SSH user is root or has passwordless sudo (a GCP metadata SSH key gives both).
 # Installs Docker and a firewall (SSH, HTTP, HTTPS only), adds 1 GB of swap so two
 # servers fit in memory during a drain, and starts Caddy for the domain.
 set -euo pipefail
@@ -9,9 +10,8 @@ host=${1:?usage: deploy/setup.sh user@host domain}
 domain=${2:?usage: deploy/setup.sh user@host domain}
 here=$(cd "$(dirname "$0")" && pwd)
 
-ssh "$host" mkdir -p /etc/bellweather
-scp -q "$here/Caddyfile" "$host:/etc/bellweather/Caddyfile"
-ssh "$host" bash -s -- "$domain" <<'REMOTE'
+ssh "$host" sudo -n install -D -m 644 /dev/stdin /etc/bellweather/Caddyfile <"$here/Caddyfile"
+ssh "$host" sudo -n bash -s -- "$domain" <<'REMOTE'
 set -euo pipefail
 domain=$1
 export DEBIAN_FRONTEND=noninteractive
@@ -61,5 +61,5 @@ systemctl daemon-reload
 systemctl enable caddy >/dev/null 2>&1
 # A restart drops open WebSockets; it only matters when players are on.
 systemctl restart caddy
-echo "Droplet ready. Caddy serves $domain once its DNS A record points here."
+echo "Server ready. Caddy serves $domain once its DNS A record points here."
 REMOTE
