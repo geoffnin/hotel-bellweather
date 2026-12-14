@@ -247,3 +247,12 @@ func TestOneExitEntityServesBothRooms(t *testing.T) {
 		t.Fatalf("zones: foyer %q, car %q", w.Rooms["foyer"].Zone, w.Rooms["car"].Zone)
 	}
 }
+
+func TestThingsMustBeInRooms(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", "observatory.textproto", func(s string) string {
+		return strings.Replace(s, "  location: {\n    in: \"atrium\"\n  }\n", "  location: {\n    in: \"observatory\"\n  }\n", 1)
+	})
+	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), `location must name a room, not "observatory"`) {
+		t.Fatalf("got %v", err)
+	}
+}

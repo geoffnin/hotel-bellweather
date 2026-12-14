@@ -45,6 +45,9 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 		}
 		return nil
 	}
+	if data, err := os.ReadFile(filepath.Join(dir, root)); err == nil && bytes.Contains(data, []byte("bellweather.world.v2.")) {
+		return nil, nil, fmt.Errorf("%s is already a v2 world", dir)
+	}
 	manifest := &v1.World{}
 	if err := read(root, manifest); err != nil {
 		return nil, nil, err
@@ -233,15 +236,33 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 	return files, notes, nil
 }
 
-// Write replaces a world directory's files with converted ones.
+// Write replaces a world directory's files with converted ones. It writes
+// every file beside its target first and only then renames them into place,
+// so a failed write leaves the original v1 world untouched.
 func Write(dir string, files []File) error {
+	staged := make([]string, 0, len(files))
+	cleanup := func() {
+		for _, tmp := range staged {
+			_ = os.Remove(tmp)
+		}
+	}
 	for _, f := range files {
 		path := filepath.Join(dir, f.Path)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			cleanup()
 			return err
 		}
-		if err := os.WriteFile(path, f.Data, fs.FileMode(0o644)); err != nil {
-			return err
+		tmp := path + ".v2-tmp"
+		if err := os.WriteFile(tmp, f.Data, fs.FileMode(0o644)); err != nil {
+			cleanup()
+			return fmt.Errorf("nothing was changed: %w", err)
+		}
+		staged = append(staged, tmp)
+	}
+	for i, f := range files {
+		if err := os.Rename(staged[i], filepath.Join(dir, f.Path)); err != nil {
+			cleanup()
+			return fmt.Errorf("%s not replaced, earlier files already are; restore the world from version control: %w", f.Path, err)
 		}
 	}
 	return nil

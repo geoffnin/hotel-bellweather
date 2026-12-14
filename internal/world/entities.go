@@ -171,6 +171,12 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 				room.Additions = append(room.Additions, Addition{When: a.GetWhen(), Text: text(a.GetText())})
 			}
 			w.Rooms[id] = room
+		case kindItem, kindNPC:
+			if in := e.GetLocation().GetIn(); !is(in, kindRoom) {
+				return nil, fmt.Errorf("%s: location must name a room, not %q", where, in)
+			}
+		}
+		switch l.kind {
 		case kindItem:
 			if e.GetDescription().GetAdditions() != nil {
 				return nil, fmt.Errorf("%s: description additions are supported on rooms only", where)

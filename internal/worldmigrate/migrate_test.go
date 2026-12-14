@@ -80,3 +80,34 @@ func TestIDCollisions(t *testing.T) {
 		t.Fatalf("want a collision error, got %v", err)
 	}
 }
+
+func TestWriteLeavesV1WorldOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("testdata/v1-observatory")); err != nil {
+		t.Fatal(err)
+	}
+	files, _, err := V1ToV2(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A directory where a staged file must go makes the last write fail.
+	blocker := filepath.Join(dir, files[len(files)-1].Path+".v2-tmp")
+	if err := os.Mkdir(blocker, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(dir, files); err == nil {
+		t.Fatal("expected the write to fail")
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := V1ToV2(dir); err != nil {
+		t.Fatalf("world should still be v1 and convertible: %v", err)
+	}
+	if err := Write(dir, files); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := V1ToV2(dir); err == nil || !strings.Contains(err.Error(), "already a v2 world") {
+		t.Fatalf("second run: %v", err)
+	}
+}
