@@ -24,7 +24,8 @@ The [Deploy workflow](../.github/workflows/deploy.yml) has two targets, each a G
 environment with its own settings:
 
 - **dev**: every push to `main` deploys here (except client-only and docs-only changes).
-- **play**: only a manual run deploys here.
+- **play**: pushing a tag that starts with `play/` deploys that commit here, for example
+  `git tag play/v1 && git push origin play/v1`. A manual run works too.
 
 From **Actions → Deploy → Run workflow** pick the target and one of `deploy`, `setup`,
 `status`, `collect-events` (the event log comes back as a workflow artifact), or `deploy`

@@ -3,7 +3,7 @@ name: Deploy
 # Runs the deploy/ scripts against the game servers over SSH. There are two
 # targets, each a GitHub environment with its own settings (deploy/README.md):
 #   dev    every push to main deploys here
-#   play   only a manual run deploys here
+#   play   pushing a tag such as play/v1 deploys that commit here, as does a manual run
 # Run workflow offers deploy, rollback (deploy with an image tag), setup, status
 # and collect-events (the event log, as a workflow artifact) for either target.
 # A target whose environment has no DEPLOY_HOST variable is skipped.
@@ -11,6 +11,7 @@ name: Deploy
 on:
   push:
     branches: [main]
+    tags: ["play/*"]
     paths-ignore: ["client/**", "docs/**", "**.md"]
   workflow_dispatch:
     inputs:
@@ -35,17 +36,17 @@ permissions:
 # One run at a time per server, never cancel a deploy halfway through its swap,
 # and keep every queued run (the default keeps only the newest pending one).
 concurrency:
-  group: deploy-${{ inputs.target || 'dev' }}
+  group: deploy-${{ inputs.target || (startsWith(github.ref, 'refs/tags/play/') && 'play' || 'dev') }}
   cancel-in-progress: false
   queue: max
 
 jobs:
   deploy:
-    name: ${{ inputs.target || 'dev' }} ${{ inputs.action || 'deploy' }}
+    name: ${{ inputs.target || (startsWith(github.ref, 'refs/tags/play/') && 'play' || 'dev') }} ${{ inputs.action || 'deploy' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
-      name: ${{ inputs.target || 'dev' }}
+      name: ${{ inputs.target || (startsWith(github.ref, 'refs/tags/play/') && 'play' || 'dev') }}
       url: ${{ vars.DEPLOY_DOMAIN && format('https://{0}/health', vars.DEPLOY_DOMAIN) || '' }}
     env:
       ACTION: ${{ inputs.action || 'deploy' }}
@@ -57,7 +58,7 @@ jobs:
       - name: Check settings
         id: check
         env:
-          TARGET: ${{ inputs.target || 'dev' }}
+          TARGET: ${{ inputs.target || (startsWith(github.ref, 'refs/tags/play/') && 'play' || 'dev') }}
         run: |
           if [ -z "$HOST" ]; then
             echo "::notice::Skipped: the $TARGET environment has no DEPLOY_HOST variable (see deploy/README.md)"
@@ -123,6 +124,6 @@ jobs:
         if: steps.check.outputs.ready == 'true' && env.ACTION == 'collect-events'
         uses: actions/upload-artifact@v7
         with:
-          name: events-${{ inputs.target || 'dev' }}-${{ github.run_number }}
+          name: events-${{ inputs.target || (startsWith(github.ref, 'refs/tags/play/') && 'play' || 'dev') }}-${{ github.run_number }}
           path: events/
           if-no-files-found: warn

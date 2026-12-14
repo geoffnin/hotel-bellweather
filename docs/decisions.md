@@ -144,4 +144,4 @@ Confirmed by the owner before implementation:
 ## 2026-12-14 — Two GCP VMs: dev and play
 
 - **Approved:** The server runs on two plain Compute Engine VMs instead of a Droplet: `dev.hotelbellweather.com` and `play.hotelbellweather.com`. The `deploy/` scripts are unchanged in shape; they now run over SSH as a sudo user rather than root, since GCP disables root SSH.
-- **Selected:** The Deploy workflow (renamed from Droplet) has two GitHub environments, `dev` and `play`, each with its own host, domain, host key and SSH key. Every push to main deploys to dev; play deploys only from a manual run. Replaces "no staging environment for now".
+- **Selected:** The Deploy workflow (renamed from Droplet) has two GitHub environments, `dev` and `play`, each with its own host, domain, host key and SSH key. Every push to main deploys to dev; play deploys from a `play/*` tag (such as `play/v1`) or a manual run. Replaces "no staging environment for now".
