@@ -310,10 +310,38 @@ func Write(dir string, files []File) error {
 			return fmt.Errorf("nothing was changed: %w", err)
 		}
 	}
+	// Move each original aside before putting its replacement in place, so
+	// a failed rename can put every original back.
+	type swap struct{ path, backup string }
+	var done []swap
+	rollback := func() {
+		for i := len(done) - 1; i >= 0; i-- {
+			if done[i].backup != "" {
+				_ = root.Rename(done[i].backup, done[i].path)
+			} else {
+				_ = root.Remove(done[i].path)
+			}
+		}
+		cleanup()
+	}
 	for i, f := range files {
+		s := swap{path: f.Path}
+		if _, err := root.Lstat(f.Path); err == nil {
+			s.backup = f.Path + ".v1-bak"
+			if err := root.Rename(f.Path, s.backup); err != nil {
+				rollback()
+				return fmt.Errorf("%s: could not set the original aside; the world is unchanged: %w", f.Path, err)
+			}
+		}
+		done = append(done, s)
 		if err := root.Rename(staged[i], f.Path); err != nil {
-			cleanup()
-			return fmt.Errorf("%s not replaced, earlier files already are; restore the world from version control: %w", f.Path, err)
+			rollback()
+			return fmt.Errorf("%s not replaced; the original files were restored: %w", f.Path, err)
+		}
+	}
+	for _, s := range done {
+		if s.backup != "" {
+			_ = root.Remove(s.backup)
 		}
 	}
 	return nil

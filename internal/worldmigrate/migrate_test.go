@@ -238,3 +238,44 @@ func TestWriteStaysInsideThroughSymlinkedDirs(t *testing.T) {
 		t.Fatalf("wrote outside the world: %v", entries)
 	}
 }
+
+// A rename that fails part way through puts back every file already
+// replaced, so the world can be converted again.
+func TestWriteRestoresOriginalsWhenARenameFails(t *testing.T) {
+	dir := v1Copy(t)
+	files, _, err := V1ToV2(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(filepath.Join(dir, "world.textproto"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A backup path already taken by a directory makes the second file's
+	// set-aside fail after the first file has been replaced.
+	if err := os.Mkdir(filepath.Join(dir, files[1].Path+".v1-bak"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, files[1].Path+".v1-bak", "x"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(dir, files); err == nil {
+		t.Fatal("expected the write to fail")
+	}
+	after, err := os.ReadFile(filepath.Join(dir, "world.textproto"))
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("world.textproto not restored: %v", err)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, files[1].Path+".v1-bak")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := V1ToV2(dir); err != nil {
+		t.Fatalf("world should still convert: %v", err)
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".v2-tmp") || strings.HasSuffix(e.Name(), ".v1-bak") {
+			t.Fatalf("left behind %s", e.Name())
+		}
+	}
+}
