@@ -17,8 +17,15 @@ message Event {
   string player = 3;
   // Which world content this happened in.
   string world_fingerprint = 4;
+  // The playtest run, for events written by the bot harness.
+  string run = 5;
   oneof payload {
     DialogueTurn dialogue_turn = 10;
+    BotRun bot_run = 11;
+    BotTurn bot_turn = 12;
+    BotCommand bot_command = 13;
+    BotInterrupt bot_interrupt = 14;
+    ModelCall model_call = 15;
   }
 }
 
@@ -63,4 +70,108 @@ message Candidate {
   float score = 2;
   // The closest example.
   string example = 3;
+}
+
+// Written once per bot when a playtest group starts. `player` on the Event is
+// the bot's player id in the game.
+message BotRun {
+  // Index of the group in the run, from 1.
+  int32 group = 1;
+  int32 group_size = 2;
+  string persona = 3;
+  // The name the bot plays under.
+  string name = 4;
+  string provider = 5;
+  string model = 6;
+  string effort = 7;
+  // Version of the harness prompt, so runs with different prompts can be told apart.
+  string prompt_version = 8;
+  // Commit the harness was built from, when known.
+  string harness_commit = 9;
+  uint64 seed = 10;
+  double clock_speed = 11;
+}
+
+// One model call's decision: what the bot read and what it planned.
+message BotTurn {
+  int32 turn = 1;
+  // Game time since the group started, in milliseconds.
+  int64 game_ms = 2;
+  // The text the bot was shown this turn.
+  string read = 3;
+  repeated string plan = 4;
+  repeated Trigger interrupt_on = 5;
+  // Seconds to wait for something to happen, when the plan is empty.
+  int32 wait_seconds = 6;
+  // The bot's own words for its current goal and what it wants.
+  string goal = 7;
+  string want = 8;
+  NoteKind note_kind = 9;
+  string note = 10;
+  bool done = 11;
+}
+
+// What the bot writes down when something stands out.
+enum NoteKind {
+  NOTE_KIND_UNSPECIFIED = 0;
+  NOTE_KIND_CONFUSING = 1;
+  NOTE_KIND_BROKEN = 2;
+  NOTE_KIND_DELIGHTFUL = 3;
+  NOTE_KIND_BORING = 4;
+  NOTE_KIND_OTHER = 5;
+}
+
+// Things that can cut a bot's plan short. The harness checks them, not a model.
+enum Trigger {
+  TRIGGER_UNSPECIFIED = 0;
+  // Someone speaks where the bot can hear.
+  TRIGGER_SPEECH = 1;
+  // Someone uses the bot's name.
+  TRIGGER_NAME = 2;
+  // Someone arrives, leaves or joins.
+  TRIGGER_MOVEMENT = 3;
+  // An NPC says something.
+  TRIGGER_NPC = 4;
+  // The bot sees a room description.
+  TRIGGER_ROOM = 5;
+  // Someone does something visible.
+  TRIGGER_ACTION = 6;
+  // The world changes: an effect, a chime, the journey.
+  TRIGGER_WORLD = 7;
+  // A command fails.
+  TRIGGER_FAILURE = 8;
+}
+
+// One command the bot typed.
+message BotCommand {
+  int32 turn = 1;
+  int64 game_ms = 2;
+  string text = 3;
+  // The error code when the server refused it.
+  string error = 4;
+}
+
+// A trigger fired and the rest of a plan was dropped.
+message BotInterrupt {
+  int32 turn = 1;
+  int64 game_ms = 2;
+  Trigger trigger = 3;
+  // The event that fired it.
+  string text = 4;
+  repeated string dropped = 5;
+}
+
+// One call to a model, for cost and latency analysis.
+message ModelCall {
+  int32 turn = 1;
+  string provider = 2;
+  string model = 3;
+  int64 input_tokens = 4;
+  int64 cache_write_tokens = 5;
+  int64 cache_read_tokens = 6;
+  int64 output_tokens = 7;
+  double cost_usd = 8;
+  int64 latency_ms = 9;
+  string stop_reason = 10;
+  string error = 11;
 }

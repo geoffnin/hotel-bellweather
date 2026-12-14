@@ -252,3 +252,39 @@ func test_a_new_source_drops_the_old_servers_icons():
 	main.use_source(fake)
 	await wait_frames(1)
 	assert_ne(MapView.resolve("bed"), "B")
+
+
+func test_title_hides_the_game_until_a_choice():
+	main.show_title(LaunchOptions.parse(["--name=Zoe"]))
+	await wait_process_frames(1)
+	assert_true(main.title.visible)
+	assert_false(main.root_box.visible)
+	assert_eq(main.title.player_name, "Zoe")
+	main.title.activate()
+	await wait_process_frames(2)
+	assert_false(main.title.visible)
+	assert_true(main.root_box.visible)
+	assert_true(main.source is FakeServer)
+	assert_eq(Settings.player_name, "Zoe")
+
+
+func test_keys_on_the_title_never_reach_the_prompt():
+	main.show_title(LaunchOptions.parse(["--name=Zoe"]))
+	await wait_process_frames(1)
+	main.input.text = "leftover words"
+	main.input.caret_column = main.input.text.length()
+	main.input.grab_focus()
+	main.input.edit()
+	# Keys the title doesn't use itself: Ctrl+Backspace (deletes a word in a
+	# LineEdit), F4, and a release.
+	for spec in [[KEY_BACKSPACE, true, true], [KEY_F4, false, true], [KEY_A, false, false]]:
+		var k := InputEventKey.new()
+		k.keycode = spec[0]
+		k.ctrl_pressed = spec[1]
+		k.pressed = spec[2]
+		get_viewport().push_input(k)
+	await wait_process_frames(1)
+	assert_eq(main.input.text, "leftover words")
+	main.title.activate()
+	await wait_process_frames(2)
+	assert_eq(main.input.text, "")

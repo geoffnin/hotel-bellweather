@@ -10,9 +10,22 @@ The world editor will be the normal way to change these files. Until it exists, 
 
 ## Files
 
-- `world.textproto` (`World`) names the world, the `entry` room, the `arrival` narration, the `clock` (room plus near and far chime text), and the two area files: `car`, which defines only the room with id `car`, and `hotel`, which defines every other room.
+- `world.textproto` (`World`) names the world, the starting and entry rooms, the arrival narration and the clock. Its `hotel` field names the main area file. Use the optional `car` field for a second area file, such as the shared car in Hotel Bellweather.
 - Area files (`Area`) hold `rooms`, `items` and `npcs`. Ids are lowercase, such as `reception-bell`.
 - Each NPC's dialogue lives in its own file (`Dialogue`), such as `dialogue/clerk.textproto`, named by the NPC's `dialogue` field.
+
+## Starting a party
+
+In `world.textproto`, choose the room where players gather and the room where play begins. Both IDs can point to the same room. The observatory uses two different rooms.
+
+```textproto
+starting_room: "shuttle"
+entry: "atrium"
+```
+
+The host and each joining player appear in `starting_room`. Older worlds that omit it default to `car`. The loader checks both IDs against the combined set of rooms.
+
+Only the host can type `start`. This closes new seats, plays the arrival narration, places the party in `entry`, enables exits and starts the clock. Returning to the starting room leaves admission closed. Disconnected players keep their seats and can resume in place.
 
 ## Rooms, items and NPCs
 

@@ -48,3 +48,8 @@ func test_a_flag_without_a_value_does_not_eat_the_next_flag():
 func test_update_flags_are_not_unknown():
 	var o := LaunchOptions.parse(PackedStringArray(["--no-update", "--update-url=http://127.0.0.1:8000/manifest.textproto"]))
 	assert_eq(o.unknown, [] as Array[String])
+
+
+func test_name_flag_is_marked_as_given():
+	assert_true(LaunchOptions.parse(["--name=Zoe"]).name_given)
+	assert_false(LaunchOptions.parse(["--server=fake"]).name_given)

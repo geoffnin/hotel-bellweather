@@ -1,0 +1,57 @@
+# LLM playtests
+
+`make playtest` runs groups of LLM-driven players through a world and records what they read, plan, type and notice. It is for learning how a world plays, not for grading it. Runs only start by hand. They never run in CI, and nothing calls a model except this command.
+
+```sh
+echo 'ANTHROPIC_API_KEY=sk-ant-...' >> .env      # once; .env is git-ignored
+make playtest                                     # playtest/runs/quick.textproto
+make playtest RUN=playtest/runs/quick.textproto ARGS="-groups 4 -budget 2 -speed 10"
+```
+
+The command prints the report's path and the run's cost. Results go to `playtest-results/<time>-<name>/`:
+
+| File | What it holds |
+| --- | --- |
+| `report.md` | One row per bot (persona, model, turns, commands, refusals, interrupts, notes, cost, why it stopped), token totals, and every note the bots made |
+| `group-NN/<bot>.md` | A bot's transcript: what it read each turn, its goal and want, its plan, the commands it typed, interrupts and notes |
+| `group-NN/events/` | The group's event log, `bellweather.telemetry.v1.Event` records from the server (dialogue turns) and the harness (`BotRun`, `BotTurn`, `BotCommand`, `BotInterrupt`, `ModelCall`) |
+| `run.textproto` | The run config as it ran, with defaults filled in and the seed, so `-seed` can repeat its groups |
+
+## Running on GitHub
+
+The Playtest workflow runs the same `make playtest` on a GitHub runner. Start it from the Actions tab with **Run workflow**, pick the branch (usually main), and optionally set the run file, groups, budget, speed and seed. The run summary shows `report.md`, and the whole results folder is attached as an artifact for 30 days. Only one playtest runs at a time.
+
+One-time setup: in Settings > Environments create an environment named `playtest` and add the secret `ANTHROPIC_API_KEY`. Add yourself as a required reviewer if every run should wait for your approval. Only people with write access can start the workflow, and fork pull requests never see the key.
+
+The repository is public, so the run's logs and artifact are public too. Transcripts can give away a world's secrets.
+
+## How a run works
+
+Each group gets its own in-process server and world, so groups never see each other. The first bot starts the game and the rest join it, so groups have 1 to 4 players. Every bot has its own WebSocket connection through `tests/client`, the same protocol the Godot client uses.
+
+A bot's turn:
+
+1. It reads everything that arrived since its last turn, and the harness waits that persona's reading time.
+2. Its mind gets the brief, its persona and its recent history, and replies with a plan: up to five commands, the triggers that should interrupt them, a short goal and want, and an optional note when something felt confusing, broken, delightful or boring.
+3. The harness types the commands with a pause before each. If an event matches one of the chosen triggers (speech, name, movement, npc, room, action, world, failure), the rest of the plan is dropped and a new turn starts. The harness checks triggers in code, so they cost nothing.
+
+`clock_speed` scales everything together: the server's game clock, reading time, typing pauses and waits. At 5, a 30-minute session takes 6 minutes and feels the same to the bots.
+
+## Config
+
+Run configs, personas and the price table are text protos with schemas in [`proto/bellweather/playtest/v1`](../proto/bellweather/playtest/v1/playtest.proto). The samples are in [`playtest/`](../playtest). A persona says who the player is, how experienced they are with text games, how fast and patiently they read, how much they talk, and which models it may run on, by weight. Groups are formed at random from the persona pool and `group_mix`, using a seed that the run records.
+
+## Spend
+
+- `limits.budget_usd` limits the whole run. Before each model call the harness reserves an estimate of the call's worst case (the whole prompt uncached, every output token used) and stops a bot once a call would no longer fit. The prompt size is estimated from its length, generously, but a call can still cost more than its reservation, so treat the limit as close rather than exact. Spend is recorded from the usage the API reports, priced from `playtest/prices.textproto`; keep that table's `checked` date current. A call that fails outright reports no usage and records no cost.
+- Other limits cap turns per bot, game minutes per group, wall minutes per run, prompt size, output tokens and concurrent calls. Every limit has a hard ceiling in `tests/playtest/config.go` that no config can exceed.
+- Prompts are ordered so they cache: the persona and brief first, then history that only grows at the end. History is trimmed by half at a time when it passes `max_context_tokens`, which by default keeps Haiku under its 100K long-prompt price.
+- As a backstop, create the API key in its own Claude Console workspace with a monthly spend limit.
+
+## Providers
+
+Minds sit behind the `Mind` interface in `tests/playtest/mind.go`. `anthropic` uses the official Go SDK and structured outputs. `script` types a persona's `script` commands one per turn with no model, which the tests use. Further providers are planned (an OpenAI-compatible adapter, which also covers local models, then Gemini).
+
+## Not built yet
+
+The attention model (what a bot skims), the DM debrief, computed discovery profiles and S3 upload come in later changes.

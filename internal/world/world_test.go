@@ -175,3 +175,25 @@ func TestWorldFingerprintIncludesDialogueFiles(t *testing.T) {
 		t.Fatal("dialogue changes must change the world fingerprint")
 	}
 }
+
+func TestStartingRoom(t *testing.T) {
+	legacy := copyWorld(t, "../../worlds/hotel", manifestFile, func(s string) string {
+		return strings.Replace(s, `starting_room: "car"`, "", 1)
+	})
+	if w, err := Load(legacy); err != nil || w.StartingRoom != "car" {
+		t.Fatalf("legacy car default: %v", err)
+	}
+	single := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
+		s = strings.Replace(s, `car: "car.textproto"`, "", 1)
+		return strings.Replace(s, `starting_room: "shuttle"`, `starting_room: "atrium"`, 1)
+	})
+	if w, err := Load(single); err != nil || w.StartingRoom != w.Entry {
+		t.Fatalf("single area: %v", err)
+	}
+	invalid := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
+		return strings.Replace(s, `starting_room: "shuttle"`, `starting_room: "missing"`, 1)
+	})
+	if _, err := Load(invalid); err == nil || !strings.Contains(err.Error(), "unknown starting_room") {
+		t.Fatalf("bad start: %v", err)
+	}
+}

@@ -72,12 +72,13 @@ type Clock struct {
 	Far  string
 }
 type Manifest struct {
-	Name    string
-	Car     string
-	Hotel   string
-	Entry   string
-	Arrival []string
-	Clock   Clock
+	Name         string
+	Car          string
+	Hotel        string
+	Entry        string
+	StartingRoom string
+	Arrival      []string
+	Clock        Clock
 }
 type World struct {
 	Manifest
@@ -168,30 +169,32 @@ func LoadWith(directory string, embedder dialogue.Embedder) (*World, error) {
 	}
 	w := &World{Manifest: Manifest{
 		Name: manifest.GetName(), Car: manifest.GetCar(), Hotel: manifest.GetHotel(), Entry: manifest.GetEntry(),
-		Clock: Clock{Room: manifest.GetClock().GetRoom(), Near: text(manifest.GetClock().GetNear()), Far: text(manifest.GetClock().GetFar())},
+		StartingRoom: manifest.GetStartingRoom(),
+		Clock:        Clock{Room: manifest.GetClock().GetRoom(), Near: text(manifest.GetClock().GetNear()), Far: text(manifest.GetClock().GetFar())},
 	}}
 	for _, line := range manifest.GetArrival() {
 		w.Arrival = append(w.Arrival, text(line))
 	}
-	var areas [2]Area
-	for i, file := range []string{w.Car, w.Hotel} {
+	if w.StartingRoom == "" {
+		w.StartingRoom = "car"
+	}
+	files := []string{w.Hotel}
+	if w.Car != "" {
+		files = []string{w.Car, w.Hotel}
+	}
+	w.Area = Area{Rooms: map[string]Room{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}
+	for _, file := range files {
 		if !filepath.IsLocal(file) {
 			return nil, fmt.Errorf("%s: area files must be relative paths within the world: %q", manifestFile, file)
 		}
-		area := &worldpb.Area{}
-		if err := read(file, area); err != nil {
+		src := &worldpb.Area{}
+		if err := read(file, src); err != nil {
 			return nil, err
 		}
-		if areas[i], err = convertArea(file, area); err != nil {
+		area, err := convertArea(file, src)
+		if err != nil {
 			return nil, err
 		}
-	}
-	car, hotel := areas[0], areas[1]
-	if len(car.Rooms) != 1 || car.Rooms["car"].Name == "" || hotel.Rooms["car"].Name != "" {
-		return nil, fmt.Errorf("car content must define only the car room; hotel cannot redefine it")
-	}
-	w.Area = Area{Rooms: map[string]Room{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}
-	for _, area := range []Area{car, hotel} {
 		for id, v := range area.Rooms {
 			if _, ok := w.Rooms[id]; ok {
 				return nil, fmt.Errorf("duplicate room %s", id)
@@ -293,7 +296,10 @@ func convertArea(file string, in *worldpb.Area) (Area, error) {
 }
 
 func (w *World) validate(flags map[string]bool) error {
-	if strings.TrimSpace(w.Name) == "" || len(w.Arrival) == 0 || w.Rooms[w.Entry].Name == "" || w.Entry == "car" || w.Clock.Room == "car" || w.Rooms[w.Clock.Room].Name == "" || w.Clock.Near == "" || w.Clock.Far == "" {
+	if _, ok := w.Rooms[w.StartingRoom]; !ok {
+		return fmt.Errorf("unknown starting_room %q", w.StartingRoom)
+	}
+	if strings.TrimSpace(w.Name) == "" || len(w.Arrival) == 0 || w.Rooms[w.Entry].Name == "" || w.Rooms[w.Clock.Room].Name == "" || w.Clock.Near == "" || w.Clock.Far == "" {
 		return fmt.Errorf("invalid world name, arrival, entry, or clock")
 	}
 	for _, line := range w.Arrival {
@@ -327,9 +333,6 @@ func (w *World) validate(flags map[string]bool) error {
 		for dir, e := range room.Exits {
 			if !identifier.MatchString(dir) || w.Rooms[e.To].Name == "" {
 				return fmt.Errorf("unknown exit target or invalid direction: %s/%s", id, dir)
-			}
-			if id == "car" || e.To == "car" {
-				return fmt.Errorf("car travel is controlled by start")
 			}
 			if e.Requires != "" && !flags[e.Requires] {
 				return fmt.Errorf("unknown flag %s", e.Requires)

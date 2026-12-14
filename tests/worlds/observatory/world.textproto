@@ -1,6 +1,7 @@
 # proto-message: bellweather.world.v1.World
 
 name: "E2E Observatory — not the shipping hotel"
+starting_room: "shuttle"
 entry: "atrium"
 arrival: {
   value: "TEST ROAD: the dome comes into view."

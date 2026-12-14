@@ -25,203 +25,169 @@ func Parse(input string) (verb, argument string) {
 	return
 }
 
-// Apply mutates only the supplied candidate. The session publishes it after persistence succeeds.
-func Apply(w *world.World, s *State, id, input string, now int64) ([]Delivery, bool, error) {
-	return ApplyWith(w, s, id, input, now, nil)
-}
-
 // DialogueHook receives each line a player said to an NPC and how it was handled.
 type DialogueHook func(npc, said string, turn world.Turn)
 
-// ApplyWith is Apply that also reports dialogue turns to hook (which may be nil).
-func ApplyWith(w *world.World, s *State, id, input string, now int64, hook DialogueHook) ([]Delivery, bool, error) {
-	p := s.Player(id)
-	if p == nil {
-		return nil, false, protocol.Fail("NOT_IN_GAME", "Join a game first.")
+type command struct {
+	*State
+	actor entity
+	out   []Delivery
+}
+
+func (c *command) direct(kind, text string, data any) {
+	c.out = append(c.out, c.Event([]string{c.actor.id}, "command", kind, text, data))
+}
+
+func (c *command) observe(room entity, kind, text string) {
+	c.out = append(c.out, c.Event(c.audience(room, c.actor), "world", kind, text, nil))
+}
+
+// Apply dispatches systems on the candidate state. The session publishes
+// deliveries only after the entire operation succeeds.
+func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Delivery, error) {
+	actor := playerID(id)
+	if _, ok := s.players[actor]; !ok {
+		return nil, protocol.Fail("NOT_IN_GAME", "Join a game first.")
 	}
+	c := command{State: s, actor: actor}
 	verb, arg := Parse(input)
 	target := strings.ToLower(arg)
-	var out []Delivery
-	changed := false
-	direct := func(kind, text string, data any) {
-		out = append(out, s.Event([]string{id}, "command", kind, text, data))
-	}
-	bad := func(code, text string) ([]Delivery, bool, error) { return nil, false, protocol.Fail(code, text) }
+	var err error
 	switch verb {
 	case "help":
-		direct("help", "start; look; go <exit> (north/south/east/west); examine <item>; open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Your own words come back once here, not in the world stream.", nil)
+		c.direct("help", "start; look; go <exit> (north/south/east/west); examine <item>; open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Your own words come back once here, not in the world stream.", nil)
 	case "start":
-		if id != s.Host {
-			return bad("HOST_ONLY", "Only the original host may start.")
-		}
-		if s.Phase != "car" {
-			return bad("ALREADY_STARTED", "You have already arrived.")
-		}
-		s.Phase = "hotel"
-		s.ElapsedMS = 0
-		s.Chimes = 0
-		s.LastTime = now
-		changed = true
-		direct("started", "You take the last exit.", nil)
-		for _, line := range w.Arrival {
-			out = append(out, s.Event(s.Audience("", ""), "world", "travel", line, nil))
-		}
-		for i := range s.Players {
-			other := &s.Players[i]
-			other.Room = w.Entry
-			other.Visited = append(other.Visited, w.Entry)
-			out = append(out, s.Event([]string{other.ID}, "world", "room", Describe(w, s, other.Room), nil))
-		}
+		err = c.start(now)
 	case "look":
-		direct("examine", Describe(w, s, p.Room), nil)
+		c.direct("examine", s.describe(s.parent(actor)), nil)
 	case "go":
-		e, ok := Exits(w, s, p.Room)[target]
-		if !ok {
-			return bad("NO_EXIT", "There is no visible exit that way.")
-		}
-		out = append(out, s.Event(s.Audience(p.Room, id), "world", "movement", p.Name+" leaves "+target+".", nil))
-		p.Room = e.To
-		if !slices.Contains(p.Visited, p.Room) {
-			p.Visited = append(p.Visited, p.Room)
-		}
-		changed = true
-		direct("moved", "You go "+target+".", nil)
-		out = append(out, s.Event([]string{id}, "world", "room", Describe(w, s, p.Room), nil), s.Event(s.Audience(p.Room, id), "world", "movement", p.Name+" enters.", nil))
+		err = c.walk(target)
 	case "say", "shout":
-		if arg == "" {
-			return bad("MISSING_ARGUMENT", "Provide a message.")
-		}
-		word := "says"
-		if verb == "shout" {
-			word = "shouts"
-		}
-		// The speaker reads their own line once, as a command reply; the world
-		// stream carries it only to the others who can hear it.
-		direct("speech", "You "+verb+": "+arg, map[string]string{"speaker": id, "mode": verb})
-		listeners := slices.DeleteFunc(SpeechRecipients(w, s, p, verb == "shout"), func(other string) bool { return other == id })
-		if len(listeners) > 0 {
-			out = append(out, s.Event(listeners, "world", "speech", p.Name+" "+word+": "+arg, map[string]string{"speaker": id, "mode": verb}))
-		}
+		err = c.speak(verb, arg)
 	case "map":
-		lines := []string{}
-		for _, room := range p.Visited {
-			exits := Exits(w, s, room)
-			paths := []string{}
-			for _, dir := range world.Keys(exits) {
-				paths = append(paths, dir+" → "+w.Rooms[exits[dir].To].Name)
-			}
-			lines = append(lines, w.Rooms[room].Name+": "+strings.Join(paths, ", "))
-		}
-		direct("map", strings.Join(lines, "\n"), nil)
+		c.showMap()
 	case "inventory":
 		names := []string{}
-		for _, item := range world.Keys(w.Items) {
-			if s.Locations[item] == "player:"+id {
-				names = append(names, w.Items[item].Name)
-			}
+		for e := range s.at(actor, s.itemOrder) {
+			names = append(names, s.items[e].name)
 		}
 		text := strings.Join(names, ", ")
 		if text == "" {
 			text = "You carry nothing."
 		}
-		direct("inventory", text, nil)
+		c.direct("inventory", text, nil)
 	case "talk", "ask":
-		parts := strings.Fields(target)
-		if len(parts) == 0 {
-			return bad("MISSING_ARGUMENT", "Name an NPC.")
-		}
-		npc, ok := w.NPCs[parts[0]]
-		if !ok || npc.Room != p.Room {
-			return bad("NO_NPC", "That person is not here.")
-		}
-		var text string
-		var topics []string
-		if verb == "talk" {
-			text, topics = npc.Hello()
-		} else {
-			// Log what the player typed, untouched: Parse folds case and spaces.
-			said := afterFields(input, 2)
-			turn := npc.Respond(said, s.Flags)
-			text = turn.Reply
-			if hook != nil {
-				hook(parts[0], said, turn)
-			}
-		}
-		data := map[string]any{"npc": parts[0]}
-		if len(topics) > 0 {
-			data["topics"] = topics
-		}
-		direct("dialogue", npc.Name+": "+text, data)
+		err = c.converse(verb, target, input, hook)
 	case "examine", "open", "use", "take", "drop":
-		if arg == "" {
-			return bad("MISSING_ARGUMENT", "Name an item.")
-		}
-		visible := func(candidate string) bool {
-			return s.Locations[candidate] == p.Room || s.Locations[candidate] == "player:"+id
-		}
-		// An exact item ID wins over display names, so every item stays addressable.
-		itemID := ""
-		if _, ok := w.Items[target]; ok && visible(target) {
-			itemID = target
-		} else {
-			for _, candidate := range world.Keys(w.Items) {
-				if strings.ToLower(w.Items[candidate].Name) == target && visible(candidate) {
-					itemID = candidate
-					break
-				}
-			}
-		}
-		item := w.Items[itemID]
-		if itemID == "" {
-			return bad("NO_ITEM", "You cannot see that item here.")
-		}
-		if verb == "examine" {
-			direct("examine", item.Description, nil)
-			break
-		}
-		if verb == "take" || verb == "drop" {
-			if !item.Takeable {
-				return bad("FIXED_ITEM", "That item cannot be carried.")
-			}
-			if verb == "take" && s.Locations[itemID] != p.Room {
-				return bad("ALREADY_HELD", "You already carry that.")
-			}
-			if verb == "drop" && s.Locations[itemID] != "player:"+id {
-				return bad("NOT_HELD", "You are not carrying that.")
-			}
-			location := p.Room
-			action := "drops"
-			if verb == "take" {
-				location = "player:" + id
-				action = "takes"
-			}
-			s.Locations[itemID] = location
-			changed = true
-			direct("item", "You "+verb+" "+item.Name+".", nil)
-			out = append(out, s.Event(s.Audience(p.Room, id), "world", "interaction", p.Name+" "+action+" "+item.Name+".", nil))
-			break
-		}
-		a, ok := item.Actions[verb]
-		if !ok {
-			return bad("NO_ACTION", "You cannot "+verb+" that.")
-		}
-		if a.Flag != "" && s.Flags[a.Flag] {
-			direct("interaction", a.Repeat, nil)
-			break
-		}
-		direct("interaction", a.Result, nil)
-		out = append(out, s.Event(s.Audience(p.Room, id), "world", "interaction", p.Name+" "+a.Observation, nil))
-		if a.Flag != "" {
-			s.Flags[a.Flag] = true
-			changed = true
-		}
-		if a.Effect != nil {
-			out = append(out, s.Event(s.Audience(a.Effect.Room, ""), "world", "effect", a.Effect.Text, nil))
-		}
+		err = c.interact(verb, target)
 	default:
-		return bad("UNKNOWN_COMMAND", "Unknown command. Type help.")
+		err = protocol.Fail("UNKNOWN_COMMAND", "Unknown command. Type help.")
 	}
-	return out, changed, nil
+	if err != nil {
+		return nil, err
+	}
+	return c.out, nil
+}
+
+func (c *command) start(now int64) error {
+	if c.actor != c.host {
+		return protocol.Fail("HOST_ONLY", "Only the original host may start.")
+	}
+	if c.started {
+		return protocol.Fail("ALREADY_STARTED", "You have already arrived.")
+	}
+	c.started = true
+	c.ElapsedMS = 0
+	c.Chimes = 0
+	c.LastTime = now
+	c.direct("started", "You take the last exit.", nil)
+	ids := c.audience(roomID(c.manifest.StartingRoom), entity{})
+	for _, line := range c.manifest.Arrival {
+		c.out = append(c.out, c.Event(ids, "world", "travel", line, nil))
+	}
+	entry := roomID(c.manifest.Entry)
+	for _, e := range c.seatOrder {
+		if err := c.move(e, entry); err != nil {
+			return err
+		}
+		c.out = append(c.out, c.Event([]string{e.id}, "world", "room", c.describe(entry), nil))
+	}
+	return nil
+}
+
+func (c *command) walk(direction string) error {
+	from := c.parent(c.actor)
+	exit, ok := c.exits(from)[direction]
+	if !ok {
+		return protocol.Fail("NO_EXIT", "There is no visible exit that way.")
+	}
+	name := c.players[c.actor].name
+	dest := roomID(exit.To)
+	if err := c.move(c.actor, dest); err != nil {
+		return err
+	}
+	c.observe(from, "movement", name+" leaves "+direction+".")
+	c.direct("moved", "You go "+direction+".", nil)
+	c.out = append(c.out, c.Event([]string{c.actor.id}, "world", "room", c.describe(dest), nil))
+	c.observe(dest, "movement", name+" enters.")
+	return nil
+}
+
+func (c *command) showMap() {
+	lines := []string{}
+	for _, room := range c.visited[c.actor] {
+		exits := c.exits(room)
+		paths := []string{}
+		for _, dir := range world.Keys(exits) {
+			paths = append(paths, dir+" → "+c.rooms[roomID(exits[dir].To)].Name)
+		}
+		lines = append(lines, c.rooms[room].Name+": "+strings.Join(paths, ", "))
+	}
+	c.direct("map", strings.Join(lines, "\n"), nil)
+}
+
+func (c *command) speak(verb, arg string) error {
+	if arg == "" {
+		return protocol.Fail("MISSING_ARGUMENT", "Provide a message.")
+	}
+	data := map[string]string{"speaker": c.actor.id, "mode": verb}
+	c.direct("speech", "You "+verb+": "+arg, data)
+	listeners := slices.DeleteFunc(c.speechRecipients(c.actor, verb == "shout"), func(other string) bool { return other == c.actor.id })
+	if len(listeners) > 0 {
+		text := c.players[c.actor].name + " " + verb + "s: " + arg
+		c.out = append(c.out, c.Event(listeners, "world", "speech", text, data))
+	}
+	return nil
+}
+
+func (c *command) converse(verb, target, input string, hook DialogueHook) error {
+	parts := strings.Fields(target)
+	if len(parts) == 0 {
+		return protocol.Fail("MISSING_ARGUMENT", "Name an NPC.")
+	}
+	e := npcID(parts[0])
+	n, ok := c.npcs[e]
+	if !ok || c.parent(e) != c.parent(c.actor) {
+		return protocol.Fail("NO_NPC", "That person is not here.")
+	}
+	var text string
+	var topics []string
+	if verb == "talk" {
+		text, topics = n.Hello()
+	} else {
+		said := afterFields(input, 2)
+		turn := n.Respond(said, c.Flags)
+		text = turn.Reply
+		if hook != nil {
+			hook(e.id, said, turn)
+		}
+	}
+	data := map[string]any{"npc": e.id}
+	if len(topics) > 0 {
+		data["topics"] = topics
+	}
+	c.direct("dialogue", n.name+": "+text, data)
+	return nil
 }
 
 // afterFields returns s after its first n whitespace-separated fields, with

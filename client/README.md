@@ -33,13 +33,23 @@ godot --path client -- --server=localhost:3000 --join=AB12CD34
 | Flag | Does |
 | --- | --- |
 | `--server=HOST` | Connects to `wss://HOST/ws`. `localhost` and `127.0.0.1` (with a port) use plain `ws://`; a full `ws://` or `wss://` URL is used as is. `fake` (the default) is the built-in fake server |
-| `--name=NAME` | Your display name, up to 32 characters (default: your computer user name) |
-| `--join=CODE` | Joins the game with that invite code once logged in |
+| `--name=NAME` | Fills in your name on the title screen, up to 32 characters (default: the name you used last, else your computer user name) |
+| `--join=CODE` | Skips the title screen and joins the game with that invite code once logged in |
 
 Before the game starts you're in the car: the map is that one room, with no
 exits, until the host types `start`. The fake server opens there too.
 
-After logging in, type `create` to start a game (you get an invite code to
+The client opens on a title screen: type your name (letters, digits,
+spaces, `-` and `'`), pick **Start Game** or **Join Game** with ↑↓ or Tab,
+and press Enter. Join asks for the eight-character invite code; Esc goes
+back. The window keeps a 16:10 shape: resizing scales the whole screen
+(with bars at the sides or top if the window's shape differs), so the
+title and panes look the same at any size. The name you used
+is remembered for next time.
+
+![Title screen](docs/screenshots/title/title-start.png)
+
+You can still type `create` or `join CODE` at the prompt if you're logged in without a game. After logging in, type `create` to start a game (you get an invite code to
 share) or `join CODE` to join one, then the host types `start`. If the server
 can't be reached or the connection drops, the client says so once and keeps
 trying every few seconds (the status bar shows `offline`); after a drop it

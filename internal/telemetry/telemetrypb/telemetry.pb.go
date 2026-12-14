@@ -130,6 +130,141 @@ func (Outcome) EnumDescriptor() ([]byte, []int) {
 	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{1}
 }
 
+// What the bot writes down when something stands out.
+type NoteKind int32
+
+const (
+	NoteKind_NOTE_KIND_UNSPECIFIED NoteKind = 0
+	NoteKind_NOTE_KIND_CONFUSING   NoteKind = 1
+	NoteKind_NOTE_KIND_BROKEN      NoteKind = 2
+	NoteKind_NOTE_KIND_DELIGHTFUL  NoteKind = 3
+	NoteKind_NOTE_KIND_BORING      NoteKind = 4
+	NoteKind_NOTE_KIND_OTHER       NoteKind = 5
+)
+
+// Enum value maps for NoteKind.
+var (
+	NoteKind_name = map[int32]string{
+		0: "NOTE_KIND_UNSPECIFIED",
+		1: "NOTE_KIND_CONFUSING",
+		2: "NOTE_KIND_BROKEN",
+		3: "NOTE_KIND_DELIGHTFUL",
+		4: "NOTE_KIND_BORING",
+		5: "NOTE_KIND_OTHER",
+	}
+	NoteKind_value = map[string]int32{
+		"NOTE_KIND_UNSPECIFIED": 0,
+		"NOTE_KIND_CONFUSING":   1,
+		"NOTE_KIND_BROKEN":      2,
+		"NOTE_KIND_DELIGHTFUL":  3,
+		"NOTE_KIND_BORING":      4,
+		"NOTE_KIND_OTHER":       5,
+	}
+)
+
+func (x NoteKind) Enum() *NoteKind {
+	p := new(NoteKind)
+	*p = x
+	return p
+}
+
+func (x NoteKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NoteKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_bellweather_telemetry_v1_telemetry_proto_enumTypes[2].Descriptor()
+}
+
+func (NoteKind) Type() protoreflect.EnumType {
+	return &file_bellweather_telemetry_v1_telemetry_proto_enumTypes[2]
+}
+
+func (x NoteKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NoteKind.Descriptor instead.
+func (NoteKind) EnumDescriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{2}
+}
+
+// Things that can cut a bot's plan short. The harness checks them, not a model.
+type Trigger int32
+
+const (
+	Trigger_TRIGGER_UNSPECIFIED Trigger = 0
+	// Someone speaks where the bot can hear.
+	Trigger_TRIGGER_SPEECH Trigger = 1
+	// Someone uses the bot's name.
+	Trigger_TRIGGER_NAME Trigger = 2
+	// Someone arrives, leaves or joins.
+	Trigger_TRIGGER_MOVEMENT Trigger = 3
+	// An NPC says something.
+	Trigger_TRIGGER_NPC Trigger = 4
+	// The bot sees a room description.
+	Trigger_TRIGGER_ROOM Trigger = 5
+	// Someone does something visible.
+	Trigger_TRIGGER_ACTION Trigger = 6
+	// The world changes: an effect, a chime, the journey.
+	Trigger_TRIGGER_WORLD Trigger = 7
+	// A command fails.
+	Trigger_TRIGGER_FAILURE Trigger = 8
+)
+
+// Enum value maps for Trigger.
+var (
+	Trigger_name = map[int32]string{
+		0: "TRIGGER_UNSPECIFIED",
+		1: "TRIGGER_SPEECH",
+		2: "TRIGGER_NAME",
+		3: "TRIGGER_MOVEMENT",
+		4: "TRIGGER_NPC",
+		5: "TRIGGER_ROOM",
+		6: "TRIGGER_ACTION",
+		7: "TRIGGER_WORLD",
+		8: "TRIGGER_FAILURE",
+	}
+	Trigger_value = map[string]int32{
+		"TRIGGER_UNSPECIFIED": 0,
+		"TRIGGER_SPEECH":      1,
+		"TRIGGER_NAME":        2,
+		"TRIGGER_MOVEMENT":    3,
+		"TRIGGER_NPC":         4,
+		"TRIGGER_ROOM":        5,
+		"TRIGGER_ACTION":      6,
+		"TRIGGER_WORLD":       7,
+		"TRIGGER_FAILURE":     8,
+	}
+)
+
+func (x Trigger) Enum() *Trigger {
+	p := new(Trigger)
+	*p = x
+	return p
+}
+
+func (x Trigger) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Trigger) Descriptor() protoreflect.EnumDescriptor {
+	return file_bellweather_telemetry_v1_telemetry_proto_enumTypes[3].Descriptor()
+}
+
+func (Trigger) Type() protoreflect.EnumType {
+	return &file_bellweather_telemetry_v1_telemetry_proto_enumTypes[3]
+}
+
+func (x Trigger) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Trigger.Descriptor instead.
+func (Trigger) EnumDescriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{3}
+}
+
 type Event struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Unix time in milliseconds.
@@ -140,9 +275,16 @@ type Event struct {
 	Player string `protobuf:"bytes,3,opt,name=player,proto3" json:"player,omitempty"`
 	// Which world content this happened in.
 	WorldFingerprint string `protobuf:"bytes,4,opt,name=world_fingerprint,json=worldFingerprint,proto3" json:"world_fingerprint,omitempty"`
+	// The playtest run, for events written by the bot harness.
+	Run string `protobuf:"bytes,5,opt,name=run,proto3" json:"run,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*Event_DialogueTurn
+	//	*Event_BotRun
+	//	*Event_BotTurn
+	//	*Event_BotCommand
+	//	*Event_BotInterrupt
+	//	*Event_ModelCall
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -206,6 +348,13 @@ func (x *Event) GetWorldFingerprint() string {
 	return ""
 }
 
+func (x *Event) GetRun() string {
+	if x != nil {
+		return x.Run
+	}
+	return ""
+}
+
 func (x *Event) GetPayload() isEvent_Payload {
 	if x != nil {
 		return x.Payload
@@ -222,6 +371,51 @@ func (x *Event) GetDialogueTurn() *DialogueTurn {
 	return nil
 }
 
+func (x *Event) GetBotRun() *BotRun {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_BotRun); ok {
+			return x.BotRun
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetBotTurn() *BotTurn {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_BotTurn); ok {
+			return x.BotTurn
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetBotCommand() *BotCommand {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_BotCommand); ok {
+			return x.BotCommand
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetBotInterrupt() *BotInterrupt {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_BotInterrupt); ok {
+			return x.BotInterrupt
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetModelCall() *ModelCall {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_ModelCall); ok {
+			return x.ModelCall
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -230,7 +424,37 @@ type Event_DialogueTurn struct {
 	DialogueTurn *DialogueTurn `protobuf:"bytes,10,opt,name=dialogue_turn,json=dialogueTurn,proto3,oneof"`
 }
 
+type Event_BotRun struct {
+	BotRun *BotRun `protobuf:"bytes,11,opt,name=bot_run,json=botRun,proto3,oneof"`
+}
+
+type Event_BotTurn struct {
+	BotTurn *BotTurn `protobuf:"bytes,12,opt,name=bot_turn,json=botTurn,proto3,oneof"`
+}
+
+type Event_BotCommand struct {
+	BotCommand *BotCommand `protobuf:"bytes,13,opt,name=bot_command,json=botCommand,proto3,oneof"`
+}
+
+type Event_BotInterrupt struct {
+	BotInterrupt *BotInterrupt `protobuf:"bytes,14,opt,name=bot_interrupt,json=botInterrupt,proto3,oneof"`
+}
+
+type Event_ModelCall struct {
+	ModelCall *ModelCall `protobuf:"bytes,15,opt,name=model_call,json=modelCall,proto3,oneof"`
+}
+
 func (*Event_DialogueTurn) isEvent_Payload() {}
+
+func (*Event_BotRun) isEvent_Payload() {}
+
+func (*Event_BotTurn) isEvent_Payload() {}
+
+func (*Event_BotCommand) isEvent_Payload() {}
+
+func (*Event_BotInterrupt) isEvent_Payload() {}
+
+func (*Event_ModelCall) isEvent_Payload() {}
 
 // One line a player said to an NPC and what the NPC made of it.
 type DialogueTurn struct {
@@ -409,18 +633,558 @@ func (x *Candidate) GetExample() string {
 	return ""
 }
 
+// Written once per bot when a playtest group starts. `player` on the Event is
+// the bot's player id in the game.
+type BotRun struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Index of the group in the run, from 1.
+	Group     int32  `protobuf:"varint,1,opt,name=group,proto3" json:"group,omitempty"`
+	GroupSize int32  `protobuf:"varint,2,opt,name=group_size,json=groupSize,proto3" json:"group_size,omitempty"`
+	Persona   string `protobuf:"bytes,3,opt,name=persona,proto3" json:"persona,omitempty"`
+	// The name the bot plays under.
+	Name     string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	Provider string `protobuf:"bytes,5,opt,name=provider,proto3" json:"provider,omitempty"`
+	Model    string `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
+	Effort   string `protobuf:"bytes,7,opt,name=effort,proto3" json:"effort,omitempty"`
+	// Version of the harness prompt, so runs with different prompts can be told apart.
+	PromptVersion string `protobuf:"bytes,8,opt,name=prompt_version,json=promptVersion,proto3" json:"prompt_version,omitempty"`
+	// Commit the harness was built from, when known.
+	HarnessCommit string  `protobuf:"bytes,9,opt,name=harness_commit,json=harnessCommit,proto3" json:"harness_commit,omitempty"`
+	Seed          uint64  `protobuf:"varint,10,opt,name=seed,proto3" json:"seed,omitempty"`
+	ClockSpeed    float64 `protobuf:"fixed64,11,opt,name=clock_speed,json=clockSpeed,proto3" json:"clock_speed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BotRun) Reset() {
+	*x = BotRun{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BotRun) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BotRun) ProtoMessage() {}
+
+func (x *BotRun) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BotRun.ProtoReflect.Descriptor instead.
+func (*BotRun) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *BotRun) GetGroup() int32 {
+	if x != nil {
+		return x.Group
+	}
+	return 0
+}
+
+func (x *BotRun) GetGroupSize() int32 {
+	if x != nil {
+		return x.GroupSize
+	}
+	return 0
+}
+
+func (x *BotRun) GetPersona() string {
+	if x != nil {
+		return x.Persona
+	}
+	return ""
+}
+
+func (x *BotRun) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *BotRun) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *BotRun) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *BotRun) GetEffort() string {
+	if x != nil {
+		return x.Effort
+	}
+	return ""
+}
+
+func (x *BotRun) GetPromptVersion() string {
+	if x != nil {
+		return x.PromptVersion
+	}
+	return ""
+}
+
+func (x *BotRun) GetHarnessCommit() string {
+	if x != nil {
+		return x.HarnessCommit
+	}
+	return ""
+}
+
+func (x *BotRun) GetSeed() uint64 {
+	if x != nil {
+		return x.Seed
+	}
+	return 0
+}
+
+func (x *BotRun) GetClockSpeed() float64 {
+	if x != nil {
+		return x.ClockSpeed
+	}
+	return 0
+}
+
+// One model call's decision: what the bot read and what it planned.
+type BotTurn struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Turn  int32                  `protobuf:"varint,1,opt,name=turn,proto3" json:"turn,omitempty"`
+	// Game time since the group started, in milliseconds.
+	GameMs int64 `protobuf:"varint,2,opt,name=game_ms,json=gameMs,proto3" json:"game_ms,omitempty"`
+	// The text the bot was shown this turn.
+	Read        string    `protobuf:"bytes,3,opt,name=read,proto3" json:"read,omitempty"`
+	Plan        []string  `protobuf:"bytes,4,rep,name=plan,proto3" json:"plan,omitempty"`
+	InterruptOn []Trigger `protobuf:"varint,5,rep,packed,name=interrupt_on,json=interruptOn,proto3,enum=bellweather.telemetry.v1.Trigger" json:"interrupt_on,omitempty"`
+	// Seconds to wait for something to happen, when the plan is empty.
+	WaitSeconds int32 `protobuf:"varint,6,opt,name=wait_seconds,json=waitSeconds,proto3" json:"wait_seconds,omitempty"`
+	// The bot's own words for its current goal and what it wants.
+	Goal          string   `protobuf:"bytes,7,opt,name=goal,proto3" json:"goal,omitempty"`
+	Want          string   `protobuf:"bytes,8,opt,name=want,proto3" json:"want,omitempty"`
+	NoteKind      NoteKind `protobuf:"varint,9,opt,name=note_kind,json=noteKind,proto3,enum=bellweather.telemetry.v1.NoteKind" json:"note_kind,omitempty"`
+	Note          string   `protobuf:"bytes,10,opt,name=note,proto3" json:"note,omitempty"`
+	Done          bool     `protobuf:"varint,11,opt,name=done,proto3" json:"done,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BotTurn) Reset() {
+	*x = BotTurn{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BotTurn) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BotTurn) ProtoMessage() {}
+
+func (x *BotTurn) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BotTurn.ProtoReflect.Descriptor instead.
+func (*BotTurn) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *BotTurn) GetTurn() int32 {
+	if x != nil {
+		return x.Turn
+	}
+	return 0
+}
+
+func (x *BotTurn) GetGameMs() int64 {
+	if x != nil {
+		return x.GameMs
+	}
+	return 0
+}
+
+func (x *BotTurn) GetRead() string {
+	if x != nil {
+		return x.Read
+	}
+	return ""
+}
+
+func (x *BotTurn) GetPlan() []string {
+	if x != nil {
+		return x.Plan
+	}
+	return nil
+}
+
+func (x *BotTurn) GetInterruptOn() []Trigger {
+	if x != nil {
+		return x.InterruptOn
+	}
+	return nil
+}
+
+func (x *BotTurn) GetWaitSeconds() int32 {
+	if x != nil {
+		return x.WaitSeconds
+	}
+	return 0
+}
+
+func (x *BotTurn) GetGoal() string {
+	if x != nil {
+		return x.Goal
+	}
+	return ""
+}
+
+func (x *BotTurn) GetWant() string {
+	if x != nil {
+		return x.Want
+	}
+	return ""
+}
+
+func (x *BotTurn) GetNoteKind() NoteKind {
+	if x != nil {
+		return x.NoteKind
+	}
+	return NoteKind_NOTE_KIND_UNSPECIFIED
+}
+
+func (x *BotTurn) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *BotTurn) GetDone() bool {
+	if x != nil {
+		return x.Done
+	}
+	return false
+}
+
+// One command the bot typed.
+type BotCommand struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Turn   int32                  `protobuf:"varint,1,opt,name=turn,proto3" json:"turn,omitempty"`
+	GameMs int64                  `protobuf:"varint,2,opt,name=game_ms,json=gameMs,proto3" json:"game_ms,omitempty"`
+	Text   string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// The error code when the server refused it.
+	Error         string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BotCommand) Reset() {
+	*x = BotCommand{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BotCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BotCommand) ProtoMessage() {}
+
+func (x *BotCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BotCommand.ProtoReflect.Descriptor instead.
+func (*BotCommand) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *BotCommand) GetTurn() int32 {
+	if x != nil {
+		return x.Turn
+	}
+	return 0
+}
+
+func (x *BotCommand) GetGameMs() int64 {
+	if x != nil {
+		return x.GameMs
+	}
+	return 0
+}
+
+func (x *BotCommand) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *BotCommand) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// A trigger fired and the rest of a plan was dropped.
+type BotInterrupt struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Turn    int32                  `protobuf:"varint,1,opt,name=turn,proto3" json:"turn,omitempty"`
+	GameMs  int64                  `protobuf:"varint,2,opt,name=game_ms,json=gameMs,proto3" json:"game_ms,omitempty"`
+	Trigger Trigger                `protobuf:"varint,3,opt,name=trigger,proto3,enum=bellweather.telemetry.v1.Trigger" json:"trigger,omitempty"`
+	// The event that fired it.
+	Text          string   `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
+	Dropped       []string `protobuf:"bytes,5,rep,name=dropped,proto3" json:"dropped,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BotInterrupt) Reset() {
+	*x = BotInterrupt{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BotInterrupt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BotInterrupt) ProtoMessage() {}
+
+func (x *BotInterrupt) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BotInterrupt.ProtoReflect.Descriptor instead.
+func (*BotInterrupt) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *BotInterrupt) GetTurn() int32 {
+	if x != nil {
+		return x.Turn
+	}
+	return 0
+}
+
+func (x *BotInterrupt) GetGameMs() int64 {
+	if x != nil {
+		return x.GameMs
+	}
+	return 0
+}
+
+func (x *BotInterrupt) GetTrigger() Trigger {
+	if x != nil {
+		return x.Trigger
+	}
+	return Trigger_TRIGGER_UNSPECIFIED
+}
+
+func (x *BotInterrupt) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *BotInterrupt) GetDropped() []string {
+	if x != nil {
+		return x.Dropped
+	}
+	return nil
+}
+
+// One call to a model, for cost and latency analysis.
+type ModelCall struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Turn             int32                  `protobuf:"varint,1,opt,name=turn,proto3" json:"turn,omitempty"`
+	Provider         string                 `protobuf:"bytes,2,opt,name=provider,proto3" json:"provider,omitempty"`
+	Model            string                 `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
+	InputTokens      int64                  `protobuf:"varint,4,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`
+	CacheWriteTokens int64                  `protobuf:"varint,5,opt,name=cache_write_tokens,json=cacheWriteTokens,proto3" json:"cache_write_tokens,omitempty"`
+	CacheReadTokens  int64                  `protobuf:"varint,6,opt,name=cache_read_tokens,json=cacheReadTokens,proto3" json:"cache_read_tokens,omitempty"`
+	OutputTokens     int64                  `protobuf:"varint,7,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"`
+	CostUsd          float64                `protobuf:"fixed64,8,opt,name=cost_usd,json=costUsd,proto3" json:"cost_usd,omitempty"`
+	LatencyMs        int64                  `protobuf:"varint,9,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
+	StopReason       string                 `protobuf:"bytes,10,opt,name=stop_reason,json=stopReason,proto3" json:"stop_reason,omitempty"`
+	Error            string                 `protobuf:"bytes,11,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ModelCall) Reset() {
+	*x = ModelCall{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModelCall) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModelCall) ProtoMessage() {}
+
+func (x *ModelCall) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModelCall.ProtoReflect.Descriptor instead.
+func (*ModelCall) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ModelCall) GetTurn() int32 {
+	if x != nil {
+		return x.Turn
+	}
+	return 0
+}
+
+func (x *ModelCall) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *ModelCall) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *ModelCall) GetInputTokens() int64 {
+	if x != nil {
+		return x.InputTokens
+	}
+	return 0
+}
+
+func (x *ModelCall) GetCacheWriteTokens() int64 {
+	if x != nil {
+		return x.CacheWriteTokens
+	}
+	return 0
+}
+
+func (x *ModelCall) GetCacheReadTokens() int64 {
+	if x != nil {
+		return x.CacheReadTokens
+	}
+	return 0
+}
+
+func (x *ModelCall) GetOutputTokens() int64 {
+	if x != nil {
+		return x.OutputTokens
+	}
+	return 0
+}
+
+func (x *ModelCall) GetCostUsd() float64 {
+	if x != nil {
+		return x.CostUsd
+	}
+	return 0
+}
+
+func (x *ModelCall) GetLatencyMs() int64 {
+	if x != nil {
+		return x.LatencyMs
+	}
+	return 0
+}
+
+func (x *ModelCall) GetStopReason() string {
+	if x != nil {
+		return x.StopReason
+	}
+	return ""
+}
+
+func (x *ModelCall) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 var File_bellweather_telemetry_v1_telemetry_proto protoreflect.FileDescriptor
 
 const file_bellweather_telemetry_v1_telemetry_proto_rawDesc = "" +
 	"\n" +
-	"(bellweather/telemetry/v1/telemetry.proto\x12\x18bellweather.telemetry.v1\"\xd3\x01\n" +
+	"(bellweather/telemetry/v1/telemetry.proto\x12\x18bellweather.telemetry.v1\"\xc0\x04\n" +
 	"\x05Event\x12\x17\n" +
 	"\atime_ms\x18\x01 \x01(\x03R\x06timeMs\x12\x12\n" +
 	"\x04game\x18\x02 \x01(\tR\x04game\x12\x16\n" +
 	"\x06player\x18\x03 \x01(\tR\x06player\x12+\n" +
-	"\x11world_fingerprint\x18\x04 \x01(\tR\x10worldFingerprint\x12M\n" +
+	"\x11world_fingerprint\x18\x04 \x01(\tR\x10worldFingerprint\x12\x10\n" +
+	"\x03run\x18\x05 \x01(\tR\x03run\x12M\n" +
 	"\rdialogue_turn\x18\n" +
-	" \x01(\v2&.bellweather.telemetry.v1.DialogueTurnH\x00R\fdialogueTurnB\t\n" +
+	" \x01(\v2&.bellweather.telemetry.v1.DialogueTurnH\x00R\fdialogueTurn\x12;\n" +
+	"\abot_run\x18\v \x01(\v2 .bellweather.telemetry.v1.BotRunH\x00R\x06botRun\x12>\n" +
+	"\bbot_turn\x18\f \x01(\v2!.bellweather.telemetry.v1.BotTurnH\x00R\abotTurn\x12G\n" +
+	"\vbot_command\x18\r \x01(\v2$.bellweather.telemetry.v1.BotCommandH\x00R\n" +
+	"botCommand\x12M\n" +
+	"\rbot_interrupt\x18\x0e \x01(\v2&.bellweather.telemetry.v1.BotInterruptH\x00R\fbotInterrupt\x12D\n" +
+	"\n" +
+	"model_call\x18\x0f \x01(\v2#.bellweather.telemetry.v1.ModelCallH\x00R\tmodelCallB\t\n" +
 	"\apayload\"\xe8\x02\n" +
 	"\fDialogueTurn\x12\x10\n" +
 	"\x03npc\x18\x01 \x01(\tR\x03npc\x12\x12\n" +
@@ -439,7 +1203,62 @@ const file_bellweather_telemetry_v1_telemetry_proto_rawDesc = "" +
 	"\tCandidate\x12\x1a\n" +
 	"\bquestion\x18\x01 \x01(\tR\bquestion\x12\x14\n" +
 	"\x05score\x18\x02 \x01(\x02R\x05score\x12\x18\n" +
-	"\aexample\x18\x03 \x01(\tR\aexample*G\n" +
+	"\aexample\x18\x03 \x01(\tR\aexample\"\xb8\x02\n" +
+	"\x06BotRun\x12\x14\n" +
+	"\x05group\x18\x01 \x01(\x05R\x05group\x12\x1d\n" +
+	"\n" +
+	"group_size\x18\x02 \x01(\x05R\tgroupSize\x12\x18\n" +
+	"\apersona\x18\x03 \x01(\tR\apersona\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12\x1a\n" +
+	"\bprovider\x18\x05 \x01(\tR\bprovider\x12\x14\n" +
+	"\x05model\x18\x06 \x01(\tR\x05model\x12\x16\n" +
+	"\x06effort\x18\a \x01(\tR\x06effort\x12%\n" +
+	"\x0eprompt_version\x18\b \x01(\tR\rpromptVersion\x12%\n" +
+	"\x0eharness_commit\x18\t \x01(\tR\rharnessCommit\x12\x12\n" +
+	"\x04seed\x18\n" +
+	" \x01(\x04R\x04seed\x12\x1f\n" +
+	"\vclock_speed\x18\v \x01(\x01R\n" +
+	"clockSpeed\"\xd8\x02\n" +
+	"\aBotTurn\x12\x12\n" +
+	"\x04turn\x18\x01 \x01(\x05R\x04turn\x12\x17\n" +
+	"\agame_ms\x18\x02 \x01(\x03R\x06gameMs\x12\x12\n" +
+	"\x04read\x18\x03 \x01(\tR\x04read\x12\x12\n" +
+	"\x04plan\x18\x04 \x03(\tR\x04plan\x12D\n" +
+	"\finterrupt_on\x18\x05 \x03(\x0e2!.bellweather.telemetry.v1.TriggerR\vinterruptOn\x12!\n" +
+	"\fwait_seconds\x18\x06 \x01(\x05R\vwaitSeconds\x12\x12\n" +
+	"\x04goal\x18\a \x01(\tR\x04goal\x12\x12\n" +
+	"\x04want\x18\b \x01(\tR\x04want\x12?\n" +
+	"\tnote_kind\x18\t \x01(\x0e2\".bellweather.telemetry.v1.NoteKindR\bnoteKind\x12\x12\n" +
+	"\x04note\x18\n" +
+	" \x01(\tR\x04note\x12\x12\n" +
+	"\x04done\x18\v \x01(\bR\x04done\"c\n" +
+	"\n" +
+	"BotCommand\x12\x12\n" +
+	"\x04turn\x18\x01 \x01(\x05R\x04turn\x12\x17\n" +
+	"\agame_ms\x18\x02 \x01(\x03R\x06gameMs\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"\xa6\x01\n" +
+	"\fBotInterrupt\x12\x12\n" +
+	"\x04turn\x18\x01 \x01(\x05R\x04turn\x12\x17\n" +
+	"\agame_ms\x18\x02 \x01(\x03R\x06gameMs\x12;\n" +
+	"\atrigger\x18\x03 \x01(\x0e2!.bellweather.telemetry.v1.TriggerR\atrigger\x12\x12\n" +
+	"\x04text\x18\x04 \x01(\tR\x04text\x12\x18\n" +
+	"\adropped\x18\x05 \x03(\tR\adropped\"\xe4\x02\n" +
+	"\tModelCall\x12\x12\n" +
+	"\x04turn\x18\x01 \x01(\x05R\x04turn\x12\x1a\n" +
+	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x14\n" +
+	"\x05model\x18\x03 \x01(\tR\x05model\x12!\n" +
+	"\finput_tokens\x18\x04 \x01(\x03R\vinputTokens\x12,\n" +
+	"\x12cache_write_tokens\x18\x05 \x01(\x03R\x10cacheWriteTokens\x12*\n" +
+	"\x11cache_read_tokens\x18\x06 \x01(\x03R\x0fcacheReadTokens\x12#\n" +
+	"\routput_tokens\x18\a \x01(\x03R\foutputTokens\x12\x19\n" +
+	"\bcost_usd\x18\b \x01(\x01R\acostUsd\x12\x1d\n" +
+	"\n" +
+	"latency_ms\x18\t \x01(\x03R\tlatencyMs\x12\x1f\n" +
+	"\vstop_reason\x18\n" +
+	" \x01(\tR\n" +
+	"stopReason\x12\x14\n" +
+	"\x05error\x18\v \x01(\tR\x05error*G\n" +
 	"\x05Layer\x12\x15\n" +
 	"\x11LAYER_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rLAYER_PATTERN\x10\x01\x12\x14\n" +
@@ -448,7 +1267,24 @@ const file_bellweather_telemetry_v1_telemetry_proto_rawDesc = "" +
 	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10OUTCOME_ANSWERED\x10\x01\x12\x15\n" +
 	"\x11OUTCOME_CLARIFIED\x10\x02\x12\x1a\n" +
-	"\x16OUTCOME_NOT_UNDERSTOOD\x10\x03B2Z0hotel-bellweather/internal/telemetry/telemetrypbb\x06proto3"
+	"\x16OUTCOME_NOT_UNDERSTOOD\x10\x03*\x99\x01\n" +
+	"\bNoteKind\x12\x19\n" +
+	"\x15NOTE_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13NOTE_KIND_CONFUSING\x10\x01\x12\x14\n" +
+	"\x10NOTE_KIND_BROKEN\x10\x02\x12\x18\n" +
+	"\x14NOTE_KIND_DELIGHTFUL\x10\x03\x12\x14\n" +
+	"\x10NOTE_KIND_BORING\x10\x04\x12\x13\n" +
+	"\x0fNOTE_KIND_OTHER\x10\x05*\xbd\x01\n" +
+	"\aTrigger\x12\x17\n" +
+	"\x13TRIGGER_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x0eTRIGGER_SPEECH\x10\x01\x12\x10\n" +
+	"\fTRIGGER_NAME\x10\x02\x12\x14\n" +
+	"\x10TRIGGER_MOVEMENT\x10\x03\x12\x0f\n" +
+	"\vTRIGGER_NPC\x10\x04\x12\x10\n" +
+	"\fTRIGGER_ROOM\x10\x05\x12\x12\n" +
+	"\x0eTRIGGER_ACTION\x10\x06\x12\x11\n" +
+	"\rTRIGGER_WORLD\x10\a\x12\x13\n" +
+	"\x0fTRIGGER_FAILURE\x10\bB2Z0hotel-bellweather/internal/telemetry/telemetrypbb\x06proto3"
 
 var (
 	file_bellweather_telemetry_v1_telemetry_proto_rawDescOnce sync.Once
@@ -462,25 +1298,40 @@ func file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP() []byte {
 	return file_bellweather_telemetry_v1_telemetry_proto_rawDescData
 }
 
-var file_bellweather_telemetry_v1_telemetry_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_bellweather_telemetry_v1_telemetry_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_bellweather_telemetry_v1_telemetry_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_bellweather_telemetry_v1_telemetry_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_bellweather_telemetry_v1_telemetry_proto_goTypes = []any{
 	(Layer)(0),           // 0: bellweather.telemetry.v1.Layer
 	(Outcome)(0),         // 1: bellweather.telemetry.v1.Outcome
-	(*Event)(nil),        // 2: bellweather.telemetry.v1.Event
-	(*DialogueTurn)(nil), // 3: bellweather.telemetry.v1.DialogueTurn
-	(*Candidate)(nil),    // 4: bellweather.telemetry.v1.Candidate
+	(NoteKind)(0),        // 2: bellweather.telemetry.v1.NoteKind
+	(Trigger)(0),         // 3: bellweather.telemetry.v1.Trigger
+	(*Event)(nil),        // 4: bellweather.telemetry.v1.Event
+	(*DialogueTurn)(nil), // 5: bellweather.telemetry.v1.DialogueTurn
+	(*Candidate)(nil),    // 6: bellweather.telemetry.v1.Candidate
+	(*BotRun)(nil),       // 7: bellweather.telemetry.v1.BotRun
+	(*BotTurn)(nil),      // 8: bellweather.telemetry.v1.BotTurn
+	(*BotCommand)(nil),   // 9: bellweather.telemetry.v1.BotCommand
+	(*BotInterrupt)(nil), // 10: bellweather.telemetry.v1.BotInterrupt
+	(*ModelCall)(nil),    // 11: bellweather.telemetry.v1.ModelCall
 }
 var file_bellweather_telemetry_v1_telemetry_proto_depIdxs = []int32{
-	3, // 0: bellweather.telemetry.v1.Event.dialogue_turn:type_name -> bellweather.telemetry.v1.DialogueTurn
-	0, // 1: bellweather.telemetry.v1.DialogueTurn.layer:type_name -> bellweather.telemetry.v1.Layer
-	1, // 2: bellweather.telemetry.v1.DialogueTurn.outcome:type_name -> bellweather.telemetry.v1.Outcome
-	4, // 3: bellweather.telemetry.v1.DialogueTurn.candidates:type_name -> bellweather.telemetry.v1.Candidate
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	5,  // 0: bellweather.telemetry.v1.Event.dialogue_turn:type_name -> bellweather.telemetry.v1.DialogueTurn
+	7,  // 1: bellweather.telemetry.v1.Event.bot_run:type_name -> bellweather.telemetry.v1.BotRun
+	8,  // 2: bellweather.telemetry.v1.Event.bot_turn:type_name -> bellweather.telemetry.v1.BotTurn
+	9,  // 3: bellweather.telemetry.v1.Event.bot_command:type_name -> bellweather.telemetry.v1.BotCommand
+	10, // 4: bellweather.telemetry.v1.Event.bot_interrupt:type_name -> bellweather.telemetry.v1.BotInterrupt
+	11, // 5: bellweather.telemetry.v1.Event.model_call:type_name -> bellweather.telemetry.v1.ModelCall
+	0,  // 6: bellweather.telemetry.v1.DialogueTurn.layer:type_name -> bellweather.telemetry.v1.Layer
+	1,  // 7: bellweather.telemetry.v1.DialogueTurn.outcome:type_name -> bellweather.telemetry.v1.Outcome
+	6,  // 8: bellweather.telemetry.v1.DialogueTurn.candidates:type_name -> bellweather.telemetry.v1.Candidate
+	3,  // 9: bellweather.telemetry.v1.BotTurn.interrupt_on:type_name -> bellweather.telemetry.v1.Trigger
+	2,  // 10: bellweather.telemetry.v1.BotTurn.note_kind:type_name -> bellweather.telemetry.v1.NoteKind
+	3,  // 11: bellweather.telemetry.v1.BotInterrupt.trigger:type_name -> bellweather.telemetry.v1.Trigger
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_telemetry_v1_telemetry_proto_init() }
@@ -490,14 +1341,19 @@ func file_bellweather_telemetry_v1_telemetry_proto_init() {
 	}
 	file_bellweather_telemetry_v1_telemetry_proto_msgTypes[0].OneofWrappers = []any{
 		(*Event_DialogueTurn)(nil),
+		(*Event_BotRun)(nil),
+		(*Event_BotTurn)(nil),
+		(*Event_BotCommand)(nil),
+		(*Event_BotInterrupt)(nil),
+		(*Event_ModelCall)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_telemetry_v1_telemetry_proto_rawDesc), len(file_bellweather_telemetry_v1_telemetry_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   3,
+			NumEnums:      4,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
