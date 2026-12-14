@@ -207,3 +207,34 @@ func TestZoneIDsFromOddFileNames(t *testing.T) {
 		}
 	}
 }
+
+func TestTitleKeepsUTF8(t *testing.T) {
+	if got := title("étage-deux"); got != "Étage Deux" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestV2DetectionUsesHeaderOnly(t *testing.T) {
+	dir := v1Copy(t)
+	editFile(t, filepath.Join(dir, "world.textproto"), func(s string) string {
+		return strings.Replace(s, `name: "`, `name: "bellweather.world.v2. `, 1)
+	})
+	if _, _, err := V1ToV2(dir); err != nil {
+		t.Fatalf("a v1 name mentioning v2 must still convert: %v", err)
+	}
+}
+
+func TestWriteStaysInsideThroughSymlinkedDirs(t *testing.T) {
+	dir := v1Copy(t)
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	err := Write(dir, []File{{Path: "linked/new.textproto", Data: []byte("x")}})
+	if err == nil {
+		t.Fatal("expected a write through a symlinked directory to be refused")
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Fatalf("wrote outside the world: %v", entries)
+	}
+}

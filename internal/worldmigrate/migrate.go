@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
@@ -48,7 +50,7 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 		}
 		return nil
 	}
-	if data, err := os.ReadFile(filepath.Join(dir, root)); err == nil && bytes.Contains(data, []byte("bellweather.world.v2.")) {
+	if data, err := os.ReadFile(filepath.Join(dir, root)); err == nil && isV2Header(data) {
 		return nil, nil, fmt.Errorf("%s is already a v2 world", dir)
 	}
 	manifest := &v1.World{}
@@ -269,10 +271,17 @@ func confined(dir, file string) error {
 // every file beside its target first and only then renames them into place,
 // so a failed write leaves the original v1 world untouched.
 func Write(dir string, files []File) error {
+	// Every operation goes through os.Root, which refuses any path that
+	// leaves dir, including through a symlinked parent directory.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	staged := make([]string, 0, len(files))
 	cleanup := func() {
 		for _, tmp := range staged {
-			_ = os.Remove(tmp)
+			_ = root.Remove(tmp)
 		}
 	}
 	for _, f := range files {
@@ -280,20 +289,13 @@ func Write(dir string, files []File) error {
 			cleanup()
 			return fmt.Errorf("%s: not a path within the world; nothing was changed", f.Path)
 		}
-		path := filepath.Join(dir, f.Path)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := root.MkdirAll(filepath.Dir(f.Path), 0o755); err != nil {
 			cleanup()
-			return err
-		}
-		if _, err := os.Stat(path); err == nil {
-			if err := confined(dir, f.Path); err != nil {
-				cleanup()
-				return fmt.Errorf("nothing was changed: %w", err)
-			}
+			return fmt.Errorf("nothing was changed: %w", err)
 		}
 		// O_EXCL refuses an existing file or symlink at the staging path.
-		tmp := path + ".v2-tmp"
-		out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fs.FileMode(0o644))
+		tmp := f.Path + ".v2-tmp"
+		out, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fs.FileMode(0o644))
 		if err != nil {
 			cleanup()
 			return fmt.Errorf("nothing was changed: %w", err)
@@ -309,7 +311,7 @@ func Write(dir string, files []File) error {
 		}
 	}
 	for i, f := range files {
-		if err := os.Rename(staged[i], filepath.Join(dir, f.Path)); err != nil {
+		if err := root.Rename(staged[i], f.Path); err != nil {
 			cleanup()
 			return fmt.Errorf("%s not replaced, earlier files already are; restore the world from version control: %w", f.Path, err)
 		}
@@ -383,10 +385,17 @@ func identifierFrom(s string) string {
 	return strings.TrimRight(id, "-")
 }
 
+// isV2Header reports whether a file's first line names a v2 message type.
+func isV2Header(data []byte) bool {
+	first, _, _ := bytes.Cut(data, []byte("\n"))
+	return strings.HasPrefix(strings.TrimSpace(string(first)), "# proto-message: bellweather.world.v2.")
+}
+
 func title(s string) string {
 	words := strings.FieldsFunc(s, func(r rune) bool { return r == '-' || r == '_' })
 	for i, w := range words {
-		words[i] = strings.ToUpper(w[:1]) + w[1:]
+		r, size := utf8.DecodeRuneInString(w)
+		words[i] = string(unicode.ToUpper(r)) + w[size:]
 	}
 	return strings.Join(words, " ")
 }
