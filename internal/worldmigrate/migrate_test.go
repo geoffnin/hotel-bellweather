@@ -300,3 +300,32 @@ func TestWriteNeverReplacesAnExistingBackup(t *testing.T) {
 		t.Fatalf("world should still convert: %v", err)
 	}
 }
+
+// When a replacement rename fails before touching the original, rollback
+// must leave no backup behind, so the next Write can run.
+func TestWriteRetriesAfterAFailedReplace(t *testing.T) {
+	dir := v1Copy(t)
+	files, _, err := V1ToV2(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testHookBeforeReplace = func(staged string) {
+		if strings.HasPrefix(staged, files[1].Path) {
+			_ = os.Remove(filepath.Join(dir, staged))
+		}
+	}
+	err = Write(dir, files)
+	testHookBeforeReplace = nil
+	if err == nil || !strings.Contains(err.Error(), "the original files were restored") {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, files[1].Path+".v1-bak")); !os.IsNotExist(err) {
+		t.Fatalf("backup left behind: %v", err)
+	}
+	if err := Write(dir, files); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if _, _, err := V1ToV2(dir); err == nil || !strings.Contains(err.Error(), "already a v2 world") {
+		t.Fatalf("after retry: %v", err)
+	}
+}

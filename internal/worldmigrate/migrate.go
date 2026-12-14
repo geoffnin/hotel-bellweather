@@ -247,6 +247,21 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 	return files, notes, nil
 }
 
+// testHookBeforeReplace lets tests break a replacement rename.
+var testHookBeforeReplace func(staged string)
+
+// restore puts an original back from its backup link. If the replacement
+// never happened, path and backup are still the same file, and renaming one
+// onto the other would do nothing; the backup link is simply removed.
+func restore(root *os.Root, path, backup string) error {
+	if a, err := root.Lstat(path); err == nil {
+		if b, err := root.Lstat(backup); err == nil && os.SameFile(a, b) {
+			return root.Remove(backup)
+		}
+	}
+	return root.Rename(backup, path)
+}
+
 // confined checks that a world file stays inside the world directory, after
 // resolving symlinks, so the converter never reads or rewrites anything else.
 func confined(dir, file string) error {
@@ -322,7 +337,7 @@ func Write(dir string, files []File) error {
 		for i := len(done) - 1; i >= 0; i-- {
 			var err error
 			if done[i].backup != "" {
-				err = root.Rename(done[i].backup, done[i].path)
+				err = restore(root, done[i].path, done[i].backup)
 			} else {
 				err = root.Remove(done[i].path)
 			}
@@ -354,6 +369,9 @@ func Write(dir string, files []File) error {
 			s.backup = f.Path + ".v1-bak"
 		}
 		done = append(done, s)
+		if testHookBeforeReplace != nil {
+			testHookBeforeReplace(staged[i])
+		}
 		if err := root.Rename(staged[i], f.Path); err != nil {
 			return fail(fmt.Errorf("%s not replaced: %w", f.Path, err))
 		}
