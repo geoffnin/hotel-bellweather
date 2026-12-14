@@ -39,6 +39,11 @@ func Handler(w *Workspace) http.Handler {
 			fail(rw, http.StatusBadRequest, err)
 			return
 		}
+		// ?restore=1 is undo or redo: put the version back exactly.
+		if r.URL.Query().Get("restore") == "1" {
+			respond(rw, w, w.Restore(r.PathValue("id"), e))
+			return
+		}
 		respond(rw, w, w.Update(r.PathValue("id"), e))
 	})
 	mux.HandleFunc("POST /api/entities", func(rw http.ResponseWriter, r *http.Request) {

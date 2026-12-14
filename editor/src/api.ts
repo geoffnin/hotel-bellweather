@@ -79,6 +79,8 @@ export const api = {
   schema: () => call<Schema>("GET", "/api/schema"),
   state: () => call<State>("GET", "/api/state"),
   update: (e: Entity) => call<State>("PUT", `/api/entities/${encodeURIComponent(e.id)}`, e),
+  /** Puts back an exact earlier version (undo, redo): no provenance stamp. */
+  restoreVersion: (e: Entity) => call<State>("PUT", `/api/entities/${encodeURIComponent(e.id)}?restore=1`, e),
   create: (req: { kind: string; id: string; name: string; in: string }) => call<State>("POST", "/api/entities", req),
   restore: (r: Removed) => call<State>("POST", "/api/entities", { restore: r }),
   remove: (id: string) => call<{ state: State; removed: Removed }>("DELETE", `/api/entities/${encodeURIComponent(id)}`),

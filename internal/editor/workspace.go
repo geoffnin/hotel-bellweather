@@ -6,6 +6,7 @@ package editor
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -173,8 +174,19 @@ func (w *Workspace) file(name string) *collection {
 var ErrNotFound = errors.New("no such entity")
 
 // Update replaces an entity. Its id can't change here: other entities refer
-// to it by id.
+// to it by id. Text whose wording changed is stamped as written by the
+// author now.
 func (w *Workspace) Update(id string, e *worldpb.Entity) error {
+	return w.replace(id, e, true)
+}
+
+// Restore puts back an earlier version of an entity exactly, provenance
+// included, for undo and redo.
+func (w *Workspace) Restore(id string, e *worldpb.Entity) error {
+	return w.replace(id, e, false)
+}
+
+func (w *Workspace) replace(id string, e *worldpb.Entity, edit bool) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if e.GetId() != id {
@@ -189,7 +201,9 @@ func (w *Workspace) Update(id string, e *worldpb.Entity) error {
 	if proto.Equal(old, e) {
 		return nil
 	}
-	stamp(old.ProtoReflect(), e.ProtoReflect(), w.provenance())
+	if edit {
+		stamp(old.ProtoReflect(), e.ProtoReflect(), w.provenance())
+	}
 	c.data.Entities[i] = e
 	c.dirty = true
 	w.check()
@@ -307,11 +321,13 @@ func (w *Workspace) Save() error {
 	defer w.mu.Unlock()
 	// Every collection must still match what the editor read, clean or not:
 	// a clean one changed on disk is part of the world being saved too.
+	original := map[string][]byte{}
 	for _, c := range w.files {
 		current, err := w.readDisk(c.path)
 		if err != nil {
 			return err
 		}
+		original[c.path] = current
 		if sha256.Sum256(current) != c.disk {
 			return fmt.Errorf("%s changed on disk since the editor read it; revert to load it, then redo your edits", c.path)
 		}
@@ -337,10 +353,43 @@ func (w *Workspace) Save() error {
 		}
 		out = append(out, pending{c, data})
 	}
+	// Stage every file before replacing any, so a failure while writing
+	// leaves the world as it was.
+	staged := make([]string, 0, len(out))
+	cleanup := func() {
+		for _, tmp := range staged {
+			_ = w.root.Remove(tmp)
+		}
+	}
 	for _, p := range out {
-		if err := w.write(p.c.path, p.data); err != nil {
+		tmp, err := w.stage(p.c.path, p.data)
+		if err != nil {
+			cleanup()
 			return err
 		}
+		staged = append(staged, tmp)
+	}
+	if testHookStaged != nil {
+		testHookStaged()
+	}
+	for i, p := range out {
+		if err := w.root.Rename(staged[i], p.c.path); err != nil {
+			cleanup()
+			// Put back the files already replaced, so the world on disk
+			// stays one that loads.
+			var lost []string
+			for _, done := range out[:i] {
+				if tmp, err := w.stage(done.c.path, original[done.c.path]); err != nil || w.root.Rename(tmp, done.c.path) != nil {
+					lost = append(lost, done.c.path)
+				}
+			}
+			if len(lost) > 0 {
+				return fmt.Errorf("saving %s failed (%w), and restoring %s failed too; the editor still holds your edits, so save again", p.c.path, err, strings.Join(lost, ", "))
+			}
+			return fmt.Errorf("saving %s failed, so nothing was saved: %w", p.c.path, err)
+		}
+	}
+	for _, p := range out {
 		p.c.disk = sha256.Sum256(p.data)
 		p.c.dirty = false
 	}
@@ -348,28 +397,31 @@ func (w *Workspace) Save() error {
 	return nil
 }
 
-// write replaces a file through a temporary file and a rename, so a crash
-// never leaves it half written.
-func (w *Workspace) write(file string, data []byte) error {
-	tmp := file + ".edit-tmp"
+// testHookStaged runs after every file is staged, before any is replaced.
+var testHookStaged func()
+
+// stage writes data to a new temporary file next to file and returns its
+// name. The name is random, so a leftover from a crash never blocks a save.
+func (w *Workspace) stage(file string, data []byte) (string, error) {
+	var buf [8]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", err
+	}
+	tmp := fmt.Sprintf("%s.%x.edit-tmp", file, buf)
 	f, err := w.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, err := f.Write(data); err != nil {
 		f.Close()
 		_ = w.root.Remove(tmp)
-		return err
+		return "", err
 	}
 	if err := f.Close(); err != nil {
 		_ = w.root.Remove(tmp)
-		return err
+		return "", err
 	}
-	if err := w.root.Rename(tmp, file); err != nil {
-		_ = w.root.Remove(tmp)
-		return err
-	}
-	return nil
+	return tmp, nil
 }
 
 // Revert drops unsaved edits and reads the world from disk again.

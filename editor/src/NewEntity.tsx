@@ -57,13 +57,13 @@ export function NewEntity({ state, selected, onCreate, onClose }: { state: State
             ))}
           </div>
           {kind !== "exit" && (
-            <div className="f"><label>Name</label><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "room" ? "Boiler room" : kind === "npc" ? "The night porter" : kind === "zone" ? "Basement" : "umbrella"} /></div>
+            <div className="f"><label htmlFor="new-name">Name</label><input id="new-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "room" ? "Boiler room" : kind === "npc" ? "The night porter" : kind === "zone" ? "Basement" : "umbrella"} /></div>
           )}
-          <div className="f"><label>Id</label><input className={`mono ${problem && finalId ? "" : ""}`} value={finalId} onChange={(e) => { setIdTouched(true); setId(e.target.value); }} /></div>
+          <div className="f"><label htmlFor="new-id">Id</label><input id="new-id" className={`mono ${problem && finalId ? "" : ""}`} value={finalId} onChange={(e) => { setIdTouched(true); setId(e.target.value); }} /></div>
           {spec.in.length > 0 && (
             <div className="f">
-              <label>{spec.inLabel}</label>
-              <select value={place} onChange={(e) => setPlace(e.target.value)}>
+              <label htmlFor="new-in">{spec.inLabel}</label>
+              <select id="new-in" value={place} onChange={(e) => setPlace(e.target.value)}>
                 <option value="">{spec.optional ? "Offstage (placed later by a rule)" : "— choose —"}</option>
                 {places.map((p) => <option key={p.id} value={p.id}>{label(p)} · {p.id}</option>)}
               </select>

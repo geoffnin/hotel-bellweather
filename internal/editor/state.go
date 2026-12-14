@@ -60,7 +60,7 @@ func (w *Workspace) State() (State, error) {
 		Problem:   w.problem,
 		Files:     []FileState{},
 		Entities:  []EntityState{},
-		Dialogues: w.dialogues(),
+		Dialogues: append([]string{}, w.dialogues()...),
 		Flags:     []string{},
 	}
 	flags := map[string]bool{}

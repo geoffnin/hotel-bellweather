@@ -382,3 +382,56 @@ func TestOversizedFilesDontLoad(t *testing.T) {
 		t.Fatal("saved an oversized file")
 	}
 }
+
+func TestFailedSaveRestoresFilesAlreadyReplaced(t *testing.T) {
+	dir := hotel(t)
+	w := open(t, dir)
+	car := filepath.Join(dir, "shared", "car.textproto")
+	hotelFile := filepath.Join(dir, "hotel.textproto")
+	before, _ := os.ReadFile(car)
+	radio := entity(t, w, "radio")
+	radio.Name.Value = "car radio"
+	key := entity(t, w, "key")
+	key.Name.Value = "skeleton key"
+	if err := w.Update("radio", radio); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Update("key", key); err != nil {
+		t.Fatal(err)
+	}
+	// hotel.textproto is replaced after car.textproto; make that fail by
+	// putting a non-empty directory where the file was.
+	testHookStaged = func() {
+		if err := os.Remove(hotelFile); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(hotelFile, "x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func() { testHookStaged = nil }()
+	if err := w.Save(); err == nil || !strings.Contains(err.Error(), "nothing was saved") {
+		t.Fatalf("save = %v", err)
+	}
+	if after, _ := os.ReadFile(car); !bytes.Equal(before, after) {
+		t.Fatal("car.textproto was left replaced")
+	}
+	entries, _ := os.ReadDir(filepath.Join(dir, "shared"))
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".edit-tmp") {
+			t.Fatalf("left %s behind", e.Name())
+		}
+	}
+}
+
+func TestRestoreKeepsProvenance(t *testing.T) {
+	w := open(t, hotel(t))
+	key := entity(t, w, "key")
+	key.Name.Provenance = &worldpb.Provenance{Origin: worldpb.Origin_ORIGIN_AI, Author: "model"}
+	if err := w.Restore("key", key); err != nil {
+		t.Fatal(err)
+	}
+	if got := entity(t, w, "key").GetName().GetProvenance(); got.GetOrigin() != worldpb.Origin_ORIGIN_AI {
+		t.Fatalf("provenance = %v", got)
+	}
+}

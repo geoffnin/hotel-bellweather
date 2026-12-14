@@ -94,7 +94,7 @@ export function App() {
     async (s: Step, fwd: boolean) => {
       switch (s.type) {
         case "update":
-          commitState(await api.update(fwd ? s.after : s.before));
+          commitState(await api.restoreVersion(fwd ? s.after : s.before));
           break;
         case "create":
           commitState(fwd ? await api.create(s.req) : (await api.remove(s.id)).state);
@@ -119,8 +119,12 @@ export function App() {
         if (!before) return;
         const after = mutate(before);
         if (JSON.stringify(after) === JSON.stringify(before)) return;
-        commitState(await api.update(after));
-        record({ type: "update", id, before, after });
+        const next = await api.update(after);
+        commitState(next);
+        // Record what the server kept, provenance stamps included, so undo
+        // and redo put back exact versions.
+        const kept = next.entities.find((e) => e.id === id)?.entity ?? after;
+        record({ type: "update", id, before, after: kept });
       }),
     [enqueue, commitState, record],
   );
