@@ -17,6 +17,14 @@ The command prints the report's path and the run's cost. Results go to `playtest
 | `group-NN/events/` | The group's event log, `bellweather.telemetry.v1.Event` records from the server (dialogue turns) and the harness (`BotRun`, `BotTurn`, `BotCommand`, `BotInterrupt`, `ModelCall`) |
 | `run.textproto` | The run config as it ran, with defaults filled in and the seed, so `-seed` can repeat its groups |
 
+## Running on GitHub
+
+The Playtest workflow runs the same `make playtest` on a GitHub runner. Start it from the Actions tab with **Run workflow**, pick the branch (usually main), and optionally set the run file, groups, budget, speed and seed. The run summary shows `report.md`, and the whole results folder is attached as an artifact for 30 days. Only one playtest runs at a time.
+
+One-time setup: in Settings > Environments create an environment named `playtest` and add the secret `ANTHROPIC_API_KEY`. Add yourself as a required reviewer if every run should wait for your approval. Only people with write access can start the workflow, and fork pull requests never see the key.
+
+The repository is public, so the run's logs and artifact are public too. Transcripts can give away a world's secrets.
+
 ## How a run works
 
 Each group gets its own in-process server and world, so groups never see each other. The first bot starts the game and the rest join it, so groups have 1 to 4 players. Every bot has its own WebSocket connection through `tests/client`, the same protocol the Godot client uses.
@@ -46,4 +54,4 @@ Minds sit behind the `Mind` interface in `tests/playtest/mind.go`. `anthropic` u
 
 ## Not built yet
 
-The attention model (what a bot skims), the DM debrief, computed discovery profiles, a GitHub workflow and S3 upload come in later changes.
+The attention model (what a bot skims), the DM debrief, computed discovery profiles and S3 upload come in later changes.
