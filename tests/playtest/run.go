@@ -135,8 +135,15 @@ func Run(ctx context.Context, cfg *Config, opts Options) (*Result, error) {
 	}
 	wg.Wait()
 	res := &Result{Dir: dir, Seed: seed, CostUSD: r.budget.Spent()}
+	turns := 0
 	for _, g := range groups {
 		res.Groups = append(res.Groups, g.bots)
+		for _, b := range g.bots {
+			turns += b.Stats.Turns
+		}
+	}
+	if turns == 0 && len(failures) == 0 {
+		failures = append(failures, errors.New("no bot completed a turn; see the Stopped column in the report"))
 	}
 	// A failed group still gets its row in the report; the run then reports the failure.
 	return res, errors.Join(append(failures, writeReport(r, res))...)
