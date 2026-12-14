@@ -67,6 +67,7 @@ one at a time per target. A target whose environment has no `DEPLOY_HOST` is ski
    yourself as a required reviewer on the `play` environment.
 5. For each target, run the workflow with `setup`, then with `deploy`. Caddy fetches a
    certificate once DNS resolves; the deploy run checks `https://DOMAIN/health` at the end.
+   If a deploy reports that Docker is missing, run `setup` for that target before retrying.
 
 Clients connect to `wss://dev.hotelbellweather.com/ws` or `wss://play.hotelbellweather.com/ws`.
 

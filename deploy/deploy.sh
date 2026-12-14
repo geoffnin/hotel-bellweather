@@ -10,6 +10,13 @@ host=${1:?usage: deploy/deploy.sh user@host [image]}
 image=${2:-}
 here=$(cd "$(dirname "$0")" && pwd)
 
+ssh "$host" sudo -n bash -s <<'REMOTE'
+if ! command -v docker >/dev/null; then
+	echo "Docker is not installed on the server. Run the Deploy workflow's setup action for this target (or deploy/setup.sh HOST DOMAIN) before deploying." >&2
+	exit 1
+fi
+REMOTE
+
 if [ -z "$image" ]; then
 	cd "$here/.."
 	rev=$(git rev-parse --short HEAD)
