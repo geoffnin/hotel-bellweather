@@ -37,7 +37,7 @@ type connection struct {
 	peer     Peer
 }
 type Manager struct {
-	world       *world.World
+	definitions *game.Definitions
 	clock       game.Clock
 	lifecycle   sync.Mutex // Serializes admission/replacement/expiration, never ordinary game commands.
 	mu          sync.RWMutex
@@ -73,7 +73,7 @@ func hash(token string) string {
 }
 
 func New(w *world.World, clock game.Clock) *Manager {
-	return &Manager{world: w, clock: clock, games: map[string]*game.Session{}, accounts: map[string]*account{}, connections: map[string]connection{}, online: map[string]Peer{}}
+	return &Manager{definitions: game.Compile(w), clock: clock, games: map[string]*game.Session{}, accounts: map[string]*account{}, connections: map[string]connection{}, online: map[string]Peer{}}
 }
 
 // setGame records an identity's seat on its account and on its live connection.
@@ -114,7 +114,12 @@ func (m *Manager) lookup(peer Peer) (connection, *game.Session, error) {
 	}
 	return c, m.games[c.identity.GameCode], nil
 }
-func sessionView(i Identity, v *protocol.GameView) protocol.SessionView {
+func (m *Manager) sessionView(i Identity, v *protocol.GameView) protocol.SessionView {
+	if v != nil {
+		m.mu.RLock()
+		v.AcceptingPlayers = v.AcceptingPlayers && !m.draining && !m.closed
+		m.mu.RUnlock()
+	}
 	return protocol.SessionView{Version: protocol.Version, PlayerID: i.ID, Name: i.Name, Game: v}
 }
 func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (protocol.SessionView, error) {
@@ -130,7 +135,7 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 	}
 	if session == nil {
 		if r.Op == "sync" {
-			return sessionView(c.identity, nil), nil
+			return m.sessionView(c.identity, nil), nil
 		}
 		return protocol.SessionView{}, protocol.Fail("NOT_IN_GAME", "Start a game or join one with an invite code first.")
 	}
@@ -157,9 +162,9 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 					turns = append(turns, spoken{s.Code, npc, said, turn})
 				}
 			}
-			events, _, err = game.ApplyWith(session.World(), s, c.identity.ID, r.Text, now, hook)
+			events, err = s.Apply(c.identity.ID, r.Text, now, hook)
 		}
-		return game.View(session.World(), s, c.identity.ID), events, err
+		return s.View(c.identity.ID), events, err
 	})
 	if err != nil {
 		return protocol.SessionView{}, err
@@ -167,7 +172,7 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 	for _, t := range turns {
 		m.Record(t.game, c.identity.ID, t.npc, t.said, t.turn)
 	}
-	return sessionView(c.identity, value.(*protocol.GameView)), nil
+	return m.sessionView(c.identity, value.(*protocol.GameView)), nil
 }
 func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Request) (protocol.SessionView, error) {
 	m.lifecycle.Lock()
@@ -210,15 +215,10 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 	var view *protocol.GameView
 	if session != nil {
 		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
-			p := s.Player(identity.ID)
-			if p == nil {
+			if !s.SetConnected(identity.ID, true, now) {
 				return nil, nil, fmt.Errorf("identity has no seat in its game")
 			}
-			p.Connected = true
-			s.EmptySince = nil
-			s.Paused = false
-			s.LastTime = now
-			return game.View(session.World(), s, identity.ID), nil, nil
+			return s.View(identity.ID), nil, nil
 		})
 		if err != nil {
 			return protocol.SessionView{}, err
@@ -241,7 +241,7 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 		// A player reclaiming their seat mid-drain hears the deadline again.
 		peer.Send(m.drainNotice())
 	}
-	v := sessionView(identity, view)
+	v := m.sessionView(identity, view)
 	v.Token = token
 	return v, nil
 }
@@ -273,15 +273,18 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 			_, used = m.games[code]
 			m.mu.RUnlock()
 		}
-		s := game.New(code, m.world, c.identity.ID, c.identity.Name, m.clock.Now().UnixMilli())
-		session := game.NewSession(m.world, s, m.clock, m.publish)
+		s, err := m.definitions.New(code, c.identity.ID, c.identity.Name, m.clock.Now().UnixMilli())
+		if err != nil {
+			return protocol.SessionView{}, err
+		}
+		session := game.NewSession(s, m.clock, m.publish)
 		c.identity.GameCode = code
 		m.mu.Lock()
 		m.games[code] = session
 		m.setGame(c.identity.ID, code)
 		m.mu.Unlock()
-		view = game.View(m.world, s, c.identity.ID)
-		m.publish([]game.Delivery{s.Event([]string{c.identity.ID}, "world", "room", game.Describe(m.world, s, "car"), nil)})
+		view = s.View(c.identity.ID)
+		m.publish(s.Arrival(c.identity.ID, false))
 	} else {
 		m.mu.RLock()
 		session := m.games[r.Code]
@@ -293,8 +296,7 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 			if err := s.Add(c.identity.ID, c.identity.Name); err != nil {
 				return nil, nil, err
 			}
-			w := session.World()
-			return game.View(w, s, c.identity.ID), []game.Delivery{s.Event(s.Audience("", c.identity.ID), "world", "joined", c.identity.Name+" takes a seat.", nil), s.Event([]string{c.identity.ID}, "world", "room", game.Describe(w, s, "car"), nil)}, nil
+			return s.View(c.identity.ID), s.Arrival(c.identity.ID, true), nil
 		})
 		if err != nil {
 			return protocol.SessionView{}, err
@@ -305,7 +307,7 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		m.setGame(c.identity.ID, r.Code)
 		m.mu.Unlock()
 	}
-	return sessionView(c.identity, view), nil
+	return m.sessionView(c.identity, view), nil
 }
 func (m *Manager) Disconnect(peer Peer) error {
 	m.lifecycle.Lock()
@@ -324,17 +326,7 @@ func (m *Manager) Disconnect(peer Peer) error {
 		return nil
 	}
 	_, err := session.Do(context.Background(), func(s *game.State, now int64) (any, []game.Delivery, error) {
-		p := s.Player(c.identity.ID)
-		if p != nil {
-			p.Connected = false
-		}
-		occupied := false
-		for _, p := range s.Players {
-			occupied = occupied || p.Connected
-		}
-		if !occupied {
-			s.EmptySince = &now
-		}
+		s.SetConnected(c.identity.ID, false, now)
 		return nil, nil, nil
 	})
 	return err
@@ -357,16 +349,9 @@ func (m *Manager) Tick(ctx context.Context) error {
 		}
 		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
 			m.mu.RLock()
-			occupied := false
-			for i := range s.Players {
-				s.Players[i].Connected = m.online[s.Players[i].ID] != nil
-				occupied = occupied || s.Players[i].Connected
-			}
-			m.mu.RUnlock()
-			if !occupied && s.EmptySince == nil {
-				s.EmptySince = &now
-			}
-			return s.EmptySince != nil && now-*s.EmptySince >= game.RetentionMS, nil, nil
+			defer m.mu.RUnlock()
+			expired := s.RefreshPresence(func(id string) bool { return m.online[id] != nil }, now)
+			return expired, nil, nil
 		})
 		if err != nil {
 			failures = errors.Join(failures, fmt.Errorf("game %s: %w", code, err))

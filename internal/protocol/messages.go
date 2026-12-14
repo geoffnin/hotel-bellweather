@@ -60,16 +60,17 @@ type RoomView struct {
 	Description string `json:"description"`
 }
 type GameView struct {
-	Code      string       `json:"code"`
-	Phase     string       `json:"phase"`
-	Host      string       `json:"host"`
-	ElapsedMS int64        `json:"elapsedMs"`
-	Paused    bool         `json:"paused"`
-	Self      PlayerView   `json:"self"`
-	Players   []PlayerView `json:"players"`
-	Room      RoomView     `json:"room"`
-	Items     []ItemView   `json:"items"`
-	Inventory []ItemView   `json:"inventory"`
+	AcceptingPlayers bool         `json:"acceptingPlayers"`
+	Code             string       `json:"code"`
+	Phase            string       `json:"phase"`
+	Host             string       `json:"host"`
+	ElapsedMS        int64        `json:"elapsedMs"`
+	Paused           bool         `json:"paused"`
+	Self             PlayerView   `json:"self"`
+	Players          []PlayerView `json:"players"`
+	Room             RoomView     `json:"room"`
+	Items            []ItemView   `json:"items"`
+	Inventory        []ItemView   `json:"inventory"`
 }
 type SessionView struct {
 	Version  int       `json:"version"`

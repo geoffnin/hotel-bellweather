@@ -1,6 +1,7 @@
 # proto-message: bellweather.world.v1.World
 
 name: "Hotel Bellweather"
+starting_room: "car"
 entry: "foyer"
 arrival: {
   value: "Rain thickens against the windshield. Pine trees slip past in the dark."

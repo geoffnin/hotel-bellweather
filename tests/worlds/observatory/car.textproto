@@ -1,7 +1,7 @@
 # proto-message: bellweather.world.v1.Area
 
 rooms: {
-  id: "car"
+  id: "shuttle"
   name: {
     value: "Test shuttle"
   }
@@ -14,7 +14,7 @@ items: {
   name: {
     value: "instrument case"
   }
-  room: "car"
+  room: "shuttle"
   description: {
     value: "TEST CASE: a telescope lens."
   }

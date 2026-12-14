@@ -1,0 +1,114 @@
+package game
+
+import (
+	"fmt"
+	"hotel-bellweather/internal/world"
+	"iter"
+	"slices"
+)
+
+// IDs are local to a playthrough. Authored IDs are unique only within their
+// source namespace. Systems select entities by component membership.
+type entity struct {
+	namespace, id string
+}
+
+func roomID(id string) entity   { return entity{"room", id} }
+func playerID(id string) entity { return entity{"player", id} }
+func itemID(id string) entity   { return entity{"item", id} }
+func npcID(id string) entity    { return entity{"npc", id} }
+
+type location struct{ parent entity }
+type player struct {
+	name, seat string
+	connected  bool
+}
+type item struct{ name, description string }
+
+// Keep the original NPC spawn room out of runtime dialogue queries.
+type dialogue interface {
+	Hello() (string, []string)
+	Respond(string, map[string]bool) world.Turn
+}
+type npc struct {
+	name string
+	dialogue
+}
+
+// Definitions holds the immutable components shared by all parties playing
+// this world. Only the spawn locations are copied into each new game.
+type Definitions struct {
+	manifest  world.Manifest
+	rooms     map[entity]world.Room
+	items     map[entity]item
+	portable  map[entity]bool
+	actions   map[entity]map[string]world.Action
+	npcs      map[entity]npc
+	itemOrder []entity
+	spawn     map[entity]location
+}
+
+// Compile translates validated authoring data once, before admission starts.
+func Compile(w *world.World) *Definitions {
+	d := &Definitions{
+		manifest: w.Manifest, rooms: map[entity]world.Room{}, items: map[entity]item{},
+		portable: map[entity]bool{}, actions: map[entity]map[string]world.Action{},
+		npcs: map[entity]npc{}, spawn: map[entity]location{},
+	}
+	for id, r := range w.Rooms {
+		d.rooms[roomID(id)] = r
+	}
+	for _, id := range world.Keys(w.Items) {
+		e, def := itemID(id), w.Items[id]
+		d.items[e] = item{def.Name, def.Description}
+		d.itemOrder = append(d.itemOrder, e)
+		if def.Takeable {
+			d.portable[e] = true
+		}
+		if len(def.Actions) > 0 {
+			d.actions[e] = def.Actions
+		}
+		d.spawn[e] = location{roomID(def.Room)}
+	}
+	for id, def := range w.NPCs {
+		e := npcID(id)
+		d.npcs[e] = npc{def.Name, def}
+		d.spawn[e] = location{roomID(def.Room)}
+	}
+	return d
+}
+
+// move is the only runtime writer of Location. Rooms are roots. Players
+// and NPCs can occupy rooms, and portable items can also occupy inventories.
+// These edges cannot form a cycle. Exit links are independent of containment.
+func (s *State) move(e, parent entity) error {
+	_, isPlayer := s.players[e]
+	_, isNPC := s.npcs[e]
+	_, isItem := s.items[e]
+	_, room := s.rooms[parent]
+	_, inventory := s.players[parent]
+	canOccupyRoom := room && (isPlayer || isNPC || isItem)
+	canBeCarried := inventory && s.portable[e]
+	if !canOccupyRoom && !canBeCarried {
+		return fmt.Errorf("invalid location for %v in %v", e, parent)
+	}
+	s.locations[e] = location{parent}
+	if isPlayer && !slices.Contains(s.visited[e], parent) {
+		s.visited[e] = append(s.visited[e], parent)
+	}
+	return nil
+}
+
+func (s *State) parent(e entity) entity { return s.locations[e].parent }
+
+// at joins an ordered component query with Location. Direct children only:
+// a carried item stays private when its owner changes rooms.
+func (s *State) at(parent entity, candidates []entity) iter.Seq[entity] {
+	return func(yield func(entity) bool) {
+		for _, e := range candidates {
+			if loc, ok := s.locations[e]; ok && loc.parent == parent && !yield(e) {
+				return
+			}
+		}
+	}
+}

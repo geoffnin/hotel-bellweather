@@ -3,7 +3,6 @@ package game
 import (
 	"context"
 	"hotel-bellweather/internal/protocol"
-	"hotel-bellweather/internal/world"
 	"sync"
 	"time"
 )
@@ -28,7 +27,6 @@ type job struct {
 
 // Session is an actor: only its owning goroutine can read/write active state.
 type Session struct {
-	world   *world.World
 	queue   chan job
 	done    chan struct{}
 	stopped chan struct{}
@@ -36,8 +34,8 @@ type Session struct {
 }
 
 // NewSession starts a game. Its state lives only in memory: a server restart ends it.
-func NewSession(w *world.World, initial *State, clock Clock, publish func([]Delivery)) *Session {
-	s := &Session{world: w, queue: make(chan job, 128), done: make(chan struct{}), stopped: make(chan struct{})}
+func NewSession(initial *State, clock Clock, publish func([]Delivery)) *Session {
+	s := &Session{queue: make(chan job, 128), done: make(chan struct{}), stopped: make(chan struct{})}
 	go func() {
 		defer close(s.stopped)
 		state := initial.Clone()
@@ -52,7 +50,7 @@ func NewSession(w *world.World, initial *State, clock Clock, publish func([]Deli
 				}
 				candidate := state.Clone()
 				now := clock.Now().UnixMilli()
-				out, _ := Advance(w, candidate, now)
+				out, _ := candidate.Advance(now)
 				value, events, err := j.op(candidate, now)
 				if err == nil {
 					state = candidate
@@ -99,6 +97,4 @@ func (s *Session) run(ctx context.Context, op Operation) (any, error) {
 	}
 }
 
-// World is the content this game runs on.
-func (s *Session) World() *world.World { return s.world }
-func (s *Session) Stop()               { s.once.Do(func() { close(s.done) }); <-s.stopped }
+func (s *Session) Stop() { s.once.Do(func() { close(s.done) }); <-s.stopped }

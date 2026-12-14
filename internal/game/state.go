@@ -1,12 +1,10 @@
-// Package game owns the rules of one isolated playthrough, independent of transport and SQL.
+// Package game owns the entity components, resources and systems for one playthrough.
 package game
 
 import (
 	"hotel-bellweather/internal/protocol"
-	"hotel-bellweather/internal/world"
 	"maps"
 	"slices"
-	"strings"
 )
 
 var Seats = []string{"driver", "front-passenger", "rear-left", "rear-right"}
@@ -15,48 +13,52 @@ const ChimeMS int64 = 300_000
 const GraceMS int64 = 30_000
 const RetentionMS int64 = 86_400_000
 
-type Player struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	Seat      string   `json:"seat"`
-	Room      string   `json:"room"`
-	Visited   []string `json:"visited"`
-	Connected bool     `json:"-"`
-}
+// State combines shared definitions, per-party component stores and singleton
+// resources. The session owns the only committed copy of mutable data.
 type State struct {
-	Code       string            `json:"code"`
-	World      string            `json:"world"`
-	Host       string            `json:"host"`
-	Phase      string            `json:"phase"`
-	Players    []Player          `json:"players"`
-	Locations  map[string]string `json:"locations"`
-	Flags      map[string]bool   `json:"flags"`
-	ElapsedMS  int64             `json:"elapsedMs"`
-	Chimes     int64             `json:"chimes"`
-	LastTime   int64             `json:"lastTime"`
-	EmptySince *int64            `json:"emptySince"`
-	Paused     bool              `json:"paused"`
+	*Definitions
+	players   map[entity]player
+	seatOrder []entity
+	locations map[entity]location
+	visited   map[entity][]entity
+
+	Code       string
+	host       entity
+	started    bool
+	Flags      map[string]bool
+	ElapsedMS  int64
+	Chimes     int64
+	LastTime   int64
+	EmptySince *int64
+	Paused     bool
 }
+
 type Delivery struct {
 	Recipients []string
 	Message    protocol.Message
 }
 
-func New(code string, w *world.World, id, name string, now int64) *State {
-	s := &State{Code: code, World: w.Fingerprint, Host: id, Phase: "car", Locations: map[string]string{}, Flags: map[string]bool{}, LastTime: now}
-	for id, item := range w.Items {
-		s.Locations[id] = item.Room
+func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
+	s := &State{
+		Definitions: d, Code: code, host: playerID(id), LastTime: now,
+		players: map[entity]player{}, locations: maps.Clone(d.spawn),
+		visited: map[entity][]entity{}, Flags: map[string]bool{},
 	}
-	_ = s.Add(id, name)
-	return s
+	if err := s.Add(id, name); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
+
 func (s *State) Clone() *State {
 	n := *s
-	n.Players = slices.Clone(s.Players)
-	for i := range n.Players {
-		n.Players[i].Visited = slices.Clone(s.Players[i].Visited)
+	n.players = maps.Clone(s.players)
+	n.seatOrder = slices.Clone(s.seatOrder)
+	n.locations = maps.Clone(s.locations)
+	n.visited = maps.Clone(s.visited)
+	for e, rooms := range n.visited {
+		n.visited[e] = slices.Clone(rooms)
 	}
-	n.Locations = maps.Clone(s.Locations)
 	n.Flags = maps.Clone(s.Flags)
 	if s.EmptySince != nil {
 		t := *s.EmptySince
@@ -64,104 +66,79 @@ func (s *State) Clone() *State {
 	}
 	return &n
 }
-func (s *State) Player(id string) *Player {
-	for i := range s.Players {
-		if s.Players[i].ID == id {
-			return &s.Players[i]
-		}
+
+// Seat availability belongs to the party, independently of player locations.
+func (s *State) seatError() error {
+	if s.started {
+		return protocol.Fail("DEPARTED", "Only returning players may join after departure.")
+	}
+	if len(s.seatOrder) >= len(Seats) {
+		return protocol.Fail("FULL", "All four seats are reserved.")
 	}
 	return nil
 }
+
 func (s *State) Add(id, name string) error {
-	if s.Phase != "car" {
-		return protocol.Fail("DEPARTED", "Only returning players may join after departure.")
+	if err := s.seatError(); err != nil {
+		return err
 	}
-	if len(s.Players) >= 4 {
-		return protocol.Fail("FULL", "All four seats are reserved.")
-	}
-	if s.Player(id) != nil {
+	e := playerID(id)
+	if _, ok := s.players[e]; ok {
 		return protocol.Fail("ALREADY_JOINED", "You already have a seat.")
 	}
-	s.Players = append(s.Players, Player{ID: id, Name: name, Seat: Seats[len(s.Players)], Room: "car", Visited: []string{"car"}, Connected: true})
+	s.players[e] = player{name, Seats[len(s.seatOrder)], true}
+	if err := s.move(e, roomID(s.manifest.StartingRoom)); err != nil {
+		delete(s.players, e)
+		return err
+	}
+	s.seatOrder = append(s.seatOrder, e)
 	s.EmptySince = nil
 	s.Paused = false
 	return nil
 }
-func (s *State) Audience(room, exclude string) []string {
-	ids := []string{}
-	for _, p := range s.Players {
-		if (room == "" || p.Room == room) && p.ID != exclude {
-			ids = append(ids, p.ID)
+
+// SetConnected preserves the player's seat, location and inventory on disconnect.
+func (s *State) SetConnected(id string, connected bool, now int64) bool {
+	e := playerID(id)
+	p, ok := s.players[e]
+	if !ok {
+		return false
+	}
+	p.connected = connected
+	s.players[e] = p
+	if connected {
+		s.EmptySince = nil
+		s.Paused = false
+		s.LastTime = now
+	} else {
+		s.checkEmpty(now)
+	}
+	return true
+}
+
+func (s *State) checkEmpty(now int64) {
+	for _, p := range s.players {
+		if p.connected {
+			s.EmptySince = nil
+			s.Paused = false
+			return
 		}
 	}
-	return ids
+	if s.EmptySince == nil {
+		s.EmptySince = &now
+	}
 }
+
+// RefreshPresence reconciles the roster with live connections and reports expiry.
+func (s *State) RefreshPresence(online func(string) bool, now int64) bool {
+	for e, p := range s.players {
+		p.connected = online(e.id)
+		s.players[e] = p
+	}
+	s.checkEmpty(now)
+	return s.EmptySince != nil && now-*s.EmptySince >= RetentionMS
+}
+
 func (s *State) Event(ids []string, stream, kind, text string, data any) Delivery {
 	return Delivery{ids, protocol.Message{Type: "event", Game: s.Code, Stream: stream, Kind: kind, Text: text, Data: data}}
-}
-func Exits(w *world.World, s *State, room string) map[string]world.Exit {
-	exits := map[string]world.Exit{}
-	for dir, e := range w.Rooms[room].Exits {
-		if e.Requires == "" || s.Flags[e.Requires] {
-			exits[dir] = e
-		}
-	}
-	return exits
-}
-func Describe(w *world.World, s *State, room string) string {
-	r := w.Rooms[room]
-	lines := []string{r.Name, r.Description}
-	for _, a := range r.Additions {
-		if s.Flags[a.When] {
-			lines = append(lines, a.Text)
-		}
-	}
-	dirs := world.Keys(Exits(w, s, room))
-	exits := "none"
-	if len(dirs) > 0 {
-		exits = strings.Join(dirs, ", ")
-	}
-	return strings.Join(append(lines, "Exits: "+exits+"."), "\n")
-}
-func View(w *world.World, s *State, id string) *protocol.GameView {
-	p := s.Player(id)
-	if p == nil {
-		return nil
-	}
-	self := protocol.PlayerView{ID: p.ID, Name: p.Name, Seat: p.Seat, Room: p.Room, Connected: p.Connected}
-	v := &protocol.GameView{Code: s.Code, Phase: s.Phase, Host: s.Host, ElapsedMS: s.ElapsedMS, Paused: s.Paused, Self: self, Players: []protocol.PlayerView{}, Room: protocol.RoomView{ID: p.Room, Description: Describe(w, s, p.Room)}, Items: []protocol.ItemView{}, Inventory: []protocol.ItemView{}}
-	for _, other := range s.Players {
-		pv := protocol.PlayerView{ID: other.ID, Name: other.Name, Seat: other.Seat, Connected: other.Connected}
-		if other.Room == p.Room {
-			pv.Room = other.Room
-		}
-		v.Players = append(v.Players, pv)
-	}
-	for _, id := range world.Keys(w.Items) {
-		item := protocol.ItemView{ID: id, Name: w.Items[id].Name}
-		if s.Locations[id] == p.Room {
-			v.Items = append(v.Items, item)
-		}
-		if s.Locations[id] == "player:"+p.ID {
-			v.Inventory = append(v.Inventory, item)
-		}
-	}
-	return v
-}
-func SpeechRecipients(w *world.World, s *State, p *Player, shout bool) []string {
-	rooms := map[string]bool{p.Room: true}
-	if shout {
-		for _, e := range Exits(w, s, p.Room) {
-			if e.Sound {
-				rooms[e.To] = true
-			}
-		}
-	}
-	ids := []string{}
-	for _, other := range s.Players {
-		if rooms[other.Room] {
-			ids = append(ids, other.ID)
-		}
-	}
-	return ids
 }
