@@ -152,3 +152,21 @@ func test_only_a_zone_with_floors_lists_them():
 		fake.send_intent(2, c)
 	assert_eq(last_map().zone.id, "mirror")
 	assert_false(last_map().zone.has("floors"))
+
+
+func test_the_car_is_one_room_with_no_exits_until_start():
+	fake.in_car = true
+	fake.latency_ms = 0
+	fake.start()
+	var map: Dictionary = got.filter(func(m): return m.get("type") == "map")[-1]
+	assert_eq(map.nodes.keys(), ["car"])
+	assert_eq(map.edges, [])
+	assert_eq(got.filter(func(m): return m.get("type") == "room")[-1].exits, [])
+	fake.send_intent(1, "north")
+	fake.tick(0.1)
+	assert_eq(got[-1].kind, "error")
+	fake.send_intent(2, "start")
+	fake.tick(0.1)
+	assert_false(fake.in_car)
+	assert_eq(rooms()[-1], "Foyer")
+	assert_eq(got.filter(func(m): return m.get("type") == "map")[-1].here, "foyer")

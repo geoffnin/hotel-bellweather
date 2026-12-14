@@ -97,3 +97,13 @@ func test_submit_keeps_highlight_runs():
 	var echo: Dictionary = router.messages("command")[0]
 	assert_eq(echo.runs[0], {"text": "> ", "style": "prompt"})
 	assert_eq(StyleResolver.plain(echo), "> talk Maya")
+
+
+func test_a_bare_reply_resolves_its_echo_without_a_line():
+	var src := StubSource.new()
+	router.attach(src)
+	var id: int = router.submit("north")
+	router.receive({"re": id})
+	assert_eq(router.messages("command").size(), 1, "only the echo")
+	assert_false(router.messages("command")[0].pending)
+	src.free()

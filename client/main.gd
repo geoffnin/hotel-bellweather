@@ -93,13 +93,27 @@ func _ready() -> void:
 	_apply_settings()
 	input.grab_focus()
 	if autostart:
-		var fake := FakeServer.new()
-		fake.name = "FakeServer"
-		use_source(fake)
+		use_source(source_from_flags(LaunchOptions.from_os()))
 	print("Hotel Bellweather client ready")
 
 
-## Swaps the message source. A WebSocket source can be plugged in here.
+## The source the launch flags ask for: a real server (--server=HOST) or
+## the built-in FakeServer (the default, or --server=fake).
+static func source_from_flags(o: LaunchOptions) -> MessageSource:
+	var src: MessageSource
+	if o.is_fake():
+		src = FakeServer.new()
+		src.name = "FakeServer"
+		src.in_car = true
+	else:
+		src = NetServer.new(o.url, o.name, o.join)
+		src.name = "NetServer"
+	for a in o.unknown:
+		push_warning("unknown flag %s (try --server=HOST, --name=NAME, --join=CODE)" % a)
+	return src
+
+
+## Swaps the message source.
 func use_source(src: MessageSource) -> void:
 	if not is_node_ready():
 		await ready
@@ -109,9 +123,11 @@ func use_source(src: MessageSource) -> void:
 	MapView.set_server_icons({})
 	map_view.queue_redraw()
 	source = src
+	source.status_changed.connect(_update_status)
 	if source.get_parent() == null:
 		add_child(source)
 	StreamRouter.attach(source)
+	_update_status()
 	source.start()
 
 
@@ -183,6 +199,8 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 			KEY_F4:
+				if not source is FakeServer:
+					return  # restyle is a fake-server demo
 				StreamRouter.submit("restyle", PromptTokenizer.tokenize("restyle", vocab))
 				get_viewport().set_input_as_handled()
 				return
@@ -335,14 +353,14 @@ func _build_theme() -> Theme:
 func _update_status() -> void:
 	var on := func(b: bool) -> String: return "on" if b else "off"
 	var parts := [
-		"FAKE SERVER",
+		source.status() if source else "",
 		"F2 effects %s" % on.call(Settings.effects_enabled),
 		"F3 screen %s" % on.call(Settings.screen_shader),
-		"F4 restyle",
+		"F4 restyle" if source is FakeServer else "",
 		"Ctrl± size %d" % Settings.text_size,
 		"/help",
 	]
-	status_bar.text = "[color=#%s]%s[/color]" % [DefaultStyle.FRAME.lightened(0.15).to_html(false), "  ·  ".join(parts)]
+	status_bar.text = "[color=#%s]%s[/color]" % [DefaultStyle.FRAME.lightened(0.15).to_html(false), "  ·  ".join(parts.filter(func(p): return p != ""))]
 
 
 func _layout() -> void:
