@@ -111,3 +111,99 @@ func TestWriteLeavesV1WorldOnFailure(t *testing.T) {
 		t.Fatalf("second run: %v", err)
 	}
 }
+
+func v1Copy(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("testdata/v1-observatory")); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func editFile(t *testing.T, path string, edit func(string) string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := edit(string(data))
+	if changed == string(data) {
+		t.Fatalf("edit changed nothing in %s", path)
+	}
+	if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSharedDialogueConvertsOnce(t *testing.T) {
+	dir := v1Copy(t)
+	editFile(t, filepath.Join(dir, "observatory.textproto"), func(s string) string {
+		return strings.Replace(s, `dialogue: "dialogue/keeper.textproto"`, `dialogue: "dialogue/attendant.textproto"`, 1)
+	})
+	files, _, err := V1ToV2(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, f := range files {
+		if seen[f.Path] {
+			t.Fatalf("%s converted twice", f.Path)
+		}
+		seen[f.Path] = true
+	}
+	if err := Write(dir, files); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPathsStayInsideTheWorld(t *testing.T) {
+	dir := v1Copy(t)
+	editFile(t, filepath.Join(dir, "world.textproto"), func(s string) string {
+		return strings.Replace(s, `hotel: "observatory.textproto"`, `hotel: "../observatory.textproto"`, 1)
+	})
+	if _, _, err := V1ToV2(dir); err == nil || !strings.Contains(err.Error(), "relative paths within the world") {
+		t.Fatalf("parent path: %v", err)
+	}
+
+	dir = v1Copy(t)
+	outside := filepath.Join(t.TempDir(), "keeper.textproto")
+	if err := os.Rename(filepath.Join(dir, "dialogue", "keeper.textproto"), outside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "dialogue", "keeper.textproto")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := V1ToV2(dir); err == nil || !strings.Contains(err.Error(), "escapes the world directory") {
+		t.Fatalf("symlink: %v", err)
+	}
+}
+
+func TestStagingRefusesExistingFiles(t *testing.T) {
+	dir := v1Copy(t)
+	files, _, err := V1ToV2(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(t.TempDir(), "victim")
+	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, filepath.Join(dir, "car.textproto.v2-tmp")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(dir, files); err == nil {
+		t.Fatal("expected staging to refuse the existing symlink")
+	}
+	if data, _ := os.ReadFile(victim); string(data) != "keep" {
+		t.Fatal("staging wrote through a symlink")
+	}
+}
+
+func TestZoneIDsFromOddFileNames(t *testing.T) {
+	for in, want := range map[string]string{"Main Hotel": "main-hotel", "2nd_floor": "zone-2nd_floor", "car": "car", "--": "zone"} {
+		if got := identifierFrom(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

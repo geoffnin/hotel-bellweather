@@ -36,6 +36,9 @@ type File struct {
 // so.
 func V1ToV2(dir string) (files []File, notes []string, err error) {
 	read := func(file string, into proto.Message) error {
+		if err := confined(dir, file); err != nil {
+			return err
+		}
 		data, err := os.ReadFile(filepath.Join(dir, file))
 		if err != nil {
 			return err
@@ -122,7 +125,7 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 	for i, a := range areas {
 		file := areaFiles[i]
 		base := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
-		zoneID := base
+		zoneID := identifierFrom(base)
 		if taken[zoneID] {
 			zoneID += "-zone"
 		}
@@ -214,13 +217,18 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 
 	// Dialogue and dialogue test files keep their shape; only the package
 	// version in their header changes.
+	converted := map[string]bool{}
 	for _, a := range areas {
 		for _, n := range a.GetNpcs() {
-			f, err := convertFile(dir, n.GetDialogue(), &v1.Dialogue{}, &v2.Dialogue{})
-			if err != nil {
-				return nil, nil, err
+			// Two NPCs may share one dialogue file; convert it once.
+			if path := filepath.Clean(n.GetDialogue()); !converted[path] {
+				converted[path] = true
+				f, err := convertFile(dir, n.GetDialogue(), &v1.Dialogue{}, &v2.Dialogue{})
+				if err != nil {
+					return nil, nil, err
+				}
+				files = append(files, f)
 			}
-			files = append(files, f)
 			tests := filepath.Join("tests", n.GetId()+".textproto")
 			if _, err := os.Stat(filepath.Join(dir, tests)); err == nil {
 				f, err := convertFile(dir, tests, &v1.DialogueTests{}, &v2.DialogueTests{})
@@ -236,6 +244,27 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 	return files, notes, nil
 }
 
+// confined checks that a world file stays inside the world directory, after
+// resolving symlinks, so the converter never reads or rewrites anything else.
+func confined(dir, file string) error {
+	if !filepath.IsLocal(file) {
+		return fmt.Errorf("%s: world files must be relative paths within the world", file)
+	}
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	path, err := filepath.EvalSymlinks(filepath.Join(dir, file))
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return fmt.Errorf("%s: world file escapes the world directory", file)
+	}
+	return nil
+}
+
 // Write replaces a world directory's files with converted ones. It writes
 // every file beside its target first and only then renames them into place,
 // so a failed write leaves the original v1 world untouched.
@@ -247,17 +276,37 @@ func Write(dir string, files []File) error {
 		}
 	}
 	for _, f := range files {
+		if !filepath.IsLocal(f.Path) {
+			cleanup()
+			return fmt.Errorf("%s: not a path within the world; nothing was changed", f.Path)
+		}
 		path := filepath.Join(dir, f.Path)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			cleanup()
 			return err
 		}
+		if _, err := os.Stat(path); err == nil {
+			if err := confined(dir, f.Path); err != nil {
+				cleanup()
+				return fmt.Errorf("nothing was changed: %w", err)
+			}
+		}
+		// O_EXCL refuses an existing file or symlink at the staging path.
 		tmp := path + ".v2-tmp"
-		if err := os.WriteFile(tmp, f.Data, fs.FileMode(0o644)); err != nil {
+		out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fs.FileMode(0o644))
+		if err != nil {
 			cleanup()
 			return fmt.Errorf("nothing was changed: %w", err)
 		}
 		staged = append(staged, tmp)
+		_, err = out.Write(f.Data)
+		if closeErr := out.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			cleanup()
+			return fmt.Errorf("nothing was changed: %w", err)
+		}
 	}
 	for i, f := range files {
 		if err := os.Rename(staged[i], filepath.Join(dir, f.Path)); err != nil {
@@ -269,6 +318,9 @@ func Write(dir string, files []File) error {
 }
 
 func convertFile(dir, file string, from, to proto.Message) (File, error) {
+	if err := confined(dir, file); err != nil {
+		return File{}, err
+	}
 	data, err := os.ReadFile(filepath.Join(dir, file))
 	if err != nil {
 		return File{}, err
@@ -308,6 +360,27 @@ func convertText(t *v1.Text) *v2.Text {
 		panic(err) // Text has the same fields in both versions.
 	}
 	return &out
+}
+
+// identifierFrom turns a file name into a valid entity id: lowercase, with
+// runs of other characters replaced by a dash, starting with a letter.
+func identifierFrom(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(s) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' {
+			b.WriteRune(r)
+			dash = false
+		} else if !dash && b.Len() > 0 {
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	id := strings.TrimRight(b.String(), "-")
+	if id == "" || id[0] < 'a' || id[0] > 'z' {
+		id = "zone-" + id
+	}
+	return strings.TrimRight(id, "-")
 }
 
 func title(s string) string {

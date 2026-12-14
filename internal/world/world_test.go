@@ -269,3 +269,12 @@ func TestOffstageThingsLoad(t *testing.T) {
 		t.Fatalf("coin should start offstage, got %q", w.Items["coin"].Room)
 	}
 }
+
+func TestClocksStayPut(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", "observatory.textproto", func(s string) string {
+		return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  clock: {\n    near: { value: \"tick\" }\n    far: { value: \"tock\" }\n  }", 1)
+	})
+	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "can't be portable or offstage") {
+		t.Fatalf("got %v", err)
+	}
+}

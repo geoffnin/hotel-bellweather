@@ -207,6 +207,9 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			w.NPCs[id] = NPC{Name: text(e.GetName()), Room: e.GetLocation().GetIn(), Dialogue: e.GetSpeech().GetDialogue()}
 		}
 		if e.GetClock() != nil {
+			if e.GetPortable() != nil || (l.kind != kindRoom && e.GetLocation() == nil) {
+				return nil, fmt.Errorf("%s: a clock must stay in one room for now, so it can't be portable or offstage", where)
+			}
 			clocks = append(clocks, id)
 			room := id
 			if l.kind != kindRoom {
