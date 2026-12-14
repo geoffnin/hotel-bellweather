@@ -13,7 +13,8 @@ const workspaces: [string, string][] = [["Layout", "tree"], ["Map", "map"], ["Lo
 interface Toast {
   text: string;
   error?: boolean;
-  undo?: boolean;
+  /** A delete whose Undo the toast offers. */
+  step?: Step;
 }
 
 export function App() {
@@ -24,17 +25,7 @@ export function App() {
   const [history, setHistory] = useState<History>(empty);
   const [toast, setToast] = useState<Toast>();
   const [creating, setCreating] = useState(false);
-  const busy = useRef(false);
 
-  useEffect(() => {
-    Promise.all([api.schema(), api.state()])
-      .then(([sc, st]) => {
-        setSchema(sc);
-        setState(st);
-        setSelected(st.entities.find((e) => e.kind === "room")?.id ?? st.entities[0]?.id ?? "");
-      })
-      .catch((e) => setToast({ text: `Can't reach the editor server: ${e.message}`, error: true }));
-  }, []);
 
   useEffect(() => {
     if (!toast || toast.error) return;
@@ -42,99 +33,173 @@ export function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  /** Runs one API call at a time and keeps the newest state. */
-  const run = useCallback(async <T,>(f: () => Promise<T>, apply: (r: T) => State): Promise<T | undefined> => {
-    if (busy.current) return undefined;
-    busy.current = true;
-    try {
-      const r = await f();
-      setState(apply(r));
-      return r;
-    } catch (e) {
-      if (e instanceof ApiError && e.state) setState(e.state);
-      setToast({ text: (e as Error).message, error: true });
-      return undefined;
-    } finally {
-      busy.current = false;
-    }
-  }, []);
+  // Refs mirror the newest state and history so queued operations work on
+  // what the server last accepted, not on what a render captured.
+  const stateRef = useRef<State>(undefined);
+  const historyRef = useRef<History>(empty);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const [pending, setPending] = useState(0);
 
-  const apply = useCallback(
-    async (s: Step, direction: "do" | "undo"): Promise<boolean> => {
-      const fwd = direction === "do";
-      let r: unknown;
+  const commitState = useCallback((s: State) => {
+    stateRef.current = s;
+    setState(s);
+  }, []);
+  const commitHistory = useCallback((next: History) => {
+    historyRef.current = next;
+    setHistory(next);
+  }, []);
+  const record = useCallback(
+    (step: Step) => {
+      commitHistory(push(historyRef.current, step));
+      // A new step means a delete toast's Undo would no longer undo that delete.
+      setToast((t) => (t?.step && t.step !== step ? undefined : t));
+    },
+    [commitHistory],
+  );
+
+  useEffect(() => {
+    Promise.all([api.schema(), api.state()])
+      .then(([sc, st]) => {
+        setSchema(sc);
+        commitState(st);
+        setSelected(st.entities.find((e) => e.kind === "room")?.id ?? st.entities[0]?.id ?? "");
+      })
+      .catch((e) => setToast({ text: `Can't reach the editor server: ${e.message}`, error: true }));
+  }, [commitState]);
+
+  /** Queues an operation: they run one at a time, in order, so no edit is
+   * dropped or applied to a stale copy of an entity. */
+  const enqueue = useCallback(
+    <T,>(op: () => Promise<T>): Promise<T | undefined> => {
+      setPending((n) => n + 1);
+      const p = queue.current.then(async () => {
+        try {
+          return await op();
+        } catch (e) {
+          if (e instanceof ApiError && e.state) commitState(e.state);
+          setToast({ text: (e as Error).message, error: true });
+          return undefined;
+        } finally {
+          setPending((n) => n - 1);
+        }
+      });
+      queue.current = p;
+      return p;
+    },
+    [commitState],
+  );
+
+  /** Applies a history step forward or backward. Throws on failure. */
+  const applyStep = useCallback(
+    async (s: Step, fwd: boolean) => {
       switch (s.type) {
         case "update":
-          r = await run(() => api.update(fwd ? s.after : s.before), (x) => x);
+          commitState(await api.update(fwd ? s.after : s.before));
           break;
         case "create":
-          r = fwd ? await run(() => api.create(s.req), (x) => x) : await run(() => api.remove(s.id), (x) => x.state);
+          commitState(fwd ? await api.create(s.req) : (await api.remove(s.id)).state);
           break;
         case "delete":
           if (fwd) {
-            const res = await run(() => api.remove(s.id), (x) => x.state);
-            if (res) s.removed = res.removed;
-            r = res;
-          } else r = await run(() => api.restore(s.removed), (x) => x);
+            const res = await api.remove(s.id);
+            s.removed = res.removed;
+            commitState(res.state);
+          } else commitState(await api.restore(s.removed));
           break;
       }
-      if (r) setSelected(s.type === "create" && !fwd ? "" : s.id);
-      return r !== undefined;
+      setSelected(s.type === "create" && !fwd ? "" : s.id);
     },
-    [run],
+    [commitState],
   );
 
   const change = useCallback(
-    async (next: Entity) => {
-      const before = state?.entities.find((e) => e.id === next.id)?.entity;
-      if (!before) return;
-      if (await run(() => api.update(next), (x) => x)) setHistory((h) => push(h, { type: "update", id: next.id, before, after: next }));
-    },
-    [run, state],
+    (id: string, mutate: (e: Entity) => Entity) =>
+      enqueue(async () => {
+        const before = stateRef.current?.entities.find((e) => e.id === id)?.entity;
+        if (!before) return;
+        const after = mutate(before);
+        if (JSON.stringify(after) === JSON.stringify(before)) return;
+        commitState(await api.update(after));
+        record({ type: "update", id, before, after });
+      }),
+    [enqueue, commitState, record],
   );
 
-  const create = async (req: { kind: Kind; id: string; name: string; in: string }) => {
+  const create = (req: { kind: Kind; id: string; name: string; in: string }) => {
     setCreating(false);
-    if (await run(() => api.create(req), (x) => x)) {
-      setHistory((h) => push(h, { type: "create", id: req.id, req }));
+    enqueue(async () => {
+      commitState(await api.create(req));
+      record({ type: "create", id: req.id, req });
       setSelected(req.id);
-    }
+    });
   };
 
-  const remove = useCallback(async () => {
-    if (!selected) return;
-    const res = await run(() => api.remove(selected), (x) => x.state);
-    if (res) {
-      setHistory((h) => push(h, { type: "delete", id: selected, removed: res.removed }));
-      setToast({ text: `Deleted ${selected}.`, undo: true });
+  const remove = useCallback(() => {
+    const id = selected;
+    if (!id) return;
+    enqueue(async () => {
+      const res = await api.remove(id);
+      commitState(res.state);
+      const step: Step = { type: "delete", id, removed: res.removed };
+      record(step);
+      setToast({ text: `Deleted ${id}.`, step });
       setSelected("");
-    }
-  }, [run, selected]);
+    });
+  }, [enqueue, commitState, record, selected]);
 
-  const undo = useCallback(async () => {
-    const s = history.done.at(-1);
-    if (s && (await apply(s, "undo"))) setHistory((h) => ({ done: h.done.slice(0, -1), undone: [...h.undone, s] }));
-  }, [apply, history]);
+  /** Undoes the newest step; with only, only if that step is still newest. */
+  const undo = useCallback(
+    (only?: Step) =>
+      enqueue(async () => {
+        const s = historyRef.current.done.at(-1);
+        if (!s) return;
+        if (only && s !== only) {
+          setToast({ text: "Other changes came after that; use Undo in the toolbar to step back through them." });
+          return;
+        }
+        await applyStep(s, false);
+        const h = historyRef.current;
+        commitHistory({ done: h.done.slice(0, -1), undone: [...h.undone, s] });
+      }),
+    [enqueue, applyStep, commitHistory],
+  );
 
-  const redo = useCallback(async () => {
-    const s = history.undone.at(-1);
-    if (s && (await apply(s, "do"))) setHistory((h) => ({ done: [...h.done, s], undone: h.undone.slice(0, -1) }));
-  }, [apply, history]);
+  const redo = useCallback(
+    () =>
+      enqueue(async () => {
+        const s = historyRef.current.undone.at(-1);
+        if (!s) return;
+        await applyStep(s, true);
+        const h = historyRef.current;
+        commitHistory({ done: [...h.done, s], undone: h.undone.slice(0, -1) });
+      }),
+    [enqueue, applyStep, commitHistory],
+  );
+
+  const save = useCallback(() => {
+    // Leaving the focused field commits its draft first; the queue keeps
+    // that edit ahead of the save.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    enqueue(async () => {
+      const files = stateRef.current?.files.filter((f) => f.dirty).map((f) => f.path) ?? [];
+      commitState(await api.save());
+      setToast({ text: files.length ? `Saved ${files.join(", ")}.` : "Nothing new to save." });
+    });
+  }, [enqueue, commitState]);
+
+  const revert = () =>
+    enqueue(async () => {
+      commitState(await api.revert());
+      commitHistory(empty);
+      setToast({ text: "Reloaded the world from disk. Unsaved edits were dropped." });
+    });
 
   const dirty = state?.files.filter((f) => f.dirty) ?? [];
-  const save = useCallback(async () => {
-    if (await run(() => api.save(), (x) => x)) setToast({ text: `Saved ${dirty.map((f) => f.path).join(", ") || "nothing new"}.` });
-  }, [run, dirty]);
-
-  const revert = async () => {
-    if (await run(() => api.revert(), (x) => x)) {
-      setHistory(empty);
-      setToast({ text: "Reloaded the world from disk. Unsaved edits were dropped." });
-    }
-  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The new-entity dialog handles its own keys.
+      if (creating) return;
       const typing = e.target instanceof HTMLElement && e.target.closest("input,textarea,select");
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === "s") {
@@ -158,7 +223,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [save, undo, redo, remove]);
+  }, [save, undo, redo, remove, creating]);
 
   useEffect(() => {
     if (!dirty.length) return;
@@ -189,7 +254,7 @@ export function App() {
           ))}
         </nav>
         <div className="grow" />
-        <button className="iconbtn" disabled={!history.done.length} onClick={undo} title={history.done.length ? `Undo ${describe(history.done.at(-1)!)} (Ctrl+Z)` : "Nothing to undo"}><Icon name="undo" /></button>
+        <button className="iconbtn" disabled={!history.done.length} onClick={() => undo()} title={history.done.length ? `Undo ${describe(history.done.at(-1)!)} (Ctrl+Z)` : "Nothing to undo"}><Icon name="undo" /></button>
         <button className="iconbtn" disabled={!history.undone.length} onClick={redo} title={history.undone.length ? `Redo ${describe(history.undone.at(-1)!)} (Ctrl+Shift+Z)` : "Nothing to redo"}><Icon name="redo" /></button>
         <button className="btn" onClick={revert} title="Drop unsaved edits and read the files again"><Icon name="reload" />Revert</button>
         <button className="btn pri" disabled={!dirty.length || !!state?.problem} onClick={save} title={state?.problem ? "Fix the load error first" : dirty.length ? "Save (Ctrl+S)" : "No unsaved changes"}><Icon name="save" />Save{dirty.length ? ` (${dirty.length})` : ""}</button>
@@ -201,7 +266,7 @@ export function App() {
         <div className="main" style={{ gridTemplateColumns: "290px 1fr 420px" }}>
           <Outliner state={state} selected={selected} onSelect={setSelected} onNew={() => setCreating(true)} broken={broken} />
           <TextView id={selected} revision={state.revision} />
-          <Inspector row={row} state={state} schema={schema} onChange={change} onDelete={remove} onSelect={setSelected} />
+          <Inspector key={row?.id ?? ""} row={row} state={state} schema={schema} onChange={change} onDelete={remove} onSelect={setSelected} />
         </div>
       ) : (
         <div className="main"><Placeholder view={planned[ws]} /></div>
@@ -218,6 +283,7 @@ export function App() {
           <span className="ok"><Icon name="check" />World loads</span>
         )}
         <span className="grow" />
+        {pending > 0 && <span className="dirty">Working…</span>}
         {state && <span>{state.entities.length} entities · {counts.room ?? 0} rooms · {counts.exit ?? 0} exits · {(counts.item ?? 0) + (counts.npc ?? 0)} things</span>}
         <span className={dirty.length ? "dirty" : ""}>{dirty.length ? `Unsaved: ${dirty.map((f) => f.path).join(", ")}` : "All saved"}</span>
       </div>
@@ -226,7 +292,7 @@ export function App() {
       {toast && (
         <div className={`toast ${toast.error ? "err" : ""}`} role="status">
           <span>{toast.text}</span>
-          {toast.undo && <button onClick={() => { setToast(undefined); undo(); }}>Undo</button>}
+          {toast.step && <button onClick={() => { const step = toast.step; setToast(undefined); undo(step); }}>Undo</button>}
           <button className="iconbtn" onClick={() => setToast(undefined)} title="Dismiss"><Icon name="x" /></button>
         </div>
       )}

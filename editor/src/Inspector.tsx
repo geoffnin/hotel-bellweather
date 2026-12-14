@@ -9,7 +9,7 @@ const dots: Record<string, string> = {
   spawn: "b-loc", portable: "b-port", usable: "b-use", speech: "b-speech", clock: "b-clock",
 };
 
-export function Inspector({ row, state, schema, onChange, onDelete, onSelect }: { row?: EntityRow; state: State; schema: Schema; onChange: (next: Entity) => void; onDelete: () => void; onSelect: (id: string) => void }) {
+export function Inspector({ row, state, schema, onChange, onDelete, onSelect }: { row?: EntityRow; state: State; schema: Schema; onChange: (id: string, mutate: (e: Entity) => Entity) => void; onDelete: () => void; onSelect: (id: string) => void }) {
   const [adding, setAdding] = useState(false);
   if (!row) {
     return (
@@ -20,7 +20,7 @@ export function Inspector({ row, state, schema, onChange, onDelete, onSelect }: 
     );
   }
   const rows = new Map(state.entities.map((r) => [r.id, r]));
-  const ctx: Ctx = { schema, state, set: (path, value) => onChange(setIn(row.entity, path, value)) };
+  const ctx: Ctx = { schema, state, set: (path, value) => onChange(row.id, (e) => setIn(e, path, value)) };
   const extra = addable(row, schema);
   const used = usages(state, schema, row.id);
   const comps = schema.components.filter((c) => row.components.includes(c.name));
@@ -54,7 +54,7 @@ export function Inspector({ row, state, schema, onChange, onDelete, onSelect }: 
                 {extra.map((c) => {
                   const message = schema.components.find((x) => x.name === c)!.message;
                   return (
-                    <button key={c} onClick={() => { setAdding(false); onChange({ ...row.entity, [c]: blank({ name: c, type: "message", message }, schema) } as Entity); }}>
+                    <button key={c} onClick={() => { setAdding(false); onChange(row.id, (e) => ({ ...e, [c]: blank({ name: c, type: "message", message }, schema) }) as Entity); }}>
                       <span className={`dot ${dots[c] ?? ""}`} />{title(c)}
                     </button>
                   );
@@ -74,7 +74,7 @@ export function Inspector({ row, state, schema, onChange, onDelete, onSelect }: 
                   {mark ? (
                     <span title="This component decides the entity's kind"><Icon name="lock" /></span>
                   ) : (
-                    <button className="x" title={`Remove ${c.name}`} onClick={() => { const next = { ...row.entity }; delete next[c.name]; onChange(next); }}><Icon name="x" /></button>
+                    <button className="x" title={`Remove ${c.name}`} onClick={() => onChange(row.id, (e) => { const next = { ...e }; delete next[c.name]; return next; })}><Icon name="x" /></button>
                   )}
                 </span>
               </div>

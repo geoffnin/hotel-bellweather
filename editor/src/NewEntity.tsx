@@ -45,9 +45,9 @@ export function NewEntity({ state, selected, onCreate, onClose }: { state: State
   const submit = () => !problem && onCreate({ kind, id: finalId, name: kind === "exit" ? "" : name.trim(), in: spec.in.length ? place : "" });
   return (
     <div className="modal-bg" onMouseDown={onClose}>
-      <div className="modal" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="New entity">
+      <div className="modal" onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && onClose()} role="dialog" aria-modal="true" aria-label="New entity">
         <h2>New entity</h2>
-        <div className="body" onKeyDown={(e) => e.key === "Enter" && submit()}>
+        <div className="body" onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) submit(); }}>
           <div className="kinds">
             {kinds.map((k) => (
               <button key={k.kind} className={k.kind === kind ? "on" : ""} onClick={() => { setKind(k.kind); if (!places.some((p) => p.id === place)) setPlace(""); }}>

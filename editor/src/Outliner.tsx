@@ -17,6 +17,48 @@ export function Outliner({ state, selected, onSelect, onNew, broken }: { state: 
     return n;
   });
 
+  /** Arrow keys move between rows and open or close them, like a file tree;
+   * Enter or Space selects. */
+  const keys = (e: React.KeyboardEvent<HTMLDivElement>, r: EntityRow, opts: { open?: boolean; hasKids?: boolean }) => {
+    const rows = [...(e.currentTarget.closest(".tree")?.querySelectorAll<HTMLElement>("[role=treeitem]") ?? [])];
+    const at = rows.indexOf(e.currentTarget);
+    // Moving selects too, as in Blender's outliner, so Delete acts on the
+    // row that has focus.
+    const move = (i: number) => {
+      const to = rows[Math.max(0, Math.min(rows.length - 1, i))];
+      to?.focus();
+      if (to?.dataset.id) onSelect(to.dataset.id);
+    };
+    switch (e.key) {
+      case "Enter":
+      case " ":
+        onSelect(r.id);
+        break;
+      case "ArrowDown":
+        move(at + 1);
+        break;
+      case "ArrowUp":
+        move(at - 1);
+        break;
+      case "ArrowRight":
+        if (opts.hasKids && !opts.open) toggle(r.id);
+        else move(at + 1);
+        break;
+      case "ArrowLeft":
+        if (opts.hasKids && opts.open) toggle(r.id);
+        break;
+      case "Home":
+        move(0);
+        break;
+      case "End":
+        move(rows.length - 1);
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+  };
+
   const row = (r: EntityRow, depth: number, opts: { open?: boolean; hasKids?: boolean; extra?: React.ReactNode } = {}) => (
     <div
       key={r.id}
@@ -24,9 +66,15 @@ export function Outliner({ state, selected, onSelect, onNew, broken }: { state: 
       style={{ paddingLeft: 10 + depth * 16 }}
       onClick={() => onSelect(r.id)}
       onDoubleClick={() => opts.hasKids && toggle(r.id)}
+      onKeyDown={(e) => keys(e, r, opts)}
+      role="treeitem"
+      tabIndex={0}
+      aria-selected={r.id === selected}
+      aria-expanded={opts.hasKids ? !!opts.open : undefined}
+      aria-level={depth + 1}
       data-id={r.id}
     >
-      <span className="ch" onClick={(e) => { e.stopPropagation(); if (opts.hasKids) toggle(r.id); }}>
+      <span className="ch" aria-hidden="true" onClick={(e) => { e.stopPropagation(); if (opts.hasKids) toggle(r.id); }}>
         {opts.hasKids ? (opts.open ? "▾" : "▸") : ""}
       </span>
       <Icon name={kindIcon[r.kind]} className={kindClass[r.kind]} />
@@ -75,7 +123,7 @@ export function Outliner({ state, selected, onSelect, onNew, broken }: { state: 
               {tree.unplaced.length > 0 && (
                 <>
                   <div className="row grp"><span className="ch" /><Icon name="warn" className="warn" /><span className="n">Not placed</span><span className="file">{tree.unplaced.length}</span></div>
-                  {tree.unplaced.map((r) => row(r, 1))}
+                  {tree.unplaced.flatMap((n) => node(n, 1))}
                 </>
               )}
             </>

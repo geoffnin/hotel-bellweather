@@ -38,8 +38,9 @@ export interface Outline {
   world: EntityRow[];
   zones: Node[];
   offstage: EntityRow[];
-  /** Entities whose place doesn't exist or that have no valid kind. */
-  unplaced: EntityRow[];
+  /** Entities whose place doesn't exist or that have no valid kind, with
+   * whatever is inside them. */
+  unplaced: Node[];
 }
 
 const order: Record<string, number> = { room: 0, npc: 1, item: 2, exit: 3 };
@@ -48,14 +49,15 @@ export function outline(state: State): Outline {
   const rows = new Map(state.entities.map((r) => [r.id, r]));
   const kids = new Map<string, EntityRow[]>();
   const out: Outline = { world: [], zones: [], offstage: [], unplaced: [] };
+  const unplaced: EntityRow[] = [];
   for (const r of state.entities) {
     if (r.kind === "world") out.world.push(r);
     else if (r.kind === "zone") continue;
-    else if (r.kind === "") out.unplaced.push(r);
+    else if (r.kind === "") unplaced.push(r);
     else {
       const p = parentOf(r);
       if (!p && (r.kind === "item" || r.kind === "npc")) out.offstage.push(r);
-      else if (!rows.has(p)) out.unplaced.push(r);
+      else if (!rows.has(p)) unplaced.push(r);
       else kids.set(p, [...(kids.get(p) ?? []), r]);
     }
   }
@@ -70,6 +72,7 @@ export function outline(state: State): Outline {
             .map((c) => build(c, depth + 1)),
   });
   out.zones = state.entities.filter((r) => r.kind === "zone").map((z) => build(z));
+  out.unplaced = unplaced.map((r) => build(r));
   return out;
 }
 

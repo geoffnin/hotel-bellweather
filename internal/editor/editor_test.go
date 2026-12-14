@@ -315,3 +315,70 @@ func TestEmptyTextIsDropped(t *testing.T) {
 		t.Fatalf("action = %v", got)
 	}
 }
+
+func TestRemovingAListEntryKeepsTheOthersProvenance(t *testing.T) {
+	w := open(t, hotel(t))
+	world := entity(t, w, "world")
+	keep := &worldpb.Provenance{Origin: worldpb.Origin_ORIGIN_AI, Author: "model"}
+	world.Intro.Lines[1].Provenance = keep
+	if err := w.Update("world", world); err != nil {
+		t.Fatal(err)
+	}
+	world = entity(t, w, "world")
+	world.Intro.Lines = world.Intro.Lines[1:]
+	if err := w.Update("world", world); err != nil {
+		t.Fatal(err)
+	}
+	if got := entity(t, w, "world").Intro.Lines[0].GetProvenance(); got.GetOrigin() != worldpb.Origin_ORIGIN_AI {
+		t.Fatalf("moved line provenance = %v", got)
+	}
+}
+
+func TestSaveRefusesCleanFilesChangedOnDisk(t *testing.T) {
+	dir := hotel(t)
+	w := open(t, dir)
+	key := entity(t, w, "key")
+	key.Name.Value = "skeleton key"
+	if err := w.Update("key", key); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "shared", "car.textproto")
+	data, _ := os.ReadFile(file)
+	if err := os.WriteFile(file, append(data, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Save(); err == nil || !strings.Contains(err.Error(), "car.textproto changed on disk") {
+		t.Fatalf("save = %v", err)
+	}
+}
+
+func TestSaveRechecksOtherFiles(t *testing.T) {
+	dir := hotel(t)
+	w := open(t, dir)
+	key := entity(t, w, "key")
+	key.Name.Value = "skeleton key"
+	if err := w.Update("key", key); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "dialogue", "clerk.textproto"), []byte("broken\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Save(); err == nil || !strings.Contains(err.Error(), "doesn't load") {
+		t.Fatalf("save = %v", err)
+	}
+}
+
+func TestOversizedFilesDontLoad(t *testing.T) {
+	w := open(t, hotel(t))
+	key := entity(t, w, "key")
+	key.Description.Text.Value = strings.Repeat("x", maxFile)
+	if err := w.Update("key", key); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(w.problem, "exceeds") {
+		t.Fatalf("problem = %q", w.problem)
+	}
+	if err := w.Save(); err == nil {
+		t.Fatal("saved an oversized file")
+	}
+}

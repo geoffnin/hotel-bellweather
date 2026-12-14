@@ -61,7 +61,14 @@ describe("outline", () => {
   });
   it("keeps offstage things and broken places apart", () => {
     expect(o.offstage.map((r) => r.id)).toEqual(["ghost"]);
-    expect(o.unplaced.map((r) => r.id)).toEqual(["lost"]);
+    expect(o.unplaced.map((n) => n.row.id)).toEqual(["lost"]);
+  });
+  it("keeps what is inside an unplaced room", () => {
+    const noZone = { ...state, entities: state.entities.filter((r) => r.id !== "hotel") };
+    const lost = outline(noZone).unplaced;
+    expect(lost.map((n) => n.row.id)).toEqual(["foyer", "hallway", "lost"]);
+    expect(lost[0].children.map((c) => c.row.id)).toEqual(["foyer-north"]);
+    expect(lost[1].children.map((c) => c.row.id)).toEqual(["key"]);
   });
 });
 

@@ -133,7 +133,11 @@ func (w *Workspace) check() {
 	_, err := world.LoadFrom(func(file string) ([]byte, error) {
 		for _, c := range w.files {
 			if c.path == file {
-				return world.MarshalFile(c.data)
+				data, err := world.MarshalFile(c.data)
+				if err == nil && len(data) > maxFile {
+					err = fmt.Errorf("world file exceeds %d bytes: %s", maxFile, file)
+				}
+				return data, err
 			}
 		}
 		return w.readDisk(file)
@@ -301,6 +305,20 @@ func (w *Workspace) Create(n NewEntity) (*worldpb.Entity, string, error) {
 func (w *Workspace) Save() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	// Every collection must still match what the editor read, clean or not:
+	// a clean one changed on disk is part of the world being saved too.
+	for _, c := range w.files {
+		current, err := w.readDisk(c.path)
+		if err != nil {
+			return err
+		}
+		if sha256.Sum256(current) != c.disk {
+			return fmt.Errorf("%s changed on disk since the editor read it; revert to load it, then redo your edits", c.path)
+		}
+	}
+	// Check again now: other files, such as dialogue, may have changed since
+	// the last edit.
+	w.check()
 	if w.problem != "" {
 		return fmt.Errorf("the world doesn't load, so nothing was saved: %s", w.problem)
 	}
@@ -316,13 +334,6 @@ func (w *Workspace) Save() error {
 		data, err := world.MarshalFile(c.data)
 		if err != nil {
 			return err
-		}
-		current, err := w.readDisk(c.path)
-		if err != nil {
-			return err
-		}
-		if sha256.Sum256(current) != c.disk {
-			return fmt.Errorf("%s changed on disk since the editor read it; revert to load it, then redo your edits", c.path)
 		}
 		out = append(out, pending{c, data})
 	}
@@ -434,6 +445,15 @@ func prune(m protoreflect.Message) {
 	})
 }
 
+func contains(list protoreflect.List, m protoreflect.Message) bool {
+	for i := range list.Len() {
+		if proto.Equal(list.Get(i).Message().Interface(), m.Interface()) {
+			return true
+		}
+	}
+	return false
+}
+
 var textName = (&worldpb.Text{}).ProtoReflect().Descriptor().FullName()
 
 // stamp marks every Text in next whose value differs from the Text at the
@@ -462,11 +482,17 @@ func stamp(prev, next protoreflect.Message, p *worldpb.Provenance) {
 			}
 			list := v.List()
 			for i := range list.Len() {
+				item := list.Get(i).Message()
+				// An entry kept as it was, perhaps at a new position, is not
+				// an edit, whatever now sits at its old index.
+				if old != nil && contains(old, item) {
+					continue
+				}
 				var o protoreflect.Message
 				if old != nil && i < old.Len() {
 					o = old.Get(i).Message()
 				}
-				stamp(o, list.Get(i).Message(), p)
+				stamp(o, item, p)
 			}
 		case !f.IsMap():
 			var o protoreflect.Message

@@ -158,3 +158,4 @@ pre.text{margin:0;padding:14px 16px;font:12px/1.6 "JetBrains Mono","DejaVu Sans 
 .comp .ch .x:hover{color:var(--red)}
 .kinderr{margin:0 14px 10px;padding:8px 10px;border-radius:7px;background:rgba(248,113,113,.1);color:#fca5a5;font-size:12px}
 .f .v>input[type=checkbox]{flex:none;margin-top:6px}
+.tree .row:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
