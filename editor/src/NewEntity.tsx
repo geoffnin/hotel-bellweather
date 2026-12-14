@@ -50,7 +50,7 @@ export function NewEntity({ state, selected, onCreate, onClose }: { state: State
         <div className="body" onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) submit(); }}>
           <div className="kinds">
             {kinds.map((k) => (
-              <button key={k.kind} className={k.kind === kind ? "on" : ""} onClick={() => { setKind(k.kind); if (!places.some((p) => p.id === place)) setPlace(""); }}>
+              <button key={k.kind} className={k.kind === kind ? "on" : ""} onClick={() => { setKind(k.kind); if (!state.entities.some((r) => r.id === place && (k.in as string[]).includes(r.kind))) setPlace(""); }}>
                 <Icon name={kindIcon[k.kind]} />
                 {kindNames[k.kind]}
               </button>
@@ -59,7 +59,7 @@ export function NewEntity({ state, selected, onCreate, onClose }: { state: State
           {kind !== "exit" && (
             <div className="f"><label htmlFor="new-name">Name</label><input id="new-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "room" ? "Boiler room" : kind === "npc" ? "The night porter" : kind === "zone" ? "Basement" : "umbrella"} /></div>
           )}
-          <div className="f"><label htmlFor="new-id">Id</label><input id="new-id" className={`mono ${problem && finalId ? "" : ""}`} value={finalId} onChange={(e) => { setIdTouched(true); setId(e.target.value); }} /></div>
+          <div className="f"><label htmlFor="new-id">Id</label><input id="new-id" autoFocus={kind === "exit"} className={`mono ${problem && finalId ? "" : ""}`} value={finalId} onChange={(e) => { setIdTouched(true); setId(e.target.value); }} /></div>
           {spec.in.length > 0 && (
             <div className="f">
               <label htmlFor="new-in">{spec.inLabel}</label>

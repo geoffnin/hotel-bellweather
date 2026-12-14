@@ -379,8 +379,17 @@ func (w *Workspace) Save() error {
 			// stays one that loads.
 			var lost []string
 			for _, done := range out[:i] {
-				if tmp, err := w.stage(done.c.path, original[done.c.path]); err != nil || w.root.Rename(tmp, done.c.path) != nil {
+				tmp, rerr := w.stage(done.c.path, original[done.c.path])
+				if rerr == nil {
+					if rerr = w.root.Rename(tmp, done.c.path); rerr != nil {
+						_ = w.root.Remove(tmp)
+					}
+				}
+				if rerr != nil {
 					lost = append(lost, done.c.path)
+					// The file still holds this Save's bytes; record them so
+					// the next Save rewrites it instead of calling it changed.
+					done.c.disk = sha256.Sum256(done.data)
 				}
 			}
 			if len(lost) > 0 {

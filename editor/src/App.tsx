@@ -142,6 +142,7 @@ export function App() {
     const id = selected;
     if (!id) return;
     enqueue(async () => {
+      if (!stateRef.current?.entities.some((e) => e.id === id)) return;
       const res = await api.remove(id);
       commitState(res.state);
       const step: Step = { type: "delete", id, removed: res.removed };
@@ -219,7 +220,7 @@ export function App() {
         e.preventDefault();
         redo();
       } else if (e.key === "Delete" || e.key === "Backspace") {
-        remove();
+        if (!e.repeat) remove();
       } else if (e.key.toLowerCase() === "n" && !mod) {
         e.preventDefault();
         setCreating(true);
