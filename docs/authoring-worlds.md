@@ -21,7 +21,8 @@ The engine still treats a few components very differently, so the loader checks 
 | `zone` | nothing else yet | |
 | `exit` | nothing else yet | |
 | `room` | `location` (its zone), `description`, `clock` | `location` |
-| `location`, `description`, `clock`, `portable`, `usable` | each other, and `room` except `portable` and `usable` | |
+| `location`, `description`, `portable`, `usable` | each other | |
+| `clock` | `room`, `location`, `description`, `usable` (a clock stays in one room, so not `portable`) | `location` |
 | `speech` | `location` | |
 
 The engine reads an entity with `world`, `zone`, `room` or `exit` as that, one with `speech` as a character, and any other as an item. The rule list is `rules` in [internal/world/entities.go](../internal/world/entities.go); the loader rejects a combination outside it rather than ignoring part of it.
@@ -31,6 +32,7 @@ The world editor offers templates, such as Room or Item, that start a new entity
 ## Files
 
 - Every entity lives in `world.textproto`, a `Collection` of `entities`. There are no other entity files and no `include`.
+- A v2 world from before this rule, whose `world.textproto` still has `include` lines, now fails to load with a message saying so. To upgrade it, append each included file's `entities: { ... }` blocks to `world.textproto` (order doesn't matter, and ids are already unique across files), delete the `include` lines and the included files, then run `make check WORLD=<dir>`. A v1 world needs no extra step: `world-migrate` writes one file.
 - Each character's dialogue lives in its own file (`Dialogue`), such as `dialogue/clerk.textproto`, named by its `speech` component.
 
 ## The world entity

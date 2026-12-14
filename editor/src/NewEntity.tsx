@@ -5,6 +5,9 @@ import { ID, label, refOptions, slug } from "./model";
 
 /** Picks a template and place from what is selected: inside a zone a room,
  * inside a room an item, beside an exit another exit from the same room. */
+/** Example names shown in the Name box, by template. */
+const examples: Record<string, string | undefined> = { room: "Boiler room", npc: "The night porter", zone: "Basement" };
+
 export function defaults(selected: EntityRow | undefined, templates: Template[]): { template: string; in: string } {
   const can = (name: string) => templates.some((t) => t.name === name && t.create);
   const first = templates.find((t) => t.create)?.name ?? "";
@@ -50,7 +53,7 @@ export function NewEntity({ state, schema, selected, onCreate, onClose }: { stat
           </div>
           <p className="muted" style={{ margin: 0 }}>{spec.hint} A template is only a starting set of components; add or remove any later.</p>
           {named && (
-            <div className="f"><label htmlFor="new-name">Name</label><input id="new-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={{ room: "Boiler room", npc: "The night porter", zone: "Basement" }[spec.name] ?? "umbrella"} /></div>
+            <div className="f"><label htmlFor="new-name">Name</label><input id="new-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={examples[spec.name] ?? "umbrella"} /></div>
           )}
           <div className="f"><label htmlFor="new-id">Id</label><input id="new-id" autoFocus={!named} className="mono" value={finalId} onChange={(e) => { setIdTouched(true); setId(e.target.value); }} /></div>
           {spec.in && (

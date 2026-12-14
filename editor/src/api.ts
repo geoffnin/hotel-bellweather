@@ -101,8 +101,10 @@ export const api = {
   /** Puts back exact earlier versions (undo, redo): no provenance stamp. */
   restoreVersions: (es: Entity[]) => call<State>("PUT", "/api/entities", { entities: es, restore: true }),
   create: (req: NewEntityRequest) => call<State>("POST", "/api/entities", req),
-  restore: (r: Removed) => call<State>("POST", "/api/entities", { restore: r }),
-  remove: (id: string) => call<{ state: State; removed: Removed }>("DELETE", `/api/entities/${encodeURIComponent(id)}`),
+  /** Puts deleted entities back, all or none, in the order given. */
+  restore: (rs: Removed[]) => call<State>("POST", "/api/entities", { restore: rs }),
+  /** Deletes entities, all or none; removed is in the order they came out. */
+  remove: (ids: string[]) => call<{ state: State; removed: Removed[] }>("POST", "/api/entities/delete", { ids }),
   text: (ids: string[]) => call<string>("GET", `/api/text?${ids.map((id) => `id=${encodeURIComponent(id)}`).join("&")}`),
   save: () => call<State>("POST", "/api/save"),
   revert: () => call<State>("POST", "/api/revert"),

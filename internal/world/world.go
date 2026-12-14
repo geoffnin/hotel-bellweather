@@ -13,9 +13,15 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
 
 	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
@@ -226,8 +232,10 @@ func decodeWorldFile(file string, data []byte, into proto.Message) error {
 	}
 	// prototext skips reserved field names without a word, so an old world
 	// that still includes other files would load with entities missing.
-	if _, ok := into.(*worldpb.Collection); ok && oldInclude.Match(data) {
-		return fmt.Errorf("%s: include is no longer supported; a world keeps every entity in %s", file, manifestFile)
+	if _, ok := into.(*worldpb.Collection); ok {
+		if err := rejectInclude(data); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
 	}
 	if err := prototext.Unmarshal(data, into); err != nil {
 		return fmt.Errorf("%s: %w", file, err)
@@ -235,7 +243,59 @@ func decodeWorldFile(file string, data []byte, into proto.Message) error {
 	return nil
 }
 
-var oldInclude = regexp.MustCompile(`(?m)^\s*include\s*:`)
+// oldCollection is Collection as it was before include was reserved, so
+// the text parser itself can say whether a file sets it, whatever the
+// layout, and ignore the word in comments and strings.
+var oldCollection = sync.OnceValues(func() (protoreflect.MessageDescriptor, error) {
+	field := func(name string, n int32, typ descriptorpb.FieldDescriptorProto_Type, msg string) *descriptorpb.FieldDescriptorProto {
+		f := &descriptorpb.FieldDescriptorProto{
+			Name:     proto.String(name),
+			JsonName: proto.String(name),
+			Number:   proto.Int32(n),
+			Label:    descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(),
+			Type:     typ.Enum(),
+		}
+		if msg != "" {
+			f.TypeName = proto.String(msg)
+		}
+		return f
+	}
+	v2 := worldpb.File_bellweather_world_v2_world_proto
+	fd := &descriptorpb.FileDescriptorProto{
+		Name:       proto.String("bellweather/world/v2/old_collection.proto"),
+		Package:    proto.String("bellweather.world.v2.old"),
+		Syntax:     proto.String("proto3"),
+		Dependency: []string{v2.Path()},
+		MessageType: []*descriptorpb.DescriptorProto{{
+			Name: proto.String("Collection"),
+			Field: []*descriptorpb.FieldDescriptorProto{
+				field("include", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING, ""),
+				field("entities", 2, descriptorpb.FieldDescriptorProto_TYPE_MESSAGE, ".bellweather.world.v2.Entity"),
+			},
+		}},
+	}
+	f, err := protodesc.NewFile(fd, protoregistry.GlobalFiles)
+	if err != nil {
+		return nil, err
+	}
+	return f.Messages().ByName("Collection"), nil
+})
+
+func rejectInclude(data []byte) error {
+	md, err := oldCollection()
+	if err != nil {
+		return err
+	}
+	m := dynamicpb.NewMessage(md)
+	// A file that doesn't parse here fails the real parse with a better error.
+	if prototext.Unmarshal(data, m) != nil {
+		return nil
+	}
+	if m.Has(md.Fields().ByName("include")) {
+		return fmt.Errorf("include is no longer supported; a world keeps every entity in %s (move the included files' entities into it)", manifestFile)
+	}
+	return nil
+}
 
 func text(t *worldpb.Text) string { return t.GetValue() }
 

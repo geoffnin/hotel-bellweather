@@ -3,10 +3,12 @@ package editor
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -193,15 +195,25 @@ func TestCreateDeleteAndRestore(t *testing.T) {
 	if _, err := w.Delete("lounge-up"); err != nil {
 		t.Fatal(err)
 	}
-	r, err := w.Delete("key")
+	before := slices.Clone(w.table.Entities)
+	// A batch with a missing id removes nothing.
+	if _, err := w.Delete("key", "nobody"); !errors.Is(err, ErrNotFound) || w.find("key") < 0 {
+		t.Fatalf("partial delete: %v", err)
+	}
+	rs, err := w.Delete("key", "clerk", "bell")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Insert(r.Index, r.Entity); err != nil {
+	// A batch that clashes with an existing id puts nothing back.
+	if err := w.Insert(Removed{Index: 0, Entity: rs[0].Entity}, Removed{Index: 0, Entity: &worldpb.Entity{Id: "foyer"}}); err == nil || w.find("key") >= 0 {
+		t.Fatalf("partial restore: %v", err)
+	}
+	slices.Reverse(rs)
+	if err := w.Insert(rs...); err != nil {
 		t.Fatal(err)
 	}
-	if i := w.find("key"); i != r.Index || w.problem != "" {
-		t.Fatalf("restored key at %d, problem %q", i, w.problem)
+	if !slices.EqualFunc(before, w.table.Entities, func(a, b *worldpb.Entity) bool { return a == b }) || w.problem != "" {
+		t.Fatalf("restore changed the order, problem %q", w.problem)
 	}
 	if _, err := w.Create(NewEntity{Template: "world", ID: "second-world"}); err == nil {
 		t.Fatal("created from an icon-only template")
@@ -312,7 +324,7 @@ func TestAPIEditRoundTrip(t *testing.T) {
 	if code != 200 || out["problem"] != "" {
 		t.Fatalf("create: %d %v", code, out["problem"])
 	}
-	code, out = call("DELETE", "/api/entities/key", nil)
+	code, out = call("POST", "/api/entities/delete", map[string]any{"ids": []string{"key"}})
 	if code != 200 || out["removed"] == nil {
 		t.Fatalf("delete: %d %v", code, out)
 	}
@@ -479,5 +491,30 @@ func TestTextShowsSelectedEntities(t *testing.T) {
 	}
 	if !strings.Contains(string(text), `id: "key"`) || !strings.Contains(string(text), `id: "bell"`) || strings.Contains(string(text), `id: "foyer"`) {
 		t.Fatalf("text:\n%s", text)
+	}
+}
+
+func TestDialoguePickerListsEveryDialogueFile(t *testing.T) {
+	dir := hotel(t)
+	clerk, err := os.ReadFile(filepath.Join(dir, "dialogue", "clerk.textproto"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "npcs", "staff"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "npcs", "staff", "porter.textproto"), clerk, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := open(t, dir)
+	// World and dialogue test files are not dialogue, whatever their folder.
+	if got, want := w.dialogues(), []string{"dialogue/clerk.textproto", "npcs/staff/porter.textproto"}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	// The loader accepts the nested file too.
+	clerkRow := entity(t, w, "clerk")
+	clerkRow.Speech.Dialogue = "npcs/staff/porter.textproto"
+	if err := w.Update(clerkRow); err != nil || w.problem != "" {
+		t.Fatalf("update: %v, problem %q", err, w.problem)
 	}
 }

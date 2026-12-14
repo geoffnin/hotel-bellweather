@@ -56,11 +56,12 @@ func Handler(w *Workspace) http.Handler {
 		}
 		respond(rw, w, w.Update(es...))
 	})
+	// POST creates an entity from a template, or with restore puts deleted
+	// entities back (undo), all or none.
 	mux.HandleFunc("POST /api/entities", func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {
 			NewEntity
-			// Restore puts back a deleted entity (undo): its index and body.
-			Restore *struct {
+			Restore []struct {
 				Index  int             `json:"index"`
 				Entity json.RawMessage `json:"entity"`
 			} `json:"restore"`
@@ -70,37 +71,51 @@ func Handler(w *Workspace) http.Handler {
 			return
 		}
 		if req.Restore != nil {
-			e, err := decodeEntity(req.Restore.Entity)
-			if err != nil {
-				fail(rw, http.StatusBadRequest, err)
-				return
+			rs := make([]Removed, len(req.Restore))
+			for i, x := range req.Restore {
+				e, err := decodeEntity(x.Entity)
+				if err != nil {
+					fail(rw, http.StatusBadRequest, err)
+					return
+				}
+				rs[i] = Removed{Index: x.Index, Entity: e}
 			}
-			respond(rw, w, w.Insert(req.Restore.Index, e))
+			respond(rw, w, w.Insert(rs...))
 			return
 		}
 		_, err := w.Create(req.NewEntity)
 		respond(rw, w, err)
 	})
-	mux.HandleFunc("DELETE /api/entities/{id}", func(rw http.ResponseWriter, r *http.Request) {
-		removed, err := w.Delete(r.PathValue("id"))
+	// POST /api/entities/delete removes entities, all or none, and returns
+	// them so they can be put back.
+	mux.HandleFunc("POST /api/entities/delete", func(rw http.ResponseWriter, r *http.Request) {
+		var req struct {
+			IDs []string `json:"ids"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&req); err != nil {
+			fail(rw, http.StatusBadRequest, err)
+			return
+		}
+		removed, err := w.Delete(req.IDs...)
 		if err != nil {
 			respond(rw, w, err)
 			return
 		}
-		entity, err := marshal.Marshal(removed.Entity)
-		if err != nil {
-			fail(rw, http.StatusInternalServerError, err)
-			return
+		out := make([]map[string]any, len(removed))
+		for i, x := range removed {
+			entity, err := marshal.Marshal(x.Entity)
+			if err != nil {
+				fail(rw, http.StatusInternalServerError, err)
+				return
+			}
+			out[i] = map[string]any{"index": x.Index, "entity": json.RawMessage(entity)}
 		}
 		s, err := w.State()
 		if err != nil {
 			fail(rw, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(rw, http.StatusOK, map[string]any{
-			"state":   s,
-			"removed": map[string]any{"index": removed.Index, "entity": json.RawMessage(entity)},
-		})
+		writeJSON(rw, http.StatusOK, map[string]any{"state": s, "removed": out})
 	})
 	// GET /api/text?id=a&id=b shows entities as world.textproto holds them.
 	mux.HandleFunc("GET /api/text", func(rw http.ResponseWriter, r *http.Request) {

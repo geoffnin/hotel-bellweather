@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -178,49 +179,67 @@ func (w *Workspace) replace(es []*worldpb.Entity, edit bool) error {
 	return nil
 }
 
-// Insert adds an entity at an index (clamped; -1 appends).
-func (w *Workspace) Insert(index int, e *worldpb.Entity) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.insert(index, e)
-}
-
-func (w *Workspace) insert(index int, e *worldpb.Entity) error {
-	if e.GetId() == "" {
-		return fmt.Errorf("an entity needs an id")
-	}
-	if w.find(e.GetId()) >= 0 {
-		return fmt.Errorf("an entity named %s already exists", e.GetId())
-	}
-	if index < 0 || index > len(w.table.Entities) {
-		index = len(w.table.Entities)
-	}
-	w.table.Entities = slices.Insert(w.table.Entities, index, e)
-	w.dirty = true
-	w.check()
-	return nil
-}
-
 // Removed is a deleted entity and where it was, so it can be put back.
 type Removed struct {
 	Index  int
 	Entity *worldpb.Entity
 }
 
-// Delete removes an entity. Anything that refers to it will fail to load
-// until it is pointed elsewhere.
-func (w *Workspace) Delete(id string) (Removed, error) {
+// Insert puts deleted entities back, all or none, in the order given; each
+// index is clamped (-1 appends). To undo a Delete, pass its result reversed.
+func (w *Workspace) Insert(rs ...Removed) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	i := w.find(id)
-	if i < 0 {
-		return Removed{}, ErrNotFound
+	seen := map[string]bool{}
+	for _, r := range rs {
+		id := r.Entity.GetId()
+		switch {
+		case id == "":
+			return fmt.Errorf("an entity needs an id")
+		case seen[id] || w.find(id) >= 0:
+			return fmt.Errorf("an entity named %s already exists", id)
+		}
+		seen[id] = true
 	}
-	r := Removed{Index: i, Entity: w.table.Entities[i]}
-	w.table.Entities = slices.Delete(w.table.Entities, i, i+1)
+	for _, r := range rs {
+		w.insert(r.Index, r.Entity)
+	}
+	return nil
+}
+
+func (w *Workspace) insert(index int, e *worldpb.Entity) {
+	if index < 0 || index > len(w.table.Entities) {
+		index = len(w.table.Entities)
+	}
+	w.table.Entities = slices.Insert(w.table.Entities, index, e)
 	w.dirty = true
 	w.check()
-	return r, nil
+}
+
+// Delete removes entities, all or none. The result lists them in the order
+// they were taken out, each with its index at that moment. Anything that
+// refers to them will fail to load until it is pointed elsewhere.
+func (w *Workspace) Delete(ids ...string) ([]Removed, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if seen[id] || w.find(id) < 0 {
+			return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
+		}
+		seen[id] = true
+	}
+	out := make([]Removed, 0, len(ids))
+	for _, id := range ids {
+		i := w.find(id)
+		out = append(out, Removed{Index: i, Entity: w.table.Entities[i]})
+		w.table.Entities = slices.Delete(w.table.Entities, i, i+1)
+	}
+	if len(ids) > 0 {
+		w.dirty = true
+		w.check()
+	}
+	return out, nil
 }
 
 // NewEntity is a request for a new entity built from a template.
@@ -246,9 +265,13 @@ func (w *Workspace) Create(n NewEntity) (*worldpb.Entity, error) {
 	if n.Name != "" {
 		e.Name = &worldpb.Text{Value: n.Name, Provenance: w.provenance()}
 	}
-	if err := w.insert(-1, e); err != nil {
-		return nil, err
+	switch {
+	case e.GetId() == "":
+		return nil, fmt.Errorf("an entity needs an id")
+	case w.find(e.GetId()) >= 0:
+		return nil, fmt.Errorf("an entity named %s already exists", e.GetId())
 	}
+	w.insert(-1, e)
 	return e, nil
 }
 
@@ -353,25 +376,44 @@ func (w *Workspace) Text(ids ...string) ([]byte, error) {
 	return body, nil
 }
 
-// dialogues lists the dialogue files in the world's dialogue/ folder.
+// dialogues lists every dialogue file in the world: any .textproto whose
+// header names the Dialogue message, which is what the loader accepts for a
+// speech component, wherever it sits.
 func (w *Workspace) dialogues() []string {
-	d, err := w.root.Open("dialogue")
-	if err != nil {
-		return nil
-	}
-	defer d.Close()
-	names, err := d.Readdirnames(-1)
-	if err != nil {
-		return nil
-	}
+	header := []byte("# proto-message: " + string((&worldpb.Dialogue{}).ProtoReflect().Descriptor().FullName()) + "\n")
 	var out []string
-	for _, n := range names {
-		if strings.HasSuffix(n, ".textproto") {
-			out = append(out, "dialogue/"+n)
+	_ = fs.WalkDir(w.root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return nil // skip what can't be read
+		case d.IsDir():
+			if path != "." && strings.HasPrefix(d.Name(), ".") {
+				return fs.SkipDir
+			}
+		case strings.HasSuffix(path, ".textproto") && d.Type().IsRegular():
+			if data, err := w.readHead(path, len(header)); err == nil && bytes.Equal(data, header) {
+				out = append(out, path)
+			}
 		}
-	}
+		return nil
+	})
 	sort.Strings(out)
 	return out
+}
+
+// readHead reads up to n bytes from the start of a file.
+func (w *Workspace) readHead(path string, n int) ([]byte, error) {
+	f, err := w.root.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	buf := make([]byte, n)
+	k, err := io.ReadFull(f, buf)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil, err
+	}
+	return buf[:k], nil
 }
 
 // provenance marks text the person at the keyboard wrote.

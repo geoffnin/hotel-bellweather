@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, type Entity, type NewEntityRequest, type Removed, type Schema, type State } from "./api";
+import { api, ApiError, type Entity, type NewEntityRequest, type Schema, type State } from "./api";
 import { Batch } from "./Batch";
 import { describe, empty, push, touched, type History, type Step } from "./history";
 import { Icon } from "./icons";
@@ -22,7 +22,9 @@ export function App() {
   const [schema, setSchema] = useState<Schema>();
   const [state, setState] = useState<State>();
   const [selected, setSelectedIds] = useState<string[]>([]);
+  // anchor is where a range starts; cursor is the row the keyboard is on.
   const anchor = useRef("");
+  const cursor = useRef("");
   const [query, setQuery] = useState("");
   const [panel, setPanel] = useState<"inspector" | "text">("inspector");
   const [ws, setWs] = useState("Data");
@@ -104,20 +106,18 @@ export function App() {
           commitState(await api.restoreVersions(fwd ? s.after : s.before));
           break;
         case "create":
-          commitState(fwd ? await api.create(s.req) : (await api.remove(s.id)).state);
+          commitState(fwd ? await api.create(s.req) : (await api.remove([s.id])).state);
           break;
         case "delete":
+          // Both directions are all or none, so a failure leaves the step
+          // where it was and the world as it was.
           if (fwd) {
-            const removed: Removed[] = [];
-            for (const r of s.removed) {
-              const res = await api.remove(r.entity.id);
-              removed.push(res.removed);
-              commitState(res.state);
-            }
-            s.removed = removed;
+            const res = await api.remove(s.removed.map((r) => r.entity.id));
+            s.removed = res.removed;
+            commitState(res.state);
           } else {
             // Put back in reverse order, so each index is right again.
-            for (const r of [...s.removed].reverse()) commitState(await api.restore(r));
+            commitState(await api.restore([...s.removed].reverse()));
           }
           break;
       }
@@ -166,23 +166,14 @@ export function App() {
     const ids = selected;
     if (!ids.length) return;
     enqueue(async () => {
-      const removed: Removed[] = [];
-      try {
-        for (const id of ids) {
-          if (!stateRef.current?.entities.some((e) => e.id === id)) continue;
-          const res = await api.remove(id);
-          removed.push(res.removed);
-          commitState(res.state);
-        }
-      } finally {
-        // Whatever was deleted before a failure is still one undo step.
-        if (removed.length) {
-          const step: Step = { type: "delete", removed };
-          record(step);
-          setToast({ text: `Deleted ${describe(step).replace(/^delete /, "")}.`, step });
-          setSelectedIds([]);
-        }
-      }
+      const live = ids.filter((id) => stateRef.current?.entities.some((e) => e.id === id));
+      if (!live.length) return;
+      const res = await api.remove(live);
+      commitState(res.state);
+      const step: Step = { type: "delete", removed: res.removed };
+      record(step);
+      setToast({ text: `Deleted ${describe(step).replace(/^delete /, "")}.`, step });
+      setSelectedIds([]);
     });
   }, [enqueue, commitState, record, selected]);
 
@@ -257,10 +248,12 @@ export function App() {
         const b = ids.indexOf(id);
         if (a < 0 || b < 0) setSelectedIds([id]);
         else setSelectedIds(ids.slice(Math.min(a, b), Math.max(a, b) + 1));
+        cursor.current = id;
       } else {
         setSelectedIds([id]);
         anchor.current = id;
       }
+      if (how !== "range") cursor.current = id;
     },
     [visible],
   );
@@ -268,7 +261,7 @@ export function App() {
     // A link to an entity the query hides clears the query.
     if (!visible.some((r) => r.id === id)) setQuery("");
     setSelectedIds([id]);
-    anchor.current = id;
+    anchor.current = cursor.current = id;
     setPanel("inspector");
   }, [visible]);
 
@@ -277,11 +270,17 @@ export function App() {
     (delta: number, extend: boolean) => {
       if (!visible.length) return;
       const ids = visible.map((r) => r.id);
-      const last = selected.at(-1);
-      const at = last ? ids.indexOf(last) : -1;
+      // Move from the keyboard cursor, not from whichever row was selected
+      // last, so Shift+Up after Shift+Down shrinks the range again.
+      const from = selected.includes(cursor.current) ? cursor.current : (selected.at(-1) ?? "");
+      const at = ids.indexOf(from);
       const next = ids[Math.max(0, Math.min(ids.length - 1, at < 0 ? 0 : at + delta))];
-      if (extend) setSelectedIds((s) => (s.includes(next) ? s : [...s, next]));
-      else {
+      cursor.current = next;
+      const a = ids.indexOf(anchor.current);
+      if (extend && a >= 0) {
+        const b = ids.indexOf(next);
+        setSelectedIds(ids.slice(Math.min(a, b), Math.max(a, b) + 1));
+      } else {
         setSelectedIds([next]);
         anchor.current = next;
       }
@@ -445,10 +444,10 @@ function TextView({ ids, revision }: { ids: string[]; revision: number }) {
       live = false;
     };
   }, [key, revision]);
-  if (!key) return <div className="empty">Select rows to see them as world.textproto holds them.</div>;
+  if (!key) return <div className="empty">Select rows to see them in text format.</div>;
   return (
     <>
-      <div className="muted" style={{ marginBottom: 8 }}>As saved in world.textproto. Read-only.</div>
+      <div className="muted" style={{ marginBottom: 8 }}>How Save will write these rows to world.textproto, unsaved edits included. Read-only.</div>
       <pre className="text">{text}</pre>
     </>
   );

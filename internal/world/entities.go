@@ -49,8 +49,8 @@ var rules = map[string]Rule{
 	"room":        {With: []string{"location", "description", "clock"}, Requires: []string{"location"}},
 	"location":    {With: []string{"room", "description", "clock", "portable", "usable", "speech"}},
 	"description": {With: []string{"room", "location", "clock", "portable", "usable"}},
-	"clock":       {With: []string{"room", "location", "description", "portable", "usable"}},
-	"portable":    {With: []string{"location", "description", "clock", "usable"}},
+	"clock":       {With: []string{"room", "location", "description", "usable"}, Requires: []string{"location"}},
+	"portable":    {With: []string{"location", "description", "usable"}},
 	"usable":      {With: []string{"location", "description", "clock", "portable"}},
 	"speech":      {With: []string{"location"}},
 }

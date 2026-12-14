@@ -364,7 +364,12 @@ func Write(dir string, files []File) error {
 	}
 	for i, f := range files {
 		s := swap{path: f.Path}
-		if _, err := root.Lstat(f.Path); err == nil {
+		_, err := root.Lstat(f.Path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			// Only a file that is really missing needs no backup.
+			return fail(fmt.Errorf("%s: %w", f.Path, err))
+		}
+		if err == nil {
 			// A hard link keeps the original under a backup name. Unlike a
 			// rename, creating a link never replaces an existing file, so a
 			// backup name already taken is an error rather than a loss.

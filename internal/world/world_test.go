@@ -226,6 +226,12 @@ func TestEntityTableRules(t *testing.T) {
 		{"old include", manifestFile, func(s string) string {
 			return strings.Replace(s, "entities: {", "include: \"other.textproto\"\nentities: {", 1)
 		}, "include is no longer supported"},
+		{"old include after a brace", manifestFile, func(s string) string {
+			return strings.Replace(s, "\n}\nentities: {", "\n} include: \"other.textproto\"\nentities: {", 1)
+		}, "include is no longer supported"},
+		{"old include with a comment before its colon", manifestFile, func(s string) string {
+			return strings.Replace(s, "entities: {", "include # old\n: \"other.textproto\"\nentities: {", 1)
+		}, "include is no longer supported"},
 		{"no world entity", manifestFile, func(s string) string {
 			return strings.Replace(s, "  world: {}\n", "", 1)
 		}, "has intro, which needs world too"},
@@ -236,6 +242,16 @@ func TestEntityTableRules(t *testing.T) {
 				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestIncludeInCommentsAndTextIsFine(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
+		s = strings.Replace(s, "entities: {", "# include: \"other.textproto\"\nentities: {", 1)
+		return strings.Replace(s, `value: "`, `value: "include: this. `, 1)
+	})
+	if _, err := Load(root); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -301,10 +317,15 @@ func TestOffstageThingsLoad(t *testing.T) {
 }
 
 func TestClocksStayPut(t *testing.T) {
+	const clock = "\n  clock: {\n    near: { value: \"tick\" }\n    far: { value: \"tock\" }\n  }"
 	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
-		return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  clock: {\n    near: { value: \"tick\" }\n    far: { value: \"tock\" }\n  }", 1)
+		return strings.Replace(s, `id: "coin"`, `id: "coin"`+clock, 1)
 	})
-	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "can't be portable or offstage") {
-		t.Fatalf("got %v", err)
+	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "entity coin has portable and clock, which can't be combined yet") {
+		t.Fatalf("portable clock: got %v", err)
+	}
+	// An offstage clock is refused by the rules too, so the editor knows.
+	if err := Check([]string{"clock"}); err == nil || !strings.Contains(err.Error(), "needs location") {
+		t.Fatalf("offstage clock: got %v", err)
 	}
 }
