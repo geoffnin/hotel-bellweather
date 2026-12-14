@@ -69,6 +69,7 @@ export function App() {
 
   /** Queues an operation: they run one at a time, in order, so no edit is
    * dropped or applied to a stale copy of an entity. */
+  const failures = useRef(0);
   const enqueue = useCallback(
     <T,>(op: () => Promise<T>): Promise<T | undefined> => {
       setPending((n) => n + 1);
@@ -76,6 +77,7 @@ export function App() {
         try {
           return await op();
         } catch (e) {
+          failures.current++;
           if (e instanceof ApiError && e.state) commitState(e.state);
           setToast({ text: (e as Error).message, error: true });
           return undefined;
@@ -184,8 +186,12 @@ export function App() {
   const save = useCallback(() => {
     // Leaving the focused field commits its draft first; the queue keeps
     // that edit ahead of the save.
+    const mark = failures.current;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     enqueue(async () => {
+      // An edit queued ahead of the save failed (the draft included): don't
+      // save without it, and keep its error showing.
+      if (failures.current !== mark) return;
       const files = stateRef.current?.files.filter((f) => f.dirty).map((f) => f.path) ?? [];
       commitState(await api.save());
       setToast({ text: files.length ? `Saved ${files.join(", ")}.` : "Nothing new to save." });
