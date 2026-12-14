@@ -25,6 +25,8 @@ type template struct {
 	Offstage bool `json:"offstage,omitempty"`
 	// Create is false for templates the editor only uses for icons.
 	Create bool `json:"create"`
+	// Starts lists the components a new entity gets, for the New dialog.
+	Starts []string `json:"starts"`
 	// Hint says what the template is for.
 	Hint  string                                              `json:"hint"`
 	build func(in string, dialogues []string) *worldpb.Entity `json:"-"`

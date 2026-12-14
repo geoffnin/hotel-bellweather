@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, Schema, State } from "./api";
+import { placeFor } from "./NewEntity";
 import { addable, APPEND, blank, common, flatten, hasUnreviewedAI, hierarchy, label, matches, mentioned, parseQuery, placeOf, refOptions, Removal, setIn, slug, summary, usages } from "./model";
 
 const row = (id: string, template: string, entity: Record<string, unknown>): EntityRow => ({
@@ -180,5 +181,17 @@ describe("Removal", () => {
     expect(e.list).toEqual(["c"]);
     // A second removal of the same entry does nothing.
     expect((setIn(e, ["list", 0], new Removal("a")) as typeof e).list).toEqual(["c"]);
+  });
+});
+
+describe("placeFor", () => {
+  const t = (name: string, inRef: string, offstage = false) => ({ name, label: name, icon: "", match: [], in: inRef, create: true, starts: [], hint: "", offstage });
+  it("puts a new entity under the selection, or the nearest place up its chain", () => {
+    const byId = (id: string) => state.entities.find((r) => r.id === id);
+    expect(placeFor(t("item", "room", true), byId("hallway"), state)).toBe("hallway");
+    expect(placeFor(t("item", "room", true), byId("key"), state)).toBe("hallway");
+    expect(placeFor(t("room", "zone"), byId("key"), state)).toBe("hotel");
+    expect(placeFor(t("item", "room", true), byId("world"), state)).toBe("");
+    expect(placeFor(t("room", "zone"), byId("world"), state)).toBe("hotel");
   });
 });

@@ -35,6 +35,8 @@ export interface Template {
   in_label?: string;
   offstage?: boolean;
   create: boolean;
+  /** Components a new entity from it starts with. */
+  starts: string[];
   hint: string;
 }
 

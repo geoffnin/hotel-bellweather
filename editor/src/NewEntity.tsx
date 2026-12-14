@@ -1,76 +1,130 @@
-import { useMemo, useState } from "react";
+// The New entity dialog, after Godot's "Create New Node": search the
+// templates, see what each one starts with, and create. The new entity goes
+// under the selected one when it fits there, gets the template's name, and
+// the hierarchy then offers an inline rename.
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { EntityRow, NewEntityRequest, Schema, State, Template } from "./api";
 import { Icon } from "./icons";
-import { ID, label, refOptions, slug } from "./model";
+import { get, label, refAccepts, refOptions, slug, title } from "./model";
 
-/** Picks a template and place from what is selected: inside a zone a room,
- * inside a room an item, beside an exit another exit from the same room. */
-/** Example names shown in the Name box, by template. */
-const examples: Record<string, string | undefined> = { room: "Boiler room", npc: "The night porter", zone: "Basement" };
+const RECENT = "world-editor.recent-templates";
 
-export function defaults(selected: EntityRow | undefined, templates: Template[]): { template: string; in: string } {
-  const can = (name: string) => templates.some((t) => t.name === name && t.create);
-  const first = templates.find((t) => t.create)?.name ?? "";
-  if (!selected) return { template: can("room") ? "room" : first, in: "" };
-  const c = selected.components;
-  const get = (k: string, f: string) => ((selected.entity[k] as Record<string, string> | undefined)?.[f]) ?? "";
-  if (c.includes("zone") && can("room")) return { template: "room", in: selected.id };
-  if (c.includes("room") && can("item")) return { template: "item", in: selected.id };
-  if (c.includes("exit") && can("exit")) return { template: "exit", in: get("exit", "from") };
-  if (selected.template && can(selected.template)) return { template: selected.template, in: get("location", "in") };
-  return { template: first, in: "" };
+function recent(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+
+/** Where a new entity from this template goes: the selected entity if it
+ * can hold it, else the nearest place up its location chain, else offstage
+ * where allowed, else the first place that fits. "" means no place. */
+export function placeFor(t: Template, selected: EntityRow | undefined, state: State): string {
+  if (!t.in) return "";
+  const accepts = refAccepts(t.in);
+  const byId = new Map(state.entities.map((r) => [r.id, r]));
+  const seen = new Set<string>();
+  for (let cur = selected; cur && !seen.has(cur.id); ) {
+    seen.add(cur.id);
+    if (cur.components.some((c) => accepts.includes(c))) return cur.id;
+    const up = (get(cur.entity, "location", "in") as string) || (get(cur.entity, "exit", "from") as string);
+    cur = up ? byId.get(up) : undefined;
+  }
+  return t.offstage ? "" : (refOptions(state, t.in)[0]?.id ?? "");
 }
 
 export function NewEntity({ state, schema, selected, onCreate, onClose }: { state: State; schema: Schema; selected?: EntityRow; onCreate: (req: NewEntityRequest) => void; onClose: () => void }) {
   const offered = schema.templates.filter((t) => t.create);
-  const start = defaults(selected, schema.templates);
-  const [template, setTemplate] = useState(start.template);
-  const [name, setName] = useState("");
-  const [id, setId] = useState("");
-  const [idTouched, setIdTouched] = useState(false);
-  const spec = offered.find((t) => t.name === template) ?? offered[0];
-  const placesFor = (t: Template) => (t.in ? refOptions(state, t.in) : []);
-  const places = placesFor(spec);
-  const [place, setPlace] = useState(start.in);
+  const [search, setSearch] = useState("");
+  const recents = useMemo(() => recent().map((n) => offered.find((t) => t.name === n)).filter((t): t is Template => !!t), [offered]);
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  // Best first, as in Godot: names that start with the search, then names
+  // that contain it, then templates whose hint or components mention it.
+  const rank = (t: Template) => {
+    const l = t.label.toLowerCase();
+    const q = search.trim().toLowerCase();
+    return !q ? 0 : l.startsWith(q) ? 0 : l.includes(q) ? 1 : 2;
+  };
+  const matches = offered
+    .filter((t) => words.every((w) => [t.label, t.name, t.hint, ...t.starts].some((s) => s.toLowerCase().includes(w))))
+    .sort((a, b) => rank(a) - rank(b));
+  const [pick, setPick] = useState(() => recents[0]?.name ?? (selected?.components.includes("room") ? "item" : selected?.components.includes("zone") ? "room" : offered[0]?.name));
+  const [picked, setPicked] = useState(false);
+  const spec = (search && !picked ? matches[0] : matches.find((t) => t.name === pick)) ?? matches[0];
+  const byId = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
   const taken = useMemo(() => new Set(state.entities.map((e) => e.id)), [state]);
-  const named = spec.name !== "exit";
-  const finalId = idTouched ? id : slug(name || spec.label.toLowerCase(), taken);
-  const placeOk = !spec.in || places.some((p) => p.id === place) || (spec.offstage && place === "");
-  const problem = !ID.test(finalId) ? "Ids use lower-case letters, digits, - and _, and start with a letter." : taken.has(finalId) ? `${finalId} is already taken.` : !placeOk ? "Choose where it goes." : "";
-  const submit = () => !problem && onCreate({ template: spec.name, id: finalId, name: named ? name.trim() : "", in: spec.in ? place : "" });
+  const place = spec ? placeFor(spec, selected, state) : "";
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+  }, [spec]);
+
+  const create = (t: Template | undefined = spec) => {
+    if (!t) return;
+    localStorage.setItem(RECENT, JSON.stringify([t.name, ...recent().filter((n) => n !== t.name)].slice(0, 5)));
+    const where = placeFor(t, selected, state);
+    // Like Godot, a new one is named after its template; rename it next.
+    // Exits take their label from their direction instead.
+    const exit = t.name === "exit";
+    onCreate({ template: t.name, id: slug(exit ? `${where || "new"}-exit` : t.label, taken), name: exit ? "" : t.label, in: where });
+  };
+  const move = (d: number) => {
+    if (!matches.length) return;
+    const i = Math.max(0, matches.findIndex((t) => t.name === spec?.name));
+    setPick(matches[(i + d + matches.length) % matches.length].name);
+    setPicked(true);
+  };
+  const row = (t: Template) => (
+    <button key={t.name} role="option" aria-selected={t.name === spec?.name} className={`trow ${t.name === spec?.name ? "on" : ""}`} onClick={() => { setPick(t.name); setPicked(true); }} onDoubleClick={() => create(t)}>
+      <Icon name={t.icon} />
+      <span className="tl">{t.label}</span>
+    </button>
+  );
+  const where = !spec?.in ? "Nowhere: it isn't placed in anything." : place ? `Under ${label(byId.get(place), byId)} (${place})` : spec.offstage ? "Offstage, until a rule places it" : "Nothing fits yet; choose a place in the inspector.";
+
   return (
     <div className="modal-bg" onMouseDown={onClose}>
-      <div className="modal" onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && onClose()} role="dialog" aria-modal="true" aria-label="New entity">
-        <h2>New entity</h2>
-        <div className="body" onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) submit(); }}>
-          <div className="kinds" role="group" aria-label="Template">
-            {offered.map((t) => (
-              <button key={t.name} className={t.name === spec.name ? "on" : ""} title={t.hint} onClick={() => { setTemplate(t.name); if (!placesFor(t).some((p) => p.id === place)) setPlace(""); }}>
-                <Icon name={t.icon} />
-                {t.label}
-              </button>
-            ))}
+      <div
+        className="modal create"
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose();
+          else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); move(e.key === "ArrowDown" ? 1 : -1); }
+          else if (e.key === "Enter") { e.preventDefault(); create(); }
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Create new entity"
+      >
+        <h2>Create new entity</h2>
+        <div className="cbody">
+          <div className="cside">
+            <div className="sec">Recent</div>
+            {recents.length ? recents.map(row) : <div className="muted pad">Templates you use show up here.</div>}
           </div>
-          <p className="muted" style={{ margin: 0 }}>{spec.hint} A template is only a starting set of components; add or remove any later.</p>
-          {named && (
-            <div className="f"><label htmlFor="new-name">Name</label><input id="new-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={examples[spec.name] ?? "umbrella"} /></div>
-          )}
-          <div className="f"><label htmlFor="new-id">Id</label><input id="new-id" autoFocus={!named} className="mono" value={finalId} onChange={(e) => { setIdTouched(true); setId(e.target.value); }} /></div>
-          {spec.in && (
-            <div className="f">
-              <label htmlFor="new-in">{spec.in_label}</label>
-              <select id="new-in" value={place} onChange={(e) => setPlace(e.target.value)}>
-                <option value="">{spec.offstage ? "Offstage (placed later by a rule)" : "— choose —"}</option>
-                {places.map((p) => <option key={p.id} value={p.id}>{label(p)} · {p.id}</option>)}
-              </select>
+          <div className="cmain">
+            <div className="qbar">
+              <Icon name="search" />
+              <input aria-label="Search templates" autoFocus placeholder="Search: room, portable, talk…" value={search} onChange={(e) => { setSearch(e.target.value); setPicked(false); }} spellCheck={false} />
             </div>
-          )}
-          {spec.name === "exit" && <p className="muted">One exit entity is a two-way passage. Set its direction, target and way back in the inspector.</p>}
-          {problem && <p className="muted" style={{ color: "var(--red)" }}>{problem}</p>}
+            <div className="sec">Templates</div>
+            <div className="clist" role="listbox" aria-label="Templates" ref={list}>
+              {matches.map(row)}
+              {!matches.length && <div className="muted pad">No template matches.</div>}
+            </div>
+          </div>
         </div>
+        {spec && (
+          <div className="cdesc">
+            <div><strong>{spec.label}.</strong> {spec.hint}</div>
+            <div className="muted">Starts with: {spec.starts.length ? spec.starts.map(title).join(", ") : "no components"}. Add or remove any later.</div>
+            <div className="muted">Goes: {where}</div>
+          </div>
+        )}
         <div className="foot">
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn pri" disabled={!!problem} onClick={submit}>Create {spec.label.toLowerCase()}</button>
+          <button className="btn pri" disabled={!spec} onClick={() => create()}>Create</button>
         </div>
       </div>
     </div>

@@ -139,7 +139,12 @@ type Field struct {
 
 // BuildSchema describes worldpb.Entity.
 func BuildSchema() Schema {
-	s := Schema{Rules: map[string]ComponentRule{}, Templates: templates, Messages: map[string]MessageShape{}, Enums: map[string][]string{}}
+	ts := make([]template, len(templates))
+	for i, t := range templates {
+		ts[i] = t
+		ts[i].Starts = append([]string{}, world.Components(t.build("place", nil))...)
+	}
+	s := Schema{Rules: map[string]ComponentRule{}, Templates: ts, Messages: map[string]MessageShape{}, Enums: map[string][]string{}}
 	for name, r := range world.Rules() {
 		s.Rules[name] = ComponentRule{With: nonNil(r.With), Requires: nonNil(r.Requires)}
 	}

@@ -501,6 +501,14 @@ func TestTextShowsSelectedEntities(t *testing.T) {
 	}
 }
 
+func TestTemplatesListStartingComponents(t *testing.T) {
+	for _, tp := range BuildSchema().Templates {
+		if tp.Starts == nil {
+			t.Errorf("%s: starts is nil, which JSON sends as null", tp.Name)
+		}
+	}
+}
+
 func TestDialoguePickerListsEveryDialogueFile(t *testing.T) {
 	dir := hotel(t)
 	clerk, err := os.ReadFile(filepath.Join(dir, "dialogue", "clerk.textproto"))

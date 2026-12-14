@@ -3,19 +3,22 @@
 import { useMemo, useState } from "react";
 import type { Entity, EntityRow, Schema, State } from "./api";
 import { Icon } from "./icons";
-import { flatten, hierarchy, iconOf, label, refAccepts, type TreeNode } from "./model";
+import { flatten, get, hierarchy, iconOf, label, refAccepts, type TreeNode } from "./model";
 import { Queries } from "./Sheet";
 
 type How = "only" | "toggle" | "range";
 const OFFSTAGE = "\u0000offstage";
 
-export function Left(props: { state: State; schema: Schema; query: string; broken: string[]; selected: string[]; onQuery: (q: string) => void; onSelect: (id: string, how: How, order: string[]) => void; onChangeMany: (ids: string[], mutate: (e: Entity) => Entity) => void }) {
+type TreeProps = { state: State; schema: Schema; broken: string[]; selected: string[]; onSelect: (id: string, how: How, order: string[]) => void; onChangeMany: (ids: string[], mutate: (e: Entity) => Entity) => void; renaming: string; onRename: (id: string) => void };
+
+export function Left(props: TreeProps & { query: string; onQuery: (q: string) => void; onNew: () => void }) {
   const [tab, setTab] = useState<"tree" | "queries">("tree");
   return (
     <div className="area queries">
       <div className="tabs left" role="tablist">
         <button role="tab" aria-selected={tab === "tree"} className={tab === "tree" ? "on" : ""} onClick={() => setTab("tree")}><Icon name="tree" />Hierarchy</button>
         <button role="tab" aria-selected={tab === "queries"} className={tab === "queries" ? "on" : ""} onClick={() => setTab("queries")}><Icon name="filter" />Queries</button>
+        <button className="iconbtn r" title="New entity (N), under the selected one" aria-label="New entity" onClick={props.onNew}><Icon name="plus" /></button>
       </div>
       <div className="abody">
         {tab === "tree" ? <Tree {...props} /> : <Queries state={props.state} schema={props.schema} query={props.query} broken={props.broken} onQuery={props.onQuery} />}
@@ -24,7 +27,7 @@ export function Left(props: { state: State; schema: Schema; query: string; broke
   );
 }
 
-function Tree({ state, schema, broken, selected, onSelect, onChangeMany }: { state: State; schema: Schema; broken: string[]; selected: string[]; onSelect: (id: string, how: How, order: string[]) => void; onChangeMany: (ids: string[], mutate: (e: Entity) => Entity) => void }) {
+function Tree({ state, schema, broken, selected, onSelect, onChangeMany, renaming, onRename }: TreeProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [over, setOver] = useState("");
   const tree = useMemo(() => hierarchy(state), [state]);
@@ -95,7 +98,19 @@ function Tree({ state, schema, broken, selected, onSelect, onChangeMany }: { sta
             </button>
           ) : <span className="tw" />}
           <Icon name={iconOf(r, schema)} />
-          <span className="tl">{label(r, byId)}</span>
+          {renaming === r.id ? (
+            <RenameBox
+              value={(get(r.entity, "name", "value") as string) ?? ""}
+              onDone={(v) => {
+                onRename("");
+                if (v !== null && v !== ((get(r.entity, "name", "value") as string) ?? "")) {
+                  onChangeMany([r.id], (en) => { const next = { ...en }; if (v) next.name = { ...(en.name as object), value: v }; else delete next.name; return next; });
+                }
+              }}
+            />
+          ) : (
+            <span className="tl" onDoubleClick={() => !r.components.includes("exit") && onRename(r.id)}>{label(r, byId)}</span>
+          )}
           {bad && <Icon name="warn" className="warn" />}
           {n.children.length > 0 && !open && <span className="n">{n.children.length}</span>}
         </div>
@@ -122,3 +137,32 @@ function Tree({ state, schema, broken, selected, onSelect, onChangeMany }: { sta
   );
 }
 
+
+/** An inline name editor: Enter or leaving keeps the text, Escape drops it
+ * (onDone gets null). */
+function RenameBox({ value, onDone }: { value: string; onDone: (v: string | null) => void }) {
+  const [draft, setDraft] = useState(value);
+  const [done, setDone] = useState(false);
+  const finish = (v: string | null) => {
+    if (done) return;
+    setDone(true);
+    onDone(v === null ? null : v.trim());
+  };
+  return (
+    <input
+      className="rename"
+      aria-label="Name"
+      autoFocus
+      value={draft}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onMouseDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") finish(draft);
+        else if (e.key === "Escape") finish(null);
+      }}
+      onBlur={() => finish(draft)}
+    />
+  );
+}

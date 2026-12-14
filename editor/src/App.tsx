@@ -32,6 +32,9 @@ export function App() {
   const [history, setHistory] = useState<History>(empty);
   const [toast, setToast] = useState<Toast>();
   const [creating, setCreating] = useState(false);
+  // The entity whose name is being edited in the hierarchy, as after a
+  // create in Godot.
+  const [renaming, setRenaming] = useState("");
 
 
   useEffect(() => {
@@ -160,6 +163,8 @@ export function App() {
       commitState(await api.create(req));
       record({ type: "create", id: req.id, req });
       setSelectedIds([req.id]);
+      anchor.current = cursor.current = req.id;
+      if (req.template !== "exit") setRenaming(req.id);
     });
   };
 
@@ -320,11 +325,15 @@ export function App() {
       } else if (e.key.toLowerCase() === "n" && !mod) {
         e.preventDefault();
         setCreating(true);
+      } else if (e.key === "F2" && selected.length === 1) {
+        // Rename in the hierarchy, as in Godot.
+        e.preventDefault();
+        setRenaming(selected[0]);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [save, undo, redo, remove, creating, step, visible, ws]);
+  }, [save, undo, redo, remove, creating, step, visible, ws, selected]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -367,7 +376,7 @@ export function App() {
         <div className="empty">Loading the world…</div>
       ) : ws === "Data" ? (
         <div className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>
-          <Left state={state} schema={schema} query={query} broken={broken} selected={selected} onQuery={setQuery} onSelect={select} onChangeMany={changeMany} />
+          <Left state={state} schema={schema} query={query} broken={broken} selected={selected} onQuery={setQuery} onSelect={select} onChangeMany={changeMany} onNew={() => setCreating(true)} renaming={renaming} onRename={setRenaming} />
           <Sheet state={state} schema={schema} rows={visible} query={query} selected={selected} broken={broken} onQuery={setQuery} onSelect={select} onChange={change} />
           <div className="area insp">
             <div className="ahead">
