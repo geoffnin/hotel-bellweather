@@ -279,3 +279,24 @@ func TestWriteRestoresOriginalsWhenARenameFails(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteNeverReplacesAnExistingBackup(t *testing.T) {
+	dir := v1Copy(t)
+	files, _, err := V1ToV2(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bak := filepath.Join(dir, files[1].Path+".v1-bak")
+	if err := os.WriteFile(bak, []byte("precious"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(dir, files); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("got %v", err)
+	}
+	if data, _ := os.ReadFile(bak); string(data) != "precious" {
+		t.Fatal("existing backup was replaced")
+	}
+	if _, _, err := V1ToV2(dir); err != nil {
+		t.Fatalf("world should still convert: %v", err)
+	}
+}

@@ -3,6 +3,7 @@ package worldmigrate
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -314,29 +315,45 @@ func Write(dir string, files []File) error {
 	// a failed rename can put every original back.
 	type swap struct{ path, backup string }
 	var done []swap
-	rollback := func() {
+	// rollback returns an error naming any original it could not restore,
+	// and the backup that still holds it.
+	rollback := func() error {
+		var failed []error
 		for i := len(done) - 1; i >= 0; i-- {
+			var err error
 			if done[i].backup != "" {
-				_ = root.Rename(done[i].backup, done[i].path)
+				err = root.Rename(done[i].backup, done[i].path)
 			} else {
-				_ = root.Remove(done[i].path)
+				err = root.Remove(done[i].path)
+			}
+			if err != nil {
+				failed = append(failed, fmt.Errorf("%s: restore it from %s: %w", done[i].path, done[i].backup, err))
 			}
 		}
 		cleanup()
+		return errors.Join(failed...)
+	}
+	fail := func(err error) error {
+		if rerr := rollback(); rerr != nil {
+			return fmt.Errorf("%w; restoring the originals also failed: %w", err, rerr)
+		}
+		return fmt.Errorf("%w; the original files were restored", err)
 	}
 	for i, f := range files {
 		s := swap{path: f.Path}
 		if _, err := root.Lstat(f.Path); err == nil {
 			s.backup = f.Path + ".v1-bak"
+			// Rename would replace an existing file, so never reuse a backup name.
+			if _, err := root.Lstat(s.backup); err == nil {
+				return fail(fmt.Errorf("%s already exists; move it away and run again", s.backup))
+			}
 			if err := root.Rename(f.Path, s.backup); err != nil {
-				rollback()
-				return fmt.Errorf("%s: could not set the original aside; the world is unchanged: %w", f.Path, err)
+				return fail(fmt.Errorf("%s: could not set the original aside: %w", f.Path, err))
 			}
 		}
 		done = append(done, s)
 		if err := root.Rename(staged[i], f.Path); err != nil {
-			rollback()
-			return fmt.Errorf("%s not replaced; the original files were restored: %w", f.Path, err)
+			return fail(fmt.Errorf("%s not replaced: %w", f.Path, err))
 		}
 	}
 	for _, s := range done {
