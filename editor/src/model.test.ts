@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, Schema, State } from "./api";
-import { addable, blank, label, mentioned, outline, setIn, slug, usages } from "./model";
+import { addable, APPEND, blank, label, mentioned, outline, setIn, slug, usages } from "./model";
 
 const row = (id: string, kind: EntityRow["kind"], entity: Record<string, unknown>, file = "hotel.textproto"): EntityRow => ({
   id,
@@ -103,6 +103,12 @@ describe("helpers", () => {
     expect(setIn(e, ["usable", "actions", 0], undefined)).toEqual({ id: "x", usable: { actions: [{ flag: "b" }] } });
     expect(setIn(e, ["location", "in"], "foyer")).toEqual({ ...e, location: { in: "foyer" } });
     expect(e.usable.actions).toHaveLength(2);
+  });
+  it("appends at apply time, so two queued adds both land", () => {
+    const e = { id: "x", usable: { actions: [{ flag: "a" }] } };
+    const once = setIn(e, ["usable", "actions", APPEND], { flag: "b" });
+    expect((setIn(once, ["usable", "actions", APPEND], { flag: "c" }) as typeof e).usable.actions).toEqual([{ flag: "a" }, { flag: "b" }, { flag: "c" }]);
+    expect(setIn({ id: "y" }, ["usable", "actions", APPEND], { flag: "a" })).toEqual({ id: "y", usable: { actions: [{ flag: "a" }] } });
   });
   it("offers only supported, missing, non-kind components", () => {
     expect(addable(state.entities[5], schema)).toEqual(["description", "usable", "clock"]);

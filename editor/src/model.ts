@@ -130,6 +130,10 @@ export function slug(name: string, taken: Set<string>): string {
 export const ID = /^[a-z][a-z0-9_-]*$/;
 
 /** Sets a value at a path in a copy of an entity; undefined deletes it. */
+/** A list index that setIn reads as "after the last entry", so an add made
+ * while another is queued lands after it instead of on the same slot. */
+export const APPEND = -1;
+
 export function setIn(entity: Entity, path: (string | number)[], value: unknown): Entity {
   const copy = structuredClone(entity);
   let o: Json | unknown[] = copy;
@@ -145,6 +149,8 @@ export function setIn(entity: Entity, path: (string | number)[], value: unknown)
   if (value === undefined) {
     if (Array.isArray(o)) o.splice(last as number, 1);
     else delete (o as Json)[last as string];
+  } else if (last === APPEND && Array.isArray(o)) {
+    o.push(value);
   } else {
     (o as Json)[last as string] = value;
   }

@@ -1,10 +1,10 @@
 // Forms built from the schema: every component and nested message is edited
 // by the same few field editors, so a new schema field shows up without UI
 // work. A Text field also shows who wrote it (provenance).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Field, Json, Schema, State } from "./api";
 import { Icon } from "./icons";
-import { blank, get, label, refKinds, TEXT, title } from "./model";
+import { APPEND, blank, get, label, refKinds, TEXT, title } from "./model";
 
 export interface Ctx {
   schema: Schema;
@@ -45,7 +45,7 @@ function FieldRow({ field, value, path, ctx }: { field: Field; value: unknown; p
               <MessageFields message={field.message!} value={item as Json} path={[...path, i]} ctx={ctx} />
             </div>
           ))}
-          <button className="add" onClick={() => ctx.set([...path, list.length], blank({ ...field, repeated: false }, ctx.schema))}>
+          <button className="add" onClick={() => ctx.set([...path, APPEND], blank({ ...field, repeated: false }, ctx.schema))}>
             <Icon name="plus" />
             Add {one.toLowerCase()}
           </button>
@@ -64,7 +64,7 @@ function FieldRow({ field, value, path, ctx }: { field: Field; value: unknown; p
               </button>
             </div>
           ))}
-          <button className="add" onClick={() => ctx.set([...path, list.length], blank({ ...field, repeated: false }, ctx.schema))}>
+          <button className="add" onClick={() => ctx.set([...path, APPEND], blank({ ...field, repeated: false }, ctx.schema))}>
             <Icon name="plus" />
             Add {one.toLowerCase()}
           </button>
@@ -180,7 +180,13 @@ type A11y = { id?: string; "aria-label"?: string };
 
 function Commit({ value, onCommit, long, type, list, mono, a }: { value: string; onCommit: (v: string) => void; long?: boolean; type?: string; list?: string; mono?: boolean; a?: A11y }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const shown = useRef(value);
+  useEffect(() => {
+    // Follow the server's value unless the author has typed since the last
+    // one arrived, so a slow response doesn't wipe newer typing.
+    setDraft((d) => (d === shown.current ? value : d));
+    shown.current = value;
+  }, [value]);
   const commit = () => {
     if (draft !== value) onCommit(draft);
   };
