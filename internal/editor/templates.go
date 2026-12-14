@@ -99,7 +99,7 @@ var templates = []template{
 	},
 	{
 		Name: "empty", Label: "Empty", Icon: "empty", Create: true,
-		Hint:  "An entity with no components yet; add them in the inspector. The world won't load until it has one.",
+		Hint:  "An entity with no components yet: it loads but does nothing in play until you add some in the inspector.",
 		build: func(string, []string) *worldpb.Entity { return &worldpb.Entity{} },
 	},
 }

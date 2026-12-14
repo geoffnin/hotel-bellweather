@@ -25,7 +25,7 @@ The engine still treats a few components very differently, so the loader checks 
 | `clock` | `room`, `location`, `description`, `usable` (a clock stays in one room, so not `portable`) | `location` |
 | `speech` | `location` | |
 
-The engine reads an entity with `world`, `zone`, `room` or `exit` as that, one with `speech` as a character, and any other as an item. The rule list is `rules` in [internal/world/entities.go](../internal/world/entities.go); the loader rejects a combination outside it rather than ignoring part of it.
+The engine reads an entity with `world`, `zone`, `room` or `exit` as that, one with `speech` as a character, and any other as an item. An entity with no components is allowed: it loads and the engine ignores it until it has some. The rule list is `rules` in [internal/world/entities.go](../internal/world/entities.go); the loader rejects a combination outside it rather than ignoring part of it.
 
 The world editor offers templates, such as Room or Item, that start a new entity with a useful set of components. They are only starting points.
 

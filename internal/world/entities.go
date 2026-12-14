@@ -28,6 +28,9 @@ const (
 	roleExit  role = "exit"
 	roleItem  role = "item"
 	roleNPC   role = "npc"
+	// roleNone is an entity with no components yet: it loads, and the
+	// engine ignores it.
+	roleNone role = ""
 )
 
 // Rule says how a component combines with others.
@@ -62,9 +65,6 @@ type located struct {
 
 // check reports the first unsupported combination of components.
 func check(names []string) error {
-	if len(names) == 0 {
-		return fmt.Errorf("has no components")
-	}
 	for _, a := range names {
 		r, ok := rules[a]
 		if !ok {
@@ -87,6 +87,9 @@ func check(names []string) error {
 }
 
 func roleOf(names []string) role {
+	if len(names) == 0 {
+		return roleNone
+	}
 	for _, r := range []role{roleWorld, roleZone, roleRoom, roleExit} {
 		if slices.Contains(names, string(r)) {
 			return r

@@ -1,6 +1,6 @@
 // Line icons, 24x24, drawn with the current colour.
 const paths: Record<string, string> = {
-room:'<rect x="4.5" y="4.5" width="15" height="15" rx="1.5" style="fill:currentColor;stroke:none"/>',
+room:'<rect x="4" y="4" width="16" height="16" rx="2"/>',
 empty:'<circle cx="12" cy="12" r="7.5" stroke-dasharray="1.6 2.8"/>',
 item:'<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
 npc:'<circle cx="12" cy="6" r="3" style="fill:currentColor;stroke:none"/><path d="M7.5 21v-6.5a4.5 4.5 0 0 1 9 0V21z" style="fill:currentColor;stroke:none"/>',

@@ -217,9 +217,6 @@ func TestEntityTableRules(t *testing.T) {
 		{"room outside a zone", manifestFile, func(s string) string {
 			return strings.Replace(s, `in: "observatory"`, `in: "gallery"`, 1)
 		}, "location must name a zone"},
-		{"empty entity", manifestFile, func(s string) string {
-			return strings.Replace(s, "entities: {", "entities: {\n  id: \"nothing\"\n}\nentities: {", 1)
-		}, "entity nothing has no components"},
 		{"clashing directions", manifestFile, func(s string) string {
 			return strings.Replace(s, `direction: "north"`, `direction: "east"`, 1)
 		}, "room atrium has two east exits"},
@@ -242,6 +239,19 @@ func TestEntityTableRules(t *testing.T) {
 				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestEntityWithNoComponentsLoads(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
+		return strings.Replace(s, "entities: {", "entities: {\n  id: \"nothing\"\n  name: { value: \"Nothing yet\" }\n}\nentities: {", 1)
+	})
+	w, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w.Items["nothing"]; ok {
+		t.Fatal("an entity with no components became an item")
 	}
 }
 

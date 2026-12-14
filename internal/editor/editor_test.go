@@ -215,8 +215,8 @@ func TestCreateDeleteAndRestore(t *testing.T) {
 	if !slices.EqualFunc(before, w.table.Entities, func(a, b *worldpb.Entity) bool { return a == b }) || w.problem != "" {
 		t.Fatalf("restore changed the order, problem %q", w.problem)
 	}
-	// An empty entity is allowed while editing, but the world won't load.
-	if e, err := w.Create(NewEntity{Template: "empty", ID: "blank"}); err != nil || templateOf(nil) != "empty" || w.problem == "" || e.GetName() != nil {
+	// An empty entity loads; it just does nothing yet.
+	if e, err := w.Create(NewEntity{Template: "empty", ID: "blank"}); err != nil || templateOf(nil) != "empty" || w.problem != "" || e.GetName() != nil {
 		t.Fatalf("empty: %v, problem %q", err, w.problem)
 	}
 	if _, err := w.Delete("blank"); err != nil {
