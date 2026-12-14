@@ -8,8 +8,9 @@ extends RefCounted
 ##                   and localhost or 127.0.0.1 (with an optional port) uses
 ##                   plain ws://. "fake" (the default) is the built-in
 ##                   FakeServer, which needs no network.
-## --name=NAME       Your display name (default: your computer user name).
-## --join=CODE       Join the game with this invite code once logged in.
+## --name=NAME       Fills in the title screen's name (default: the saved
+##                   name, else your computer user name).
+## --join=CODE       Skip the title and join this game once logged in.
 
 const FAKE := "fake"
 const FLAGS := ["--server", "--name", "--join"]
@@ -18,6 +19,8 @@ var server := FAKE
 var url := ""
 var name := ""
 var join := ""
+## Whether --name was given (it then wins over the saved name).
+var name_given := false
 ## Flags that weren't understood, to report them in the client.
 var unknown: Array[String] = []
 
@@ -38,6 +41,7 @@ static func from_os() -> LaunchOptions:
 		i += 1
 	args.append_array(OS.get_cmdline_user_args())
 	var o := parse(args)
+	o.name_given = o.name != ""
 	if o.name == "":
 		o.name = default_name()
 	return o
@@ -64,7 +68,9 @@ static func parse(args: PackedStringArray) -> LaunchOptions:
 			value = args[i]
 		match key:
 			"--server": o.server = value.strip_edges()
-			"--name": o.name = value.strip_edges().left(32)
+			"--name":
+				o.name = value.strip_edges().left(32)
+				o.name_given = o.name != ""
 			"--join": o.join = value.strip_edges().to_upper()
 			_: o.unknown.append(a)
 		i += 1

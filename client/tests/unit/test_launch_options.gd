@@ -43,3 +43,8 @@ func test_a_flag_without_a_value_does_not_eat_the_next_flag():
 	assert_eq(o.unknown, ["--server (missing a value)"] as Array[String])
 	o = LaunchOptions.parse(PackedStringArray(["--join"]))
 	assert_eq(o.unknown, ["--join (missing a value)"] as Array[String])
+
+
+func test_name_flag_is_marked_as_given():
+	assert_true(LaunchOptions.parse(["--name=Zoe"]).name_given)
+	assert_false(LaunchOptions.parse(["--server=fake"]).name_given)

@@ -51,6 +51,20 @@ func test_logs_in_with_name_and_version():
 	assert_eq(net.status(), "PLAY.EXAMPLE.COM · Geoff")
 
 
+func test_start_game_creates_once_logged_in():
+	var n: Wire = autofree(Wire.new("wss://play.example.com/ws", "Geoff", "", true))
+	n._on_open()
+	n.receive_text(JSON.stringify({"type": "result", "id": n.sent[0].id, "ok": true,
+		"data": {"name": "Geoff", "token": "ab".repeat(32), "game": null}}))
+	assert_eq(n.sent.size(), 2)
+	assert_eq(n.sent[1].op, "create")
+
+
+func test_a_join_code_wins_over_create():
+	var n: Wire = autofree(Wire.new("wss://play.example.com/ws", "Geoff", "AB12CD34", true))
+	assert_false(n.create_game)
+
+
 func test_create_and_join_before_a_game():
 	_login()
 	net.send_intent(7, "create")
