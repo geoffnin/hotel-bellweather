@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"log"
 	mathrand "math/rand/v2"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -260,7 +261,24 @@ func (g *group) seat(ctx context.Context, url string) error {
 func (r *run) newMind() func(*playtestpb.Persona, *playtestpb.ModelChoice) (Mind, error) {
 	var once sync.Once
 	var anthropicSlots chan struct{}
+	var mu sync.Mutex
+	slots := map[string]chan struct{}{}
+	pacers := map[string]*Pacer{}
+	httpClient := &http.Client{Timeout: 5 * time.Minute}
 	return func(p *playtestpb.Persona, c *playtestpb.ModelChoice) (Mind, error) {
+		if prov := r.cfg.provider(c.Provider); prov != nil {
+			if env := prov.ApiKeyEnv; env != "" && os.Getenv(env) == "" {
+				return nil, fmt.Errorf("%s is not set for provider %s (put it in .env for make playtest)", env, prov.Name)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if slots[prov.Name] == nil {
+				slots[prov.Name] = make(chan struct{}, r.cfg.Run.Limits.MaxConcurrentCalls)
+				pacers[prov.Name] = NewPacer(prov.RequestsPerMinute)
+			}
+			return &OpenAI{Provider: prov, Model: c.Model, Effort: c.Effort, MaxOutput: int64(r.cfg.Run.Limits.MaxOutputTokens),
+				Price: r.cfg.price(c.Provider, c.Model), HTTP: httpClient, Slots: slots[prov.Name], Pace: pacers[prov.Name]}, nil
+		}
 		switch c.Provider {
 		case ProviderScript:
 			return &Scripted{Commands: p.Script}, nil

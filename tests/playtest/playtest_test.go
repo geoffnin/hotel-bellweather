@@ -68,6 +68,20 @@ func TestLimitsAreCapped(t *testing.T) {
 			c.Prices = &playtestpb.Prices{Models: []*playtestpb.ModelPrice{{Provider: ProviderAnthropic, Model: "m",
 				Rates: &playtestpb.Rates{Input: 1, Output: 1}, LongPromptTokens: 1, LongRates: &playtestpb.Rates{}}}}
 		},
+		"free with rates": func(c *Config) {
+			c.Personas[0].Models[0] = &playtestpb.ModelChoice{Provider: ProviderAnthropic, Model: "m"}
+			c.Prices = &playtestpb.Prices{Models: []*playtestpb.ModelPrice{{Provider: ProviderAnthropic, Model: "m",
+				Free: true, Rates: &playtestpb.Rates{Input: 1, Output: 1}}}}
+		},
+		"plain http": func(c *Config) {
+			c.Providers = []*playtestpb.Provider{{Name: "p", BaseUrl: "http://example.com"}}
+		},
+		"bad format": func(c *Config) {
+			c.Providers = []*playtestpb.Provider{{Name: "p", BaseUrl: "https://example.com", ResponseFormat: "xml"}}
+		},
+		"unknown provider": func(c *Config) {
+			c.Personas[0].Models[0] = &playtestpb.ModelChoice{Provider: "nobody", Model: "m"}
+		},
 		"no price": func(c *Config) {
 			c.Personas[0].Models[0] = &playtestpb.ModelChoice{Provider: ProviderAnthropic, Model: "claude-haiku-5-5"}
 		},

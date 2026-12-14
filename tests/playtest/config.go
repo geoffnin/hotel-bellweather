@@ -17,16 +17,17 @@ import (
 
 // Ceilings no run config can exceed, so a typo can't run up a bill.
 const (
-	MaxBudgetUSD     = 20.0
-	MaxGroups        = 50
-	MaxGroupSize     = 4
-	MaxTurnsPerBot   = 300
-	MaxGameMinutes   = 120
-	MaxWallMinutes   = 120
-	MaxContextTokens = 90_000
-	MaxConcurrent    = 16
-	MaxOutputTokens  = 16_000
-	MaxClockSpeed    = 60.0
+	MaxBudgetUSD         = 20.0
+	MaxGroups            = 50
+	MaxGroupSize         = 4
+	MaxTurnsPerBot       = 300
+	MaxGameMinutes       = 120
+	MaxWallMinutes       = 120
+	MaxContextTokens     = 90_000
+	MaxConcurrent        = 16
+	MaxOutputTokens      = 16_000
+	MaxClockSpeed        = 60.0
+	MaxRequestsPerMinute = 10_000.0
 	// MaxWeight keeps weight totals finite.
 	MaxWeight         = 1e6
 	defaultReadingWPM = 230
@@ -37,6 +38,8 @@ type Config struct {
 	Run      *playtestpb.Run
 	Personas []*playtestpb.Persona
 	Prices   *playtestpb.Prices
+	// Providers are the OpenAI-compatible APIs from the providers file.
+	Providers []*playtestpb.Provider
 	// Dir is the directory of the run file; relative paths in it start here.
 	Dir string
 }
@@ -79,6 +82,13 @@ func Load(file string) (*Config, error) {
 			return nil, err
 		}
 	}
+	if run.GetProvidersFile() != "" {
+		ps := &playtestpb.Providers{}
+		if err := decode(filepath.Join(c.Dir, run.GetProvidersFile()), ps); err != nil {
+			return nil, err
+		}
+		c.Providers = ps.GetProviders()
+	}
 	if err := c.Check(); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
@@ -118,6 +128,24 @@ func (c *Config) Check() error {
 	if !(r.ClockSpeed > 0 && r.ClockSpeed <= MaxClockSpeed) {
 		return fmt.Errorf("clock_speed must be above 0 and at most %g", MaxClockSpeed)
 	}
+	names := map[string]bool{ProviderAnthropic: true, ProviderScript: true}
+	for _, p := range c.Providers {
+		if p.Name == "" || names[p.Name] {
+			return fmt.Errorf("provider names must be set and unique, and can't be %q or %q", ProviderAnthropic, ProviderScript)
+		}
+		names[p.Name] = true
+		if !strings.HasPrefix(p.BaseUrl, "https://") && !strings.HasPrefix(p.BaseUrl, "http://localhost") && !strings.HasPrefix(p.BaseUrl, "http://127.0.0.1") {
+			return fmt.Errorf("provider %s: base_url must be https (or http on localhost)", p.Name)
+		}
+		switch p.ResponseFormat {
+		case "", formatJSONSchema, formatJSONObject:
+		default:
+			return fmt.Errorf("provider %s: response_format must be %q or %q", p.Name, formatJSONSchema, formatJSONObject)
+		}
+		if !(p.RequestsPerMinute >= 0 && p.RequestsPerMinute <= MaxRequestsPerMinute) {
+			return fmt.Errorf("provider %s: requests_per_minute must be 0 to %g", p.Name, MaxRequestsPerMinute)
+		}
+	}
 	if len(c.Personas) == 0 {
 		return fmt.Errorf("at least one persona is required")
 	}
@@ -154,7 +182,10 @@ func (c *Config) Check() error {
 				if len(p.Script) == 0 {
 					return fmt.Errorf("persona %s: the script provider needs script commands", p.Id)
 				}
-			case ProviderAnthropic:
+			default:
+				if m.Provider != ProviderAnthropic && c.provider(m.Provider) == nil {
+					return fmt.Errorf("persona %s: unknown provider %q (add it to the providers file)", p.Id, m.Provider)
+				}
 				if m.Model == "" {
 					return fmt.Errorf("persona %s: model is required", p.Id)
 				}
@@ -165,8 +196,6 @@ func (c *Config) Check() error {
 				if err := checkPrice(price); err != nil {
 					return err
 				}
-			default:
-				return fmt.Errorf("persona %s: unknown provider %q", p.Id, m.Provider)
 			}
 		}
 	}
@@ -208,8 +237,15 @@ func (c *Config) Check() error {
 }
 
 // checkPrice rejects rates that would let the budget under-count: negative,
-// NaN or infinite. A model must have an input and an output rate.
+// NaN or infinite. A model must have an input and an output rate unless it is
+// marked free, and then it must have no rates at all.
 func checkPrice(p *playtestpb.ModelPrice) error {
+	if p.GetFree() {
+		if p.GetRates() != nil || p.GetLongRates() != nil || p.GetLongPromptTokens() != 0 {
+			return fmt.Errorf("price %s/%s: a free model can't have rates", p.Provider, p.Model)
+		}
+		return nil
+	}
 	check := func(name string, r *playtestpb.Rates) error {
 		if r.GetInput() <= 0 || r.GetOutput() <= 0 {
 			return fmt.Errorf("price %s/%s: %s.input and %s.output must be above zero", p.Provider, p.Model, name, name)
@@ -233,6 +269,15 @@ func checkPrice(p *playtestpb.ModelPrice) error {
 	return nil
 }
 
+func (c *Config) provider(name string) *playtestpb.Provider {
+	for _, p := range c.Providers {
+		if p.Name == name {
+			return p
+		}
+	}
+	return nil
+}
+
 func (c *Config) price(provider, model string) *playtestpb.ModelPrice {
 	for _, m := range c.Prices.GetModels() {
 		if m.Provider == provider && m.Model == model {
@@ -240,4 +285,37 @@ func (c *Config) price(provider, model string) *playtestpb.ModelPrice {
 		}
 	}
 	return nil
+}
+
+// DropUnavailable removes model choices whose API key isn't set, and personas
+// left with none, so one run file works with whichever keys you have. It
+// returns what it dropped, and an error when no persona is left.
+func (c *Config) DropUnavailable() ([]string, error) {
+	keyFor := func(provider string) string {
+		if provider == ProviderAnthropic {
+			return "ANTHROPIC_API_KEY"
+		}
+		return c.provider(provider).GetApiKeyEnv()
+	}
+	var dropped []string
+	var personas []*playtestpb.Persona
+	for _, p := range c.Personas {
+		var models []*playtestpb.ModelChoice
+		for _, m := range p.Models {
+			if env := keyFor(m.Provider); m.Provider != ProviderScript && env != "" && os.Getenv(env) == "" {
+				dropped = append(dropped, fmt.Sprintf("%s: %s/%s (%s not set)", p.Id, m.Provider, m.Model, env))
+				continue
+			}
+			models = append(models, m)
+		}
+		if len(models) > 0 {
+			p.Models = models
+			personas = append(personas, p)
+		}
+	}
+	if len(personas) == 0 {
+		return dropped, fmt.Errorf("no persona has a model whose API key is set")
+	}
+	c.Personas = personas
+	return dropped, nil
 }

@@ -1,0 +1,24 @@
+# proto-message: bellweather.playtest.v1.Providers
+
+# OpenAI-compatible APIs with free tiers, checked 2026-12-14. Keys come from
+# the environment (.env for make playtest, secrets in the Playtest workflow);
+# a model whose key isn't set is skipped.
+#
+# Gemini: free key from aistudio.google.com, no card. Flash-Lite allows about
+# 15 requests a minute on the free tier (gemini-3.8-flash about 5). Free-tier
+# prompts may be used to improve Google's products.
+providers: {
+  name: "gemini"
+  base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
+  api_key_env: "GEMINI_API_KEY"
+  requests_per_minute: 12
+}
+# Groq: free key from console.groq.com. gpt-oss-120b allows 30 requests and
+# 8,000 tokens a minute and 200,000 tokens a day, so a bot turn of a few
+# thousand tokens fits about twice a minute.
+providers: {
+  name: "groq"
+  base_url: "https://api.groq.com/openai/v1"
+  api_key_env: "GROQ_API_KEY"
+  requests_per_minute: 2
+}

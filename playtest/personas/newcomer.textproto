@@ -8,7 +8,14 @@ reading_wpm: 200
 patience: 0.5
 talkativeness: 0.4
 models: {
-  provider: "anthropic"
-  model: "claude-haiku-5-5"
+  provider: "gemini"
+  model: "gemini-3.5-flash-lite"
   effort: "low"
+  weight: 3
+}
+models: {
+  provider: "groq"
+  model: "openai/gpt-oss-120b"
+  effort: "low"
+  weight: 1
 }

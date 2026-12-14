@@ -19,7 +19,7 @@ const (
 
 // PromptVersion changes whenever the bot prompt or turn shape changes, so
 // runs with different prompts can be told apart in the event log.
-const PromptVersion = "2026-12-13.1"
+const PromptVersion = "2026-12-14.1"
 
 // Exchange is one past turn: what the bot was shown and what it answered.
 type Exchange struct {
