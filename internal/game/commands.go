@@ -49,7 +49,7 @@ func ApplyWith(w *world.World, s *State, id, input string, now int64, hook Dialo
 	bad := func(code, text string) ([]Delivery, bool, error) { return nil, false, protocol.Fail(code, text) }
 	switch verb {
 	case "help":
-		direct("help", "start; look; go <exit> (north/south/east/west); examine <item>; open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Speech echoes once in the world stream.", nil)
+		direct("help", "start; look; go <exit> (north/south/east/west); examine <item>; open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Your own words come back once here, not in the world stream.", nil)
 	case "start":
 		if id != s.Host {
 			return bad("HOST_ONLY", "Only the original host may start.")
@@ -95,7 +95,13 @@ func ApplyWith(w *world.World, s *State, id, input string, now int64, hook Dialo
 		if verb == "shout" {
 			word = "shouts"
 		}
-		out = append(out, s.Event(SpeechRecipients(w, s, p, verb == "shout"), "world", "speech", p.Name+" "+word+": "+arg, map[string]string{"speaker": id, "mode": verb}))
+		// The speaker reads their own line once, as a command reply; the world
+		// stream carries it only to the others who can hear it.
+		direct("speech", "You "+verb+": "+arg, map[string]string{"speaker": id, "mode": verb})
+		listeners := slices.DeleteFunc(SpeechRecipients(w, s, p, verb == "shout"), func(other string) bool { return other == id })
+		if len(listeners) > 0 {
+			out = append(out, s.Event(listeners, "world", "speech", p.Name+" "+word+": "+arg, map[string]string{"speaker": id, "mode": verb}))
+		}
 	case "map":
 		lines := []string{}
 		for _, room := range p.Visited {

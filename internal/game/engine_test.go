@@ -97,6 +97,38 @@ func TestSpeechScope(t *testing.T) {
 		t.Fatal("revealed exit blocked sound")
 	}
 }
+func TestSpeakerSeesOwnSpeechOnlyAsCommandReply(t *testing.T) {
+	w, s := party(t)
+	apply(t, w, s, "a", "start", 0)
+	s.Players[2].Room = "quiet"
+	s.Players[3].Room = "tower"
+	// b is in the room with a; c and d are out of earshot.
+	out := apply(t, w, s, "a", "say hello there", 0)
+	var world, echo []Delivery
+	for _, d := range out {
+		if d.Message.Kind != "speech" {
+			continue
+		}
+		if d.Message.Stream == "world" {
+			world = append(world, d)
+		} else {
+			echo = append(echo, d)
+		}
+	}
+	if len(echo) != 1 || !reflect.DeepEqual(echo[0].Recipients, []string{"a"}) || echo[0].Message.Stream != "command" || echo[0].Message.Text != "You say: hello there" {
+		t.Fatalf("echo %+v", echo)
+	}
+	if len(world) != 1 || !reflect.DeepEqual(world[0].Recipients, []string{"b"}) || world[0].Message.Text != "Alice says: hello there" {
+		t.Fatalf("world %+v", world)
+	}
+	// Alone in the room: the echo still comes back, and no world event is sent.
+	s.Players[1].Room = "tower"
+	for _, d := range apply(t, w, s, "a", "say anyone?", 0) {
+		if d.Message.Stream == "world" && d.Message.Kind == "speech" {
+			t.Fatalf("world speech with no listeners: %+v", d)
+		}
+	}
+}
 func TestClockBoundariesAndPause(t *testing.T) {
 	w, s := party(t)
 	if out, _ := Advance(w, s, ChimeMS); len(out) != 0 {
