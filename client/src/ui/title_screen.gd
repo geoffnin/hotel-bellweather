@@ -93,12 +93,17 @@ static func clean_name(s: String) -> String:
 
 
 static func allowed_in_name(ch: String) -> bool:
-	if ch in [" ", "-", "'"] or (ch >= "0" and ch <= "9"):
+	# ß has no single-letter upper case here, so it's listed by hand.
+	if ch in [" ", "-", "'", "ß"] or (ch >= "0" and ch <= "9"):
 		return true
 	# A letter has an upper and a lower case. That takes accented Latin,
 	# Greek and Cyrillic, and leaves out symbols, marks and invisible
 	# characters (and scripts without case, for now).
-	return ch.length() == 1 and ch.to_upper() != ch.to_lower()
+	# Case must round-trip too: a combining mark such as U+0345 has an upper
+	# case (U+0399) but neither case maps back to it.
+	if ch.length() != 1 or ch.to_upper() == ch.to_lower():
+		return false
+	return ch.to_upper().to_lower() == ch or ch.to_lower().to_upper() == ch
 
 
 ## Handles one key; returns true if the title used it.
