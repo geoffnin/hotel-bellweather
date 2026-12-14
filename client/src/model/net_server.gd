@@ -24,6 +24,8 @@ var url := ""
 var player_name := "Guest"
 ## An invite code to join once logged in.
 var join_code := ""
+## Create a game once logged in (Start Game on the title screen).
+var create_game := false
 
 var _ws := WebSocketPeer.new()
 var _connected := false
@@ -45,10 +47,11 @@ var _sync_queued := false
 var _status := ""
 
 
-func _init(server_url: String = "", name: String = "Guest", join: String = "") -> void:
+func _init(server_url: String = "", name: String = "Guest", join: String = "", create := false) -> void:
 	url = server_url
 	player_name = name
 	join_code = join
+	create_game = create and join == ""
 
 
 func start() -> void:
@@ -252,10 +255,16 @@ func _on_result(m: Dictionary) -> void:
 			player_name = str(data.get("name", player_name))
 			_set_status("%s · %s" % [host().to_upper(), player_name])
 			if req.op == "login":
-				_system("Connected to %s as %s. Type create to start a game, or join CODE to join a friend's." % [host(), player_name])
 				if join_code != "":
+					_system("Connected to %s as %s." % [host(), player_name])
 					_request("join", {"code": join_code})
 					join_code = ""
+				elif create_game:
+					_system("Connected to %s as %s." % [host(), player_name])
+					_request("create")
+					create_game = false
+				else:
+					_system("Connected to %s as %s. Type create to start a game, or join CODE to join a friend's." % [host(), player_name])
 			else:
 				_system("Reconnected to %s." % host())
 	_apply_view(data.get("game"), req.move)

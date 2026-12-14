@@ -26,6 +26,9 @@ func _initialize() -> void:
 	if scenario == "small":
 		DisplayServer.window_set_size(Vector2i(960, 600))
 		root.size = Vector2i(960, 600)
+	elif scenario == "title_small":
+		DisplayServer.window_set_size(Vector2i(640, 480))
+		root.size = Vector2i(640, 480)
 	else:
 		root.size = Vector2i(1280, 800)
 	main = load("res://main.tscn").instantiate()
@@ -373,3 +376,46 @@ func vehicles(fake: FakeServer) -> void:
 		await type_line(cmd)
 		await wait(0.4)
 	await shot("36-mirror-zone")
+
+
+func press(keycode: Key, unicode := 0) -> void:
+	var k := InputEventKey.new()
+	k.pressed = true
+	k.keycode = keycode
+	k.unicode = unicode
+	main.title.handle_key(k)
+	await wait(0.05)
+
+
+func type_title(text: String) -> void:
+	for ch in text:
+		await press(KEY_NONE, ch.unicode_at(0))
+
+
+## The title screen: Start selected, then Join with a half-typed code.
+func title(_fake: FakeServer) -> void:
+	settings.screen_shader = true
+	settings.changed.emit()
+	main.show_title(LaunchOptions.parse(["--name=Geoff"]))
+	await wait(0.6)
+	await shot("title-start")
+	await press(KEY_DOWN)
+	await press(KEY_ENTER)
+	await type_title("3fa9")
+	await wait(0.3)
+	await shot("title-join")
+	settings.screen_shader = false
+	settings.changed.emit()
+	await press(KEY_ESCAPE)
+	await press(KEY_UP)
+	await wait(0.3)
+	await shot("title-plain")
+
+
+## A window too small for the full wordmark gets the compact one.
+func title_small(_fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	main.show_title(LaunchOptions.parse(["--name=Geoff"]))
+	await wait(0.6)
+	await shot("title-small")

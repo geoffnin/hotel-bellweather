@@ -38,6 +38,9 @@ var source: MessageSource
 @onready var input: LineEdit = $InputCapture
 
 var prompt: PromptLine
+## Start or Join, and your name, before connecting.
+var title := TitleScreen.new()
+var _options: LaunchOptions
 var _blink := Timer.new()
 var _last_text := ""
 var _last_caret := -1
@@ -92,25 +95,55 @@ func _ready() -> void:
 	resized.connect(_layout)
 	_apply_settings()
 	input.grab_focus()
+	title.name = "Title"
+	title.visible = false
+	title.chosen.connect(_on_title_chosen)
+	viewport.add_child(title)
 	if autostart:
-		use_source(source_from_flags(LaunchOptions.from_os()))
+		var o := LaunchOptions.from_os()
+		if o.join != "":
+			use_source(source_from_flags(o))  # --join skips the title
+		else:
+			show_title(o)
 	print("Hotel Bellweather client ready")
 
 
 ## The source the launch flags ask for: a real server (--server=HOST) or
 ## the built-in FakeServer (the default, or --server=fake).
-static func source_from_flags(o: LaunchOptions) -> MessageSource:
+static func source_from_flags(o: LaunchOptions, create := false) -> MessageSource:
 	var src: MessageSource
 	if o.is_fake():
 		src = FakeServer.new()
 		src.name = "FakeServer"
 		src.in_car = true
 	else:
-		src = NetServer.new(o.url, o.name, o.join)
+		src = NetServer.new(o.url, o.name, o.join, create)
 		src.name = "NetServer"
 	for a in o.unknown:
 		push_warning("unknown flag %s (try --server=HOST, --name=NAME, --join=CODE)" % a)
 	return src
+
+
+## Shows the title screen; its choice then picks the game. A name given
+## with --name wins over the one saved last time.
+func show_title(o: LaunchOptions) -> void:
+	if not is_node_ready():
+		await ready
+	_options = o
+	root_box.visible = false
+	title.open(o.name if o.name_given or Settings.player_name == "" else Settings.player_name)
+
+
+func _on_title_chosen(choice: String, player_name: String, code: String) -> void:
+	Settings.set_value("player_name", player_name)
+	if use_saved_settings:
+		Settings.save_to_disk()
+	title.visible = false
+	root_box.visible = true
+	_options.name = player_name
+	_options.join = code
+	use_source(source_from_flags(_options, choice == "start"))
+	_refocus()
 
 
 ## Swaps the message source.
@@ -188,6 +221,9 @@ func _set_line(t: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if title.visible and event is InputEventKey and title.handle_key(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed:
 		match event.keycode:
 			KEY_F2:

@@ -1,0 +1,80 @@
+extends GutTest
+## The title screen: name rules, picking Start or Join, and the invite code.
+
+var t: TitleScreen
+var picks: Array
+
+
+func before_each():
+	t = TitleScreen.new()
+	add_child_autofree(t)
+	t.open("Geoff")
+	picks = []
+	t.chosen.connect(func(choice, n, code): picks.append([choice, n, code]))
+
+
+func key(code: Key, unicode := 0) -> void:
+	var k := InputEventKey.new()
+	k.pressed = true
+	k.keycode = code
+	k.unicode = unicode
+	t.handle_key(k)
+
+
+func typed(text: String) -> void:
+	for ch in text:
+		key(KEY_NONE, ch.unicode_at(0))
+
+
+func test_names_keep_letters_digits_spaces_hyphens_apostrophes():
+	assert_eq(TitleScreen.clean_name("  Zoë  O'Neil-2 "), "Zoë O'Neil-2")
+	assert_eq(TitleScreen.clean_name("Maya says: [b]hi[/b]"), "Maya says bhib")
+	var sneaky := "a" + String.chr(0x202e) + "b" + String.chr(0x200b) + "c"
+	assert_eq(TitleScreen.clean_name(sneaky), "abc")
+	assert_eq(TitleScreen.clean_name("x".repeat(40)).length(), TitleScreen.NAME_MAX)
+
+
+func test_typing_edits_the_name_and_skips_symbols():
+	key(KEY_BACKSPACE)
+	typed(": [x]")
+	assert_eq(t.player_name, "Geof x")
+
+
+func test_enter_starts_with_the_name():
+	key(KEY_ENTER)
+	assert_eq(picks, [["start", "Geoff", ""]])
+
+
+func test_no_name_no_start():
+	t.open("")
+	key(KEY_ENTER)
+	assert_eq(picks, [])
+	assert_string_contains(t.hint, "name")
+
+
+func test_join_asks_for_a_full_code():
+	key(KEY_DOWN)
+	key(KEY_ENTER)
+	assert_true(t.entering_code)
+	typed("ab12-zz")
+	assert_eq(t.code, "AB12")
+	key(KEY_ENTER)
+	assert_eq(picks, [])
+	typed("cd34")
+	key(KEY_ENTER)
+	assert_eq(picks, [["join", "Geoff", "AB12CD34"]])
+
+
+func test_escape_leaves_the_code():
+	key(KEY_DOWN)
+	key(KEY_ENTER)
+	typed("ab")
+	key(KEY_ESCAPE)
+	assert_false(t.entering_code)
+	assert_eq(t.code, "")
+
+
+func test_compact_art_in_small_windows():
+	assert_eq(TitleScreen.art_for(123, 32), TitleScreen.ART)
+	assert_eq(TitleScreen.art_for(90, 32), TitleScreen.COMPACT)
+	assert_eq(TitleScreen.art_for(123, 18), TitleScreen.COMPACT)
