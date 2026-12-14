@@ -36,7 +36,9 @@ type npc struct {
 }
 
 // Definitions holds the immutable components shared by all parties playing
-// this world. Only the spawn locations are copied into each new game.
+// this world. Only the spawn locations are copied into each new game. An
+// entity with no spawn location starts offstage: it has no Location until
+// something moves it.
 type Definitions struct {
 	manifest  world.Manifest
 	rooms     map[entity]world.Room
@@ -68,12 +70,16 @@ func Compile(w *world.World) *Definitions {
 		if len(def.Actions) > 0 {
 			d.actions[e] = def.Actions
 		}
-		d.spawn[e] = location{roomID(def.Room)}
+		if def.Room != "" {
+			d.spawn[e] = location{roomID(def.Room)}
+		}
 	}
 	for id, def := range w.NPCs {
 		e := npcID(id)
 		d.npcs[e] = npc{def.Name, def}
-		d.spawn[e] = location{roomID(def.Room)}
+		if def.Room != "" {
+			d.spawn[e] = location{roomID(def.Room)}
+		}
 	}
 	return d
 }

@@ -212,9 +212,9 @@ func TestEntityTableRules(t *testing.T) {
 		{"room outside a zone", "observatory.textproto", func(s string) string {
 			return strings.Replace(s, `in: "observatory"`, `in: "gallery"`, 1)
 		}, "location must name a zone"},
-		{"thing without a place", "observatory.textproto", func(s string) string {
-			return strings.Replace(s, "  location: {\n    in: \"atrium\"\n  }\n", "", 1)
-		}, "needs a location"},
+		{"empty entity", "observatory.textproto", func(s string) string {
+			return strings.Replace(s, "entities: {", "entities: {\n  id: \"nothing\"\n}\nentities: {", 1)
+		}, "entity nothing has no components"},
 		{"clashing directions", "observatory.textproto", func(s string) string {
 			return strings.Replace(s, `direction: "north"`, `direction: "east"`, 1)
 		}, "room atrium has two east exits"},
@@ -223,7 +223,7 @@ func TestEntityTableRules(t *testing.T) {
 		}, "only world.textproto may include"},
 		{"no world entity", manifestFile, func(s string) string {
 			return strings.Replace(s, "  world: {}\n", "", 1)
-		}, "needs a location, or one of"},
+		}, "the intro component is not supported on item entities yet"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := copyWorld(t, obs, tc.file, tc.edit)
@@ -254,5 +254,18 @@ func TestThingsMustBeInRooms(t *testing.T) {
 	})
 	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), `location must name a room, not "observatory"`) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestOffstageThingsLoad(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", "observatory.textproto", func(s string) string {
+		return strings.Replace(s, "  location: {\n    in: \"atrium\"\n  }\n", "", 1)
+	})
+	w, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Items["coin"].Room != "" {
+		t.Fatalf("coin should start offstage, got %q", w.Items["coin"].Room)
 	}
 }

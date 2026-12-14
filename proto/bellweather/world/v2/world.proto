@@ -62,8 +62,8 @@ message Entity {
   Text name = 2;
 
   // Kinds. An entity has at most one of world, zone, room and exit. An
-  // entity with a location and none of these is a thing: an item, or an NPC
-  // when it has speech.
+  // entity with none of these is a thing: an item, or an NPC when it has
+  // speech.
   World world = 10;
   Zone zone = 11;
   Room room = 12;
@@ -111,7 +111,10 @@ message Exit {
   string requires = 6;
 }
 
-// Location says where an entity is: a room's zone, or a thing's room.
+// Location says where an entity is: a room's zone, or the room a thing
+// starts in. In play a thing's location changes: a carried item is in the
+// player carrying it. A thing with no location starts offstage, defined but
+// nowhere, until something places it.
 message Location {
   // The id of the containing entity.
   string in = 1;

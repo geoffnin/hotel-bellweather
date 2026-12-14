@@ -388,8 +388,8 @@ type Entity struct {
 	// What players and authors call it. Optional on exits.
 	Name *Text `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// Kinds. An entity has at most one of world, zone, room and exit. An
-	// entity with a location and none of these is a thing: an item, or an NPC
-	// when it has speech.
+	// entity with none of these is a thing: an item, or an NPC when it has
+	// speech.
 	World *World `protobuf:"bytes,10,opt,name=world,proto3" json:"world,omitempty"`
 	Zone  *Zone  `protobuf:"bytes,11,opt,name=zone,proto3" json:"zone,omitempty"`
 	Room  *Room  `protobuf:"bytes,12,opt,name=room,proto3" json:"room,omitempty"`
@@ -743,7 +743,10 @@ func (x *Exit) GetRequires() string {
 	return ""
 }
 
-// Location says where an entity is: a room's zone, or a thing's room.
+// Location says where an entity is: a room's zone, or the room a thing
+// starts in. In play a thing's location changes: a carried item is in the
+// player carrying it. A thing with no location starts offstage, defined but
+// nowhere, until something places it.
 type Location struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The id of the containing entity.

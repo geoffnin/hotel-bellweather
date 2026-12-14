@@ -14,8 +14,9 @@ import (
 
 // A world is one table of entities, read from world.textproto and the
 // collection files it includes. Kinds come from components: world, zone,
-// room and exit mark themselves; any other entity with a location is a
-// thing, which is an NPC when it has speech and an item otherwise.
+// room and exit mark themselves; any other entity is a thing, which is an
+// NPC when it has speech and an item otherwise. A thing's location is where
+// it starts; with none it starts offstage.
 
 type kind string
 
@@ -64,8 +65,8 @@ func kindOf(e *worldpb.Entity) (kind, error) {
 		return "", fmt.Errorf("has more than one of world, zone, room and exit")
 	case len(marks) == 1:
 		return marks[0], nil
-	case e.GetLocation() == nil:
-		return "", fmt.Errorf("needs a location, or one of world, zone, room and exit")
+	case len(components(e)) == 0:
+		return "", fmt.Errorf("has no components")
 	case e.GetSpeech() != nil:
 		return kindNPC, nil
 	default:
@@ -172,7 +173,9 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			}
 			w.Rooms[id] = room
 		case kindItem, kindNPC:
-			if in := e.GetLocation().GetIn(); !is(in, kindRoom) {
+			// A thing with no location starts offstage, until something
+			// places it.
+			if in := e.GetLocation().GetIn(); e.GetLocation() != nil && !is(in, kindRoom) {
 				return nil, fmt.Errorf("%s: location must name a room, not %q", where, in)
 			}
 		}

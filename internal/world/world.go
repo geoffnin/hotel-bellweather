@@ -52,14 +52,16 @@ type Action struct {
 	Effect      *Effect
 }
 type Item struct {
-	Name        string
+	Name string
+	// Room is where the item starts; empty means offstage.
 	Room        string
 	Description string
 	Takeable    bool
 	Actions     map[string]Action
 }
 type NPC struct {
-	Name     string
+	Name string
+	// Room is where the NPC starts; empty means offstage.
 	Room     string
 	Dialogue string
 	dialogue *npcDialogue
@@ -211,7 +213,7 @@ func (w *World) validate(flags map[string]bool) error {
 		}
 	}
 	for id, item := range w.Items {
-		if !identifier.MatchString(id) || item.Name == "" || item.Description == "" || w.Rooms[item.Room].Name == "" {
+		if !identifier.MatchString(id) || item.Name == "" || item.Description == "" || (item.Room != "" && w.Rooms[item.Room].Name == "") {
 			return fmt.Errorf("invalid item %s", id)
 		}
 		for verb, a := range item.Actions {
@@ -248,7 +250,7 @@ func (w *World) validate(flags map[string]bool) error {
 		}
 	}
 	for id, npc := range w.NPCs {
-		if !identifier.MatchString(id) || w.Rooms[npc.Room].Name == "" || strings.TrimSpace(npc.Name) == "" {
+		if !identifier.MatchString(id) || (npc.Room != "" && w.Rooms[npc.Room].Name == "") || strings.TrimSpace(npc.Name) == "" {
 			return fmt.Errorf("invalid npc %s", id)
 		}
 		if !filepath.IsLocal(npc.Dialogue) {

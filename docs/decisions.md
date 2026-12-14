@@ -152,5 +152,6 @@ Confirmed by the owner before implementation:
 - **Approved:** The world itself is an entity, and its settings (`intro`, `spawn`) are its components. Replaces the `World` manifest and the hard-coded `car` default.
 - **Approved:** Zones (such as the hotel and the car) are entities, and rooms name their zone with a `location`. Files are storage only.
 - **Approved:** Exits are entities, not a list on each room. One exit entity serves both directions, so a door has one state and rules can name it. Chosen over an exit component because it keeps every exit a row that queries, rules and state can reach.
+- **Selected:** A thing's `location` on disk is where it starts; in play it changes (a carried item is in its player). A thing with no location starts offstage until something places it, rather than in a placeholder room.
 - **Selected:** Flags stay global strings in v2. Moving them to per-entity state and named events is a separate change.
 - **Selected:** The loader rejects any component an entity's kind does not support yet, rather than ignoring it. v1 is kept only for `cmd/world-migrate`.

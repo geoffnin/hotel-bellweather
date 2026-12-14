@@ -18,8 +18,8 @@ Everything in a world is an entity: the world itself, its zones, rooms, exits, i
 | Zone | `zone` | none yet |
 | Room | `room` | `location` (its zone, required), `description` (required), `clock` |
 | Exit | `exit` | none yet |
-| Item | `location` (its room) and none of the marks above | `description` (required), `portable`, `usable`, `clock` |
-| NPC | `location` and `speech` | none yet |
+| Item | none of the marks above | `location`, `description` (required), `portable`, `usable`, `clock` |
+| NPC | `speech` and none of the marks above | `location` |
 
 The loader rejects a component that an entity's kind doesn't support yet rather than silently ignoring it.
 
@@ -53,7 +53,7 @@ The host and each joining player appear in `spawn.start`. Both rooms can be the 
 - A zone (`zone: {}`) groups rooms into a place, such as the hotel or the car. A room's `location` names its zone.
 - A room (`room: {}`) has a `name` and a `description`. The description's `additions` add text once a flag (`when`) is set.
 - An exit is its own entity. Its `exit` component names the room it leads `from`, the `direction` typed there, the room it leads `to`, and the `back` direction typed there to return. Leave `back` empty for a one-way exit. Set `sound` if voices carry through it. An optional `requires` flag hides the exit, from both sides, until the flag is set. One entity serves both sides, so a door has one state.
-- An item has a `name`, a `location` naming its starting room, and a `description`. Add `portable: {}` for items players can carry. `usable` gives `actions`: a `verb` (`VERB_OPEN` or `VERB_USE`), a private `result` and a room `observation`. To make an action happen once per game, give it a `flag` and `repeat` text. It can also send an `effect` (a `room` and `text`) on first use.
+- An item has a `name`, a `location` naming its starting room, and a `description`. In play its location changes: a carried item is in the player carrying it. An item or NPC with no `location` starts offstage, defined but nowhere, until something places it. Add `portable: {}` for items players can carry. `usable` gives `actions`: a `verb` (`VERB_OPEN` or `VERB_USE`), a private `result` and a room `observation`. To make an action happen once per game, give it a `flag` and `repeat` text. It can also send an `effect` (a `room` and `text`) on first use.
 - An NPC has a `name`, a `location` and a `speech` component naming its dialogue file. Players greet it with `talk <id>` and ask with `ask <id> <question>`.
 - One entity has a `clock` with `near` and `far` chime text. Players in its room hear `near`, everyone else `far`. On a room the clock's room is the room itself; on an item it is the item's room.
 
