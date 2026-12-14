@@ -1,7 +1,5 @@
 # proto-message: bellweather.world.v2.Collection
 
-include: "shared/car.textproto"
-include: "hotel.textproto"
 entities: {
   id: "world"
   name: {
@@ -25,5 +23,308 @@ entities: {
   spawn: {
     start: "car"
     entry: "foyer"
+  }
+}
+entities: {
+  id: "car-zone"
+  name: {
+    value: "Car"
+  }
+  zone: {}
+}
+entities: {
+  id: "car"
+  name: {
+    value: "The car"
+  }
+  room: {}
+  location: {
+    in: "car-zone"
+  }
+  description: {
+    text: {
+      value: "Rain beads on the glass. The glove compartment rattles beneath a silent radio. A corner of paper sticks out from the sun visor. The driver can start the journey when everyone is ready."
+    }
+  }
+}
+entities: {
+  id: "glove-compartment"
+  name: {
+    value: "glove compartment"
+  }
+  location: {
+    in: "car"
+  }
+  description: {
+    text: {
+      value: "A folded road map rests beside an old pair of gloves."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_OPEN
+      result: {
+        value: "You open the glove compartment. Inside are a road map and old gloves."
+      }
+      observation: {
+        value: "opens the glove compartment."
+      }
+      flag: "glove-open"
+      repeat: {
+        value: "The glove compartment is already open."
+      }
+    }
+  }
+}
+entities: {
+  id: "radio"
+  name: {
+    value: "radio"
+  }
+  location: {
+    in: "car"
+  }
+  description: {
+    text: {
+      value: "The dial is worn smooth around the local stations."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "The radio finds nothing but static."
+      }
+      observation: {
+        value: "turns the radio dial. Static fills the car for a moment."
+      }
+    }
+  }
+}
+entities: {
+  id: "visor"
+  name: {
+    value: "sun visor"
+  }
+  location: {
+    in: "car"
+  }
+  description: {
+    text: {
+      value: "An old parking receipt is tucked behind the visor."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_OPEN
+      result: {
+        value: "You flip down the visor. The receipt is too faded to read."
+      }
+      observation: {
+        value: "flips down the sun visor."
+      }
+      flag: "visor-open"
+      repeat: {
+        value: "The visor is already down."
+      }
+    }
+  }
+}
+entities: {
+  id: "hotel"
+  name: {
+    value: "Hotel"
+  }
+  zone: {}
+}
+entities: {
+  id: "foyer"
+  name: {
+    value: "Foyer"
+  }
+  room: {}
+  location: {
+    in: "hotel"
+  }
+  description: {
+    text: {
+      value: "A grandfather clock stands beside a worn reception desk. A brass bell waits within reach."
+    }
+  }
+  clock: {
+    near: {
+      value: "The grandfather clock chimes."
+    }
+    far: {
+      value: "A faint chime carries through the walls."
+    }
+  }
+}
+entities: {
+  id: "hallway"
+  name: {
+    value: "Hallway"
+  }
+  room: {}
+  location: {
+    in: "hotel"
+  }
+  description: {
+    text: {
+      value: "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare."
+    }
+    additions: {
+      when: "door-revealed"
+      text: {
+        value: "An unnumbered door now stands in the east wall."
+      }
+    }
+  }
+}
+entities: {
+  id: "lounge"
+  name: {
+    value: "Lounge"
+  }
+  room: {}
+  location: {
+    in: "hotel"
+  }
+  description: {
+    text: {
+      value: "Cold tea sits beside a fireplace. Rain taps the windows."
+    }
+  }
+}
+entities: {
+  id: "vault"
+  name: {
+    value: "Vault"
+  }
+  room: {}
+  location: {
+    in: "hotel"
+  }
+  description: {
+    text: {
+      value: "The heavy vault door shuts out every voice from reception."
+    }
+  }
+}
+entities: {
+  id: "hidden-room"
+  name: {
+    value: "Unnumbered room"
+  }
+  room: {}
+  location: {
+    in: "hotel"
+  }
+  description: {
+    text: {
+      value: "A chair faces the wall. Someone has left the light on for you."
+    }
+  }
+}
+entities: {
+  id: "foyer-east"
+  exit: {
+    from: "foyer"
+    direction: "east"
+    to: "vault"
+    back: "west"
+  }
+}
+entities: {
+  id: "foyer-north"
+  exit: {
+    from: "foyer"
+    direction: "north"
+    to: "hallway"
+    back: "south"
+    sound: true
+  }
+}
+entities: {
+  id: "hallway-east"
+  exit: {
+    from: "hallway"
+    direction: "east"
+    to: "hidden-room"
+    back: "west"
+    sound: true
+    requires: "door-revealed"
+  }
+}
+entities: {
+  id: "hallway-north"
+  exit: {
+    from: "hallway"
+    direction: "north"
+    to: "lounge"
+    back: "south"
+    sound: true
+  }
+}
+entities: {
+  id: "bell"
+  name: {
+    value: "reception bell"
+  }
+  location: {
+    in: "foyer"
+  }
+  description: {
+    text: {
+      value: "The brass is polished around a single fingerprint."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "You press the reception bell. Its note hangs in the air."
+      }
+      observation: {
+        value: "rings the reception bell."
+      }
+      flag: "door-revealed"
+      repeat: {
+        value: "The bell makes an ordinary ding. Nothing else changes."
+      }
+      effect: {
+        room: "hallway"
+        text: {
+          value: "The wallpaper folds inward. An unnumbered door appears in the east wall."
+        }
+      }
+    }
+  }
+}
+entities: {
+  id: "key"
+  name: {
+    value: "brass key"
+  }
+  location: {
+    in: "lounge"
+  }
+  description: {
+    text: {
+      value: "A small key with a tag that reads STAFF."
+    }
+  }
+  portable: {}
+}
+entities: {
+  id: "clerk"
+  name: {
+    value: "The clerk"
+  }
+  location: {
+    in: "foyer"
+  }
+  speech: {
+    dialogue: "dialogue/clerk.textproto"
   }
 }

@@ -25,6 +25,7 @@ const root = "world.textproto"
 // File is one converted world file.
 type File struct {
 	Path string
+	// Data is the new content; nil means the file is removed.
 	Data []byte
 }
 
@@ -32,8 +33,9 @@ type File struct {
 // its world, area, dialogue and dialogue test files, plus notes on any
 // change of meaning the conversion made.
 //
-// Each area file becomes a zone, named after the file, holding that area's
-// rooms, exits and things. Exits that lead both ways between two rooms with
+// Each area file becomes a zone, named after the file, and its rooms, exits
+// and things join every other entity in world.textproto; the area file is
+// removed (a File with nil Data). Exits that lead both ways between two rooms with
 // the same sound become one exit entity. When only one side had a flag
 // requirement, the requirement now applies from both sides, and a note says
 // so.
@@ -113,7 +115,7 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 	for _, line := range manifest.GetArrival() {
 		world.Intro.Lines = append(world.Intro.Lines, convertText(line))
 	}
-	rootFile := &v2.Collection{Include: areaFiles, Entities: []*v2.Entity{world}}
+	rootFile := &v2.Collection{Entities: []*v2.Entity{world}}
 
 	// Every room's exits, to pair them up across files.
 	exitsFrom := map[string][]*v1.Exit{}
@@ -133,9 +135,12 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 			zoneID += "-zone"
 		}
 		zoneID = unique(zoneID)
-		out := &v2.Collection{Entities: []*v2.Entity{{
+		// A v2 world keeps every entity in world.textproto, so each area
+		// file's entities join the root and the area file is removed.
+		out := rootFile
+		out.Entities = append(out.Entities, &v2.Entity{
 			Id: zoneID, Name: convertText(&v1.Text{Value: title(base)}), Zone: &v2.Zone{},
-		}}}
+		})
 		var exits []*v2.Entity
 		for _, r := range a.GetRooms() {
 			e := &v2.Entity{
@@ -206,11 +211,7 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 				Speech:   &v2.Speech{Dialogue: n.GetDialogue()},
 			})
 		}
-		data, err := Marshal(out)
-		if err != nil {
-			return nil, nil, err
-		}
-		files = append(files, File{file, data})
+		files = append(files, File{Path: file})
 	}
 	data, err := Marshal(rootFile)
 	if err != nil {
@@ -283,7 +284,8 @@ func confined(dir, file string) error {
 	return nil
 }
 
-// Write replaces a world directory's files with converted ones. It writes
+// Write replaces a world directory's files with converted ones, and removes
+// those with nil Data. It writes
 // every file beside its target first and only then renames them into place,
 // so a failed write leaves the original v1 world untouched.
 func Write(dir string, files []File) error {
@@ -297,13 +299,19 @@ func Write(dir string, files []File) error {
 	staged := make([]string, 0, len(files))
 	cleanup := func() {
 		for _, tmp := range staged {
-			_ = root.Remove(tmp)
+			if tmp != "" {
+				_ = root.Remove(tmp)
+			}
 		}
 	}
 	for _, f := range files {
 		if !filepath.IsLocal(f.Path) {
 			cleanup()
 			return fmt.Errorf("%s: not a path within the world; nothing was changed", f.Path)
+		}
+		if f.Data == nil {
+			staged = append(staged, "")
+			continue
 		}
 		if err := root.MkdirAll(filepath.Dir(f.Path), 0o755); err != nil {
 			cleanup()
@@ -367,6 +375,17 @@ func Write(dir string, files []File) error {
 				return fail(fmt.Errorf("%s: could not set the original aside: %w", f.Path, err))
 			}
 			s.backup = f.Path + ".v1-bak"
+		}
+		if f.Data == nil {
+			if s.backup == "" {
+				continue // already gone
+			}
+			// The backup link keeps the original until every file is done.
+			done = append(done, s)
+			if err := root.Remove(f.Path); err != nil {
+				return fail(fmt.Errorf("%s not removed: %w", f.Path, err))
+			}
+			continue
 		}
 		done = append(done, s)
 		if testHookBeforeReplace != nil {

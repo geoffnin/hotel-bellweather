@@ -29,38 +29,30 @@ import (
 // maxFile matches the loader's limit on a world file.
 const maxFile = 2 << 20
 
-// collection is one entity file of the world as it is being edited.
-type collection struct {
-	path string
-	data *worldpb.Collection
-	// disk is the hash of the file when it was read or last saved, so a save
-	// never overwrites a change made outside the editor.
-	disk  [sha256.Size]byte
-	dirty bool
-}
-
-// Workspace is the working copy of one world directory. Its methods are
-// safe for concurrent use.
+// Workspace is the working copy of one world directory: its entity table,
+// world.textproto. Its methods are safe for concurrent use.
 type Workspace struct {
 	mu     sync.Mutex
-	dir    string
 	root   *os.Root
 	author string
 	now    func() time.Time
-	files  []*collection
+	table  *worldpb.Collection
+	// disk is the hash of world.textproto when it was read or last saved,
+	// so a save never overwrites a change made outside the editor.
+	disk  [sha256.Size]byte
+	dirty bool
 	// problem is the loader's error for the working copy, or "".
 	problem  string
 	revision int
 }
 
-// Open reads the world's collection files: world.textproto and the files it
-// includes.
+// Open reads the world's entity table.
 func Open(dir, author string) (*Workspace, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
-	w := &Workspace{dir: dir, root: root, author: author, now: time.Now}
+	w := &Workspace{root: root, author: author, now: time.Now}
 	if err := w.load(); err != nil {
 		root.Close()
 		return nil, err
@@ -97,33 +89,17 @@ func (w *Workspace) readDisk(file string) ([]byte, error) {
 	return data, nil
 }
 
-func (w *Workspace) readCollection(file string) (*collection, error) {
-	data, err := w.readDisk(file)
-	if err != nil {
-		return nil, err
-	}
-	c := &worldpb.Collection{}
-	if err := world.DecodeFile(file, data, c); err != nil {
-		return nil, err
-	}
-	return &collection{path: file, data: c, disk: sha256.Sum256(data)}, nil
-}
-
-// load reads every collection from disk, dropping unsaved edits.
+// load reads the entity table from disk, dropping unsaved edits.
 func (w *Workspace) load() error {
-	root, err := w.readCollection(world.ManifestFile)
+	data, err := w.readDisk(world.ManifestFile)
 	if err != nil {
 		return err
 	}
-	files := []*collection{root}
-	for _, inc := range root.data.GetInclude() {
-		c, err := w.readCollection(inc)
-		if err != nil {
-			return err
-		}
-		files = append(files, c)
+	c := &worldpb.Collection{}
+	if err := world.DecodeFile(world.ManifestFile, data, c); err != nil {
+		return err
 	}
-	w.files = files
+	w.table, w.disk, w.dirty = c, sha256.Sum256(data), false
 	w.check()
 	return nil
 }
@@ -132,14 +108,12 @@ func (w *Workspace) load() error {
 func (w *Workspace) check() {
 	w.revision++
 	_, err := world.LoadFrom(func(file string) ([]byte, error) {
-		for _, c := range w.files {
-			if c.path == file {
-				data, err := world.MarshalFile(c.data)
-				if err == nil && len(data) > maxFile {
-					err = fmt.Errorf("world file exceeds %d bytes: %s", maxFile, file)
-				}
-				return data, err
+		if file == world.ManifestFile {
+			data, err := world.MarshalFile(w.table)
+			if err == nil && len(data) > maxFile {
+				err = fmt.Errorf("world file exceeds %d bytes: %s", maxFile, file)
 			}
+			return data, err
 		}
 		return w.readDisk(file)
 	}, nil)
@@ -149,97 +123,86 @@ func (w *Workspace) check() {
 	}
 }
 
-// find returns the file and index of an entity.
-func (w *Workspace) find(id string) (*collection, int) {
-	for _, c := range w.files {
-		for i, e := range c.data.GetEntities() {
-			if e.GetId() == id {
-				return c, i
-			}
-		}
-	}
-	return nil, -1
-}
-
-func (w *Workspace) file(name string) *collection {
-	for _, c := range w.files {
-		if c.path == name {
-			return c
-		}
-	}
-	return nil
+// find returns the index of an entity, or -1.
+func (w *Workspace) find(id string) int {
+	return slices.IndexFunc(w.table.GetEntities(), func(e *worldpb.Entity) bool { return e.GetId() == id })
 }
 
 // ErrNotFound means no entity has the id.
 var ErrNotFound = errors.New("no such entity")
 
-// Update replaces an entity. Its id can't change here: other entities refer
-// to it by id. Text whose wording changed is stamped as written by the
-// author now.
-func (w *Workspace) Update(id string, e *worldpb.Entity) error {
-	return w.replace(id, e, true)
+// Update replaces entities, all or none. Their ids can't change here: other
+// entities refer to them by id. Text whose wording changed is stamped as
+// written by the author now.
+func (w *Workspace) Update(es ...*worldpb.Entity) error {
+	return w.replace(es, true)
 }
 
-// Restore puts back an earlier version of an entity exactly, provenance
+// Restore puts back earlier versions of entities exactly, provenance
 // included, for undo and redo.
-func (w *Workspace) Restore(id string, e *worldpb.Entity) error {
-	return w.replace(id, e, false)
+func (w *Workspace) Restore(es ...*worldpb.Entity) error {
+	return w.replace(es, false)
 }
 
-func (w *Workspace) replace(id string, e *worldpb.Entity, edit bool) error {
+func (w *Workspace) replace(es []*worldpb.Entity, edit bool) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if e.GetId() != id {
-		return fmt.Errorf("changing an entity's id is not supported yet")
+	at := make([]int, len(es))
+	seen := map[string]bool{}
+	for n, e := range es {
+		if seen[e.GetId()] {
+			return fmt.Errorf("%s is listed twice", e.GetId())
+		}
+		seen[e.GetId()] = true
+		if at[n] = w.find(e.GetId()); at[n] < 0 {
+			return fmt.Errorf("%w: %s (changing an entity's id is not supported yet)", ErrNotFound, e.GetId())
+		}
 	}
-	c, i := w.find(id)
-	if c == nil {
-		return ErrNotFound
+	changed := false
+	for n, e := range es {
+		old := w.table.Entities[at[n]]
+		prune(e.ProtoReflect())
+		if proto.Equal(old, e) {
+			continue
+		}
+		if edit {
+			stamp(old.ProtoReflect(), e.ProtoReflect(), w.provenance())
+		}
+		w.table.Entities[at[n]] = e
+		changed = true
 	}
-	old := c.data.Entities[i]
-	prune(e.ProtoReflect())
-	if proto.Equal(old, e) {
-		return nil
+	if changed {
+		w.dirty = true
+		w.check()
 	}
-	if edit {
-		stamp(old.ProtoReflect(), e.ProtoReflect(), w.provenance())
-	}
-	c.data.Entities[i] = e
-	c.dirty = true
-	w.check()
 	return nil
 }
 
-// Insert adds an entity to a file at an index (clamped; -1 appends).
-func (w *Workspace) Insert(file string, index int, e *worldpb.Entity) error {
+// Insert adds an entity at an index (clamped; -1 appends).
+func (w *Workspace) Insert(index int, e *worldpb.Entity) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.insert(file, index, e)
+	return w.insert(index, e)
 }
 
-func (w *Workspace) insert(file string, index int, e *worldpb.Entity) error {
-	c := w.file(file)
-	if c == nil {
-		return fmt.Errorf("%s is not one of the world's entity files", file)
-	}
+func (w *Workspace) insert(index int, e *worldpb.Entity) error {
 	if e.GetId() == "" {
 		return fmt.Errorf("an entity needs an id")
 	}
-	if other, _ := w.find(e.GetId()); other != nil {
-		return fmt.Errorf("an entity named %s already exists in %s", e.GetId(), other.path)
+	if w.find(e.GetId()) >= 0 {
+		return fmt.Errorf("an entity named %s already exists", e.GetId())
 	}
-	if index < 0 || index > len(c.data.Entities) {
-		index = len(c.data.Entities)
+	if index < 0 || index > len(w.table.Entities) {
+		index = len(w.table.Entities)
 	}
-	c.data.Entities = slices.Insert(c.data.Entities, index, e)
-	c.dirty = true
+	w.table.Entities = slices.Insert(w.table.Entities, index, e)
+	w.dirty = true
 	w.check()
 	return nil
 }
 
 // Removed is a deleted entity and where it was, so it can be put back.
 type Removed struct {
-	File   string
 	Index  int
 	Entity *worldpb.Entity
 }
@@ -249,88 +212,57 @@ type Removed struct {
 func (w *Workspace) Delete(id string) (Removed, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	c, i := w.find(id)
-	if c == nil {
+	i := w.find(id)
+	if i < 0 {
 		return Removed{}, ErrNotFound
 	}
-	r := Removed{File: c.path, Index: i, Entity: c.data.Entities[i]}
-	c.data.Entities = slices.Delete(c.data.Entities, i, i+1)
-	c.dirty = true
+	r := Removed{Index: i, Entity: w.table.Entities[i]}
+	w.table.Entities = slices.Delete(w.table.Entities, i, i+1)
+	w.dirty = true
 	w.check()
 	return r, nil
 }
 
-// NewEntity is a request for a new entity built from a kind's template.
+// NewEntity is a request for a new entity built from a template.
 type NewEntity struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	// In is the zone or room the new entity goes in; for an exit, the room
-	// it leads from.
+	Template string `json:"template"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	// In is the entity the new one goes in; for an exit, the room it leads
+	// from. Empty leaves it offstage where the template allows.
 	In string `json:"in"`
 }
 
-// Create adds an entity from its kind's template, in the file of the
-// entity it goes in (or world.textproto), and returns the entity.
-func (w *Workspace) Create(n NewEntity) (*worldpb.Entity, string, error) {
+// Create adds an entity built from a template and returns it.
+func (w *Workspace) Create(n NewEntity) (*worldpb.Entity, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	e := &worldpb.Entity{Id: n.ID}
+	t, ok := templateNamed(n.Template)
+	if !ok {
+		return nil, fmt.Errorf("there is no %q template", n.Template)
+	}
+	e := t.build(n.In, w.dialogues())
+	e.Id = n.ID
 	if n.Name != "" {
 		e.Name = &worldpb.Text{Value: n.Name, Provenance: w.provenance()}
 	}
-	text := func(s string) *worldpb.Text { return &worldpb.Text{Value: s} }
-	switch n.Kind {
-	case "zone":
-		e.Zone = &worldpb.Zone{}
-	case "room":
-		e.Room = &worldpb.Room{}
-		e.Location = &worldpb.Location{In: n.In}
-		e.Description = &worldpb.Description{Text: text("Describe what players see here.")}
-	case "item":
-		e.Location = &worldpb.Location{In: n.In}
-		e.Description = &worldpb.Description{Text: text("Describe it up close.")}
-	case "npc":
-		e.Location = &worldpb.Location{In: n.In}
-		e.Speech = &worldpb.Speech{}
-		if d := w.dialogues(); len(d) > 0 {
-			e.Speech.Dialogue = d[0]
-		}
-	case "exit":
-		e.Exit = &worldpb.Exit{From: n.In}
-	default:
-		return nil, "", fmt.Errorf("can't create a %q entity", n.Kind)
+	if err := w.insert(-1, e); err != nil {
+		return nil, err
 	}
-	if n.In == "" {
-		e.Location = nil
-	}
-	file := world.ManifestFile
-	if c, _ := w.find(n.In); c != nil {
-		file = c.path
-	}
-	if err := w.insert(file, -1, e); err != nil {
-		return nil, "", err
-	}
-	return e, file, nil
+	return e, nil
 }
 
-// Save writes every changed file, but only when the whole world loads and
-// no file changed on disk since it was read.
+// Save writes world.textproto, but only when the whole world loads and the
+// file hasn't changed on disk since it was read.
 func (w *Workspace) Save() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	// Every collection must still match what the editor read, clean or not:
-	// a clean one changed on disk is part of the world being saved too.
-	original := map[string][]byte{}
-	for _, c := range w.files {
-		current, err := w.readDisk(c.path)
-		if err != nil {
-			return err
-		}
-		original[c.path] = current
-		if sha256.Sum256(current) != c.disk {
-			return fmt.Errorf("%s changed on disk since the editor read it; revert to load it, then redo your edits", c.path)
-		}
+	current, err := w.readDisk(world.ManifestFile)
+	if err != nil {
+		return err
+	}
+	if sha256.Sum256(current) != w.disk {
+		return fmt.Errorf("%s changed on disk since the editor read it; revert to load it, then redo your edits", world.ManifestFile)
 	}
 	// Check again now: other files, such as dialogue, may have changed since
 	// the last edit.
@@ -338,75 +270,33 @@ func (w *Workspace) Save() error {
 	if w.problem != "" {
 		return fmt.Errorf("the world doesn't load, so nothing was saved: %s", w.problem)
 	}
-	type pending struct {
-		c    *collection
-		data []byte
+	if !w.dirty {
+		return nil
 	}
-	var out []pending
-	for _, c := range w.files {
-		if !c.dirty {
-			continue
-		}
-		data, err := world.MarshalFile(c.data)
-		if err != nil {
-			return err
-		}
-		out = append(out, pending{c, data})
+	data, err := world.MarshalFile(w.table)
+	if err != nil {
+		return err
 	}
-	// Stage every file before replacing any, so a failure while writing
-	// leaves the world as it was.
-	staged := make([]string, 0, len(out))
-	cleanup := func() {
-		for _, tmp := range staged {
-			_ = w.root.Remove(tmp)
-		}
-	}
-	for _, p := range out {
-		tmp, err := w.stage(p.c.path, p.data)
-		if err != nil {
-			cleanup()
-			return err
-		}
-		staged = append(staged, tmp)
+	// Write beside the file, then rename over it, so the file is always
+	// either the old table or the new one.
+	tmp, err := w.stage(world.ManifestFile, data)
+	if err != nil {
+		return err
 	}
 	if testHookStaged != nil {
 		testHookStaged()
 	}
-	for i, p := range out {
-		if err := w.root.Rename(staged[i], p.c.path); err != nil {
-			cleanup()
-			// Put back the files already replaced, so the world on disk
-			// stays one that loads.
-			var lost []string
-			for _, done := range out[:i] {
-				tmp, rerr := w.stage(done.c.path, original[done.c.path])
-				if rerr == nil {
-					if rerr = w.root.Rename(tmp, done.c.path); rerr != nil {
-						_ = w.root.Remove(tmp)
-					}
-				}
-				if rerr != nil {
-					lost = append(lost, done.c.path)
-					// The file still holds this Save's bytes; record them so
-					// the next Save rewrites it instead of calling it changed.
-					done.c.disk = sha256.Sum256(done.data)
-				}
-			}
-			if len(lost) > 0 {
-				return fmt.Errorf("saving %s failed (%w), and restoring %s failed too; the editor still holds your edits, so save again", p.c.path, err, strings.Join(lost, ", "))
-			}
-			return fmt.Errorf("saving %s failed, so nothing was saved: %w", p.c.path, err)
-		}
+	if err := w.root.Rename(tmp, world.ManifestFile); err != nil {
+		_ = w.root.Remove(tmp)
+		return fmt.Errorf("saving %s failed, so nothing was saved: %w", world.ManifestFile, err)
 	}
-	for _, p := range out {
-		p.c.disk = sha256.Sum256(p.data)
-		p.c.dirty = false
-	}
+	w.disk, w.dirty = sha256.Sum256(data), false
 	w.revision++
 	return nil
 }
 
-// testHookStaged runs after every file is staged, before any is replaced.
+// testHookStaged runs after the new file is staged, before it replaces the
+// old one.
 var testHookStaged func()
 
 // stage writes data to a new temporary file next to file and returns its
@@ -440,15 +330,21 @@ func (w *Workspace) Revert() error {
 	return w.load()
 }
 
-// Text returns one entity as it is written in its file.
-func (w *Workspace) Text(id string) ([]byte, error) {
+// Text returns entities as they are written in world.textproto, in table
+// order.
+func (w *Workspace) Text(ids ...string) ([]byte, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	c, i := w.find(id)
-	if c == nil {
+	part := &worldpb.Collection{}
+	for _, e := range w.table.GetEntities() {
+		if slices.Contains(ids, e.GetId()) {
+			part.Entities = append(part.Entities, e)
+		}
+	}
+	if len(part.Entities) == 0 {
 		return nil, ErrNotFound
 	}
-	data, err := world.MarshalFile(c.data.Entities[i])
+	data, err := world.MarshalFile(part)
 	if err != nil {
 		return nil, err
 	}

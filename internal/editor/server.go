@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
 // dist holds the built UI (editor/, built with npm into this folder). A
@@ -28,30 +30,37 @@ func Handler(w *Workspace) http.Handler {
 	schema := BuildSchema()
 	mux.HandleFunc("GET /api/schema", func(rw http.ResponseWriter, _ *http.Request) { writeJSON(rw, http.StatusOK, schema) })
 	mux.HandleFunc("GET /api/state", func(rw http.ResponseWriter, _ *http.Request) { respond(rw, w, nil) })
-	mux.HandleFunc("PUT /api/entities/{id}", func(rw http.ResponseWriter, r *http.Request) {
-		data, err := io.ReadAll(io.LimitReader(r.Body, maxBody))
-		if err != nil {
+	// PUT replaces entities, all or none: one edit, or a batch edit across
+	// selected rows. restore is undo or redo: put versions back exactly.
+	mux.HandleFunc("PUT /api/entities", func(rw http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Entities []json.RawMessage `json:"entities"`
+			Restore  bool              `json:"restore"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&req); err != nil {
 			fail(rw, http.StatusBadRequest, err)
 			return
 		}
-		e, err := decodeEntity(data)
-		if err != nil {
-			fail(rw, http.StatusBadRequest, err)
+		es := make([]*worldpb.Entity, len(req.Entities))
+		for i, raw := range req.Entities {
+			e, err := decodeEntity(raw)
+			if err != nil {
+				fail(rw, http.StatusBadRequest, err)
+				return
+			}
+			es[i] = e
+		}
+		if req.Restore {
+			respond(rw, w, w.Restore(es...))
 			return
 		}
-		// ?restore=1 is undo or redo: put the version back exactly.
-		if r.URL.Query().Get("restore") == "1" {
-			respond(rw, w, w.Restore(r.PathValue("id"), e))
-			return
-		}
-		respond(rw, w, w.Update(r.PathValue("id"), e))
+		respond(rw, w, w.Update(es...))
 	})
 	mux.HandleFunc("POST /api/entities", func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {
 			NewEntity
-			// Restore puts back a deleted entity (undo): its file, index and body.
+			// Restore puts back a deleted entity (undo): its index and body.
 			Restore *struct {
-				File   string          `json:"file"`
 				Index  int             `json:"index"`
 				Entity json.RawMessage `json:"entity"`
 			} `json:"restore"`
@@ -66,10 +75,10 @@ func Handler(w *Workspace) http.Handler {
 				fail(rw, http.StatusBadRequest, err)
 				return
 			}
-			respond(rw, w, w.Insert(req.Restore.File, req.Restore.Index, e))
+			respond(rw, w, w.Insert(req.Restore.Index, e))
 			return
 		}
-		_, _, err := w.Create(req.NewEntity)
+		_, err := w.Create(req.NewEntity)
 		respond(rw, w, err)
 	})
 	mux.HandleFunc("DELETE /api/entities/{id}", func(rw http.ResponseWriter, r *http.Request) {
@@ -90,11 +99,12 @@ func Handler(w *Workspace) http.Handler {
 		}
 		writeJSON(rw, http.StatusOK, map[string]any{
 			"state":   s,
-			"removed": map[string]any{"file": removed.File, "index": removed.Index, "entity": json.RawMessage(entity)},
+			"removed": map[string]any{"index": removed.Index, "entity": json.RawMessage(entity)},
 		})
 	})
-	mux.HandleFunc("GET /api/entities/{id}/text", func(rw http.ResponseWriter, r *http.Request) {
-		text, err := w.Text(r.PathValue("id"))
+	// GET /api/text?id=a&id=b shows entities as world.textproto holds them.
+	mux.HandleFunc("GET /api/text", func(rw http.ResponseWriter, r *http.Request) {
+		text, err := w.Text(r.URL.Query()["id"]...)
 		if err != nil {
 			fail(rw, status(err), err)
 			return

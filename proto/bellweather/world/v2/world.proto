@@ -13,9 +13,9 @@ option go_package = "hotel-bellweather/internal/world/worldpbv2";
 import "google/protobuf/descriptor.proto";
 
 // ref tells the world editor what a string field points at, so it can offer
-// a picker and find what uses an entity: entity kinds separated by commas
-// ("room", "zone,room"), "flag" for a flag name, or "dialogue" for a dialogue
-// file in the world. The loader still does all validation.
+// a picker and find what uses an entity: components separated by commas,
+// meaning an entity that has any of them ("room", "zone,room"), "flag" for a
+// flag name, or "dialogue" for a dialogue file in the world. The loader still does all validation.
 extend google.protobuf.FieldOptions {
   string ref = 50001;
 }
@@ -53,33 +53,33 @@ message Text {
   Provenance provenance = 2;
 }
 
-// Collection is one file of entities. Files are only storage: an entity
-// means the same thing whichever file holds it. world.textproto is the root
-// collection; it alone may include other files.
+// Collection is the world's table of entities. A world keeps every entity
+// in one file, world.textproto.
 message Collection {
-  // Other collection files to load, relative to the world directory.
-  repeated string include = 1;
+  reserved 1;
+  reserved "include";
   repeated Entity entities = 2;
 }
 
-// Entity is one row of the world table. A component is present when its
-// field is set. The loader rejects a component that the entity's kind does
-// not support yet, rather than ignoring it.
+// Entity is one row of the world table: an id, a name and components. An
+// entity has no type; what it is follows from its components, and the
+// editor's templates are only starting sets of components. A component is
+// present when its field is set. The loader rejects a combination of
+// components the engine does not support yet, rather than ignoring part of
+// it.
 message Entity {
   // Lowercase identifier, unique across the whole world, such as `bell`.
   string id = 1;
   // What players and authors call it. Optional on exits.
   Text name = 2;
 
-  // Kinds. An entity has at most one of world, zone, room and exit. An
-  // entity with none of these is a thing: an item, or an NPC when it has
-  // speech.
+  // The engine treats an entity with one of these four very differently,
+  // so an entity has at most one of them.
   World world = 10;
   Zone zone = 11;
   Room room = 12;
   Exit exit = 13;
 
-  // Components.
   Location location = 20;
   Description description = 21;
   Intro intro = 22;

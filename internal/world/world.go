@@ -224,11 +224,18 @@ func decodeWorldFile(file string, data []byte, into proto.Message) error {
 	if got := strings.TrimSpace(string(first)); got != want {
 		return fmt.Errorf("%s: first line must be %q, found %q", file, want, got)
 	}
+	// prototext skips reserved field names without a word, so an old world
+	// that still includes other files would load with entities missing.
+	if _, ok := into.(*worldpb.Collection); ok && oldInclude.Match(data) {
+		return fmt.Errorf("%s: include is no longer supported; a world keeps every entity in %s", file, manifestFile)
+	}
 	if err := prototext.Unmarshal(data, into); err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
 	return nil
 }
+
+var oldInclude = regexp.MustCompile(`(?m)^\s*include\s*:`)
 
 func text(t *worldpb.Text) string { return t.GetValue() }
 

@@ -26,27 +26,22 @@ type State struct {
 	Author    string        `json:"author"`
 	Revision  int           `json:"revision"`
 	Problem   string        `json:"problem"`
-	Files     []FileState   `json:"files"`
+	Dirty     bool          `json:"dirty"`
 	Entities  []EntityState `json:"entities"`
 	Dialogues []string      `json:"dialogues"`
 	Flags     []string      `json:"flags"`
 }
 
-// FileState is one entity file.
-type FileState struct {
-	Path  string `json:"path"`
-	Dirty bool   `json:"dirty"`
-}
-
 // EntityState is one row of the entity table.
 type EntityState struct {
-	ID   string `json:"id"`
-	File string `json:"file"`
-	// Kind is "" when the entity has no valid kind; KindError says why.
-	Kind       string          `json:"kind"`
-	KindError  string          `json:"kind_error,omitempty"`
-	Components []string        `json:"components"`
-	Entity     json.RawMessage `json:"entity"`
+	ID string `json:"id"`
+	// Template is the first template the components match, for the icon;
+	// "" when none does.
+	Template   string   `json:"template"`
+	Components []string `json:"components"`
+	// Issue says why the components are not a supported combination.
+	Issue  string          `json:"issue,omitempty"`
+	Entity json.RawMessage `json:"entity"`
 }
 
 // State returns the working copy.
@@ -54,39 +49,35 @@ func (w *Workspace) State() (State, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	s := State{
-		World:     filepath.Base(w.dir),
+		World:     filepath.Base(w.root.Name()),
 		Author:    w.author,
 		Revision:  w.revision,
 		Problem:   w.problem,
-		Files:     []FileState{},
+		Dirty:     w.dirty,
 		Entities:  []EntityState{},
 		Dialogues: append([]string{}, w.dialogues()...),
 		Flags:     []string{},
 	}
 	flags := map[string]bool{}
-	for _, c := range w.files {
-		s.Files = append(s.Files, FileState{Path: c.path, Dirty: c.dirty})
-		for _, e := range c.data.GetEntities() {
-			data, err := marshal.Marshal(e)
-			if err != nil {
-				return State{}, err
-			}
-			row := EntityState{ID: e.GetId(), File: c.path, Components: world.Components(e), Entity: data}
-			if row.Components == nil {
-				row.Components = []string{}
-			}
-			if k, err := world.KindOf(e); err != nil {
-				row.KindError = err.Error()
-			} else {
-				row.Kind = k
-			}
-			for _, a := range e.GetUsable().GetActions() {
-				if a.GetFlag() != "" {
-					flags[a.GetFlag()] = true
-				}
-			}
-			s.Entities = append(s.Entities, row)
+	for _, e := range w.table.GetEntities() {
+		data, err := marshal.Marshal(e)
+		if err != nil {
+			return State{}, err
 		}
+		names := world.Components(e)
+		if names == nil {
+			names = []string{}
+		}
+		row := EntityState{ID: e.GetId(), Template: templateOf(names), Components: names, Entity: data}
+		if err := world.Check(names); err != nil {
+			row.Issue = err.Error()
+		}
+		for _, a := range e.GetUsable().GetActions() {
+			if a.GetFlag() != "" {
+				flags[a.GetFlag()] = true
+			}
+		}
+		s.Entities = append(s.Entities, row)
 	}
 	for f := range flags {
 		s.Flags = append(s.Flags, f)
@@ -108,12 +99,19 @@ func decodeEntity(data []byte) (*worldpb.Entity, error) {
 // schema instead of repeating it.
 type Schema struct {
 	// Components are the Entity fields other than id and name, in schema
-	// order. Marks (world, zone, room, exit) decide an entity's kind.
-	Components []Component             `json:"components"`
-	Marks      []string                `json:"marks"`
-	Allowed    map[string][]string     `json:"allowed"`
-	Messages   map[string]MessageShape `json:"messages"`
-	Enums      map[string][]string     `json:"enums"`
+	// order.
+	Components []Component              `json:"components"`
+	Rules      map[string]ComponentRule `json:"rules"`
+	Templates  []template               `json:"templates"`
+	Messages   map[string]MessageShape  `json:"messages"`
+	Enums      map[string][]string      `json:"enums"`
+}
+
+// ComponentRule is the loader's rule for a component: what it can share an
+// entity with, and what it needs.
+type ComponentRule struct {
+	With     []string `json:"with"`
+	Requires []string `json:"requires"`
 }
 
 // Component is one component field of Entity.
@@ -135,15 +133,16 @@ type Field struct {
 	Repeated bool   `json:"repeated,omitempty"`
 	Message  string `json:"message,omitempty"`
 	Enum     string `json:"enum,omitempty"`
-	// Ref is the schema's (ref) option: entity kinds, "flag" or "dialogue".
+	// Ref is the schema's (ref) option: components, "flag" or "dialogue".
 	Ref string `json:"ref,omitempty"`
 }
 
-var marks = []string{"world", "zone", "room", "exit"}
-
 // BuildSchema describes worldpb.Entity.
 func BuildSchema() Schema {
-	s := Schema{Marks: marks, Allowed: world.AllowedComponents(), Messages: map[string]MessageShape{}, Enums: map[string][]string{}}
+	s := Schema{Rules: map[string]ComponentRule{}, Templates: templates, Messages: map[string]MessageShape{}, Enums: map[string][]string{}}
+	for name, r := range world.Rules() {
+		s.Rules[name] = ComponentRule{With: nonNil(r.With), Requires: nonNil(r.Requires)}
+	}
 	entity := (&worldpb.Entity{}).ProtoReflect().Descriptor()
 	var describe func(protoreflect.MessageDescriptor)
 	describe = func(md protoreflect.MessageDescriptor) {
@@ -195,6 +194,13 @@ func BuildSchema() Schema {
 			continue
 		}
 		s.Components = append(s.Components, Component{Name: string(f.Name()), Message: string(f.Message().FullName())})
+	}
+	return s
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
 	}
 	return s
 }

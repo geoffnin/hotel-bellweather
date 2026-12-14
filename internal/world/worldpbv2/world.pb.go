@@ -323,14 +323,11 @@ func (x *Text) GetProvenance() *Provenance {
 	return nil
 }
 
-// Collection is one file of entities. Files are only storage: an entity
-// means the same thing whichever file holds it. world.textproto is the root
-// collection; it alone may include other files.
+// Collection is the world's table of entities. A world keeps every entity
+// in one file, world.textproto.
 type Collection struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Other collection files to load, relative to the world directory.
-	Include       []string  `protobuf:"bytes,1,rep,name=include,proto3" json:"include,omitempty"`
-	Entities      []*Entity `protobuf:"bytes,2,rep,name=entities,proto3" json:"entities,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entities      []*Entity              `protobuf:"bytes,2,rep,name=entities,proto3" json:"entities,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -365,13 +362,6 @@ func (*Collection) Descriptor() ([]byte, []int) {
 	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *Collection) GetInclude() []string {
-	if x != nil {
-		return x.Include
-	}
-	return nil
-}
-
 func (x *Collection) GetEntities() []*Entity {
 	if x != nil {
 		return x.Entities
@@ -379,23 +369,24 @@ func (x *Collection) GetEntities() []*Entity {
 	return nil
 }
 
-// Entity is one row of the world table. A component is present when its
-// field is set. The loader rejects a component that the entity's kind does
-// not support yet, rather than ignoring it.
+// Entity is one row of the world table: an id, a name and components. An
+// entity has no type; what it is follows from its components, and the
+// editor's templates are only starting sets of components. A component is
+// present when its field is set. The loader rejects a combination of
+// components the engine does not support yet, rather than ignoring part of
+// it.
 type Entity struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Lowercase identifier, unique across the whole world, such as `bell`.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// What players and authors call it. Optional on exits.
 	Name *Text `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	// Kinds. An entity has at most one of world, zone, room and exit. An
-	// entity with none of these is a thing: an item, or an NPC when it has
-	// speech.
-	World *World `protobuf:"bytes,10,opt,name=world,proto3" json:"world,omitempty"`
-	Zone  *Zone  `protobuf:"bytes,11,opt,name=zone,proto3" json:"zone,omitempty"`
-	Room  *Room  `protobuf:"bytes,12,opt,name=room,proto3" json:"room,omitempty"`
-	Exit  *Exit  `protobuf:"bytes,13,opt,name=exit,proto3" json:"exit,omitempty"`
-	// Components.
+	// The engine treats an entity with one of these four very differently,
+	// so an entity has at most one of them.
+	World         *World       `protobuf:"bytes,10,opt,name=world,proto3" json:"world,omitempty"`
+	Zone          *Zone        `protobuf:"bytes,11,opt,name=zone,proto3" json:"zone,omitempty"`
+	Room          *Room        `protobuf:"bytes,12,opt,name=room,proto3" json:"room,omitempty"`
+	Exit          *Exit        `protobuf:"bytes,13,opt,name=exit,proto3" json:"exit,omitempty"`
 	Location      *Location    `protobuf:"bytes,20,opt,name=location,proto3" json:"location,omitempty"`
 	Description   *Description `protobuf:"bytes,21,opt,name=description,proto3" json:"description,omitempty"`
 	Intro         *Intro       `protobuf:"bytes,22,opt,name=intro,proto3" json:"intro,omitempty"`
@@ -1784,11 +1775,10 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x05value\x18\x01 \x01(\tR\x05value\x12@\n" +
 	"\n" +
 	"provenance\x18\x02 \x01(\v2 .bellweather.world.v2.ProvenanceR\n" +
-	"provenance\"`\n" +
+	"provenance\"U\n" +
 	"\n" +
-	"Collection\x12\x18\n" +
-	"\ainclude\x18\x01 \x03(\tR\ainclude\x128\n" +
-	"\bentities\x18\x02 \x03(\v2\x1c.bellweather.world.v2.EntityR\bentities\"\xcd\x05\n" +
+	"Collection\x128\n" +
+	"\bentities\x18\x02 \x03(\v2\x1c.bellweather.world.v2.EntityR\bentitiesJ\x04\b\x01\x10\x02R\ainclude\"\xcd\x05\n" +
 	"\x06Entity\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12.\n" +
 	"\x04name\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04name\x121\n" +

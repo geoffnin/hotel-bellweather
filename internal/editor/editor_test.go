@@ -55,11 +55,11 @@ func open(t *testing.T, dir string) *Workspace {
 
 func entity(t *testing.T, w *Workspace, id string) *worldpb.Entity {
 	t.Helper()
-	c, i := w.find(id)
-	if c == nil {
+	i := w.find(id)
+	if i < 0 {
 		t.Fatalf("no entity %s", id)
 	}
-	return proto.Clone(c.data.Entities[i]).(*worldpb.Entity)
+	return proto.Clone(w.table.Entities[i]).(*worldpb.Entity)
 }
 
 func TestShippingWorldOpensClean(t *testing.T) {
@@ -71,35 +71,32 @@ func TestShippingWorldOpensClean(t *testing.T) {
 	if s.Problem != "" {
 		t.Fatalf("problem: %s", s.Problem)
 	}
-	kinds := map[string]string{}
+	templates := map[string]string{}
 	for _, e := range s.Entities {
-		kinds[e.ID] = e.Kind
+		templates[e.ID] = e.Template
+		if e.Issue != "" {
+			t.Errorf("%s: %s", e.ID, e.Issue)
+		}
 	}
 	for id, want := range map[string]string{"world": "world", "hotel": "zone", "foyer": "room", "foyer-north": "exit", "key": "item", "clerk": "npc"} {
-		if kinds[id] != want {
-			t.Errorf("%s: kind %q, want %q", id, kinds[id], want)
+		if templates[id] != want {
+			t.Errorf("%s: template %q, want %q", id, templates[id], want)
 		}
 	}
 }
 
-// Saving files the editor didn't change in meaning must not change a byte.
-func TestSaveRewritesFilesByteForByte(t *testing.T) {
+// Saving a table the editor didn't change in meaning must not change a byte.
+func TestSaveRewritesTheFileByteForByte(t *testing.T) {
 	dir := hotel(t)
-	before := map[string][]byte{}
+	file := filepath.Join(dir, "world.textproto")
+	before, _ := os.ReadFile(file)
 	w := open(t, dir)
-	for _, c := range w.files {
-		data, _ := os.ReadFile(filepath.Join(dir, c.path))
-		before[c.path] = data
-		c.dirty = true
-	}
+	w.dirty = true
 	if err := w.Save(); err != nil {
 		t.Fatal(err)
 	}
-	for file, data := range before {
-		after, _ := os.ReadFile(filepath.Join(dir, file))
-		if !bytes.Equal(data, after) {
-			t.Errorf("%s changed on a no-op save", file)
-		}
+	if after, _ := os.ReadFile(file); !bytes.Equal(before, after) {
+		t.Error("world.textproto changed on a no-op save")
 	}
 }
 
@@ -108,7 +105,7 @@ func TestEditStampsChangedTextAndSaves(t *testing.T) {
 	w := open(t, dir)
 	foyer := entity(t, w, "foyer")
 	foyer.Description.Text.Value = "A taller clock now."
-	if err := w.Update("foyer", foyer); err != nil {
+	if err := w.Update(foyer); err != nil {
 		t.Fatal(err)
 	}
 	got := entity(t, w, "foyer")
@@ -133,10 +130,10 @@ func TestEditStampsChangedTextAndSaves(t *testing.T) {
 func TestBrokenWorldIsNotSaved(t *testing.T) {
 	dir := hotel(t)
 	w := open(t, dir)
-	disk, _ := os.ReadFile(filepath.Join(dir, "hotel.textproto"))
+	disk, _ := os.ReadFile(filepath.Join(dir, "world.textproto"))
 	key := entity(t, w, "key")
 	key.Location.In = "nowhere"
-	if err := w.Update("key", key); err != nil {
+	if err := w.Update(key); err != nil {
 		t.Fatal(err)
 	}
 	if w.problem == "" || !strings.Contains(w.problem, "nowhere") {
@@ -145,7 +142,7 @@ func TestBrokenWorldIsNotSaved(t *testing.T) {
 	if err := w.Save(); err == nil {
 		t.Fatal("saved a world that doesn't load")
 	}
-	if after, _ := os.ReadFile(filepath.Join(dir, "hotel.textproto")); !bytes.Equal(disk, after) {
+	if after, _ := os.ReadFile(filepath.Join(dir, "world.textproto")); !bytes.Equal(disk, after) {
 		t.Fatal("file changed")
 	}
 	if err := w.Revert(); err != nil || w.problem != "" || entity(t, w, "key").GetLocation().GetIn() != "lounge" {
@@ -158,10 +155,10 @@ func TestSaveRefusesFilesChangedOnDisk(t *testing.T) {
 	w := open(t, dir)
 	foyer := entity(t, w, "foyer")
 	foyer.Name.Value = "Lobby"
-	if err := w.Update("foyer", foyer); err != nil {
+	if err := w.Update(foyer); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, "hotel.textproto")
+	file := filepath.Join(dir, "world.textproto")
 	data, _ := os.ReadFile(file)
 	if err := os.WriteFile(file, append(data, '\n'), 0o644); err != nil {
 		t.Fatal(err)
@@ -173,21 +170,21 @@ func TestSaveRefusesFilesChangedOnDisk(t *testing.T) {
 
 func TestCreateDeleteAndRestore(t *testing.T) {
 	w := open(t, hotel(t))
-	e, file, err := w.Create(NewEntity{Kind: "item", ID: "umbrella", Name: "umbrella", In: "foyer"})
+	e, err := w.Create(NewEntity{Template: "item", ID: "umbrella", Name: "umbrella", In: "foyer"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if file != "hotel.textproto" || e.GetLocation().GetIn() != "foyer" {
-		t.Fatalf("created %v in %s", e, file)
+	if e.GetLocation().GetIn() != "foyer" || e.GetPortable() == nil {
+		t.Fatalf("created %v", e)
 	}
 	if w.problem != "" {
 		t.Fatalf("a new item should load: %s", w.problem)
 	}
-	if _, _, err := w.Create(NewEntity{Kind: "item", ID: "umbrella", In: "foyer"}); err == nil {
+	if _, err := w.Create(NewEntity{Template: "item", ID: "umbrella", In: "foyer"}); err == nil {
 		t.Fatal("duplicate id accepted")
 	}
 	// A new exit needs its direction and target before the world loads.
-	if _, _, err := w.Create(NewEntity{Kind: "exit", ID: "lounge-up", In: "lounge"}); err != nil {
+	if _, err := w.Create(NewEntity{Template: "exit", ID: "lounge-up", In: "lounge"}); err != nil {
 		t.Fatal(err)
 	}
 	if w.problem == "" {
@@ -200,11 +197,18 @@ func TestCreateDeleteAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Insert(r.File, r.Index, r.Entity); err != nil {
+	if err := w.Insert(r.Index, r.Entity); err != nil {
 		t.Fatal(err)
 	}
-	if c, i := w.find("key"); c.path != r.File || i != r.Index || w.problem != "" {
-		t.Fatalf("restored key at %s[%d], problem %q", c.path, i, w.problem)
+	if i := w.find("key"); i != r.Index || w.problem != "" {
+		t.Fatalf("restored key at %d, problem %q", i, w.problem)
+	}
+	if _, err := w.Create(NewEntity{Template: "world", ID: "second-world"}); err == nil {
+		t.Fatal("created from an icon-only template")
+	}
+	// Offstage things need no place.
+	if e, err := w.Create(NewEntity{Template: "npc", ID: "ghost", Name: "ghost"}); err != nil || e.GetLocation() != nil || w.problem != "" {
+		t.Fatalf("offstage npc: %v %v, problem %q", e, err, w.problem)
 	}
 }
 
@@ -212,7 +216,7 @@ func TestIDsCantChange(t *testing.T) {
 	w := open(t, hotel(t))
 	key := entity(t, w, "key")
 	key.Id = "skeleton-key"
-	if err := w.Update("key", key); err == nil {
+	if err := w.Update(key); err == nil {
 		t.Fatal("renamed an entity")
 	}
 }
@@ -225,6 +229,14 @@ func TestSchemaCarriesRefs(t *testing.T) {
 	}
 	if refs["from"] != "room" || refs["to"] != "room" || refs["requires"] != "flag" {
 		t.Errorf("exit refs = %v", refs)
+	}
+	if r := s.Rules["intro"]; len(r.Requires) != 1 || r.Requires[0] != "world" {
+		t.Errorf("intro rule = %v", r)
+	}
+	for _, tpl := range s.Templates {
+		if tpl.Create && tpl.build == nil {
+			t.Errorf("template %s can't build", tpl.Name)
+		}
 	}
 	if len(s.Components) == 0 || s.Components[0].Name != "world" {
 		t.Errorf("components = %v", s.Components)
@@ -286,11 +298,21 @@ func TestAPIEditRoundTrip(t *testing.T) {
 		_ = json.Unmarshal(rw.Body.Bytes(), &out)
 		return rw.Code, out
 	}
-	code, _ := call("PUT", "/api/entities/key", map[string]any{"id": "key", "name": map[string]any{"value": "brass key"}, "location": map[string]any{"in": "vault"}, "description": map[string]any{"text": map[string]any{"value": "Heavy."}}, "portable": map[string]any{}})
+	key := map[string]any{"id": "key", "name": map[string]any{"value": "brass key"}, "location": map[string]any{"in": "vault"}, "description": map[string]any{"text": map[string]any{"value": "Heavy."}}, "portable": map[string]any{}}
+	clerk := map[string]any{"id": "clerk", "name": map[string]any{"value": "The clerk"}, "location": map[string]any{"in": "vault"}, "speech": map[string]any{"dialogue": "dialogue/clerk.textproto"}}
+	code, _ := call("PUT", "/api/entities", map[string]any{"entities": []any{key, clerk}})
 	if code != 200 {
 		t.Fatalf("put: %d", code)
 	}
-	code, out := call("DELETE", "/api/entities/key", nil)
+	code, out := call("PUT", "/api/entities", map[string]any{"entities": []any{key, map[string]any{"id": "nobody"}}})
+	if code != 404 {
+		t.Fatalf("batch with a missing entity: %d %v", code, out)
+	}
+	code, out = call("POST", "/api/entities", map[string]any{"template": "room", "id": "attic", "name": "Attic", "in": "hotel"})
+	if code != 200 || out["problem"] != "" {
+		t.Fatalf("create: %d %v", code, out["problem"])
+	}
+	code, out = call("DELETE", "/api/entities/key", nil)
 	if code != 200 || out["removed"] == nil {
 		t.Fatalf("delete: %d %v", code, out)
 	}
@@ -298,7 +320,7 @@ func TestAPIEditRoundTrip(t *testing.T) {
 	if code != 200 || out["problem"] != "" {
 		t.Fatalf("restore: %d %v", code, out["problem"])
 	}
-	code, out = call("PUT", "/api/entities/key", map[string]any{"id": "key", "bogus": 1})
+	code, out = call("PUT", "/api/entities", map[string]any{"entities": []any{map[string]any{"id": "key", "bogus": 1}}})
 	if code != 400 {
 		t.Fatalf("unknown field: %d %v", code, out)
 	}
@@ -308,7 +330,7 @@ func TestEmptyTextIsDropped(t *testing.T) {
 	w := open(t, hotel(t))
 	bell := entity(t, w, "bell")
 	bell.Usable.Actions = append(bell.Usable.Actions, &worldpb.Action{Verb: worldpb.Verb_VERB_OPEN, Result: &worldpb.Text{Value: "It opens."}, Observation: &worldpb.Text{Value: "Someone opens it."}, Repeat: &worldpb.Text{}})
-	if err := w.Update("bell", bell); err != nil {
+	if err := w.Update(bell); err != nil {
 		t.Fatal(err)
 	}
 	if got := entity(t, w, "bell").Usable.Actions[1]; got.Repeat != nil || got.Result.GetValue() != "It opens." {
@@ -321,12 +343,12 @@ func TestRemovingAListEntryKeepsTheOthersProvenance(t *testing.T) {
 	world := entity(t, w, "world")
 	keep := &worldpb.Provenance{Origin: worldpb.Origin_ORIGIN_AI, Author: "model"}
 	world.Intro.Lines[1].Provenance = keep
-	if err := w.Update("world", world); err != nil {
+	if err := w.Update(world); err != nil {
 		t.Fatal(err)
 	}
 	world = entity(t, w, "world")
 	world.Intro.Lines = world.Intro.Lines[1:]
-	if err := w.Update("world", world); err != nil {
+	if err := w.Update(world); err != nil {
 		t.Fatal(err)
 	}
 	if got := entity(t, w, "world").Intro.Lines[0].GetProvenance(); got.GetOrigin() != worldpb.Origin_ORIGIN_AI {
@@ -338,12 +360,12 @@ func TestEditThatDuplicatesALineIsStamped(t *testing.T) {
 	w := open(t, hotel(t))
 	world := entity(t, w, "world")
 	world.Intro.Lines = []*worldpb.Text{{Value: "a"}, {Value: "b"}}
-	if err := w.Restore("world", world); err != nil {
+	if err := w.Restore(world); err != nil {
 		t.Fatal(err)
 	}
 	world = entity(t, w, "world")
 	world.Intro.Lines[0].Value = "b"
-	if err := w.Update("world", world); err != nil {
+	if err := w.Update(world); err != nil {
 		t.Fatal(err)
 	}
 	lines := entity(t, w, "world").Intro.Lines
@@ -355,30 +377,12 @@ func TestEditThatDuplicatesALineIsStamped(t *testing.T) {
 	}
 }
 
-func TestSaveRefusesCleanFilesChangedOnDisk(t *testing.T) {
-	dir := hotel(t)
-	w := open(t, dir)
-	key := entity(t, w, "key")
-	key.Name.Value = "skeleton key"
-	if err := w.Update("key", key); err != nil {
-		t.Fatal(err)
-	}
-	file := filepath.Join(dir, "shared", "car.textproto")
-	data, _ := os.ReadFile(file)
-	if err := os.WriteFile(file, append(data, '\n'), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Save(); err == nil || !strings.Contains(err.Error(), "car.textproto changed on disk") {
-		t.Fatalf("save = %v", err)
-	}
-}
-
 func TestSaveRechecksOtherFiles(t *testing.T) {
 	dir := hotel(t)
 	w := open(t, dir)
 	key := entity(t, w, "key")
 	key.Name.Value = "skeleton key"
-	if err := w.Update("key", key); err != nil {
+	if err := w.Update(key); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "dialogue", "clerk.textproto"), []byte("broken\n"), 0o644); err != nil {
@@ -393,7 +397,7 @@ func TestOversizedFilesDontLoad(t *testing.T) {
 	w := open(t, hotel(t))
 	key := entity(t, w, "key")
 	key.Description.Text.Value = strings.Repeat("x", maxFile)
-	if err := w.Update("key", key); err != nil {
+	if err := w.Update(key); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(w.problem, "exceeds") {
@@ -404,29 +408,33 @@ func TestOversizedFilesDontLoad(t *testing.T) {
 	}
 }
 
-func TestFailedSaveRestoresFilesAlreadyReplaced(t *testing.T) {
+func TestRestoreKeepsProvenance(t *testing.T) {
+	w := open(t, hotel(t))
+	key := entity(t, w, "key")
+	key.Name.Provenance = &worldpb.Provenance{Origin: worldpb.Origin_ORIGIN_AI, Author: "model"}
+	if err := w.Restore(key); err != nil {
+		t.Fatal(err)
+	}
+	if got := entity(t, w, "key").GetName().GetProvenance(); got.GetOrigin() != worldpb.Origin_ORIGIN_AI {
+		t.Fatalf("provenance = %v", got)
+	}
+}
+
+func TestFailedSaveLeavesTheFile(t *testing.T) {
 	dir := hotel(t)
 	w := open(t, dir)
-	car := filepath.Join(dir, "shared", "car.textproto")
-	hotelFile := filepath.Join(dir, "hotel.textproto")
-	before, _ := os.ReadFile(car)
-	radio := entity(t, w, "radio")
-	radio.Name.Value = "car radio"
+	file := filepath.Join(dir, "world.textproto")
 	key := entity(t, w, "key")
 	key.Name.Value = "skeleton key"
-	if err := w.Update("radio", radio); err != nil {
+	if err := w.Update(key); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Update("key", key); err != nil {
-		t.Fatal(err)
-	}
-	// hotel.textproto is replaced after car.textproto; make that fail by
-	// putting a non-empty directory where the file was.
+	// A non-empty directory where the file was makes the rename fail.
 	testHookStaged = func() {
-		if err := os.Remove(hotelFile); err != nil {
+		if err := os.Remove(file); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.MkdirAll(filepath.Join(hotelFile, "x"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(file, "x"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -434,25 +442,42 @@ func TestFailedSaveRestoresFilesAlreadyReplaced(t *testing.T) {
 	if err := w.Save(); err == nil || !strings.Contains(err.Error(), "nothing was saved") {
 		t.Fatalf("save = %v", err)
 	}
-	if after, _ := os.ReadFile(car); !bytes.Equal(before, after) {
-		t.Fatal("car.textproto was left replaced")
-	}
-	entries, _ := os.ReadDir(filepath.Join(dir, "shared"))
+	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		if strings.HasSuffix(e.Name(), ".edit-tmp") {
 			t.Fatalf("left %s behind", e.Name())
 		}
 	}
+	if !w.dirty {
+		t.Fatal("a failed save dropped the edits")
+	}
 }
 
-func TestRestoreKeepsProvenance(t *testing.T) {
+func TestBatchUpdateIsAllOrNothing(t *testing.T) {
 	w := open(t, hotel(t))
-	key := entity(t, w, "key")
-	key.Name.Provenance = &worldpb.Provenance{Origin: worldpb.Origin_ORIGIN_AI, Author: "model"}
-	if err := w.Restore("key", key); err != nil {
+	key, bell := entity(t, w, "key"), entity(t, w, "bell")
+	key.Location.In, bell.Location.In = "vault", "vault"
+	if err := w.Update(key, &worldpb.Entity{Id: "nobody"}); err == nil {
+		t.Fatal("updated a missing entity")
+	}
+	if entity(t, w, "key").GetLocation().GetIn() == "vault" {
+		t.Fatal("half a batch was applied")
+	}
+	if err := w.Update(key, bell); err != nil || w.problem != "" {
+		t.Fatalf("batch: %v, problem %q", err, w.problem)
+	}
+	if entity(t, w, "bell").GetLocation().GetIn() != "vault" {
+		t.Fatal("batch not applied")
+	}
+}
+
+func TestTextShowsSelectedEntities(t *testing.T) {
+	w := open(t, hotel(t))
+	text, err := w.Text("key", "bell")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := entity(t, w, "key").GetName().GetProvenance(); got.GetOrigin() != worldpb.Origin_ORIGIN_AI {
-		t.Fatalf("provenance = %v", got)
+	if !strings.Contains(string(text), `id: "key"`) || !strings.Contains(string(text), `id: "bell"`) || strings.Contains(string(text), `id: "foyer"`) {
+		t.Fatalf("text:\n%s", text)
 	}
 }
