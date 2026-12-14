@@ -5,8 +5,8 @@ extends Control
 ## to pick, Enter to go. Join asks for the invite code on its own line;
 ## Escape goes back. The mouse can pick a menu line too.
 ##
-## A window too narrow (or short) for the full wordmark gets a compact one,
-## so the screen still works down to about 40 x 14 cells.
+## The window keeps a 16:10 shape (project stretch: canvas_items, keep), so
+## the full wordmark always fits; only a large text size shrinks the title.
 
 ## Emitted on Enter. choice is "start" or "join"; code is "" for start.
 signal chosen(choice: String, player_name: String, code: String)
@@ -25,11 +25,6 @@ const ART := [
 	" ##    #   ##        ##        ##          ##/   ##      ##         |    \\#\\     ###     ##   ##   ##        ##  \\#\\",
 	" ##    #   ##    .   ##    .   ##    .     \\#    \\#      ##    .   /      ##     ###     ##   ##   ##    .   ##   \\#\\",
 	"/##___/   /##_____\\ /##_____\\ /##_____\\     V     V     /##_____\\ /_\\    /##\\   /###\\   /##\\ /##\\ /##_____\\ /##\\   \\##.",
-]
-const COMPACT := [
-	".---<>---  H  O  T  E  L  ---<>---.",
-	"",
-	"B  E  L  L  W  E  A  T  H  E  R",
 ]
 const ITEMS := ["Start Game", "Join Game"]
 ## Same limits as the server's login and join checks.
@@ -205,23 +200,34 @@ func _gui_input(event: InputEvent) -> void:
 				return
 
 
-## Which wordmark fits in cols x rows cells.
-static func art_for(cols: int, rows: int) -> Array:
+## The largest font size, up to the player's text size, at which the whole
+## title (the wordmark plus ART.size() + 10 rows) fits in px.
+static func fit_font_size(px: Vector2, wanted: int) -> int:
 	var width := 0
 	for l in ART:
 		width = maxi(width, l.length())
-	return ART if cols >= width + 2 and rows >= ART.size() + 10 else COMPACT
+	var font: Font = Cell.FONTS.regular
+	var fs := wanted
+	while fs > 6:
+		var cw := font.get_char_size("M".unicode_at(0), fs).x
+		var lh := ceilf(font.get_height(fs))
+		if cw * (width + 2) <= px.x and lh * (ART.size() + 10) <= px.y:
+			break
+		fs -= 1
+	return fs
 
 
 func _draw() -> void:
-	var cell := Cell.size
-	var font := Cell.font
-	var fsize := Cell.font_size
+	# The title always shows the full wordmark: if the player's text size
+	# is too big for it, the title alone draws smaller.
+	var font: Font = Cell.FONTS.regular
 	var bold: Font = Cell.FONTS.bold
-	var cols := Cell.px_to_cols(size.x)
-	var rows := Cell.px_to_rows(size.y)
+	var fsize := fit_font_size(size, Cell.font_size)
+	var cell := Vector2(font.get_char_size("M".unicode_at(0), fsize).x, ceilf(font.get_height(fsize)))
+	var cols := int(floor(size.x / cell.x))
+	var rows := int(floor(size.y / cell.y))
 	draw_rect(Rect2(Vector2.ZERO, size), DefaultStyle.BACKGROUND)
-	var art := art_for(cols, rows)
+	var art := ART
 	var art_w := 0
 	for l in art:
 		art_w = maxi(art_w, l.length())

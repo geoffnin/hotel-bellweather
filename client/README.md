@@ -42,8 +42,9 @@ exits, until the host types `start`. The fake server opens there too.
 The client opens on a title screen: type your name (letters, digits,
 spaces, `-` and `'`), pick **Start Game** or **Join Game** with ↑↓ or Tab,
 and press Enter. Join asks for the eight-character invite code; Esc goes
-back. A window narrower than about 121 columns, or shorter than about 22
-rows, shows a compact wordmark instead of the full one. The name you used
+back. The window keeps a 16:10 shape: resizing scales the whole screen
+(with bars at the sides or top if the window's shape differs), so the
+title and panes look the same at any size. The name you used
 is remembered for next time.
 
 ![Title screen](docs/screenshots/title/title-start.png)

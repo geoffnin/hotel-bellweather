@@ -412,7 +412,7 @@ func title(_fake: FakeServer) -> void:
 	await shot("title-plain")
 
 
-## A window too small for the full wordmark gets the compact one.
+## A small window scales the whole 16:10 screen down; nothing re-lays out.
 func title_small(_fake: FakeServer) -> void:
 	settings.screen_shader = false
 	settings.changed.emit()

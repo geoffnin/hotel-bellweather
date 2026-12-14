@@ -74,13 +74,16 @@ func test_escape_leaves_the_code():
 	assert_eq(t.code, "")
 
 
-func test_compact_art_in_small_windows():
-	assert_eq(TitleScreen.art_for(123, 32), TitleScreen.ART)
-	assert_eq(TitleScreen.art_for(90, 32), TitleScreen.COMPACT)
-	assert_eq(TitleScreen.art_for(123, 18), TitleScreen.COMPACT)
+func test_the_full_wordmark_always_fits():
+	var view := Vector2(1280, 800)
+	assert_eq(TitleScreen.fit_font_size(view, 17), 17)
+	var big := TitleScreen.fit_font_size(view, 40)
+	assert_lt(big, 40)
+	var font: Font = Cell.FONTS.regular
+	assert_lte(font.get_char_size("M".unicode_at(0), big).x * 121, view.x)
 
 
-func test_a_long_name_scrolls_in_a_narrow_window():
+func test_a_long_name_scrolls_to_keep_the_cursor_visible():
 	t.size = Vector2(Cell.cols_to_px(40), Cell.rows_to_px(14))
 	t.open("x".repeat(31) + "y")
 	t.queue_redraw()
