@@ -86,3 +86,17 @@ func test_a_long_name_scrolls_in_a_narrow_window():
 	t.queue_redraw()
 	await wait_process_frames(1)
 	assert_eq(t.player_name.length(), 32)  # the value itself is kept whole
+	var shown := TitleScreen.visible_tail(t.player_name, 26)
+	assert_eq(shown.length(), 26)
+	assert_true(shown.ends_with("y"))
+	assert_eq(TitleScreen.visible_tail("Geoff", 26), "Geoff")
+
+
+func test_paste_goes_through_the_field_rules():
+	t.open("")
+	t.paste("  Maya: [hi]\n")
+	assert_eq(t.player_name, "Maya hi")
+	key(KEY_DOWN)
+	key(KEY_ENTER)
+	t.paste("ab12cd34ef")
+	assert_eq(t.code, "AB12CD34")

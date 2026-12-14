@@ -41,6 +41,7 @@ func load_from_disk() -> void:
 		if cfg.has_section_key("client", key):
 			set(key, cfg.get_value("client", key))
 	text_size = clampi(text_size, MIN_TEXT_SIZE, MAX_TEXT_SIZE)
+	player_name = str(player_name).strip_edges().left(32)
 	changed.emit()
 
 

@@ -266,3 +266,17 @@ func test_title_hides_the_game_until_a_choice():
 	assert_true(main.root_box.visible)
 	assert_true(main.source is FakeServer)
 	assert_eq(Settings.player_name, "Zoe")
+
+
+func test_keys_on_the_title_never_reach_the_prompt():
+	main.show_title(LaunchOptions.parse(["--name=Zoe"]))
+	await wait_process_frames(1)
+	main.input.text = "leftover"
+	var k := InputEventKey.new()
+	k.pressed = true
+	k.keycode = KEY_A
+	k.ctrl_pressed = true
+	main._input(k)
+	main.title.activate()
+	await wait_process_frames(2)
+	assert_eq(main.input.text, "")

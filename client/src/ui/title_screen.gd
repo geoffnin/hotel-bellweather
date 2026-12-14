@@ -150,6 +150,20 @@ func type_char(ch: String) -> void:
 	player_name += ch
 
 
+## Pasted text goes into the field being typed into, a character at a time,
+## through the same rules as typing.
+func paste(text: String) -> void:
+	for ch in text.strip_edges():
+		type_char(ch)
+	queue_redraw()
+
+
+## The part of value that fits in room cells: its tail, so the end and the
+## cursor after it stay on screen.
+static func visible_tail(value: String, room: int) -> String:
+	return value.right(room) if value.length() > room else value
+
+
 ## Enter: go, or ask for whatever is missing first.
 func activate() -> void:
 	var n := player_name.strip_edges()
@@ -237,7 +251,7 @@ func _draw() -> void:
 		# A long value scrolls so its end and the cursor stay on screen.
 		var room := maxi(cols - (field_col + LABEL_W + 2) - 1, 1)
 		width = mini(width, room)
-		var shown := value.right(room) if value.length() > room else value
+		var shown := visible_tail(value, room)
 		# Labels right-aligned, values in one column under each other.
 		var col := field_col
 		draw_string(font, at.call(col + LABEL_W - label.length(), row), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, label_color)

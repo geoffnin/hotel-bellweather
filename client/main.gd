@@ -144,7 +144,11 @@ func _on_title_chosen(choice: String, player_name: String, code: String) -> void
 	root_box.visible = true
 	_options.name = player_name
 	_options.join = code
+	input.clear()
 	use_source(source_from_flags(_options, choice == "start"))
+	if choice == "join" and _options.is_fake():
+		StreamRouter.local("command", "system",
+			"The fake server has no other games, so code %s wasn't used. Run with --server=HOST to join a real one." % code)
 	_refocus()
 
 
@@ -223,9 +227,15 @@ func _set_line(t: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if title.visible and event is InputEventKey and title.handle_key(event):
-		get_viewport().set_input_as_handled()
-		return
+	if title.visible and event is InputEventKey:
+		var k := event as InputEventKey
+		if title.handle_key(k):
+			get_viewport().set_input_as_handled()
+			return
+		if k.pressed and k.keycode == KEY_V and (k.ctrl_pressed or k.meta_pressed):
+			title.paste(DisplayServer.clipboard_get())
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed:
 		match event.keycode:
 			KEY_F2:
@@ -252,6 +262,10 @@ func _input(event: InputEvent) -> void:
 					Settings.set_value("text_size", Settings.text_size - 1)
 					get_viewport().set_input_as_handled()
 					return
+		# The hidden prompt gets nothing while the title is up.
+		if title.visible:
+			get_viewport().set_input_as_handled()
+			return
 		# Stray keys always reach the prompt.
 		if not input.has_focus():
 			input.grab_focus()
