@@ -57,9 +57,19 @@ func TestPublishHashesAndKeepsOrder(t *testing.T) {
 }
 
 func TestPublishRejectsBadVersions(t *testing.T) {
+	pack := filepath.Join(t.TempDir(), "app.pck")
+	if err := os.WriteFile(pack, []byte("pack"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Publish("1.2", "4.7.2", nil, []string{pack}, t.TempDir()); err != nil {
+		t.Fatalf("good versions refused: %v", err)
+	}
 	for _, b := range []string{"", "v1", "1.x"} {
-		if _, err := Publish(b, "4.7.2", nil, []string{"x"}, t.TempDir()); err == nil {
+		if _, err := Publish(b, "4.7.2", nil, []string{pack}, t.TempDir()); err == nil {
 			t.Errorf("build %q accepted", b)
+		}
+		if _, err := Publish("1.2", b, nil, []string{pack}, t.TempDir()); err == nil {
+			t.Errorf("engine %q accepted", b)
 		}
 	}
 }

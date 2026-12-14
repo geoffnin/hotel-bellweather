@@ -66,6 +66,10 @@ func main() {
 	}
 	fmt.Println("wrote", manifest)
 	if keyPEM == "" || *unsigned {
+		// Don't leave an earlier run's signature beside the new manifest.
+		if err := os.Remove(manifest + ".sig"); err != nil && !os.IsNotExist(err) {
+			log.Fatal(err)
+		}
 		return
 	}
 	key, err := clientupdate.LoadKey([]byte(keyPEM))
