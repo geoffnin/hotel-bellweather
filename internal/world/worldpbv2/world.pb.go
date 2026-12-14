@@ -1073,7 +1073,7 @@ func (x *Speech) GetDialogue() string {
 
 // Clock chimes on a schedule. Players in its room hear `near`, everyone else
 // `far`. On a room, its room is itself; on a thing, the room it is in. A
-// world has at most one clock for now.
+// world needs exactly one clock for now.
 type Clock struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Near          *Text                  `protobuf:"bytes,1,opt,name=near,proto3" json:"near,omitempty"`

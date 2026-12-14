@@ -58,20 +58,35 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 		areaFiles = []string{manifest.GetCar(), manifest.GetHotel()}
 	}
 	areas := make([]*v1.Area, len(areaFiles))
-	taken := map[string]bool{"world": true}
+	// v1 ids were unique only within a kind; v2 ids are unique across the
+	// whole world, so a room and an item sharing an id can't be converted.
+	taken := map[string]bool{}
+	claim := func(id string) error {
+		if taken[id] {
+			return fmt.Errorf("id %q is used by more than one room, item or NPC; rename one before converting (v2 ids are unique across the world)", id)
+		}
+		taken[id] = true
+		return nil
+	}
 	for i, file := range areaFiles {
 		areas[i] = &v1.Area{}
 		if err := read(file, areas[i]); err != nil {
 			return nil, nil, err
 		}
 		for _, r := range areas[i].GetRooms() {
-			taken[r.GetId()] = true
+			if err := claim(r.GetId()); err != nil {
+				return nil, nil, err
+			}
 		}
 		for _, it := range areas[i].GetItems() {
-			taken[it.GetId()] = true
+			if err := claim(it.GetId()); err != nil {
+				return nil, nil, err
+			}
 		}
 		for _, n := range areas[i].GetNpcs() {
-			taken[n.GetId()] = true
+			if err := claim(n.GetId()); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
 	unique := func(id string) string {
@@ -83,7 +98,7 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 	}
 
 	world := &v2.Entity{
-		Id: "world", Name: convertText(&v1.Text{Value: manifest.GetName()}),
+		Id: unique("world"), Name: convertText(&v1.Text{Value: manifest.GetName()}),
 		World: &v2.World{}, Intro: &v2.Intro{}, Spawn: &v2.Spawn{Start: start, Entry: manifest.GetEntry()},
 	}
 	for _, line := range manifest.GetArrival() {
