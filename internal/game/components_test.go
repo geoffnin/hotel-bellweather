@@ -97,3 +97,32 @@ func TestRejectIllegalContainment(t *testing.T) {
 		t.Fatal("invalid move changed locations")
 	}
 }
+
+// An item with no starting location is offstage: defined, but nowhere a
+// player can see or take it until something moves it.
+func TestOffstageItem(t *testing.T) {
+	w := testWorld(t)
+	w.StartingRoom = w.Entry
+	coinDef := w.Items["coin"]
+	coinDef.Room = ""
+	w.Items["coin"] = coinDef
+	s := newGame(t, Compile(w), "a")
+	coin := itemID("coin")
+	if _, placed := s.locations[coin]; placed {
+		t.Fatal("offstage item has a location")
+	}
+	for _, it := range s.View("a").Items {
+		if it.ID == "coin" {
+			t.Fatal("offstage item is visible")
+		}
+	}
+	_, err := s.Apply("a", "take coin", 0, nil)
+	if err == nil {
+		t.Fatal("took an offstage item")
+	}
+	moveTo(t, s, coin, roomID("atrium"))
+	apply(t, s, "a", "take coin", 0)
+	if s.parent(coin) != playerID("a") {
+		t.Fatal("placed item could not be taken")
+	}
+}

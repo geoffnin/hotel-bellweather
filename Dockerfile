@@ -11,7 +11,7 @@
 ARG GO_VERSION=1.27
 ARG GOLANGCI_LINT_VERSION=v2.16.0
 # buf lints the world schema in proto/ and runs protoc-gen-go to generate
-# internal/world/worldpb. Generated code is committed.
+# internal/world/worldpb and worldpbv2. Generated code is committed.
 ARG BUF_VERSION=1.76.0
 ARG PROTOC_GEN_GO_VERSION=v1.36.12
 

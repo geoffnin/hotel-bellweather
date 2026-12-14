@@ -9,7 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"hotel-bellweather/internal/dialogue"
-	"hotel-bellweather/internal/world/worldpb"
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
 type dialogueTopic struct {

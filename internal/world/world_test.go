@@ -109,8 +109,8 @@ func TestInvalidWorldsFailBeforeListening(t *testing.T) {
 			return strings.Replace(s, `id: "atrium"`, `id: "atrium"`+"\n  colour: \"red\"", 1)
 		}, `observatory.textproto: proto:`},
 		{"wrong header", "car.textproto", func(s string) string {
-			return strings.Replace(s, "bellweather.world.v1.Area", "bellweather.world.v1.Room", 1)
-		}, `first line must be "# proto-message: bellweather.world.v1.Area"`},
+			return strings.Replace(s, "bellweather.world.v2.Collection", "bellweather.world.v1.Area", 1)
+		}, `first line must be "# proto-message: bellweather.world.v2.Collection"`},
 		{"escape", "observatory.textproto", nil, "escapes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -177,23 +177,104 @@ func TestWorldFingerprintIncludesDialogueFiles(t *testing.T) {
 }
 
 func TestStartingRoom(t *testing.T) {
-	legacy := copyWorld(t, "../../worlds/hotel", manifestFile, func(s string) string {
-		return strings.Replace(s, `starting_room: "car"`, "", 1)
-	})
-	if w, err := Load(legacy); err != nil || w.StartingRoom != "car" {
-		t.Fatalf("legacy car default: %v", err)
-	}
 	single := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
-		s = strings.Replace(s, `car: "car.textproto"`, "", 1)
-		return strings.Replace(s, `starting_room: "shuttle"`, `starting_room: "atrium"`, 1)
+		s = strings.Replace(s, `include: "car.textproto"`, "", 1)
+		return strings.Replace(s, `start: "shuttle"`, `start: "atrium"`, 1)
 	})
 	if w, err := Load(single); err != nil || w.StartingRoom != w.Entry {
-		t.Fatalf("single area: %v", err)
+		t.Fatalf("single zone: %v", err)
 	}
 	invalid := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
-		return strings.Replace(s, `starting_room: "shuttle"`, `starting_room: "missing"`, 1)
+		return strings.Replace(s, `start: "shuttle"`, `start: "missing"`, 1)
 	})
-	if _, err := Load(invalid); err == nil || !strings.Contains(err.Error(), "unknown starting_room") {
+	if _, err := Load(invalid); err == nil || !strings.Contains(err.Error(), "unknown spawn start room") {
 		t.Fatalf("bad start: %v", err)
+	}
+}
+
+func TestEntityTableRules(t *testing.T) {
+	const obs = "../../tests/worlds/observatory"
+	for _, tc := range []struct {
+		name string
+		file string
+		edit func(string) string
+		want string
+	}{
+		{"id shared across files", "car.textproto", func(s string) string {
+			return strings.Replace(s, `id: "shuttle"`, `id: "atrium"`, 1)
+		}, "duplicate entity atrium"},
+		{"unsupported component", "observatory.textproto", func(s string) string {
+			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  intro: {}", 1)
+		}, "entity coin: the intro component is not supported on item entities yet"},
+		{"two kinds", "observatory.textproto", func(s string) string {
+			return strings.Replace(s, `id: "annex"`, `id: "annex"`+"\n  zone: {}", 1)
+		}, "has more than one of world, zone, room and exit"},
+		{"room outside a zone", "observatory.textproto", func(s string) string {
+			return strings.Replace(s, `in: "observatory"`, `in: "gallery"`, 1)
+		}, "location must name a zone"},
+		{"empty entity", "observatory.textproto", func(s string) string {
+			return strings.Replace(s, "entities: {", "entities: {\n  id: \"nothing\"\n}\nentities: {", 1)
+		}, "entity nothing has no components"},
+		{"clashing directions", "observatory.textproto", func(s string) string {
+			return strings.Replace(s, `direction: "north"`, `direction: "east"`, 1)
+		}, "room atrium has two east exits"},
+		{"nested include", "car.textproto", func(s string) string {
+			return strings.Replace(s, "entities: {", "include: \"observatory.textproto\"\nentities: {", 1)
+		}, "only world.textproto may include"},
+		{"no world entity", manifestFile, func(s string) string {
+			return strings.Replace(s, "  world: {}\n", "", 1)
+		}, "the intro component is not supported on item entities yet"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := copyWorld(t, obs, tc.file, tc.edit)
+			if _, err := Load(root); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestOneExitEntityServesBothRooms(t *testing.T) {
+	w, err := Load("../../worlds/hotel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	there, back := w.Rooms["hallway"].Exits["east"], w.Rooms["hidden-room"].Exits["west"]
+	if there.To != "hidden-room" || back.To != "hallway" || there.Requires != back.Requires || !back.Sound {
+		t.Fatalf("hallway east %+v, hidden-room west %+v", there, back)
+	}
+	if w.Rooms["foyer"].Zone != "hotel" || w.Rooms["car"].Zone != "car-zone" {
+		t.Fatalf("zones: foyer %q, car %q", w.Rooms["foyer"].Zone, w.Rooms["car"].Zone)
+	}
+}
+
+func TestThingsMustBeInRooms(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", "observatory.textproto", func(s string) string {
+		return strings.Replace(s, "  location: {\n    in: \"atrium\"\n  }\n", "  location: {\n    in: \"observatory\"\n  }\n", 1)
+	})
+	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), `location must name a room, not "observatory"`) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestOffstageThingsLoad(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", "observatory.textproto", func(s string) string {
+		return strings.Replace(s, "  location: {\n    in: \"atrium\"\n  }\n", "", 1)
+	})
+	w, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Items["coin"].Room != "" {
+		t.Fatalf("coin should start offstage, got %q", w.Items["coin"].Room)
+	}
+}
+
+func TestClocksStayPut(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", "observatory.textproto", func(s string) string {
+		return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  clock: {\n    near: { value: \"tick\" }\n    far: { value: \"tock\" }\n  }", 1)
+	})
+	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "can't be portable or offstage") {
+		t.Fatalf("got %v", err)
 	}
 }

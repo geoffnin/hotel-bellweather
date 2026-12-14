@@ -1,4 +1,4 @@
-# proto-message: bellweather.world.v1.DialogueTests
+# proto-message: bellweather.world.v2.DialogueTests
 
 cases: {
   says: {
