@@ -1,0 +1,160 @@
+class_name UpdateClient
+extends Node
+## Checks the update manifest and downloads a newer build's packs into
+## user://updates/packs. Patchable: it ships in the packs it downloads, so
+## later builds can change how updates are fetched. The frozen part (loading
+## packs at start, the install state, the key) is boot/updater.gd.
+
+## Bytes downloaded so far and the total, across all packs to fetch.
+signal progress(done: int, total: int)
+
+const MANIFEST_TIMEOUT := 6.0
+const PACK_TIMEOUT := 180.0
+## Before its signature is checked, the manifest is only trusted this far.
+const MANIFEST_MAX_BYTES := 256 * 1024
+const SIGNATURE_MAX_BYTES := 4096
+
+var manifest_url: String = ProjectSettings.get_setting("bellweather/updates/manifest_url", "")
+## The frozen updater (boot/updater.gd); tests pass their own.
+var updater: Node
+## Packs already on disk are skipped; the rest download here.
+var _downloading: HTTPRequest
+var _done_before := 0
+var _total := 0
+
+
+func _init(with_updater: Node = null) -> void:
+	updater = with_updater if with_updater != null else Engine.get_main_loop().root.get_node("Updater")
+	for arg in OS.get_cmdline_args() + OS.get_cmdline_user_args():
+		if arg.begins_with("--update-url="):
+			manifest_url = arg.trim_prefix("--update-url=")
+
+
+func _process(_delta: float) -> void:
+	if _downloading != null:
+		progress.emit(_done_before + maxi(_downloading.get_downloaded_bytes(), 0), _total)
+
+
+## Fetches and checks the manifest. Returns {"manifest": Dictionary} or
+## {"error": String}.
+func check() -> Dictionary:
+	if manifest_url == "":
+		return {"error": "no update address set"}
+	var body := await _fetch(manifest_url, MANIFEST_MAX_BYTES)
+	if body.has("error"):
+		return body
+	var sig := await _fetch(manifest_url + ".sig", SIGNATURE_MAX_BYTES)
+	if sig.has("error"):
+		return {"error": "the update isn't signed"}
+	if not updater.verify(body.data, sig.data):
+		return {"error": "the update's signature doesn't match"}
+	return parse_manifest(body.data.get_string_from_utf8())
+
+
+static func parse_manifest(text: String) -> Dictionary:
+	var m = preload("res://boot/textproto.gd").parse(text, ["packs", "notes"])
+	if m == null or str(m.get("build", "")) == "" or str(m.get("engine", "")) == "" or m.get("packs", []).is_empty():
+		return {"error": "the update's manifest is unreadable"}
+	for p in m.packs:
+		var f := str(p.get("file", ""))
+		if f == "" or f.contains("/") or f.contains("\\") or f.begins_with(".") or str(p.get("sha256", "")).length() != 64:
+			return {"error": "the update's manifest is unreadable"}
+	m["notes"] = m.get("notes", [])
+	return {"manifest": m}
+
+
+## Whether `m` is newer than the build running now, and newer than any build
+## the client fell back from.
+func is_newer(m: Dictionary) -> bool:
+	var rejected: String = updater.rejected_build()
+	if rejected != "" and updater.compare(m.build, rejected) <= 0:
+		return false
+	return updater.compare(m.build, updater.build()) > 0
+
+
+## Whether `m` needs a new executable: another engine, or a change to the
+## frozen updater or start-up settings (boot/updater.gd FROZEN_VERSION).
+func needs_new_download(m: Dictionary) -> bool:
+	return m.engine != updater.engine_version() or int(m.get("frozen_version", 0)) != updater.FROZEN_VERSION
+
+
+## Bytes still to download for `m`.
+func download_size(m: Dictionary) -> int:
+	var n := 0
+	for p in m.packs:
+		if not updater.pack_ok(p):
+			n += int(p.get("size", 0))
+	return n
+
+
+## Downloads and checks every pack of `m` not already on disk. Returns "" or
+## an error.
+func download(m: Dictionary) -> String:
+	DirAccess.make_dir_recursive_absolute(updater.packs_dir())
+	_total = download_size(m)
+	_done_before = 0
+	var base := manifest_url.get_base_dir()
+	for p in m.packs:
+		if updater.pack_ok(p):
+			continue
+		var final_path: String = updater.packs_dir().path_join(p.file)
+		var tmp := final_path + ".part"
+		var req := HTTPRequest.new()
+		req.timeout = PACK_TIMEOUT
+		req.download_file = tmp
+		# The signed size: a bigger answer stops before it fills the disk.
+		req.body_size_limit = maxi(int(p.get("size", 0)), 1)
+		add_child(req)
+		_downloading = req
+		var err := req.request(base.path_join(p.file))
+		var result: Array = [HTTPRequest.RESULT_CANT_CONNECT, 0]
+		if err == OK:
+			result = await req.request_completed
+			# Carry on outside the signal, so the request can be freed.
+			await get_tree().process_frame
+		_downloading = null
+		req.queue_free()
+		if result[0] == HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
+			DirAccess.remove_absolute(tmp)
+			return "%s arrived damaged (bigger than the signed size)" % p.file
+		if result[0] != HTTPRequest.RESULT_SUCCESS or result[1] != 200:
+			DirAccess.remove_absolute(tmp)
+			return "couldn't download %s (%s)" % [p.file, _describe(result[0], result[1])]
+		if FileAccess.get_sha256(tmp) != str(p.sha256).to_lower():
+			DirAccess.remove_absolute(tmp)
+			return "%s arrived damaged" % p.file
+		if FileAccess.file_exists(final_path):
+			DirAccess.remove_absolute(final_path)
+		var moved := DirAccess.rename_absolute(tmp, final_path)
+		if moved != OK:
+			DirAccess.remove_absolute(tmp)
+			return "couldn't save %s (%s)" % [p.file, error_string(moved)]
+		_done_before += int(p.get("size", 0))
+	progress.emit(_total, _total)
+	return ""
+
+
+func _fetch(url: String, max_bytes: int) -> Dictionary:
+	var req := HTTPRequest.new()
+	req.timeout = MANIFEST_TIMEOUT
+	req.body_size_limit = max_bytes
+	add_child(req)
+	var err := req.request(url)
+	var result: Array = [HTTPRequest.RESULT_CANT_CONNECT, 0, [], PackedByteArray()]
+	if err == OK:
+		result = await req.request_completed
+		await get_tree().process_frame
+	req.queue_free()
+	if result[0] == HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
+		return {"error": "the update server sent a file bigger than %d bytes" % max_bytes}
+	if result[0] != HTTPRequest.RESULT_SUCCESS or result[1] != 200:
+		return {"error": "couldn't reach the update server (%s)" % _describe(result[0], result[1])}
+	return {"data": result[3]}
+
+
+static func _describe(result: int, code: int) -> String:
+	if result == HTTPRequest.RESULT_SUCCESS:
+		return "HTTP %d" % code
+	if result == HTTPRequest.RESULT_TIMEOUT:
+		return "timed out"
+	return "network error %d" % result

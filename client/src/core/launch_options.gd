@@ -72,6 +72,7 @@ static func parse(args: PackedStringArray) -> LaunchOptions:
 				o.name = value.strip_edges().left(32)
 				o.name_given = o.name != ""
 			"--join": o.join = value.strip_edges().to_upper()
+			"--no-update", "--update-url": pass # Read by the updater (docs/client-updates.md).
 			_: o.unknown.append(a)
 		i += 1
 	if o.server == "":

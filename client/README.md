@@ -66,6 +66,19 @@ server sends its own `map` or `room` messages, those win.
 
 ![The client with effects on](docs/screenshots/01-plain-effects-idle.png)
 
+## Updates
+
+The client updates itself: on start it checks for a newer release, downloads
+just the changed files (usually about 130 KB), checks their signature and
+restarts into them. A new download is only needed for an engine upgrade, a
+change to the frozen updater in `boot/`, or a project setting that applies at
+start (such as a new autoload or the window defaults). Updates are
+off in the editor and until `boot/update_key.pub` exists. See
+[docs/client-updates.md](../docs/client-updates.md) for how it works and how
+to release.
+
+![The update screen](docs/screenshots/51-update-downloading.png)
+
 ## Play
 
 Open the project in Godot 4.7.2 and press Play, or run an exported build

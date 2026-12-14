@@ -107,6 +107,8 @@ func _ready() -> void:
 			use_source(source_from_flags(o))  # --join skips the title
 		else:
 			show_title(o)
+	# The update loaded at start (if any) got this far, so keep it.
+	Updater.confirm()
 	print("Hotel Bellweather client ready")
 
 
