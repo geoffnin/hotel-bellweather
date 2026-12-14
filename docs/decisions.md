@@ -27,7 +27,7 @@ Confirmed by the owner before implementation:
 - **Superseded:** TypeScript on Node.js 24 was the initial implementation choice. Replaced by the owner's Go/JSON decision below before completing the milestone.
 - **Superseded** by [2026-12-12 — Typed world files](#2026-12-12--typed-world-files): A directory with a `world.json` entry point, referencing separate car and hotel JSON files. Validate references at startup and fingerprint content so incompatible saved games cannot silently load under changed content.
 - **Superseded** by [2026-12-10 — Batched game saves](#2026-12-10--batched-game-saves): Save complete game snapshots transactionally after mutations, before publishing observations. Store hashed reconnect tokens; memory serves reads. SQLite is local to one process, not shared across Droplets.
-- **Selected default:** Shouts include the source room and speaker; speech has exactly one world-stream echo. NPC replies are private command-stream messages for this prototype. No partial/muffled speech experiment yet.
+- **Selected default:** Shouts include the source room. ~~Speech has exactly one world-stream echo.~~ Superseded 2026-12-14 (owner's ask): the speaker gets their line once as a command-stream `speech` reply ("You say: …"), and the world-stream `speech` event goes only to the other players who hear it. NPC replies are private command-stream messages for this prototype. No partial/muffled speech experiment yet.
 - **Selected default:** 30-second empty-game grace, 24-hour empty-game retention. Server downtime pauses games on restoration. Reconnect restores a current authorized view; full historical transcript replay is deferred.
 
 ## 2026-12-09 — Saved games keep their world version
@@ -74,7 +74,7 @@ Confirmed by the owner before implementation:
 - **Pending, placeholder chosen:** world pane on the left with 55% of the columns.
 - **Pending, placeholder chosen:** map and party panels not in the first playable release.
 - **Pending, placeholder chosen:** no text selection in output panes; clicks return focus to the prompt.
-- **Pending, placeholder chosen:** the player's own `say` and `shout` lines are echoed once, as a command-stream reply ("You say, …"), not again in the world pane.
+- **Approved (2026-12-14):** the player's own `say` and `shout` lines are echoed once, as a command-stream reply ("You say, …"), never in the world pane. The server does this itself, so every client gets it.
 - **Pending, placeholder chosen:** screen shader ships on at strength 0.6 with low curvature and scanlines; F3 or `/screen off` turns it off.
 - **Pending, placeholder chosen:** Linux desktop first, Godot 4.7.2.
 - **Pending, placeholder chosen:** style sheets are JSON as in the plan; `version` is read but mismatches are not handled yet. Unknown properties, effects and fonts are ignored and logged.

@@ -22,7 +22,7 @@ var _total := 0
 
 func _init(with_updater: Node = null) -> void:
 	updater = with_updater if with_updater != null else Engine.get_main_loop().root.get_node("Updater")
-	for arg in OS.get_cmdline_user_args():
+	for arg in OS.get_cmdline_args() + OS.get_cmdline_user_args():
 		if arg.begins_with("--update-url="):
 			manifest_url = arg.trim_prefix("--update-url=")
 

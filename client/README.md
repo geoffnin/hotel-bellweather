@@ -15,9 +15,44 @@ short note: its name, the first sentence of its description and who's there.
 implements the "MUD terminal client — Godot development plan" (milestones
 0–7).
 
-It runs against `FakeServer`, a local stand-in set in the hotel's foyer. The
-network transport is the next piece of work: it plugs in as another
-`MessageSource` (see `main.gd`, `use_source`).
+By default it runs against `FakeServer`, a local stand-in set in the hotel's
+foyer that needs no network. Flags point it at a real server instead.
+
+## Connect to a server
+
+Pass flags after `--` (an exported build also takes them without it):
+
+```sh
+# The live game, and the dev server
+godot --path client -- --server=play.hotelbellweather.com --name=Geoff
+./hotel-bellweather.x86_64 -- --server=dev.hotelbellweather.com
+# A server on your machine (make server), and joining a friend's game
+godot --path client -- --server=localhost:3000 --join=AB12CD34
+```
+
+| Flag | Does |
+| --- | --- |
+| `--server=HOST` | Connects to `wss://HOST/ws`. `localhost` and `127.0.0.1` (with a port) use plain `ws://`; a full `ws://` or `wss://` URL is used as is. `fake` (the default) is the built-in fake server |
+| `--name=NAME` | Your display name, up to 32 characters (default: your computer user name) |
+| `--join=CODE` | Joins the game with that invite code once logged in |
+
+Before the game starts you're in the car: the map is that one room, with no
+exits, until the host types `start`. The fake server opens there too.
+
+After logging in, type `create` to start a game (you get an invite code to
+share) or `join CODE` to join one, then the host types `start`. If the server
+can't be reached or the connection drops, the client says so once and keeps
+trying every few seconds (the status bar shows `offline`); after a drop it
+resumes your seat, or logs in again if the server restarted.
+
+The server doesn't send map, room or vocabulary messages yet, so the client
+builds them from the game view each reply carries (`NetServer`): the room
+pane lists exits, other players here and items; tab completion knows exits,
+items and players; and the map shows the rooms you've walked, placed by the
+direction you went, with exits you haven't taken as grey rooms. Once the
+server sends its own `map` or `room` messages, those win.
+
+![The client on a real server, after a short walk](docs/screenshots/live-walked.png)
 
 ![The client with effects on](docs/screenshots/01-plain-effects-idle.png)
 

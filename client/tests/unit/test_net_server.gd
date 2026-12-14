@@ -1,0 +1,177 @@
+extends GutTest
+## NetServer's translation between the wire protocol and client messages,
+## without a socket.
+
+
+class Wire extends NetServer:
+	var sent: Array = []
+	func _send(text: String) -> void:
+		sent.append(JSON.parse_string(text))
+
+
+var net: Wire
+var got: Array
+
+
+func before_each():
+	net = autofree(Wire.new("wss://play.example.com/ws", "Geoff"))
+	got = []
+	net.message_received.connect(func(m): got.append(m))
+
+
+func _reply(op_index: int, data: Variant, ok := true) -> void:
+	var r := {"type": "result", "id": net.sent[op_index].id}
+	if ok:
+		r.ok = true
+		r.data = data
+	else:
+		r.error = data
+	net.receive_text(JSON.stringify(r))
+
+
+func _login() -> void:
+	net._on_open()
+	_reply(0, {"version": 1, "playerId": "p1", "name": "Geoff", "token": "ab".repeat(32), "game": null})
+
+
+func _game(room: String, desc: String, players := []) -> Dictionary:
+	var me := {"id": "p1", "name": "Geoff", "seat": "driver", "connected": true, "room": room}
+	return {"version": 1, "playerId": "p1", "name": "Geoff", "game": {
+		"code": "AB12CD34", "phase": "hotel", "host": "p1", "self": me,
+		"players": [me] + players, "room": {"id": room, "description": desc},
+		"items": [{"id": "bell", "name": "reception bell"}], "inventory": []}}
+
+
+func test_logs_in_with_name_and_version():
+	net._on_open()
+	assert_eq(net.sent[0].op, "login")
+	assert_eq(net.sent[0].name, "Geoff")
+	assert_eq(int(net.sent[0].version), 1)
+	_reply(0, {"name": "Geoff", "token": "ab".repeat(32), "game": null})
+	assert_eq(net.status(), "PLAY.EXAMPLE.COM · Geoff")
+
+
+func test_create_and_join_before_a_game():
+	_login()
+	net.send_intent(7, "create")
+	assert_eq(net.sent[1].op, "create")
+	net.send_intent(8, "join ab12cd34")
+	assert_eq(net.sent[2].op, "join")
+	assert_eq(net.sent[2].code, "ab12cd34")
+
+
+func test_commands_resolve_their_echo_and_errors_show():
+	_login()
+	_reply(0, _game("foyer", "Foyer\nA clock.\nExits: north."))
+	net.send_intent(3, "dance")
+	assert_eq(net.sent[1].op, "command")
+	assert_eq(net.sent[1].text, "dance")
+	_reply(1, {"code": "UNKNOWN_COMMAND", "message": "Try help."}, false)
+	assert_eq(got[-1], {"re": 3, "stream": "command", "kind": "error", "text": "Try help."})
+
+
+func test_walking_builds_a_map_and_room_pane():
+	_login()
+	_reply(0, _game("foyer", "Foyer\nA clock stands here. It ticks.\nExits: east, north."))
+	net.send_intent(1, "n")
+	_reply(1, _game("hallway", "Hallway\nDoors.\nExits: south.", [{"id": "p2", "name": "Maya", "connected": true, "room": "hallway"}]))
+	var maps := got.filter(func(m): return m.get("type") == "map")
+	var map: Dictionary = maps[-1]
+	assert_eq(map.here, "hallway")
+	assert_eq(map.nodes.hallway.at, [0, -1])
+	assert_eq(map.nodes.foyer.at, [0, 0])
+	assert_true(map.edges.has(["foyer", "hallway"]))
+	var room: Dictionary = got.filter(func(m): return m.get("type") == "room")[-1]
+	assert_eq(room.name, "Hallway")
+	assert_eq(room.exits, [{"dir": "south", "to": "Foyer"}])
+	assert_eq(room.people, [{"name": "Maya"}])
+	assert_eq(room.things, [{"name": "reception bell"}])
+	assert_eq(got[-1], {"re": 1}, "the echo is resolved last")
+	var vocab: Dictionary = got.filter(func(m): return m.get("type") == "vocab")[-1]
+	assert_eq(vocab.targets.Maya, "name.player")
+
+
+func test_unwalked_exits_show_as_known_rooms():
+	_login()
+	_reply(0, _game("foyer", "Foyer\nA clock.\nExits: east, north."))
+	var map: Dictionary = got.filter(func(m): return m.get("type") == "map")[-1]
+	assert_eq(map.nodes.size(), 3)
+	assert_eq(map.nodes["?foyer:east"].state, "remembered")
+
+
+func test_a_server_map_wins():
+	_login()
+	net.receive_text(JSON.stringify({"type": "map", "here": "x", "nodes": {}}))
+	got.clear()
+	_reply(0, _game("foyer", "Foyer\nA clock.\nExits: north."))
+	assert_eq(got.filter(func(m): return m.get("type") == "map").size(), 0)
+
+
+func test_room_events_become_a_short_note_and_fetch_the_view():
+	_login()
+	net.receive_text(JSON.stringify({"type": "event", "stream": "world", "kind": "room",
+		"text": "Foyer\nA clock stands here. It ticks.\nExits: north."}))
+	assert_eq(got[-1].runs, [{"text": "Foyer", "style": "room.title"}, {"text": "\nA clock stands here."}])
+	assert_true(net._sync_queued)
+
+
+func test_failed_resume_logs_in_again():
+	net._token = "ab".repeat(32)
+	net._on_open()
+	assert_eq(net.sent[0].op, "resume")
+	_reply(0, {"code": "INVALID_TOKEN", "message": "Unknown token."}, false)
+	assert_eq(net.sent[1].op, "login")
+
+
+func test_direction_of_a_command():
+	assert_eq(NetServer._direction(PackedStringArray(["go", "North"])), "north")
+	assert_eq(NetServer._direction(PackedStringArray(["e"])), "east")
+	assert_eq(NetServer._direction(PackedStringArray(["look"])), "")
+
+
+func test_leaving_the_game_clears_the_panes():
+	_login()
+	_reply(0, _game("foyer", "Foyer\nA clock.\nExits: north."))
+	got.clear()
+	net._apply_view(null, "")
+	assert_eq(got[0], {"type": "map", "nodes": {}, "edges": []})
+	assert_eq(got[1], {"type": "room"})
+	assert_eq(got[2].targets, {})
+
+
+func test_a_drop_from_a_stopped_draining_server_falls_back():
+	net._reconnect_path = "/slot/a/ws"
+	net._on_closed("Can't reach it.")
+	assert_eq(net._reconnect_path, "", "the next try uses the usual address")
+
+
+func test_an_unwalked_way_to_a_known_room_shows_its_doorway():
+	var m := WalkedMap.new()
+	m.visit("a", "A")
+	m.visit("b", "B", "a", "east")
+	m.visit("c", "C", "b", "north")
+	m.visit("d", "D", "c", "west")
+	var msg := m.to_message("d", ["east", "south"])
+	assert_true(msg.edges.has(["d", "a", "fade"]))
+	assert_eq(msg.nodes.size(), 4, "no unknown room drawn over A")
+
+
+func test_after_a_restart_the_old_game_is_cleared():
+	_login()
+	_reply(0, _game("foyer", "Foyer\nA clock.\nExits: north."))
+	net._on_open()  # reconnected: resume with the token
+	_reply(1, {"code": "INVALID_TOKEN", "message": "Unknown token."}, false)
+	got.clear()
+	_reply(2, {"name": "Geoff", "token": "cd".repeat(32), "game": null})
+	assert_true(got.has({"type": "map", "nodes": {}, "edges": []}))
+	assert_true(got.has({"type": "room"}))
+
+
+func test_the_car_map_has_no_exits_before_start():
+	_login()
+	var view := _game("car", "The car\nRain.\nExits: north.")
+	view.game.phase = "car"
+	_reply(0, view)
+	var map: Dictionary = got.filter(func(m): return m.get("type") == "map")[-1]
+	assert_eq(map.nodes.keys(), ["car"])
+	assert_eq(map.edges, [])

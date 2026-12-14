@@ -8,6 +8,9 @@ extends MessageSource
 var latency_ms := 250
 ## Timed scenery, chimes and the other player. Off in most tests.
 var ambient := true
+## Start in the car, like the real server: a one-room map with no exits
+## until you type start. Off in most tests, which begin in the foyer.
+var in_car := false
 var room := "foyer"
 var door_revealed := false
 ## The staff room off the lounge stays locked until you use the brass key.
@@ -244,6 +247,12 @@ func start() -> void:
 	_see_maya()
 	_emit(SHEETS[0])
 	_emit(WORLD_ICONS)
+	if in_car:
+		_emit({"stream": "command", "kind": "system",
+			"text": "Connected to the fake server. You're in the car; type start to arrive."})
+		for m in _car_msgs():
+			_emit(m)
+		return
 	_emit({"stream": "command", "kind": "system",
 		"text": "Connected to the fake server. Type help for commands."})
 	_emit(_arrive_msg())
@@ -271,7 +280,7 @@ func tick(delta: float) -> void:
 		_emit({"stream": "world", "kind": "event", "text": "The lift settles. The doors fold open." if room == "lift" else "A chime. The lift doors fold open."})
 		_emit(map_msg())
 		_emit(room_info_msg())
-	if not ambient:
+	if not ambient or in_car:
 		return
 	if _now >= _next_scenery:
 		_next_scenery = _now + _rng.randf_range(14.0, 22.0)
@@ -322,6 +331,8 @@ func _handle(text: String) -> Array:
 	if verb == "go" and rest != "":
 		verb = dirs.get(rest.to_lower(), rest.to_lower())
 		rest = ""
+	if in_car:
+		return _in_car(verb, rest)
 	match verb:
 		"look", "l":
 			var m := _room_msg()
@@ -793,3 +804,51 @@ func _result_runs(runs: Array) -> Dictionary:
 
 func _error(text: String) -> Dictionary:
 	return {"stream": "command", "kind": "error", "text": text}
+
+
+const CAR_TEXT := "Rain beads on the glass. The radio hisses between stations, and the hotel's sign glows somewhere ahead."
+const CAR_THINGS := ["radio", "glove compartment", "sun visor"]
+
+
+## Before the game starts: the car, a room with no way out.
+func _in_car(verb: String, rest: String) -> Array:
+	match verb:
+		"start":
+			in_car = false
+			var out: Array = [_result("You take the last exit."),
+				{"stream": "world", "kind": "scenery", "text": "Headlights sweep across the hotel's wet steps."},
+				_arrive_msg(), map_msg(), room_info_msg(), _vocab_msg()]
+			return out
+		"look", "l":
+			return [{"stream": "command", "kind": "room", "runs": [
+				{"text": "The car", "style": "room.title"}, {"text": "\n" + CAR_TEXT + "\nExits: none."}]}]
+		"help":
+			return [{"stream": "command", "kind": "help", "text":
+				"In the car: look, say <words>, start (sets off for the hotel)."}]
+		"say":
+			if rest != "":
+				return [{"stream": "command", "kind": "speech", "runs": [
+					{"text": "You say, "}, {"text": "\"%s\"" % rest, "style": "speech.words"}]}]
+		"restyle":
+			sheet_index = (sheet_index + 1) % SHEETS.size()
+			return [SHEETS[sheet_index]]
+		"north", "south", "east", "west", "up", "down":
+			return [_error("The car is still moving. Type start to arrive.")]
+	return [_error("You're still in the car. Type start to arrive at the hotel.")]
+
+
+## The car's room note, one-room map, room pane and words.
+func _car_msgs() -> Array:
+	var things := CAR_THINGS.map(func(t): return {"name": t})
+	var targets := {}
+	for t in CAR_THINGS:
+		targets[t] = "item"
+	return [
+		{"stream": "world", "kind": "room", "runs": [{"text": "The car", "style": "room.title"},
+			{"text": "\nRain beads on the glass."}]},
+		{"type": "map", "map": "car", "here": "car",
+			"nodes": {"car": {"at": [0, 0], "state": "visited", "name": "The car"}}, "edges": []},
+		{"type": "room", "name": "The car", "exits": [], "people": [], "things": things,
+			"party": [{"name": "You", "self": true, "where": "The car"}, {"name": "Maya", "online": true, "where": "The car"}]},
+		{"type": "vocab", "verbs": {"look": "verb", "help": "verb", "start": "verb", "say": "verb.social"}, "targets": targets},
+	]

@@ -40,7 +40,7 @@ var key: CryptoKey
 func _init() -> void:
 	if not OS.has_feature("template"):
 		disabled_reason = "running in the editor"
-	elif "--no-update" in OS.get_cmdline_user_args():
+	elif "--no-update" in OS.get_cmdline_user_args() or "--no-update" in OS.get_cmdline_args():
 		disabled_reason = "--no-update"
 	else:
 		if ResourceLoader.exists(KEY_PATH):
