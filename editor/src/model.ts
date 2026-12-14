@@ -188,6 +188,13 @@ export const ID = /^[a-z][a-z0-9_-]*$/;
  * while another is queued lands after it instead of on the same slot. */
 export const APPEND = -1;
 
+/** A list entry to remove, as it was when the author asked. setIn removes
+ * that entry even if earlier queued edits moved it, and nothing if it's
+ * gone, so two quick removals can't take out the wrong one. */
+export class Removal {
+  constructor(readonly item: unknown) {}
+}
+
 export function setIn(entity: Entity, path: (string | number)[], value: unknown): Entity {
   const copy = structuredClone(entity);
   let o: Json | unknown[] = copy;
@@ -200,7 +207,13 @@ export function setIn(entity: Entity, path: (string | number)[], value: unknown)
     o = (o as Json)[k as string] as Json;
   }
   const last = path[path.length - 1];
-  if (value === undefined) {
+  if (value instanceof Removal) {
+    if (!Array.isArray(o)) return copy;
+    const want = JSON.stringify(value.item);
+    const same = (x: unknown) => JSON.stringify(x) === want;
+    const at = same(o[last as number]) ? (last as number) : o.findIndex(same);
+    if (at >= 0) o.splice(at, 1);
+  } else if (value === undefined) {
     if (Array.isArray(o)) o.splice(last as number, 1);
     else delete (o as Json)[last as string];
   } else if (last === APPEND && Array.isArray(o)) {

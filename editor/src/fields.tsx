@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Field, Json, Schema, State } from "./api";
 import { Icon } from "./icons";
-import { APPEND, blank, get, label, refAccepts, refOptions, TEXT, title } from "./model";
+import { APPEND, blank, Removal, get, label, refAccepts, refOptions, TEXT, title } from "./model";
 
 export interface Ctx {
   schema: Schema;
@@ -38,7 +38,7 @@ function FieldRow({ field, value, path, ctx }: { field: Field; value: unknown; p
             <div className="sub" key={i}>
               <div className="subh">
                 {one} {i + 1}
-                <button className="iconbtn r" title={`Remove ${one.toLowerCase()}`} onClick={() => ctx.set([...path, i], undefined)}>
+                <button className="iconbtn r" title={`Remove ${one.toLowerCase()}`} onClick={() => ctx.set([...path, i], new Removal(item))}>
                   <Icon name="x" />
                 </button>
               </div>
@@ -59,7 +59,7 @@ function FieldRow({ field, value, path, ctx }: { field: Field; value: unknown; p
           {list.map((item, i) => (
             <div className="v" key={i}>
               <Scalar field={{ ...field, repeated: false }} value={item} path={[...path, i]} ctx={ctx} label={`${one} ${i + 1}`} />
-              <button className="iconbtn" title="Remove" onClick={() => ctx.set([...path, i], undefined)}>
+              <button className="iconbtn" title="Remove" onClick={() => ctx.set([...path, i], new Removal(item))}>
                 <Icon name="x" />
               </button>
             </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, Schema, State } from "./api";
-import { addable, APPEND, blank, common, flatten, hasUnreviewedAI, hierarchy, label, matches, mentioned, parseQuery, placeOf, refOptions, setIn, slug, summary, usages } from "./model";
+import { addable, APPEND, blank, common, flatten, hasUnreviewedAI, hierarchy, label, matches, mentioned, parseQuery, placeOf, refOptions, Removal, setIn, slug, summary, usages } from "./model";
 
 const row = (id: string, template: string, entity: Record<string, unknown>): EntityRow => ({
   id,
@@ -168,5 +168,17 @@ describe("hierarchy", () => {
   it("shows a loop of locations as lost instead of hanging", () => {
     const loop: State = { ...state, entities: [row("a", "item", { location: { in: "b" } }), row("b", "item", { location: { in: "a" } })] };
     expect(flatten(hierarchy(loop).lost, new Set())).toEqual(["a", "b"]);
+  });
+});
+
+describe("Removal", () => {
+  it("removes the entry asked for even after an earlier removal moved it", () => {
+    let e = { id: "x", list: ["a", "b", "c"] };
+    // Two quick clicks: remove a (index 0), then b (it was index 1 when clicked).
+    e = setIn(e, ["list", 0], new Removal("a")) as typeof e;
+    e = setIn(e, ["list", 1], new Removal("b")) as typeof e;
+    expect(e.list).toEqual(["c"]);
+    // A second removal of the same entry does nothing.
+    expect((setIn(e, ["list", 0], new Removal("a")) as typeof e).list).toEqual(["c"]);
   });
 });
