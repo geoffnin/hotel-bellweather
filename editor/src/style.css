@@ -172,15 +172,11 @@ pre.text{margin:0;padding:14px 16px;font:12px/1.6 "JetBrains Mono","DejaVu Sans 
 .sheet tr.bad td.idx{box-shadow:inset 2px 0 0 var(--red);color:var(--red)}
 .sheet td input:not([type=checkbox]),.sheet td select{border-color:transparent;background:transparent;min-height:24px;padding:2px 6px;margin:0 -6px;width:calc(100% + 12px)}
 .sheet td input:not([type=checkbox]):hover,.sheet td select:hover{border-color:var(--line2)}
-.sheet td select{color:#c4b5fd;appearance:none}
-.sheet td select.bad{color:var(--red)}
-.sheet td.name{display:flex;align-items:center;gap:7px;min-width:180px}
+.sheet td.name{min-width:180px}
+.sheet td.name>div{display:flex;align-items:center;gap:7px;height:100%}
 .sheet td.name svg{color:var(--dim)}
 .sheet td.name .warn{color:var(--red)}
-.sheet td.c-description{min-width:220px}
-.sheet td.c-location{min-width:130px}
 .sheet .none{color:#3f3f46}
-.sheet .sum{color:var(--dim)}
 .link{color:var(--acc);text-decoration:underline}
 .tabs{display:flex;gap:2px}
 .tabs button{display:flex;gap:6px;align-items:center;padding:4px 9px;border-radius:6px;color:var(--dim);font-size:12.5px}
@@ -188,9 +184,6 @@ pre.text{margin:0;padding:14px 16px;font:12px/1.6 "JetBrains Mono","DejaVu Sans 
 .insp .abody>pre.text{height:auto;padding:8px 14px 16px}
 .insp .abody{padding:0}
 .insp .abody>.muted{padding:12px 14px 0}
-.batch{padding:0 14px 6px;display:flex;flex-direction:column;gap:4px}
-.brow{display:flex;align-items:center;gap:8px;height:30px}
-.brow .r{margin-left:auto}
-.batchf{margin:0 14px 8px;grid-template-columns:auto 1fr}
-.batchf .v{align-items:center}
-.batchf .v>button{flex:none}
+.pad{padding:0 14px 8px;font-size:12px}
+.sheet td.dots{white-space:nowrap}
+.sheet td.dots .dot{margin-right:4px}

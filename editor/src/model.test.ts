@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, Schema, State } from "./api";
-import { addable, APPEND, blank, hasUnreviewedAI, label, matches, mentioned, parseQuery, placeOf, refOptions, setIn, slug, summary, usages } from "./model";
+import { addable, APPEND, blank, common, hasUnreviewedAI, label, matches, mentioned, parseQuery, placeOf, refOptions, setIn, slug, summary, usages } from "./model";
 
 const row = (id: string, template: string, entity: Record<string, unknown>): EntityRow => ({
   id,
@@ -142,5 +142,15 @@ describe("helpers", () => {
   });
   it("links entities named in a load error, not file names", () => {
     expect(mentioned("world.textproto: entity key has an action without a verb", state)).toEqual(["key"]);
+  });
+});
+
+describe("common", () => {
+  it("keeps what every value shares and drops what differs", () => {
+    const a = { in: "foyer", text: { value: "x", provenance: { who: "a" } }, list: [1, 2] };
+    const b = { in: "foyer", text: { value: "y", provenance: { who: "a" } }, list: [1] };
+    expect(common([a, b])).toEqual({ in: "foyer", text: { provenance: { who: "a" } } });
+    expect(common([a, a])).toEqual(a);
+    expect(common([1, 2])).toBeUndefined();
   });
 });

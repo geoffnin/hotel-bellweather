@@ -24,9 +24,9 @@ Then open <http://localhost:4000>. Stop it with Ctrl+C.
 The **Data** workspace is the complete workflow:
 
 - **Queries.** Saved queries list everything, each template, problems and AI text nobody has reviewed. "By component" lists every component with a count. The query bar takes `has:location -has:room is:item` and plain words that match ids and names.
-- **The table.** One row per entity and a column per component any visible row has. Names, descriptions and locations edit in place. A component with no settings, such as Portable or Room, is a checkbox where it can be combined with the row's other components.
+- **The table.** One row per entity, with only what every entity has: name (editable in place), id, template and a dot for each component. Components differ per entity, so they are edited in the inspector, not as columns.
 - **Inspector.** Edit the name and every component of the selected row. Add any component that combines with the ones there, or remove one. "Used by" lists the entities that point at it.
-- **Batch edit.** Shift or Ctrl click selects several rows (Ctrl+A selects every visible row). Add a component to all of them, remove one from all, or move them to a place. Each batch edit is one undo step.
+- **Batch edit.** Shift or Ctrl click selects several rows (Ctrl+A selects every visible row; Shift+arrows extend). The inspector then shows only the components they all share, with fields that differ shown empty. A value set there is set on all of them, and adding or removing a component applies to all. Each change is one undo step.
 - **Textproto.** The selected rows as Save will write them, unsaved edits included.
 - **New entity** (N) from a template, **delete** (Del, every selected row), **undo** (Ctrl+Z) and **redo** (Ctrl+Shift+Z). Up and down arrows move through the rows.
 

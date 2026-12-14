@@ -1,11 +1,12 @@
 // The Data workspace: every entity as a row of one table, filtered by
-// queries, with cells that edit in place.
+// queries. Rows show only what every entity has (name, id, template);
+// components are edited in the inspector, since they differ per entity.
 import { useMemo } from "react";
 import type { Entity, EntityRow, Schema, State } from "./api";
 import { Commit } from "./fields";
 import { Icon } from "./icons";
-import { dots, newComponent } from "./Inspector";
-import { addable, componentCounts, get, hasUnreviewedAI, iconOf, label, refOptions, summary, title } from "./model";
+import { dots } from "./Inspector";
+import { componentCounts, get, hasUnreviewedAI, iconOf, label, title } from "./model";
 
 export function Queries({ state, schema, query, broken, onQuery }: { state: State; schema: Schema; query: string; broken: string[]; onQuery: (q: string) => void }) {
   const counts = componentCounts(state);
@@ -56,12 +57,6 @@ function plural(s: string): string {
   return s.endsWith("y") ? `${s.slice(0, -1)}ies` : `${s}s`;
 }
 
-/** Components with no settings: a cell for them is just a checkbox. */
-function isMarker(schema: Schema, component: string): boolean {
-  const message = schema.components.find((c) => c.name === component)?.message ?? "";
-  return (schema.messages[message]?.fields.length ?? 0) === 0;
-}
-
 export function Sheet({ state, schema, rows, query, selected, broken, onQuery, onSelect, onChange }: {
   state: State;
   schema: Schema;
@@ -74,9 +69,7 @@ export function Sheet({ state, schema, rows, query, selected, broken, onQuery, o
   onChange: (id: string, mutate: (e: Entity) => Entity) => void;
 }) {
   const byId = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
-  // A column for each component some visible row has, in schema order.
-  const columns = schema.components.map((c) => c.name).filter((c) => rows.some((r) => r.components.includes(c)));
-  const places = refOptions(state, schema.messages["bellweather.world.v2.Location"]?.fields.find((f) => f.name === "in")?.ref);
+  const templates = useMemo(() => new Map(schema.templates.map((t) => [t.name, t.label])), [schema]);
   return (
     <div className="area center data">
       <div className="qbar">
@@ -91,12 +84,8 @@ export function Sheet({ state, schema, rows, query, selected, broken, onQuery, o
               <th className="idx">#</th>
               <th>Name</th>
               <th>Id</th>
-              {columns.map((c) => (
-                <th key={c} title={`has:${c}`}>
-                  <span className={`dot ${dots[c] ?? ""}`} />
-                  {title(c)}
-                </th>
-              ))}
+              <th>Template</th>
+              <th>Components</th>
             </tr>
           </thead>
           <tbody>
@@ -121,20 +110,21 @@ export function Sheet({ state, schema, rows, query, selected, broken, onQuery, o
                 >
                   <td className="idx">{i + 1}</td>
                   <td className="name">
-                    <Icon name={iconOf(r, schema)} />
-                    <Commit
-                      a={{ "aria-label": `Name of ${r.id}`, placeholder: label(r, byId) }}
-                      value={(get(r.entity, "name", "value") as string) ?? ""}
-                      onCommit={(v) => onChange(r.id, (e) => { const next = { ...e }; if (v) next.name = { ...(e.name as object), value: v }; else delete next.name; return next; })}
-                    />
-                    {bad && <span title={r.issue ? `This entity ${r.issue}` : "Named in the load error"}><Icon name="warn" className="warn" /></span>}
+                    <div>
+                      <Icon name={iconOf(r, schema)} />
+                      <Commit
+                        a={{ "aria-label": `Name of ${r.id}`, placeholder: label(r, byId) }}
+                        value={(get(r.entity, "name", "value") as string) ?? ""}
+                        onCommit={(v) => onChange(r.id, (e) => { const next = { ...e }; if (v) next.name = { ...(e.name as object), value: v }; else delete next.name; return next; })}
+                      />
+                      {bad && <span title={r.issue ? `This entity ${r.issue}` : "Named in the load error"}><Icon name="warn" className="warn" /></span>}
+                    </div>
                   </td>
                   <td className="mono muted">{r.id}</td>
-                  {columns.map((c) => (
-                    <td key={c} className={`c-${c}`}>
-                      <Cell row={r} component={c} schema={schema} byId={byId} places={places} onChange={onChange} />
-                    </td>
-                  ))}
+                  <td className="muted">{templates.get(r.template) ?? "—"}</td>
+                  <td className="dots" title={r.components.map(title).join(", ")}>
+                    {r.components.map((c) => <span key={c} className={`dot ${dots[c] ?? ""}`} />)}
+                  </td>
                 </tr>
               );
             })}
@@ -148,47 +138,4 @@ export function Sheet({ state, schema, rows, query, selected, broken, onQuery, o
       </div>
     </div>
   );
-}
-
-function Cell({ row, component: c, schema, byId, places, onChange }: { row: EntityRow; component: string; schema: Schema; byId: Map<string, EntityRow>; places: EntityRow[]; onChange: (id: string, mutate: (e: Entity) => Entity) => void }) {
-  const has = row.components.includes(c);
-  if (isMarker(schema, c)) {
-    // A component with no settings is a checkbox, where it can go at all.
-    if (!has && !addable(row, schema).includes(c)) return <span className="none" title={`${title(c)} can't be combined with this entity's components yet`}>—</span>;
-    return (
-      <input
-        type="checkbox"
-        aria-label={`${title(c)} on ${row.id}`}
-        checked={has}
-        onChange={(e) => {
-          // Read the box now: React puts it back until the server answers.
-          const on = e.target.checked;
-          onChange(row.id, (en) => { const next = { ...en }; if (on) next[c] = en[c] ?? newComponent(c, schema); else delete next[c]; return next; });
-        }}
-      />
-    );
-  }
-  if (!has) return <span className="none">—</span>;
-  if (c === "location") {
-    const v = (get(row.entity, "location", "in") as string) ?? "";
-    const known = !v || places.some((p) => p.id === v);
-    return (
-      <select aria-label={`Location of ${row.id}`} value={v} className={known ? "" : "bad"} onChange={(e) => { const to = e.target.value; onChange(row.id, (en) => { const next = { ...en }; if (to) next.location = { ...(en.location as object), in: to }; else delete next.location; return next; }); }}>
-        <option value="">Offstage</option>
-        {!known && <option value={v}>{v} (missing)</option>}
-        {places.map((p) => <option key={p.id} value={p.id}>{label(p, byId)}</option>)}
-      </select>
-    );
-  }
-  if (c === "description") {
-    return (
-      <Commit
-        a={{ "aria-label": `Description of ${row.id}` }}
-        value={(get(row.entity, "description", "text", "value") as string) ?? ""}
-        onCommit={(v) => onChange(row.id, (en) => { const d = { ...(en.description as object) } as Record<string, unknown>; d.text = { ...(d.text as object), value: v }; return { ...en, description: d } as Entity; })}
-      />
-    );
-  }
-  const text = summary(row.entity, c, byId);
-  return <span className="sum" title={text}>{text || <span className="none">set</span>}</span>;
 }

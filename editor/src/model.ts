@@ -239,3 +239,21 @@ export function mentioned(problem: string, state: State): string[] {
 export function title(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, " ");
 }
+
+/** What several values have in common: the value where all are equal, and
+ * for objects the common part of each key. Anything else (lists or scalars
+ * that differ) is left out, so a form shows it empty. */
+export function common(values: unknown[]): unknown {
+  if (values.length === 0) return undefined;
+  const first = JSON.stringify(values[0]);
+  if (values.every((v) => JSON.stringify(v) === first)) return values[0];
+  const isObj = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
+  if (!values.every(isObj)) return undefined;
+  const out: Record<string, unknown> = {};
+  const keys = new Set(values.flatMap((v) => Object.keys(v as object)));
+  for (const k of keys) {
+    const c = common(values.map((v) => (v as Record<string, unknown>)[k]));
+    if (c !== undefined) out[k] = c;
+  }
+  return out;
+}
