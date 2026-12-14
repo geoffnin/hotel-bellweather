@@ -64,6 +64,15 @@ func count(c *client.Client, kind, contains string) int {
 	}
 	return n
 }
+func countIn(c *client.Client, stream, kind, contains string) int {
+	n := 0
+	for _, e := range c.Events() {
+		if e.Stream == stream && e.Kind == kind && strings.Contains(e.Text, contains) {
+			n++
+		}
+	}
+	return n
+}
 func party(t *testing.T, s *harness.Suite, prefix string, n int) ([]*client.Client, string) {
 	t.Helper()
 	clients := []*client.Client{}
@@ -156,22 +165,23 @@ func TestSpeechEventsDialogueAndConcurrentInteractionAcrossParties(t *testing.T)
 	command(t, s, a[0], "say local-only")
 	command(t, s, a[0], "shout one-hop-only")
 	flush(t, s, all...)
-	if count(a[0], "speech", "local-only") != 1 || count(a[1], "speech", "local-only") != 0 {
+	// The speaker gets one command-stream echo and never their own line in the world stream.
+	if countIn(a[0], "command", "speech", "You say: local-only") != 1 || count(a[0], "speech", "local-only") != 1 || count(a[1], "speech", "local-only") != 0 {
 		t.Fatal("say range or echo")
 	}
-	if count(a[0], "speech", "one-hop-only") != 1 || count(a[1], "speech", "one-hop-only") != 1 {
-		t.Fatal("shout did not reach source and adjacent")
+	if countIn(a[0], "command", "speech", "You shout: one-hop-only") != 1 || countIn(a[0], "world", "speech", "") != 0 || countIn(a[1], "world", "speech", "one-hop-only") != 1 {
+		t.Fatal("shout did not reach adjacent, or echoed into the speaker's world stream")
 	}
 	for _, c := range []*client.Client{a[2], a[3], b[0], b[1]} {
 		if count(c, "speech", "") != 0 {
 			t.Fatal("speech crossed blocked edge, two rooms, or party")
 		}
 	}
-	// Add a listener in the source room, then check exactly one self echo and delivery to them.
+	// Add a listener in the source room, then check exactly one self echo (command stream) and world delivery to them.
 	command(t, s, a[2], "west")
 	command(t, s, a[0], "shout source-room")
 	flush(t, s, all...)
-	if count(a[2], "speech", "source-room") != 1 || count(a[0], "speech", "source-room") != 1 {
+	if countIn(a[2], "world", "speech", "source-room") != 1 || countIn(a[0], "command", "speech", "source-room") != 1 || countIn(a[0], "world", "speech", "") != 0 {
 		t.Fatal("source-room delivery")
 	}
 	command(t, s, a[0], "talk keeper")
