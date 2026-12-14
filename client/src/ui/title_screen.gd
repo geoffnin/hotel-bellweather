@@ -234,7 +234,10 @@ func _draw() -> void:
 	var field_col := maxi((cols - (LABEL_W + 2 + name_w)) / 2, 0)
 	# Lambdas capture by value, so the row is passed in.
 	var field := func(label: String, value: String, width: int, active: bool, row: int) -> void:
-		var shown := value
+		# A long value scrolls so its end and the cursor stay on screen.
+		var room := maxi(cols - (field_col + LABEL_W + 2) - 1, 1)
+		width = mini(width, room)
+		var shown := value.right(room) if value.length() > room else value
 		# Labels right-aligned, values in one column under each other.
 		var col := field_col
 		draw_string(font, at.call(col + LABEL_W - label.length(), row), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, label_color)
@@ -244,7 +247,7 @@ func _draw() -> void:
 		if rest > 0:
 			draw_string(font, at.call(vcol + shown.length(), row), "_".repeat(rest),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, DefaultStyle.FRAME)
-		if active and blink_on and shown.length() < width + 1:
+		if active and blink_on:
 			var r := Rect2((vcol + shown.length()) * cell.x, row * cell.y, cell.x, cell.y)
 			draw_rect(r, DefaultStyle.ACCENT)
 	field.call("Your name", player_name, name_w, not entering_code, row)

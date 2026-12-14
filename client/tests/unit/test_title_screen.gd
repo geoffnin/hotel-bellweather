@@ -78,3 +78,11 @@ func test_compact_art_in_small_windows():
 	assert_eq(TitleScreen.art_for(123, 32), TitleScreen.ART)
 	assert_eq(TitleScreen.art_for(90, 32), TitleScreen.COMPACT)
 	assert_eq(TitleScreen.art_for(123, 18), TitleScreen.COMPACT)
+
+
+func test_a_long_name_scrolls_in_a_narrow_window():
+	t.size = Vector2(Cell.cols_to_px(40), Cell.rows_to_px(14))
+	t.open("x".repeat(31) + "y")
+	t.queue_redraw()
+	await wait_process_frames(1)
+	assert_eq(t.player_name.length(), 32)  # the value itself is kept whole

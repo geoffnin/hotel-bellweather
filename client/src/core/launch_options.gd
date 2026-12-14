@@ -68,7 +68,9 @@ static func parse(args: PackedStringArray) -> LaunchOptions:
 			value = args[i]
 		match key:
 			"--server": o.server = value.strip_edges()
-			"--name": o.name = value.strip_edges().left(32)
+			"--name":
+				o.name = value.strip_edges().left(32)
+				o.name_given = o.name != ""
 			"--join": o.join = value.strip_edges().to_upper()
 			_: o.unknown.append(a)
 		i += 1

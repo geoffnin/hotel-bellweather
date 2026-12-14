@@ -102,6 +102,8 @@ func _ready() -> void:
 	if autostart:
 		var o := LaunchOptions.from_os()
 		if o.join != "":
+			if not o.name_given and Settings.player_name != "":
+				o.name = Settings.player_name
 			use_source(source_from_flags(o))  # --join skips the title
 		else:
 			show_title(o)
