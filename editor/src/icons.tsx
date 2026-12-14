@@ -1,8 +1,9 @@
 // Line icons, 24x24, drawn with the current colour.
 const paths: Record<string, string> = {
-room:'<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.4"/>',
+room:'<rect x="4.5" y="4.5" width="15" height="15" rx="1.5" style="fill:currentColor;stroke:none"/>',
+empty:'<circle cx="12" cy="12" r="7.5" stroke-dasharray="1.6 2.8"/>',
 item:'<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
-npc:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-5.5 7-5.5s6 1.5 7 5.5"/>',
+npc:'<circle cx="12" cy="6" r="3" style="fill:currentColor;stroke:none"/><path d="M7.5 21v-6.5a4.5 4.5 0 0 1 9 0V21z" style="fill:currentColor;stroke:none"/>',
 player:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-5.5 7-5.5s6 1.5 7 5.5"/><path d="M17 4l2 2 3-3"/>',
 exit:'<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="14.5" cy="12" r=".8"/>',
 rule:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',

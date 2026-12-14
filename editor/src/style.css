@@ -187,3 +187,17 @@ pre.text{margin:0;padding:14px 16px;font:12px/1.6 "JetBrains Mono","DejaVu Sans 
 .pad{padding:0 14px 8px;font-size:12px}
 .sheet td.dots{white-space:nowrap}
 .sheet td.dots .dot{margin-right:4px}
+.tabs.left{padding:8px 10px;border-bottom:1px solid var(--line)}
+.trow{display:flex;align-items:center;gap:6px;height:27px;padding-right:12px;cursor:default;user-select:none;border-radius:0}
+.trow:hover:not(.on){background:rgba(255,255,255,.03)}
+.trow.on{background:var(--accbg);color:#ddd6fe;box-shadow:inset 2px 0 0 var(--acc)}
+.trow.dim .tl{color:var(--dim)}
+.trow svg{color:var(--dim)}
+.trow.on svg{color:#c4b5fd}
+.trow .tl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trow .warn{color:var(--red)}
+.trow .n{color:var(--mute);font-size:11.5px}
+.tw{width:16px;height:16px;display:flex;align-items:center;justify-content:center;flex:none}
+.tw svg.i{width:12px;height:12px}
+.trow.drop,.tdrop.drop{box-shadow:inset 0 0 0 1.5px var(--acc);background:#2a2440}
+.sec.bad{color:var(--red)}

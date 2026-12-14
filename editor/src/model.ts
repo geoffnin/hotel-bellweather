@@ -257,3 +257,46 @@ export function common(values: unknown[]): unknown {
   }
   return out;
 }
+
+/** A node of the hierarchy: an entity and what is in it. */
+export interface TreeNode {
+  row: EntityRow;
+  children: TreeNode[];
+}
+
+/** The location hierarchy. Entities sit under the entity their location
+ * names, exits under the room they lead from. roots holds what has no
+ * place by nature (the world, zones); offstage what has no place yet;
+ * lost what names a place that doesn't exist. */
+export function hierarchy(state: State): { roots: TreeNode[]; offstage: TreeNode[]; lost: TreeNode[] } {
+  const ids = new Set(state.entities.map((r) => r.id));
+  const kids = new Map<string, EntityRow[]>();
+  const roots: EntityRow[] = [];
+  const offstage: EntityRow[] = [];
+  const lost: EntityRow[] = [];
+  for (const r of state.entities) {
+    const parent = (get(r.entity, "location", "in") as string) || (get(r.entity, "exit", "from") as string) || "";
+    if (parent && ids.has(parent) && parent !== r.id) kids.set(parent, [...(kids.get(parent) ?? []), r]);
+    else if (parent) lost.push(r);
+    else if (r.components.some((c) => c === "world" || c === "zone")) roots.push(r);
+    else offstage.push(r);
+  }
+  const seen = new Set<string>();
+  const node = (r: EntityRow): TreeNode => {
+    seen.add(r.id);
+    return { row: r, children: (kids.get(r.id) ?? []).filter((c) => !seen.has(c.id)).map(node) };
+  };
+  const out = { roots: roots.map(node), offstage: offstage.map(node), lost: lost.map(node) };
+  // Anything in a loop of locations is reachable from no root: show it as lost.
+  for (const r of state.entities) if (!seen.has(r.id)) out.lost.push(node(r));
+  return out;
+}
+
+/** Entity ids in the order the tree shows them, skipping collapsed parts. */
+export function flatten(nodes: TreeNode[], collapsed: Set<string>, out: string[] = []): string[] {
+  for (const n of nodes) {
+    out.push(n.row.id);
+    if (!collapsed.has(n.row.id)) flatten(n.children, collapsed, out);
+  }
+  return out;
+}

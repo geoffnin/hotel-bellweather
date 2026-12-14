@@ -11,7 +11,7 @@ Then open <http://localhost:4000>. Stop it with Ctrl+C.
 
 ## How it works
 
-- **An entity is an id, a name and components.** There are no entity types. What an entity does follows from its components, and the loader checks that they combine in ways the engine supports, for example that an exit stands alone, or that intro needs world. Templates (Zone, Room, Exit, Character, Item) are only starting sets of components, each with a default icon. An entity shows the icon of the first template its components match.
+- **An entity is an id, a name and components.** There are no entity types. What an entity does follows from its components, and the loader checks that they combine in ways the engine supports, for example that an exit stands alone, or that intro needs world. Templates (Zone, Room, Exit, Character, Item, Empty) are only starting sets of components, each with a default icon. An entity shows the icon of the first template its components match.
 - **One file.** Every entity lives in `world.textproto`. Dialogue and dialogue tests keep their own folders, because they aren't entities yet.
 - **The loader is the only validator.** Every edit is checked by loading the whole working copy with the same loader the server uses. The status bar shows "World loads" or the loader's error, with links to the entities it names.
 - **Edits stay in memory until Save.** Save (Ctrl+S) writes `world.textproto` only when the world loads. It also refuses to overwrite the file if it changed on disk since the editor read it. The new file is written beside the old one and renamed over it, so the file is always whole. Revert reads the file again and drops unsaved edits.
@@ -23,7 +23,8 @@ Then open <http://localhost:4000>. Stop it with Ctrl+C.
 
 The **Data** workspace is the complete workflow:
 
-- **Queries.** Saved queries list everything, each template, problems and AI text nobody has reviewed. "By component" lists every component with a count. The query bar takes `has:location -has:room is:item` and plain words that match ids and names.
+- **Hierarchy** (left, default tab). Entities nest under the entity their `location` names: zones, then rooms, then what's in them; exits sit under the room they lead from. **Offstage** lists entities with no place yet (defined, but not in play until a rule places them), and "In a missing place" lists any whose place doesn't exist. Drag entities onto a place to move them, or onto Offstage to take them out; dragging a multi-selection moves all of it as one undo step. Icons: world globe, zone folder, room solid square, exit door, character a little person, item a box, empty entity a dotted circle.
+- **Queries** (left, second tab). Saved queries list everything, each template, problems and AI text nobody has reviewed. "By component" lists every component with a count. The query bar takes `has:location -has:room is:item` and plain words that match ids and names.
 - **The table.** One row per entity, with only what every entity has: name (editable in place), id, template and a dot for each component. Components differ per entity, so they are edited in the inspector, not as columns.
 - **Inspector.** Edit the name and every component of the selected row. Add any component that combines with the ones there, or remove one. "Used by" lists the entities that point at it.
 - **Batch edit.** Shift or Ctrl click selects several rows (Ctrl+A selects every visible row; Shift+arrows extend). The inspector then shows only the components they all share, with fields that differ shown empty. A value set there is set on all of them, and adding or removing a component applies to all. Each change is one undo step.

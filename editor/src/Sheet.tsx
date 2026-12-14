@@ -20,8 +20,7 @@ export function Queries({ state, schema, query, broken, onQuery }: { state: Stat
   const problems = state.entities.filter((r) => r.issue || broken.includes(r.id)).length;
   const unreviewed = state.entities.filter((r) => hasUnreviewedAI(r.entity)).length;
   return (
-    <div className="area queries">
-      <div className="abody">
+    <>
         <div className="sec">Saved queries</div>
         {saved.map((s) => (
           <button key={s.q} className={`qrow ${query.trim() === s.q ? "on" : ""}`} onClick={() => onQuery(s.q)}>
@@ -48,8 +47,7 @@ export function Queries({ state, schema, query, broken, onQuery }: { state: Stat
             <span className="n">{counts[c.name] ?? 0}</span>
           </button>
         ))}
-      </div>
-    </div>
+    </>
   );
 }
 

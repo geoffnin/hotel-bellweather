@@ -97,6 +97,11 @@ var templates = []template{
 			return e
 		},
 	},
+	{
+		Name: "empty", Label: "Empty", Icon: "empty", Create: true,
+		Hint:  "An entity with no components yet; add them in the inspector. The world won't load until it has one.",
+		build: func(string, []string) *worldpb.Entity { return &worldpb.Entity{} },
+	},
 }
 
 func templateNamed(name string) (template, bool) {
@@ -108,8 +113,12 @@ func templateNamed(name string) (template, bool) {
 	return template{}, false
 }
 
-// templateOf names the first template an entity's components match, or "".
+// templateOf names the first template an entity's components match: "empty"
+// for none, "" when no template matches.
 func templateOf(components []string) string {
+	if len(components) == 0 {
+		return "empty"
+	}
 	for _, t := range templates {
 		for _, c := range t.Match {
 			if slices.Contains(components, c) {

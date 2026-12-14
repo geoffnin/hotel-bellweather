@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, Schema, State } from "./api";
-import { addable, APPEND, blank, common, hasUnreviewedAI, label, matches, mentioned, parseQuery, placeOf, refOptions, setIn, slug, summary, usages } from "./model";
+import { addable, APPEND, blank, common, flatten, hasUnreviewedAI, hierarchy, label, matches, mentioned, parseQuery, placeOf, refOptions, setIn, slug, summary, usages } from "./model";
 
 const row = (id: string, template: string, entity: Record<string, unknown>): EntityRow => ({
   id,
@@ -152,5 +152,21 @@ describe("common", () => {
     expect(common([a, b])).toEqual({ in: "foyer", text: { provenance: { who: "a" } } });
     expect(common([a, a])).toEqual(a);
     expect(common([1, 2])).toBeUndefined();
+  });
+});
+
+describe("hierarchy", () => {
+  it("nests by location, puts exits under their room, and keeps unplaced apart", () => {
+    const t = hierarchy(state);
+    const ids = (ns: { row: EntityRow }[]) => ns.map((n) => n.row.id);
+    expect(ids(t.roots)).toEqual(["world", "hotel"]);
+    expect(flatten(t.roots, new Set())).toEqual(["world", "hotel", "foyer", "foyer-north", "hallway", "key"]);
+    expect(flatten(t.roots, new Set(["hotel"]))).toEqual(["world", "hotel"]);
+    expect(ids(t.offstage)).toEqual(["ghost"]);
+    expect(ids(t.lost)).toEqual(["lost"]);
+  });
+  it("shows a loop of locations as lost instead of hanging", () => {
+    const loop: State = { ...state, entities: [row("a", "item", { location: { in: "b" } }), row("b", "item", { location: { in: "a" } })] };
+    expect(flatten(hierarchy(loop).lost, new Set())).toEqual(["a", "b"]);
   });
 });

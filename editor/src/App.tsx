@@ -7,7 +7,8 @@ import { Inspector } from "./Inspector";
 import { label, matches, mentioned, parseQuery } from "./model";
 import { NewEntity } from "./NewEntity";
 import { Placeholder, planned } from "./Placeholder";
-import { Queries, Sheet } from "./Sheet";
+import { Sheet } from "./Sheet";
+import { Left } from "./Tree";
 
 const workspaces: [string, string][] = [["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Playtest", "play"]];
 
@@ -238,12 +239,13 @@ export function App() {
   }, [state, query, broken]);
 
   const select = useCallback(
-    (id: string, how: "only" | "toggle" | "range" = "only") => {
+    (id: string, how: "only" | "toggle" | "range" = "only", order?: string[]) => {
       if (how === "toggle") {
         setSelectedIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
         anchor.current = id;
       } else if (how === "range" && anchor.current) {
-        const ids = visible.map((r) => r.id);
+        // A range runs in the order of the list clicked: table or tree.
+        const ids = order ?? visible.map((r) => r.id);
         const a = ids.indexOf(anchor.current);
         const b = ids.indexOf(id);
         if (a < 0 || b < 0) setSelectedIds([id]);
@@ -365,7 +367,7 @@ export function App() {
         <div className="empty">Loading the world…</div>
       ) : ws === "Data" ? (
         <div className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>
-          <Queries state={state} schema={schema} query={query} broken={broken} onQuery={setQuery} />
+          <Left state={state} schema={schema} query={query} broken={broken} selected={selected} onQuery={setQuery} onSelect={select} onChangeMany={changeMany} />
           <Sheet state={state} schema={schema} rows={visible} query={query} selected={selected} broken={broken} onQuery={setQuery} onSelect={select} onChange={change} />
           <div className="area insp">
             <div className="ahead">
