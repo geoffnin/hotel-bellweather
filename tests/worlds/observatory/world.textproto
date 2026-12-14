@@ -1,22 +1,23 @@
-# proto-message: bellweather.world.v1.World
+# proto-message: bellweather.world.v2.Collection
 
-name: "E2E Observatory — not the shipping hotel"
-starting_room: "shuttle"
-entry: "atrium"
-arrival: {
-  value: "TEST ROAD: the dome comes into view."
-}
-arrival: {
-  value: "TEST ARRIVAL: enter the observatory."
-}
-clock: {
-  room: "atrium"
-  near: {
-    value: "TEST CLOCK: a clear strike."
+include: "car.textproto"
+include: "observatory.textproto"
+entities: {
+  id: "world"
+  name: {
+    value: "E2E Observatory — not the shipping hotel"
   }
-  far: {
-    value: "TEST CLOCK: a distant strike."
+  world: {}
+  intro: {
+    lines: {
+      value: "TEST ROAD: the dome comes into view."
+    }
+    lines: {
+      value: "TEST ARRIVAL: enter the observatory."
+    }
+  }
+  spawn: {
+    start: "shuttle"
+    entry: "atrium"
   }
 }
-car: "car.textproto"
-hotel: "observatory.textproto"

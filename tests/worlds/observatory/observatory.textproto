@@ -1,148 +1,212 @@
-# proto-message: bellweather.world.v1.Area
+# proto-message: bellweather.world.v2.Collection
 
-rooms: {
+entities: {
+  id: "observatory"
+  name: {
+    value: "Observatory"
+  }
+  zone: {}
+}
+entities: {
   id: "atrium"
   name: {
     value: "Test atrium"
   }
+  room: {}
+  location: {
+    in: "observatory"
+  }
   description: {
-    value: "TEST ATRIUM: a switch and a keeper."
+    text: {
+      value: "TEST ATRIUM: a switch and a keeper."
+    }
   }
-  exits: {
-    direction: "east"
-    to: "quiet"
-  }
-  exits: {
-    direction: "north"
-    to: "gallery"
-    sound: true
+  clock: {
+    near: {
+      value: "TEST CLOCK: a clear strike."
+    }
+    far: {
+      value: "TEST CLOCK: a distant strike."
+    }
   }
 }
-rooms: {
+entities: {
   id: "gallery"
   name: {
     value: "Test gallery"
   }
+  room: {}
+  location: {
+    in: "observatory"
+  }
   description: {
-    value: "TEST GALLERY: a blank eastern wall."
-  }
-  exits: {
-    direction: "east"
-    to: "annex"
-    sound: true
-    requires: "annex-open"
-  }
-  exits: {
-    direction: "north"
-    to: "tower"
-    sound: true
-  }
-  exits: {
-    direction: "south"
-    to: "atrium"
-    sound: true
-  }
-  additions: {
-    when: "annex-open"
     text: {
-      value: "TEST REVEALED: an eastern hatch."
+      value: "TEST GALLERY: a blank eastern wall."
     }
-  }
-}
-rooms: {
-  id: "tower"
-  name: {
-    value: "Test tower"
-  }
-  description: {
-    value: "TEST TOWER: two steps from the atrium."
-  }
-  exits: {
-    direction: "south"
-    to: "gallery"
-    sound: true
-  }
-}
-rooms: {
-  id: "quiet"
-  name: {
-    value: "Test quiet room"
-  }
-  description: {
-    value: "TEST QUIET: a soundproof room."
-  }
-  exits: {
-    direction: "west"
-    to: "atrium"
-  }
-}
-rooms: {
-  id: "annex"
-  name: {
-    value: "Test annex"
-  }
-  description: {
-    value: "TEST ANNEX: the hidden observation chamber."
-  }
-  exits: {
-    direction: "west"
-    to: "gallery"
-    sound: true
-  }
-}
-items: {
-  id: "coin"
-  name: {
-    value: "test coin"
-  }
-  room: "atrium"
-  description: {
-    value: "TEST COIN: only one per game."
-  }
-  takeable: true
-}
-items: {
-  id: "switch"
-  name: {
-    value: "test switch"
-  }
-  room: "atrium"
-  description: {
-    value: "TEST SWITCH: a red lever."
-  }
-  actions: {
-    verb: VERB_USE
-    result: {
-      value: "TEST SWITCH USED."
-    }
-    observation: {
-      value: "pulls the test switch."
-    }
-    flag: "annex-open"
-    repeat: {
-      value: "TEST SWITCH ALREADY USED."
-    }
-    effect: {
-      room: "gallery"
+    additions: {
+      when: "annex-open"
       text: {
-        value: "TEST EFFECT: an eastern hatch appears."
+        value: "TEST REVEALED: an eastern hatch."
       }
     }
   }
 }
-npcs: {
+entities: {
+  id: "tower"
+  name: {
+    value: "Test tower"
+  }
+  room: {}
+  location: {
+    in: "observatory"
+  }
+  description: {
+    text: {
+      value: "TEST TOWER: two steps from the atrium."
+    }
+  }
+}
+entities: {
+  id: "quiet"
+  name: {
+    value: "Test quiet room"
+  }
+  room: {}
+  location: {
+    in: "observatory"
+  }
+  description: {
+    text: {
+      value: "TEST QUIET: a soundproof room."
+    }
+  }
+}
+entities: {
+  id: "annex"
+  name: {
+    value: "Test annex"
+  }
+  room: {}
+  location: {
+    in: "observatory"
+  }
+  description: {
+    text: {
+      value: "TEST ANNEX: the hidden observation chamber."
+    }
+  }
+}
+entities: {
+  id: "atrium-east"
+  exit: {
+    from: "atrium"
+    direction: "east"
+    to: "quiet"
+    back: "west"
+  }
+}
+entities: {
+  id: "atrium-north"
+  exit: {
+    from: "atrium"
+    direction: "north"
+    to: "gallery"
+    back: "south"
+    sound: true
+  }
+}
+entities: {
+  id: "gallery-east"
+  exit: {
+    from: "gallery"
+    direction: "east"
+    to: "annex"
+    back: "west"
+    sound: true
+    requires: "annex-open"
+  }
+}
+entities: {
+  id: "gallery-north"
+  exit: {
+    from: "gallery"
+    direction: "north"
+    to: "tower"
+    back: "south"
+    sound: true
+  }
+}
+entities: {
+  id: "coin"
+  name: {
+    value: "test coin"
+  }
+  location: {
+    in: "atrium"
+  }
+  description: {
+    text: {
+      value: "TEST COIN: only one per game."
+    }
+  }
+  portable: {}
+}
+entities: {
+  id: "switch"
+  name: {
+    value: "test switch"
+  }
+  location: {
+    in: "atrium"
+  }
+  description: {
+    text: {
+      value: "TEST SWITCH: a red lever."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "TEST SWITCH USED."
+      }
+      observation: {
+        value: "pulls the test switch."
+      }
+      flag: "annex-open"
+      repeat: {
+        value: "TEST SWITCH ALREADY USED."
+      }
+      effect: {
+        room: "gallery"
+        text: {
+          value: "TEST EFFECT: an eastern hatch appears."
+        }
+      }
+    }
+  }
+}
+entities: {
   id: "attendant"
   name: {
     value: "Test attendant"
   }
-  room: "atrium"
-  dialogue: "dialogue/attendant.textproto"
+  location: {
+    in: "atrium"
+  }
+  speech: {
+    dialogue: "dialogue/attendant.textproto"
+  }
 }
-npcs: {
+entities: {
   id: "keeper"
   name: {
     value: "Test keeper"
   }
-  room: "atrium"
-  dialogue: "dialogue/keeper.textproto"
+  location: {
+    in: "atrium"
+  }
+  speech: {
+    dialogue: "dialogue/keeper.textproto"
+  }
 }

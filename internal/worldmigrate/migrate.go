@@ -1,0 +1,301 @@
+// Package worldmigrate converts world directories from schema v1 to v2.
+package worldmigrate
+
+import (
+	"bytes"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"google.golang.org/protobuf/encoding/prototext"
+	"google.golang.org/protobuf/proto"
+
+	v1 "hotel-bellweather/internal/world/worldpb"
+	v2 "hotel-bellweather/internal/world/worldpbv2"
+)
+
+const root = "world.textproto"
+
+// File is one converted world file.
+type File struct {
+	Path string
+	Data []byte
+}
+
+// V1ToV2 reads a v1 world directory and returns the v2 files that replace
+// its world, area, dialogue and dialogue test files, plus notes on any
+// change of meaning the conversion made.
+//
+// Each area file becomes a zone, named after the file, holding that area's
+// rooms, exits and things. Exits that lead both ways between two rooms with
+// the same sound become one exit entity. When only one side had a flag
+// requirement, the requirement now applies from both sides, and a note says
+// so.
+func V1ToV2(dir string) (files []File, notes []string, err error) {
+	read := func(file string, into proto.Message) error {
+		data, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			return err
+		}
+		if err := prototext.Unmarshal(data, into); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+		return nil
+	}
+	manifest := &v1.World{}
+	if err := read(root, manifest); err != nil {
+		return nil, nil, err
+	}
+	start := manifest.GetStartingRoom()
+	if start == "" {
+		start = "car"
+	}
+	areaFiles := []string{manifest.GetHotel()}
+	if manifest.GetCar() != "" {
+		areaFiles = []string{manifest.GetCar(), manifest.GetHotel()}
+	}
+	areas := make([]*v1.Area, len(areaFiles))
+	taken := map[string]bool{"world": true}
+	for i, file := range areaFiles {
+		areas[i] = &v1.Area{}
+		if err := read(file, areas[i]); err != nil {
+			return nil, nil, err
+		}
+		for _, r := range areas[i].GetRooms() {
+			taken[r.GetId()] = true
+		}
+		for _, it := range areas[i].GetItems() {
+			taken[it.GetId()] = true
+		}
+		for _, n := range areas[i].GetNpcs() {
+			taken[n.GetId()] = true
+		}
+	}
+	unique := func(id string) string {
+		for base, n := id, 2; taken[id]; n++ {
+			id = fmt.Sprintf("%s-%d", base, n)
+		}
+		taken[id] = true
+		return id
+	}
+
+	world := &v2.Entity{
+		Id: "world", Name: convertText(&v1.Text{Value: manifest.GetName()}),
+		World: &v2.World{}, Intro: &v2.Intro{}, Spawn: &v2.Spawn{Start: start, Entry: manifest.GetEntry()},
+	}
+	for _, line := range manifest.GetArrival() {
+		world.Intro.Lines = append(world.Intro.Lines, convertText(line))
+	}
+	rootFile := &v2.Collection{Include: areaFiles, Entities: []*v2.Entity{world}}
+
+	// Every room's exits, to pair them up across files.
+	exitsFrom := map[string][]*v1.Exit{}
+	for _, a := range areas {
+		for _, r := range a.GetRooms() {
+			exitsFrom[r.GetId()] = r.GetExits()
+		}
+	}
+	used := map[*v1.Exit]bool{}
+	clockRoom := manifest.GetClock().GetRoom()
+
+	for i, a := range areas {
+		file := areaFiles[i]
+		base := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+		zoneID := base
+		if taken[zoneID] {
+			zoneID += "-zone"
+		}
+		zoneID = unique(zoneID)
+		out := &v2.Collection{Entities: []*v2.Entity{{
+			Id: zoneID, Name: convertText(&v1.Text{Value: title(base)}), Zone: &v2.Zone{},
+		}}}
+		var exits []*v2.Entity
+		for _, r := range a.GetRooms() {
+			e := &v2.Entity{
+				Id: r.GetId(), Name: convertText(r.GetName()), Room: &v2.Room{},
+				Location:    &v2.Location{In: zoneID},
+				Description: &v2.Description{Text: convertText(r.GetDescription())},
+			}
+			for _, add := range r.GetAdditions() {
+				e.Description.Additions = append(e.Description.Additions, &v2.Addition{When: add.GetWhen(), Text: convertText(add.GetText())})
+			}
+			if r.GetId() == clockRoom {
+				e.Clock = &v2.Clock{Near: convertText(manifest.GetClock().GetNear()), Far: convertText(manifest.GetClock().GetFar())}
+			}
+			out.Entities = append(out.Entities, e)
+			for _, x := range r.GetExits() {
+				if used[x] {
+					continue
+				}
+				used[x] = true
+				exit := &v2.Exit{From: r.GetId(), Direction: x.GetDirection(), To: x.GetTo(), Sound: x.GetSound(), Requires: x.GetRequires()}
+				for _, y := range exitsFrom[x.GetTo()] {
+					if used[y] || y.GetTo() != r.GetId() || y.GetSound() != x.GetSound() {
+						continue
+					}
+					if x.GetRequires() != y.GetRequires() && x.GetRequires() != "" && y.GetRequires() != "" {
+						continue
+					}
+					used[y] = true
+					exit.Back = y.GetDirection()
+					if exit.Requires == "" {
+						exit.Requires = y.GetRequires()
+					}
+					if x.GetRequires() != y.GetRequires() {
+						notes = append(notes, fmt.Sprintf("exit %s %s / %s %s: requires %q now applies from both sides",
+							r.GetId(), x.GetDirection(), x.GetTo(), y.GetDirection(), exit.Requires))
+					}
+					break
+				}
+				exits = append(exits, &v2.Entity{Id: unique(r.GetId() + "-" + x.GetDirection()), Exit: exit})
+			}
+		}
+		out.Entities = append(out.Entities, exits...)
+		for _, it := range a.GetItems() {
+			e := &v2.Entity{
+				Id: it.GetId(), Name: convertText(it.GetName()),
+				Location:    &v2.Location{In: it.GetRoom()},
+				Description: &v2.Description{Text: convertText(it.GetDescription())},
+			}
+			if it.GetTakeable() {
+				e.Portable = &v2.Portable{}
+			}
+			if len(it.GetActions()) > 0 {
+				e.Usable = &v2.Usable{}
+				for _, act := range it.GetActions() {
+					var converted v2.Action
+					if err := recode(act, &converted); err != nil {
+						return nil, nil, err
+					}
+					e.Usable.Actions = append(e.Usable.Actions, &converted)
+				}
+			}
+			out.Entities = append(out.Entities, e)
+		}
+		for _, n := range a.GetNpcs() {
+			out.Entities = append(out.Entities, &v2.Entity{
+				Id: n.GetId(), Name: convertText(n.GetName()),
+				Location: &v2.Location{In: n.GetRoom()},
+				Speech:   &v2.Speech{Dialogue: n.GetDialogue()},
+			})
+		}
+		data, err := Marshal(out)
+		if err != nil {
+			return nil, nil, err
+		}
+		files = append(files, File{file, data})
+	}
+	data, err := Marshal(rootFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	files = append([]File{{root, data}}, files...)
+
+	// Dialogue and dialogue test files keep their shape; only the package
+	// version in their header changes.
+	for _, a := range areas {
+		for _, n := range a.GetNpcs() {
+			f, err := convertFile(dir, n.GetDialogue(), &v1.Dialogue{}, &v2.Dialogue{})
+			if err != nil {
+				return nil, nil, err
+			}
+			files = append(files, f)
+			tests := filepath.Join("tests", n.GetId()+".textproto")
+			if _, err := os.Stat(filepath.Join(dir, tests)); err == nil {
+				f, err := convertFile(dir, tests, &v1.DialogueTests{}, &v2.DialogueTests{})
+				if err != nil {
+					return nil, nil, err
+				}
+				files = append(files, f)
+			} else if !os.IsNotExist(err) {
+				return nil, nil, err
+			}
+		}
+	}
+	return files, notes, nil
+}
+
+// Write replaces a world directory's files with converted ones.
+func Write(dir string, files []File) error {
+	for _, f := range files {
+		path := filepath.Join(dir, f.Path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, f.Data, fs.FileMode(0o644)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func convertFile(dir, file string, from, to proto.Message) (File, error) {
+	data, err := os.ReadFile(filepath.Join(dir, file))
+	if err != nil {
+		return File{}, err
+	}
+	if err := prototext.Unmarshal(data, from); err != nil {
+		return File{}, fmt.Errorf("%s: %w", file, err)
+	}
+	if err := recode(from, to); err != nil {
+		return File{}, fmt.Errorf("%s: %w", file, err)
+	}
+	// Keep the author's layout: only the header line changes.
+	header := fmt.Sprintf("# proto-message: %s", from.ProtoReflect().Descriptor().FullName())
+	first, rest, _ := bytes.Cut(data, []byte("\n"))
+	if strings.TrimSpace(string(first)) != header {
+		return File{}, fmt.Errorf("%s: first line must be %q", file, header)
+	}
+	out := fmt.Appendf(nil, "# proto-message: %s\n", to.ProtoReflect().Descriptor().FullName())
+	return File{file, append(out, rest...)}, nil
+}
+
+// recode copies a message into its v2 twin. The shared messages keep their
+// field numbers, so the binary encoding carries over unchanged.
+func recode(from, to proto.Message) error {
+	b, err := proto.Marshal(from)
+	if err != nil {
+		return err
+	}
+	return proto.UnmarshalOptions{DiscardUnknown: false}.Unmarshal(b, to)
+}
+
+func convertText(t *v1.Text) *v2.Text {
+	if t == nil {
+		return nil
+	}
+	var out v2.Text
+	if err := recode(t, &out); err != nil {
+		panic(err) // Text has the same fields in both versions.
+	}
+	return &out
+}
+
+func title(s string) string {
+	words := strings.FieldsFunc(s, func(r rune) bool { return r == '-' || r == '_' })
+	for i, w := range words {
+		words[i] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, " ")
+}
+
+// extraSpace undoes the whitespace prototext randomly adds after a field
+// name, so files written by different builds are byte-identical.
+var extraSpace = regexp.MustCompile(`(?m)^(\s*[a-z_]+):\s+`)
+
+// Marshal writes a world file the way the editor will: a header line naming
+// the message type, then multi-line text format with two-space indents.
+func Marshal(m proto.Message) ([]byte, error) {
+	body, err := prototext.MarshalOptions{Multiline: true, Indent: "  "}.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	body = extraSpace.ReplaceAll(body, []byte("$1: "))
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "# proto-message: %s\n\n", m.ProtoReflect().Descriptor().FullName())
+	out.Write(body)
+	return out.Bytes(), nil
+}

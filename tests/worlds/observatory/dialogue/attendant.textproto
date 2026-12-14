@@ -1,4 +1,4 @@
-# proto-message: bellweather.world.v1.Dialogue
+# proto-message: bellweather.world.v2.Dialogue
 
 greeting: {
   value: "TEST ATTENDANT: ask about the lens."

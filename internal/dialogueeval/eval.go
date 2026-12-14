@@ -9,7 +9,7 @@ import (
 
 	"hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/world"
-	"hotel-bellweather/internal/world/worldpb"
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
 // Verdict is how one test sentence went.

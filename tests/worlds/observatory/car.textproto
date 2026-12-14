@@ -1,34 +1,53 @@
-# proto-message: bellweather.world.v1.Area
+# proto-message: bellweather.world.v2.Collection
 
-rooms: {
+entities: {
+  id: "car"
+  name: {
+    value: "Car"
+  }
+  zone: {}
+}
+entities: {
   id: "shuttle"
   name: {
     value: "Test shuttle"
   }
+  room: {}
+  location: {
+    in: "car"
+  }
   description: {
-    value: "TEST CAR: four seats and an instrument case."
+    text: {
+      value: "TEST CAR: four seats and an instrument case."
+    }
   }
 }
-items: {
+entities: {
   id: "case"
   name: {
     value: "instrument case"
   }
-  room: "shuttle"
-  description: {
-    value: "TEST CASE: a telescope lens."
+  location: {
+    in: "shuttle"
   }
-  actions: {
-    verb: VERB_OPEN
-    result: {
-      value: "TEST CASE OPEN: the lens shines."
+  description: {
+    text: {
+      value: "TEST CASE: a telescope lens."
     }
-    observation: {
-      value: "opens the instrument case."
-    }
-    flag: "case-open"
-    repeat: {
-      value: "The instrument case is already open."
+  }
+  usable: {
+    actions: {
+      verb: VERB_OPEN
+      result: {
+        value: "TEST CASE OPEN: the lens shines."
+      }
+      observation: {
+        value: "opens the instrument case."
+      }
+      flag: "case-open"
+      repeat: {
+        value: "The instrument case is already open."
+      }
     }
   }
 }

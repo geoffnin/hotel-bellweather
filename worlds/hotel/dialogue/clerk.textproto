@@ -1,4 +1,4 @@
-# proto-message: bellweather.world.v1.Dialogue
+# proto-message: bellweather.world.v2.Dialogue
 
 greeting: {
   value: "Evening. Looking for the brass key, or trying to find the lounge? Go ahead and ask."

@@ -1,0 +1,267 @@
+// The on-disk format for authored worlds, version 2. A world is one table of
+// entities. Each entity has an id and a name, and is whatever its components
+// make it: a zone, a room, an exit, an item, an NPC, or the world itself.
+// World files are text-format protobuf (.textproto) written by the world
+// editor; each starts with a `# proto-message:` line naming its message type.
+// cmd/world-migrate converts v1 worlds to this version.
+syntax = "proto3";
+
+package bellweather.world.v2;
+
+option go_package = "hotel-bellweather/internal/world/worldpbv2";
+
+// Who wrote a piece of text.
+enum Origin {
+  // Not recorded. Content written before provenance tracking has no origin.
+  ORIGIN_UNSPECIFIED = 0;
+  // Written by a person.
+  ORIGIN_HUMAN = 1;
+  // Written by an AI.
+  ORIGIN_AI = 2;
+  // Written by a person, then changed by an AI. human_original keeps the
+  // person's wording.
+  ORIGIN_HUMAN_THEN_AI = 3;
+}
+
+// Provenance records who wrote a piece of text, so the author's own words
+// can guide later changes.
+message Provenance {
+  Origin origin = 1;
+  // A person's name, or the model and tool that made the change.
+  string author = 2;
+  // When the text last changed, in RFC 3339.
+  string changed_at = 3;
+  // The person's wording that an AI change replaced.
+  string human_original = 4;
+  // A person has read and accepted this AI text. The origin stays AI.
+  bool reviewed = 5;
+}
+
+// Text is any authored prose that players read or say.
+message Text {
+  string value = 1;
+  Provenance provenance = 2;
+}
+
+// Collection is one file of entities. Files are only storage: an entity
+// means the same thing whichever file holds it. world.textproto is the root
+// collection; it alone may include other files.
+message Collection {
+  // Other collection files to load, relative to the world directory.
+  repeated string include = 1;
+  repeated Entity entities = 2;
+}
+
+// Entity is one row of the world table. A component is present when its
+// field is set. The loader rejects a component that the entity's kind does
+// not support yet, rather than ignoring it.
+message Entity {
+  // Lowercase identifier, unique across the whole world, such as `bell`.
+  string id = 1;
+  // What players and authors call it. Optional on exits.
+  Text name = 2;
+
+  // Kinds. An entity has at most one of world, zone, room and exit. An
+  // entity with a location and none of these is a thing: an item, or an NPC
+  // when it has speech.
+  World world = 10;
+  Zone zone = 11;
+  Room room = 12;
+  Exit exit = 13;
+
+  // Components.
+  Location location = 20;
+  Description description = 21;
+  Intro intro = 22;
+  Spawn spawn = 23;
+  Portable portable = 24;
+  Usable usable = 25;
+  Speech speech = 26;
+  Clock clock = 27;
+}
+
+// World marks the one entity that stands for the world itself. Its settings
+// are its other components: intro and spawn.
+message World {}
+
+// Zone groups rooms into a place, such as the hotel or the car. Rooms name
+// their zone with a location.
+message Zone {}
+
+// Room is a place players can be. A room needs a description and a location
+// naming its zone.
+message Room {}
+
+// Exit connects two rooms. One entity serves both directions, so a door has
+// one state whichever side players see it from.
+message Exit {
+  // The room the exit leads from.
+  string from = 1;
+  // The word players type in `from`, such as `north`.
+  string direction = 2;
+  // The room the exit leads to.
+  string to = 3;
+  // The word players type in `to` to come back, such as `south`. Empty
+  // means the exit is one-way.
+  string back = 4;
+  // Whether voices carry through this exit.
+  bool sound = 5;
+  // A flag that must be set before the exit is visible or usable, from
+  // either side.
+  string requires = 6;
+}
+
+// Location says where an entity is: a room's zone, or a thing's room.
+message Location {
+  // The id of the containing entity.
+  string in = 1;
+}
+
+// Description is what players see when they look at the entity.
+message Description {
+  Text text = 1;
+  // Text added once a flag is set. Supported on rooms only.
+  repeated Addition additions = 2;
+}
+
+// Intro is the narration shown when play begins. World entity only.
+message Intro {
+  repeated Text lines = 1;
+}
+
+// Spawn says where players appear. World entity only.
+message Spawn {
+  // Room where the host and guests gather before the adventure starts.
+  string start = 1;
+  // Room players enter when the host starts the adventure.
+  string entry = 2;
+}
+
+// Portable things can be picked up and carried.
+message Portable {}
+
+// Usable things respond to verbs.
+message Usable {
+  repeated Action actions = 1;
+}
+
+// Speech lets an NPC talk. A thing with speech is an NPC.
+message Speech {
+  // Dialogue file, relative to the world directory.
+  string dialogue = 1;
+}
+
+// Clock chimes on a schedule. Players in its room hear `near`, everyone else
+// `far`. On a room, its room is itself; on a thing, the room it is in. A
+// world has at most one clock for now.
+message Clock {
+  Text near = 1;
+  Text far = 2;
+}
+
+message Addition {
+  string when = 1;
+  Text text = 2;
+}
+
+enum Verb {
+  VERB_UNSPECIFIED = 0;
+  VERB_OPEN = 1;
+  VERB_USE = 2;
+}
+
+message Action {
+  Verb verb = 1;
+  // Shown to the player who acts.
+  Text result = 2;
+  // Shown to others in the room, after the player's name.
+  Text observation = 3;
+  // Set by the first use. Later uses show `repeat` instead.
+  string flag = 4;
+  Text repeat = 5;
+  // Text sent to another room on the first use.
+  Effect effect = 6;
+}
+
+message Effect {
+  string room = 1;
+  Text text = 2;
+}
+
+// Dialogue is one NPC's file. Players' questions are matched against each
+// question's phrasings; the NPC answers with its reply.
+message Dialogue {
+  Text greeting = 1;
+  // Said when no phrasing matches. Name a question or two worth asking.
+  Text fallback = 2;
+  repeated Question questions = 3;
+  // Phrasings that could mean more than one question.
+  repeated Clarification clarifications = 4;
+  // How close (cosine similarity, 0 to 1) a player's line must come to a
+  // question's examples to be answered. 0 means the default, 0.45.
+  float threshold = 5;
+  // When the two best questions score within this much of each other, the
+  // NPC asks which one the player meant. 0 means the default, 0.03.
+  float clarify_margin = 6;
+  // Lines this NPC should not understand at all (asking for a room, the
+  // weather): a player's line closest to one of these is not understood.
+  repeated Text off_topic = 7;
+}
+
+message Question {
+  string id = 1;
+  // Patterns players might type: lowercase words, (a|b) alternatives,
+  // [optional] words and * wildcards.
+  repeated Text phrasings = 2;
+  Text reply = 3;
+  // Replaces the reply once a flag is set.
+  Variant variant = 4;
+  // Plain sentences a player might say, matched by meaning: the matcher
+  // compares a line with every example and keeps the closest. Phrasings are
+  // tried first and win when they match.
+  repeated Text examples = 5;
+  // Sentences that look like this question but must not be answered by it.
+  // A player's line closest to a near miss is not understood.
+  repeated Text near_misses = 6;
+  // A short name for the question in a clarification, e.g. "the key": "Did
+  // you mean the key, or the bell?". Defaults to the id.
+  Text label = 7;
+}
+
+message Variant {
+  string when_flag = 1;
+  Text reply = 2;
+}
+
+message Clarification {
+  repeated Text phrasings = 1;
+  // The question ids the NPC asks the player to choose between.
+  repeated string questions = 2;
+}
+
+// Test sentences for one NPC's dialogue, in tests/<npc id>.textproto in the
+// world directory. The dialogue eval runs them on every change.
+message DialogueTests {
+  repeated DialogueCase cases = 1;
+}
+
+message DialogueCase {
+  // What the player types.
+  Text says = 1;
+  // The question id it should reach; empty when the NPC should not
+  // understand it (off-topic lines).
+  string question = 2;
+  // Set when the NPC should ask the player to choose between these
+  // questions instead.
+  repeated string clarify_between = 3;
+  CaseSet set = 4;
+}
+
+enum CaseSet {
+  CASE_SET_UNSPECIFIED = 0;
+  // Must pass: a failure fails the eval.
+  CASE_SET_REGRESSION = 1;
+  // Measured, not required: lines written apart from the examples, to see
+  // how well the matcher generalises.
+  CASE_SET_HELDOUT = 2;
+}

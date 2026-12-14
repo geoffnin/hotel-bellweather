@@ -1,28 +1,29 @@
-# proto-message: bellweather.world.v1.World
+# proto-message: bellweather.world.v2.Collection
 
-name: "Hotel Bellweather"
-starting_room: "car"
-entry: "foyer"
-arrival: {
-  value: "Rain thickens against the windshield. Pine trees slip past in the dark."
-}
-arrival: {
-  value: "LAST EXIT: LODGING, FOOD, GAS. You leave the highway for a winding road."
-}
-arrival: {
-  value: "Beyond the next bend, the HOTEL BELLWEATHER sign glows through the rain."
-}
-arrival: {
-  value: "The car stops beneath the awning. You step inside together."
-}
-clock: {
-  room: "foyer"
-  near: {
-    value: "The grandfather clock chimes."
+include: "shared/car.textproto"
+include: "hotel.textproto"
+entities: {
+  id: "world"
+  name: {
+    value: "Hotel Bellweather"
   }
-  far: {
-    value: "A faint chime carries through the walls."
+  world: {}
+  intro: {
+    lines: {
+      value: "Rain thickens against the windshield. Pine trees slip past in the dark."
+    }
+    lines: {
+      value: "LAST EXIT: LODGING, FOOD, GAS. You leave the highway for a winding road."
+    }
+    lines: {
+      value: "Beyond the next bend, the HOTEL BELLWEATHER sign glows through the rain."
+    }
+    lines: {
+      value: "The car stops beneath the awning. You step inside together."
+    }
+  }
+  spawn: {
+    start: "car"
+    entry: "foyer"
   }
 }
-car: "shared/car.textproto"
-hotel: "hotel.textproto"

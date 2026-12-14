@@ -1,38 +1,61 @@
 # Authoring a world
 
-A world is a directory of typed text-format protobuf files (`.textproto`). The schema is [proto/bellweather/world/v1/world.proto](../proto/bellweather/world/v1/world.proto), and every file starts with one line that names its message type:
+A world is a directory of typed text-format protobuf files (`.textproto`). The schema is [proto/bellweather/world/v2/world.proto](../proto/bellweather/world/v2/world.proto), and every file starts with one line that names its message type:
 
 ```textproto
-# proto-message: bellweather.world.v1.Area
+# proto-message: bellweather.world.v2.Collection
 ```
 
 The world editor will be the normal way to change these files. Until it exists, edit them by hand and check them with `make check WORLD=path/to/world`. The loader rejects unknown fields, a missing or wrong first line, and broken references, and reports the file and line where it can.
 
+## One table of entities
+
+Everything in a world is an entity: the world itself, its zones, rooms, exits, items and NPCs. An entity has an `id`, unique across the whole world, a `name`, and components. A component is a field that is either set or not, and an entity is whatever its components make it:
+
+| Kind | Marked by | Other components it supports |
+| --- | --- | --- |
+| World | `world` (exactly one per world) | `intro`, `spawn` |
+| Zone | `zone` | none yet |
+| Room | `room` | `location` (its zone, required), `description` (required), `clock` |
+| Exit | `exit` | none yet |
+| Item | `location` (its room) and none of the marks above | `description` (required), `portable`, `usable`, `clock` |
+| NPC | `location` and `speech` | none yet |
+
+The loader rejects a component that an entity's kind doesn't support yet rather than silently ignoring it.
+
 ## Files
 
-- `world.textproto` (`World`) names the world, the starting and entry rooms, the arrival narration and the clock. Its `hotel` field names the main area file. Use the optional `car` field for a second area file, such as the shared car in Hotel Bellweather.
-- Area files (`Area`) hold `rooms`, `items` and `npcs`. Ids are lowercase, such as `reception-bell`.
-- Each NPC's dialogue lives in its own file (`Dialogue`), such as `dialogue/clerk.textproto`, named by the NPC's `dialogue` field.
+- `world.textproto` is the root `Collection`. It holds the world entity and `include`s the other collection files. Only the root can include.
+- Every other collection file holds `entities`. Files are storage only: an entity means the same thing in any file. By convention each zone gets one file with its rooms, exits and things.
+- Each NPC's dialogue lives in its own file (`Dialogue`), such as `dialogue/clerk.textproto`, named by its `speech` component.
 
-## Starting a party
+## The world entity
 
-In `world.textproto`, choose the room where players gather and the room where play begins. Both IDs can point to the same room. The observatory uses two different rooms.
+The world's settings are components on the world entity:
 
 ```textproto
-starting_room: "shuttle"
-entry: "atrium"
+entities: {
+  id: "world"
+  name: { value: "Hotel Bellweather" }
+  world: {}
+  intro: { lines: { value: "Rain thickens against the windshield." } }
+  spawn: {
+    start: "car"
+    entry: "foyer"
+  }
+}
 ```
 
-The host and each joining player appear in `starting_room`. Older worlds that omit it default to `car`. The loader checks both IDs against the combined set of rooms.
+The host and each joining player appear in `spawn.start`. Both rooms can be the same. Only the host can type `start`. This closes new seats, plays the `intro` lines, places the party in `spawn.entry`, enables exits and starts the clock. Returning to the starting room leaves admission closed. Disconnected players keep their seats and can resume in place.
 
-Only the host can type `start`. This closes new seats, plays the arrival narration, places the party in `entry`, enables exits and starts the clock. Returning to the starting room leaves admission closed. Disconnected players keep their seats and can resume in place.
+## Zones, rooms, exits, items and NPCs
 
-## Rooms, items and NPCs
-
-- A room has a `name`, `description` and `exits`. Each exit has a `direction`, a target room `to`, and `sound` if voices carry through it. An optional `requires` flag hides the exit until the flag is set. Add an exit in each direction for a two-way passage.
-- `additions` add text to a room's description once a flag (`when`) is set.
-- An item has a `name`, starting `room` and `description`. Set `takeable` for items players can carry. `actions` give a `verb` (`VERB_OPEN` or `VERB_USE`), a private `result` and a room `observation`. To make an action happen once per game, give it a `flag` and `repeat` text. It can also send an `effect` (a `room` and `text`) on first use.
-- An NPC has a `name`, `room` and `dialogue` file. Players greet it with `talk <id>` and ask with `ask <id> <question>`.
+- A zone (`zone: {}`) groups rooms into a place, such as the hotel or the car. A room's `location` names its zone.
+- A room (`room: {}`) has a `name` and a `description`. The description's `additions` add text once a flag (`when`) is set.
+- An exit is its own entity. Its `exit` component names the room it leads `from`, the `direction` typed there, the room it leads `to`, and the `back` direction typed there to return. Leave `back` empty for a one-way exit. Set `sound` if voices carry through it. An optional `requires` flag hides the exit, from both sides, until the flag is set. One entity serves both sides, so a door has one state.
+- An item has a `name`, a `location` naming its starting room, and a `description`. Add `portable: {}` for items players can carry. `usable` gives `actions`: a `verb` (`VERB_OPEN` or `VERB_USE`), a private `result` and a room `observation`. To make an action happen once per game, give it a `flag` and `repeat` text. It can also send an `effect` (a `room` and `text`) on first use.
+- An NPC has a `name`, a `location` and a `speech` component naming its dialogue file. Players greet it with `talk <id>` and ask with `ask <id> <question>`.
+- One entity has a `clock` with `near` and `far` chime text. Players in its room hear `near`, everyone else `far`. On a room the clock's room is the room itself; on an item it is the item's room.
 
 ## Dialogue
 
@@ -77,6 +100,8 @@ The server loads a world at startup with `-world DIR`. `make server WORLD=path/t
 
 ## Changing the format
 
-`make proto` lints the schema and regenerates `internal/world/worldpb`, which is committed. CI fails if the generated code is stale, and fails on a breaking change to the schema. A breaking change gets a new package version (`bellweather.world.v2`) and a converter that rewrites every world.
+`make proto` lints the schema and regenerates `internal/world/worldpbv2`, which is committed. CI fails if the generated code is stale, and fails on a breaking change to the schema. A breaking change gets a new package version and a converter that rewrites every world.
+
+Version 1 (`bellweather.world.v1`: a `World` manifest plus `Area` files of rooms, items and NPCs) is kept only for the converter. `go run ./cmd/world-migrate -world path/to/world` rewrites a v1 world as v2 in place (`-n` prints the result instead). Each area file becomes a zone named after the file. Two exits that lead back to each other with the same `sound` become one exit entity. When only one side had a `requires` flag, the converter prints a note, because the flag then applies from both sides.
 
 See the [hotel world](../worlds/hotel/world.textproto) and [test world](../tests/worlds/observatory/world.textproto) for complete examples.

@@ -17,11 +17,12 @@ import (
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 
-	"hotel-bellweather/internal/world/worldpb"
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
 // The types below are the engine's view of a world. Load builds them from the
-// typed textproto files described by proto/bellweather/world/v1/world.proto.
+// entity table in the typed textproto files described by
+// proto/bellweather/world/v2/world.proto (see entities.go).
 type Exit struct {
 	To       string
 	Sound    bool
@@ -32,6 +33,8 @@ type Addition struct {
 	Text string
 }
 type Room struct {
+	// Zone is the id of the zone entity the room belongs to.
+	Zone        string
 	Name        string
 	Description string
 	Exits       map[string]Exit
@@ -73,8 +76,6 @@ type Clock struct {
 }
 type Manifest struct {
 	Name         string
-	Car          string
-	Hotel        string
 	Entry        string
 	StartingRoom string
 	Arrival      []string
@@ -163,56 +164,9 @@ func LoadWith(directory string, embedder dialogue.Embedder) (*World, error) {
 		digest.Write(encoded)
 		return nil
 	}
-	manifest := &worldpb.World{}
-	if err := read(manifestFile, manifest); err != nil {
+	w, err := loadEntities(read)
+	if err != nil {
 		return nil, err
-	}
-	w := &World{Manifest: Manifest{
-		Name: manifest.GetName(), Car: manifest.GetCar(), Hotel: manifest.GetHotel(), Entry: manifest.GetEntry(),
-		StartingRoom: manifest.GetStartingRoom(),
-		Clock:        Clock{Room: manifest.GetClock().GetRoom(), Near: text(manifest.GetClock().GetNear()), Far: text(manifest.GetClock().GetFar())},
-	}}
-	for _, line := range manifest.GetArrival() {
-		w.Arrival = append(w.Arrival, text(line))
-	}
-	if w.StartingRoom == "" {
-		w.StartingRoom = "car"
-	}
-	files := []string{w.Hotel}
-	if w.Car != "" {
-		files = []string{w.Car, w.Hotel}
-	}
-	w.Area = Area{Rooms: map[string]Room{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}
-	for _, file := range files {
-		if !filepath.IsLocal(file) {
-			return nil, fmt.Errorf("%s: area files must be relative paths within the world: %q", manifestFile, file)
-		}
-		src := &worldpb.Area{}
-		if err := read(file, src); err != nil {
-			return nil, err
-		}
-		area, err := convertArea(file, src)
-		if err != nil {
-			return nil, err
-		}
-		for id, v := range area.Rooms {
-			if _, ok := w.Rooms[id]; ok {
-				return nil, fmt.Errorf("duplicate room %s", id)
-			}
-			w.Rooms[id] = v
-		}
-		for id, v := range area.Items {
-			if _, ok := w.Items[id]; ok {
-				return nil, fmt.Errorf("duplicate item %s", id)
-			}
-			w.Items[id] = v
-		}
-		for id, v := range area.NPCs {
-			if _, ok := w.NPCs[id]; ok {
-				return nil, fmt.Errorf("duplicate npc %s", id)
-			}
-			w.NPCs[id] = v
-		}
 	}
 	flags := map[string]bool{}
 	if err := w.validate(flags); err != nil {
@@ -244,60 +198,9 @@ func decodeWorldFile(file string, data []byte, into proto.Message) error {
 
 func text(t *worldpb.Text) string { return t.GetValue() }
 
-func convertArea(file string, in *worldpb.Area) (Area, error) {
-	out := Area{Rooms: map[string]Room{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}
-	for _, r := range in.GetRooms() {
-		if _, dup := out.Rooms[r.GetId()]; dup {
-			return out, fmt.Errorf("%s: duplicate room %s", file, r.GetId())
-		}
-		room := Room{Name: text(r.GetName()), Description: text(r.GetDescription()), Exits: map[string]Exit{}}
-		for _, e := range r.GetExits() {
-			if _, dup := room.Exits[e.GetDirection()]; dup {
-				return out, fmt.Errorf("%s: room %s has two %s exits", file, r.GetId(), e.GetDirection())
-			}
-			room.Exits[e.GetDirection()] = Exit{To: e.GetTo(), Sound: e.GetSound(), Requires: e.GetRequires()}
-		}
-		for _, a := range r.GetAdditions() {
-			room.Additions = append(room.Additions, Addition{When: a.GetWhen(), Text: text(a.GetText())})
-		}
-		out.Rooms[r.GetId()] = room
-	}
-	for _, it := range in.GetItems() {
-		if _, dup := out.Items[it.GetId()]; dup {
-			return out, fmt.Errorf("%s: duplicate item %s", file, it.GetId())
-		}
-		item := Item{Name: text(it.GetName()), Room: it.GetRoom(), Description: text(it.GetDescription()), Takeable: it.GetTakeable()}
-		for _, a := range it.GetActions() {
-			verb := map[worldpb.Verb]string{worldpb.Verb_VERB_OPEN: "open", worldpb.Verb_VERB_USE: "use"}[a.GetVerb()]
-			if verb == "" {
-				return out, fmt.Errorf("%s: item %s has an action without a verb", file, it.GetId())
-			}
-			if item.Actions == nil {
-				item.Actions = map[string]Action{}
-			}
-			if _, dup := item.Actions[verb]; dup {
-				return out, fmt.Errorf("%s: item %s has two %s actions", file, it.GetId(), verb)
-			}
-			action := Action{Result: text(a.GetResult()), Observation: text(a.GetObservation()), Flag: a.GetFlag(), Repeat: text(a.GetRepeat())}
-			if e := a.GetEffect(); e != nil {
-				action.Effect = &Effect{Room: e.GetRoom(), Text: text(e.GetText())}
-			}
-			item.Actions[verb] = action
-		}
-		out.Items[it.GetId()] = item
-	}
-	for _, n := range in.GetNpcs() {
-		if _, dup := out.NPCs[n.GetId()]; dup {
-			return out, fmt.Errorf("%s: duplicate npc %s", file, n.GetId())
-		}
-		out.NPCs[n.GetId()] = NPC{Name: text(n.GetName()), Room: n.GetRoom(), Dialogue: n.GetDialogue()}
-	}
-	return out, nil
-}
-
 func (w *World) validate(flags map[string]bool) error {
 	if _, ok := w.Rooms[w.StartingRoom]; !ok {
-		return fmt.Errorf("unknown starting_room %q", w.StartingRoom)
+		return fmt.Errorf("unknown spawn start room %q", w.StartingRoom)
 	}
 	if strings.TrimSpace(w.Name) == "" || len(w.Arrival) == 0 || w.Rooms[w.Entry].Name == "" || w.Rooms[w.Clock.Room].Name == "" || w.Clock.Near == "" || w.Clock.Far == "" {
 		return fmt.Errorf("invalid world name, arrival, entry, or clock")
