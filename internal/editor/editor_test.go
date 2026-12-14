@@ -334,6 +334,27 @@ func TestRemovingAListEntryKeepsTheOthersProvenance(t *testing.T) {
 	}
 }
 
+func TestEditThatDuplicatesALineIsStamped(t *testing.T) {
+	w := open(t, hotel(t))
+	world := entity(t, w, "world")
+	world.Intro.Lines = []*worldpb.Text{{Value: "a"}, {Value: "b"}}
+	if err := w.Restore("world", world); err != nil {
+		t.Fatal(err)
+	}
+	world = entity(t, w, "world")
+	world.Intro.Lines[0].Value = "b"
+	if err := w.Update("world", world); err != nil {
+		t.Fatal(err)
+	}
+	lines := entity(t, w, "world").Intro.Lines
+	if lines[0].GetProvenance().GetOrigin() != worldpb.Origin_ORIGIN_HUMAN {
+		t.Fatalf("edited line provenance = %v", lines[0].GetProvenance())
+	}
+	if lines[1].GetProvenance() != nil {
+		t.Fatalf("untouched line provenance = %v", lines[1].GetProvenance())
+	}
+}
+
 func TestSaveRefusesCleanFilesChangedOnDisk(t *testing.T) {
 	dir := hotel(t)
 	w := open(t, dir)

@@ -506,9 +506,12 @@ func prune(m protoreflect.Message) {
 	})
 }
 
-func contains(list protoreflect.List, m protoreflect.Message) bool {
+// claim finds an entry of list equal to m that isn't used yet and marks it
+// used, so each old entry matches at most one new one.
+func claim(list protoreflect.List, used []bool, m protoreflect.Message) bool {
 	for i := range list.Len() {
-		if proto.Equal(list.Get(i).Message().Interface(), m.Interface()) {
+		if !used[i] && proto.Equal(list.Get(i).Message().Interface(), m.Interface()) {
+			used[i] = true
 			return true
 		}
 	}
@@ -542,11 +545,23 @@ func stamp(prev, next protoreflect.Message, p *worldpb.Provenance) {
 				old = prev.Get(f).List()
 			}
 			list := v.List()
+			// An entry kept as it was, perhaps at a new position, is not an
+			// edit, whatever now sits at its old index. Old entries match one
+			// new entry each, entries left in place first, so an edit that
+			// duplicates another line is still an edit.
+			var used []bool
+			kept := make([]bool, list.Len())
+			if old != nil {
+				used = make([]bool, old.Len())
+				for i := range min(list.Len(), old.Len()) {
+					if proto.Equal(list.Get(i).Message().Interface(), old.Get(i).Message().Interface()) {
+						used[i], kept[i] = true, true
+					}
+				}
+			}
 			for i := range list.Len() {
 				item := list.Get(i).Message()
-				// An entry kept as it was, perhaps at a new position, is not
-				// an edit, whatever now sits at its old index.
-				if old != nil && contains(old, item) {
+				if kept[i] || old != nil && claim(old, used, item) {
 					continue
 				}
 				var o protoreflect.Message
