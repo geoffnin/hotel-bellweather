@@ -10,24 +10,28 @@ The normal way to change these files is the [world editor](world-editor.md): `ma
 
 ## One table of entities
 
-Everything in a world is an entity: the world itself, its zones, rooms, exits, items and NPCs. An entity has an `id`, unique across the whole world, a `name`, and components. A component is a field that is either set or not, and an entity is whatever its components make it:
+Everything in a world is an entity: the world itself, its zones, rooms, exits, items and characters. An entity has an `id`, unique across the whole world, a `name`, and components. A component is a field that is either set or not. An entity has no type of its own; what it does follows from its components.
 
-| Kind | Marked by | Other components it supports |
+The engine still treats a few components very differently, so the loader checks that an entity's components combine in ways it supports. The rules belong to components, not to kinds of entity:
+
+| Component | Can share an entity with | Needs |
 | --- | --- | --- |
-| World | `world` (exactly one per world) | `intro`, `spawn` |
-| Zone | `zone` | none yet |
-| Room | `room` | `location` (its zone, required), `description` (required), `clock` |
-| Exit | `exit` | none yet |
-| Item | none of the marks above | `location`, `description` (required), `portable`, `usable`, `clock` |
-| NPC | `speech` and none of the marks above | `location` |
+| `world` (exactly one per world) | `intro`, `spawn` | |
+| `intro`, `spawn` | `world` and each other | `world` |
+| `zone` | nothing else yet | |
+| `exit` | nothing else yet | |
+| `room` | `location` (its zone), `description`, `clock` | `location` |
+| `location`, `description`, `clock`, `portable`, `usable` | each other, and `room` except `portable` and `usable` | |
+| `speech` | `location` | |
 
-The loader rejects a component that an entity's kind doesn't support yet rather than silently ignoring it.
+The engine reads an entity with `world`, `zone`, `room` or `exit` as that, one with `speech` as a character, and any other as an item. The rule list is `rules` in [internal/world/entities.go](../internal/world/entities.go); the loader rejects a combination outside it rather than ignoring part of it.
+
+The world editor offers templates, such as Room or Item, that start a new entity with a useful set of components. They are only starting points.
 
 ## Files
 
-- `world.textproto` is the root `Collection`. It holds the world entity and `include`s the other collection files. Only the root can include.
-- Every other collection file holds `entities`. Files are storage only: an entity means the same thing in any file. By convention each zone gets one file with its rooms, exits and things.
-- Each NPC's dialogue lives in its own file (`Dialogue`), such as `dialogue/clerk.textproto`, named by its `speech` component.
+- Every entity lives in `world.textproto`, a `Collection` of `entities`. There are no other entity files and no `include`.
+- Each character's dialogue lives in its own file (`Dialogue`), such as `dialogue/clerk.textproto`, named by its `speech` component.
 
 ## The world entity
 

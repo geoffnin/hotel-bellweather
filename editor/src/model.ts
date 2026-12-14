@@ -1,5 +1,5 @@
 // Pure helpers over the entity table. No React here, so they're unit tested.
-import type { Entity, EntityRow, Field, Json, Kind, Schema, State } from "./api";
+import type { Entity, EntityRow, Field, Json, Schema, State } from "./api";
 
 export const TEXT = "bellweather.world.v2.Text";
 
@@ -9,14 +9,15 @@ export function get(o: unknown, ...path: string[]): unknown {
   return v;
 }
 
-/** The name an author sees: the entity's name, else its id. */
+/** The name an author sees: the entity's name, else for an exit its
+ * direction and target, else its id. */
 export function label(row: EntityRow | undefined, rows?: Map<string, EntityRow>): string {
   if (!row) return "";
   const name = get(row.entity, "name", "value");
   if (typeof name === "string" && name.trim()) return name;
-  if (row.kind === "exit" && rows) {
+  if (row.components.includes("exit")) {
     const dir = get(row.entity, "exit", "direction") as string | undefined;
-    const to = rows.get(get(row.entity, "exit", "to") as string);
+    const to = rows?.get(get(row.entity, "exit", "to") as string);
     if (dir && to) return `${dir} to ${label(to)}`;
     if (dir) return dir;
   }
@@ -24,68 +25,121 @@ export function label(row: EntityRow | undefined, rows?: Map<string, EntityRow>)
 }
 
 /** Where an entity sits: its location, or for an exit the room it leaves. */
-export function parentOf(row: EntityRow): string {
-  if (row.kind === "exit") return (get(row.entity, "exit", "from") as string) ?? "";
+export function placeOf(row: EntityRow): string {
+  if (row.components.includes("exit")) return (get(row.entity, "exit", "from") as string) ?? "";
   return (get(row.entity, "location", "in") as string) ?? "";
 }
 
-export interface Node {
-  row: EntityRow;
-  children: Node[];
+/** The icon of the entity's template, or a plain box. */
+export function iconOf(row: EntityRow, schema: Schema): string {
+  return schema.templates.find((t) => t.name === row.template)?.icon ?? "box";
 }
 
-export interface Outline {
-  world: EntityRow[];
-  zones: Node[];
-  offstage: EntityRow[];
-  /** Entities whose place doesn't exist or that have no valid kind, with
-   * whatever is inside them. */
-  unplaced: Node[];
+/** Components that can join an entity's current ones. */
+export function addable(row: { components: string[] }, schema: Schema): string[] {
+  return schema.components
+    .map((c) => c.name)
+    .filter((c) => !row.components.includes(c) && row.components.every((have) => schema.rules[c]?.with.includes(have)));
 }
 
-const order: Record<string, number> = { room: 0, npc: 1, item: 2, exit: 3 };
+/** Components a ref field accepts (an entity with any of them), or [] for
+ * flag and dialogue refs. */
+export function refAccepts(ref: string | undefined): string[] {
+  if (!ref || ref === "flag" || ref === "dialogue") return [];
+  return ref.split(",");
+}
 
-export function outline(state: State): Outline {
-  const rows = new Map(state.entities.map((r) => [r.id, r]));
-  const kids = new Map<string, EntityRow[]>();
-  const out: Outline = { world: [], zones: [], offstage: [], unplaced: [] };
-  const unplaced: EntityRow[] = [];
-  for (const r of state.entities) {
-    if (r.kind === "world") out.world.push(r);
-    else if (r.kind === "zone") continue;
-    else if (r.kind === "") unplaced.push(r);
-    else {
-      const p = parentOf(r);
-      if (!p && (r.kind === "item" || r.kind === "npc")) out.offstage.push(r);
-      else if (!rows.has(p)) unplaced.push(r);
-      else kids.set(p, [...(kids.get(p) ?? []), r]);
-    }
+/** Entities a ref field can point at. */
+export function refOptions(state: State, ref: string | undefined): EntityRow[] {
+  const accepts = refAccepts(ref);
+  return state.entities.filter((r) => r.components.some((c) => accepts.includes(c)));
+}
+
+/** A spreadsheet query: has:x and -has:x filter by component, is:x by
+ * template, anything else matches ids and names. */
+export interface Query {
+  has: string[];
+  not: string[];
+  /** Templates; "none" matches entities that match no template. */
+  is: string[];
+  /** is:problem: entities with an issue or named in the load error. */
+  problem: boolean;
+  /** is:unreviewed: entities with AI text no person has reviewed. */
+  unreviewed: boolean;
+  words: string[];
+}
+
+export function parseQuery(q: string): Query {
+  const out: Query = { has: [], not: [], is: [], problem: false, unreviewed: false, words: [] };
+  for (const t of q.trim().toLowerCase().split(/\s+/).filter(Boolean)) {
+    if (t === "is:problem") out.problem = true;
+    else if (t === "is:unreviewed") out.unreviewed = true;
+    else if (t.startsWith("has:")) out.has.push(t.slice(4));
+    else if (t.startsWith("-has:")) out.not.push(t.slice(5));
+    else if (t.startsWith("is:")) out.is.push(t.slice(3));
+    else out.words.push(t);
   }
-  const build = (row: EntityRow, depth = 0): Node => ({
-    row,
-    children:
-      depth > 8
-        ? []
-        : (kids.get(row.id) ?? [])
-            .slice()
-            .sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9))
-            .map((c) => build(c, depth + 1)),
-  });
-  out.zones = state.entities.filter((r) => r.kind === "zone").map((z) => build(z));
-  out.unplaced = unplaced.map((r) => build(r));
   return out;
 }
 
-/** The components an author can still add to an entity. */
-export function addable(row: EntityRow, schema: Schema): string[] {
-  if (!row.kind) return [];
-  return (schema.allowed[row.kind] ?? []).filter((c) => !schema.marks.includes(c) && !row.components.includes(c));
+export function matches(row: EntityRow, q: Query, rows?: Map<string, EntityRow>, broken: string[] = []): boolean {
+  if (!q.has.every((c) => row.components.includes(c))) return false;
+  if (q.not.some((c) => row.components.includes(c))) return false;
+  if (q.is.length && !q.is.includes(row.template || "none")) return false;
+  if (q.problem && !row.issue && !broken.includes(row.id)) return false;
+  if (q.unreviewed && !hasUnreviewedAI(row.entity)) return false;
+  const hay = `${row.id} ${label(row, rows)}`.toLowerCase();
+  return q.words.every((w) => hay.includes(w));
 }
 
-/** Entity kinds a ref field accepts, or [] for flag and dialogue refs. */
-export function refKinds(ref: string | undefined): Kind[] {
-  if (!ref || ref === "flag" || ref === "dialogue") return [];
-  return ref.split(",") as Kind[];
+/** How many entities have each component. */
+export function componentCounts(state: State): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of state.entities) for (const c of r.components) out[c] = (out[c] ?? 0) + 1;
+  return out;
+}
+
+/** Text whose provenance says AI wrote or edited it and no human has
+ * reviewed it, anywhere in an entity. */
+export function hasUnreviewedAI(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some(hasUnreviewedAI);
+  const o = value as Json;
+  const p = o.provenance as Json | undefined;
+  if (p && typeof o.value === "string") {
+    const origin = String(p.origin ?? "");
+    if (origin.includes("AI") && !p.reviewed) return true;
+  }
+  return Object.values(o).some(hasUnreviewedAI);
+}
+
+/** A one-line summary of a component's settings for a spreadsheet cell. */
+export function summary(entity: Entity, component: string, rows?: Map<string, EntityRow>): string {
+  const v = entity[component] as Json | undefined;
+  if (!v) return "";
+  const name = (id: unknown) => label(rows?.get(id as string)) || String(id ?? "");
+  switch (component) {
+    case "location":
+      return name(v.in);
+    case "description":
+      return String(get(v, "text", "value") ?? "");
+    case "exit":
+      return [v.from && name(v.from), v.direction && `${v.direction} →`, v.to && name(v.to)].filter(Boolean).join(" ");
+    case "speech":
+      return String(v.dialogue ?? "");
+    case "usable":
+      return ((v.actions as Json[]) ?? []).map((a) => String(a.verb ?? "").replace(/^VERB_/, "").toLowerCase()).join(", ");
+    case "clock":
+      return String(get(v, "near", "value") ?? "");
+    case "intro":
+      return `${((v.lines as unknown[]) ?? []).length} lines`;
+    case "spawn":
+      return [v.start && `start ${name(v.start)}`, v.entry && `entry ${name(v.entry)}`].filter(Boolean).join(", ");
+    default: {
+      const n = Object.keys(v).length;
+      return n ? `${n} setting${n === 1 ? "" : "s"}` : "";
+    }
+  }
 }
 
 export interface Usage {
@@ -106,7 +160,7 @@ export function usages(state: State, schema: Schema, id: string): Usage[] {
       each.forEach((item, i) => {
         const p = `${path}${path ? "." : ""}${f.name}${f.repeated ? `[${i}]` : ""}`;
         if (f.type === "message") walk(item, f.message!, p, owner);
-        else if (refKinds(f.ref).length && item === id) out.push({ id: owner, path: p });
+        else if (refAccepts(f.ref).length && item === id) out.push({ id: owner, path: p });
       });
     }
   };
@@ -176,20 +230,11 @@ export function blank(f: Field, schema: Schema): unknown {
 export function mentioned(problem: string, state: State): string[] {
   const ids = new Set(state.entities.map((e) => e.id));
   const out: string[] = [];
-  // File names such as hotel.textproto are not entity mentions.
+  // File names such as world.textproto are not entity mentions.
   const text = problem.replace(/[\w./-]+\.textproto/g, " ");
   for (const word of text.split(/[^a-z0-9_-]+/)) if (ids.has(word) && !out.includes(word)) out.push(word);
   return out;
 }
-
-export const kindNames: Record<string, string> = {
-  world: "World",
-  zone: "Zone",
-  room: "Room",
-  exit: "Exit",
-  item: "Item",
-  npc: "NPC",
-};
 
 export function title(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, " ");

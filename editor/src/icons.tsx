@@ -54,4 +54,3 @@ export function Icon({ name, className, title }: { name: string; className?: str
   );
 }
 
-export const kindIcon: Record<string, string> = { world: "world", zone: "folder", room: "room", exit: "exit", item: "item", npc: "npc", "": "dots" };

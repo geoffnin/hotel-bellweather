@@ -159,7 +159,10 @@ Confirmed by the owner before implementation:
 ## 2026-12-14 — World editor: local Go server with a web UI
 
 - **Approved:** The world editor is a local Go program (`cmd/world-editor`) that serves a React UI in the browser. Go reads and writes the files and runs the world loader on every edit, so the loader stays the only validator and there is no Node helper. Chosen over building the editor in Godot (slow to build tables and forms, poor protobuf support) and Dear ImGui (much hand work).
-- **Approved:** The first version has a placeholder for every planned workspace and one complete workflow: editing entities and their components in the Layout workspace.
+- **Approved:** The first version has a placeholder for every planned workspace and one complete workflow: editing entities and their components (first in a Layout workspace, then in the spreadsheet; see below).
 - **Selected:** Edits stay in memory until Save, which writes only when the whole world loads and no file changed on disk meanwhile.
 - **Selected:** The schema marks reference fields with a `(ref)` field option, so the editor builds pickers and "Used by" lists from the schema.
 - **Pending:** Embed a Godot web export of the client's text panel for exact previews; wrap the page in a desktop window (Wails) if a browser tab isn't enough.
+- **Approved (owner's ask, same day):** The spreadsheet (Data workspace) replaces the Layout workspace as the complete workflow.
+- **Approved (owner's ask, same day):** Entities have no kinds. Rules about which components combine belong to components; the editor's templates are starting sets of components with a default icon, as Godot offers node types.
+- **Approved (owner's ask, same day):** Every entity lives in one file, `world.textproto`; `include` is gone (reserved in the schema, and rejected with a clear error if an old world still uses it). buf's breaking check now allows deleting a field whose number and name are reserved.

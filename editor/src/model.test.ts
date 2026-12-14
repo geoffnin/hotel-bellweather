@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, Schema, State } from "./api";
-import { addable, APPEND, blank, label, mentioned, outline, setIn, slug, usages } from "./model";
+import { addable, APPEND, blank, hasUnreviewedAI, label, matches, mentioned, parseQuery, placeOf, refOptions, setIn, slug, summary, usages } from "./model";
 
-const row = (id: string, kind: EntityRow["kind"], entity: Record<string, unknown>, file = "hotel.textproto"): EntityRow => ({
+const row = (id: string, template: string, entity: Record<string, unknown>): EntityRow => ({
   id,
-  kind,
-  file,
+  template,
   components: Object.keys(entity).filter((k) => k !== "id" && k !== "name"),
   entity: { id, ...entity },
 });
@@ -15,11 +14,11 @@ const state: State = {
   author: "test",
   revision: 1,
   problem: "",
-  files: [{ path: "hotel.textproto", dirty: false }],
+  dirty: false,
   dialogues: [],
   flags: [],
   entities: [
-    row("world", "world", { world: {}, spawn: { start: "foyer", entry: "foyer" } }, "world.textproto"),
+    row("world", "world", { world: {}, spawn: { start: "foyer", entry: "foyer" } }),
     row("hotel", "zone", { name: { value: "Hotel" }, zone: {} }),
     row("foyer", "room", { name: { value: "Foyer" }, room: {}, location: { in: "hotel" } }),
     row("hallway", "room", { name: { value: "Hallway" }, room: {}, location: { in: "hotel" } }),
@@ -31,9 +30,20 @@ const state: State = {
 };
 
 const schema: Schema = {
-  components: [],
-  marks: ["world", "zone", "room", "exit"],
-  allowed: { item: ["location", "description", "portable", "usable", "clock"] },
+  components: ["world", "zone", "room", "exit", "location", "description", "portable", "usable", "speech", "clock"].map((name) => ({ name, message: `bellweather.world.v2.${name}` })),
+  rules: {
+    world: { with: [], requires: [] },
+    zone: { with: [], requires: [] },
+    exit: { with: [], requires: [] },
+    room: { with: ["location", "description", "clock"], requires: ["location"] },
+    location: { with: ["room", "description", "clock", "portable", "usable", "speech"], requires: [] },
+    description: { with: ["room", "location", "clock", "portable", "usable"], requires: [] },
+    clock: { with: ["room", "location", "description", "portable", "usable"], requires: [] },
+    portable: { with: ["location", "description", "clock", "usable"], requires: [] },
+    usable: { with: ["location", "description", "clock", "portable"], requires: [] },
+    speech: { with: ["location"], requires: [] },
+  },
+  templates: [],
   enums: { "bellweather.world.v2.Verb": ["VERB_UNSPECIFIED", "VERB_OPEN", "VERB_USE"] },
   messages: {
     "bellweather.world.v2.Entity": {
@@ -51,24 +61,35 @@ const schema: Schema = {
   },
 };
 
-describe("outline", () => {
-  const o = outline(state);
-  it("nests rooms in zones and things and exits in rooms", () => {
-    expect(o.zones.map((z) => z.row.id)).toEqual(["hotel"]);
-    expect(o.zones[0].children.map((c) => c.row.id)).toEqual(["foyer", "hallway"]);
-    expect(o.zones[0].children[0].children.map((c) => c.row.id)).toEqual(["foyer-north"]);
-    expect(o.zones[0].children[1].children.map((c) => c.row.id)).toEqual(["key"]);
+describe("queries", () => {
+  const rows = new Map(state.entities.map((r) => [r.id, r]));
+  const ids = (q: string, broken: string[] = []) => state.entities.filter((r) => matches(r, parseQuery(q), rows, broken)).map((r) => r.id);
+  it("filters by component, missing component, template and words", () => {
+    expect(ids("has:location -has:room")).toEqual(["key", "lost"]);
+    expect(ids("is:room")).toEqual(["foyer", "hallway"]);
+    expect(ids("brass")).toEqual(["key"]);
+    expect(ids("north")).toEqual(["foyer-north"]);
+    expect(ids("")).toHaveLength(state.entities.length);
   });
-  it("keeps offstage things and broken places apart", () => {
-    expect(o.offstage.map((r) => r.id)).toEqual(["ghost"]);
-    expect(o.unplaced.map((n) => n.row.id)).toEqual(["lost"]);
+  it("finds problems and unreviewed AI text", () => {
+    expect(ids("is:problem", ["lost"])).toEqual(["lost"]);
+    const ai = { value: "x", provenance: { origin: "ORIGIN_AI" } };
+    expect(hasUnreviewedAI({ description: { text: ai } })).toBe(true);
+    expect(hasUnreviewedAI({ description: { text: { ...ai, provenance: { origin: "ORIGIN_AI", reviewed: true } } } })).toBe(false);
+    expect(hasUnreviewedAI({ name: { value: "y", provenance: { origin: "ORIGIN_HUMAN" } } })).toBe(false);
   });
-  it("keeps what is inside an unplaced room", () => {
-    const noZone = { ...state, entities: state.entities.filter((r) => r.id !== "hotel") };
-    const lost = outline(noZone).unplaced;
-    expect(lost.map((n) => n.row.id)).toEqual(["foyer", "hallway", "lost"]);
-    expect(lost[0].children.map((c) => c.row.id)).toEqual(["foyer-north"]);
-    expect(lost[1].children.map((c) => c.row.id)).toEqual(["key"]);
+});
+
+describe("places and summaries", () => {
+  const rows = new Map(state.entities.map((r) => [r.id, r]));
+  it("finds where entities sit and what refs can point at", () => {
+    expect(placeOf(rows.get("foyer-north")!)).toBe("foyer");
+    expect(placeOf(rows.get("key")!)).toBe("hallway");
+    expect(refOptions(state, "zone,room").map((r) => r.id)).toEqual(["hotel", "foyer", "hallway"]);
+  });
+  it("summarises components for cells", () => {
+    expect(summary(rows.get("foyer-north")!.entity, "exit", rows)).toBe("Foyer north → Hallway");
+    expect(summary(rows.get("key")!.entity, "location", rows)).toBe("Hallway");
   });
 });
 
@@ -110,14 +131,16 @@ describe("helpers", () => {
     expect((setIn(once, ["usable", "actions", APPEND], { flag: "c" }) as typeof e).usable.actions).toEqual([{ flag: "a" }, { flag: "b" }, { flag: "c" }]);
     expect(setIn({ id: "y" }, ["usable", "actions", APPEND], { flag: "a" })).toEqual({ id: "y", usable: { actions: [{ flag: "a" }] } });
   });
-  it("offers only supported, missing, non-kind components", () => {
+  it("offers only components that combine with the ones there", () => {
     expect(addable(state.entities[5], schema)).toEqual(["description", "usable", "clock"]);
+    expect(addable(state.entities[2], schema)).toEqual(["description", "clock"]);
+    expect(addable({ components: [] }, schema)).toHaveLength(schema.components.length);
   });
   it("starts new messages with their text fields", () => {
     expect(blank({ name: "actions", type: "message", message: "bellweather.world.v2.Action" }, schema)).toEqual({ result: { value: "" } });
     expect(blank({ name: "verb", type: "enum", enum: "bellweather.world.v2.Verb" }, schema)).toBe("VERB_OPEN");
   });
   it("links entities named in a load error, not file names", () => {
-    expect(mentioned("hotel.textproto: item key has an action without a verb", state)).toEqual(["key"]);
+    expect(mentioned("world.textproto: entity key has an action without a verb", state)).toEqual(["key"]);
   });
 });

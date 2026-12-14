@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Field, Json, Schema, State } from "./api";
 import { Icon } from "./icons";
-import { APPEND, blank, get, label, refKinds, TEXT, title } from "./model";
+import { APPEND, blank, get, label, refAccepts, refOptions, TEXT, title } from "./model";
 
 export interface Ctx {
   schema: Schema;
@@ -129,9 +129,8 @@ function Scalar({ field, value, path, ctx, id, label: aria }: { field: Field; va
   }
   if (field.type === "float" || field.type === "int")
     return <Commit a={a} value={value === undefined ? "" : String(value)} type="number" onCommit={(v) => ctx.set(path, v === "" ? undefined : Number(v))} />;
-  const kinds = refKinds(field.ref);
-  if (kinds.length) {
-    const options = state.entities.filter((r) => (kinds as string[]).includes(r.kind));
+  if (refAccepts(field.ref).length) {
+    const options = refOptions(state, field.ref);
     const v = (value as string) ?? "";
     const known = !v || options.some((o) => o.id === v);
     return (
@@ -176,9 +175,9 @@ function Scalar({ field, value, path, ctx, id, label: aria }: { field: Field; va
 }
 
 /** A text field that keeps typing local and commits on blur or Enter. */
-type A11y = { id?: string; "aria-label"?: string };
+type A11y = { id?: string; "aria-label"?: string; placeholder?: string };
 
-function Commit({ value, onCommit, long, type, list, mono, a }: { value: string; onCommit: (v: string) => void; long?: boolean; type?: string; list?: string; mono?: boolean; a?: A11y }) {
+export function Commit({ value, onCommit, long, type, list, mono, a }: { value: string; onCommit: (v: string) => void; long?: boolean; type?: string; list?: string; mono?: boolean; a?: A11y }) {
   const [draft, setDraft] = useState(value);
   const shown = useRef(value);
   useEffect(() => {

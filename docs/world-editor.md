@@ -11,25 +11,28 @@ Then open <http://localhost:4000>. Stop it with Ctrl+C.
 
 ## How it works
 
+- **An entity is an id, a name and components.** There are no entity types. What an entity does follows from its components, and the loader checks that they combine in ways the engine supports, for example that an exit stands alone, or that intro needs world. Templates (Zone, Room, Exit, Character, Item) are only starting sets of components, each with a default icon. An entity shows the icon of the first template its components match.
+- **One file.** Every entity lives in `world.textproto`. Dialogue and dialogue tests keep their own folders, because they aren't entities yet.
 - **The loader is the only validator.** Every edit is checked by loading the whole working copy with the same loader the server uses. The status bar shows "World loads" or the loader's error, with links to the entities it names.
-- **Edits stay in memory until Save.** Save (Ctrl+S) writes only the changed files, and only when the world loads. It also refuses to overwrite a file that changed on disk since the editor read it. Revert reads the files again and drops unsaved edits.
-- **Files are written the way the converter writes them**: the header line, then multi-line text format. A file the editor didn't change in meaning comes out byte for byte the same.
+- **Edits stay in memory until Save.** Save (Ctrl+S) writes `world.textproto` only when the world loads. It also refuses to overwrite the file if it changed on disk since the editor read it. The new file is written beside the old one and renamed over it, so the file is always whole. Revert reads the file again and drops unsaved edits.
+- **The file is written the way the converter writes it**: the header line, then multi-line text format. A table the editor didn't change in meaning comes out byte for byte the same.
 - **Text records who wrote it.** When you change a piece of text, its provenance becomes human-written, with your name (`git config user.name`, or `-author`) and the time.
-- **Forms come from the schema.** The inspector builds every component's form from `world.proto`. A field marked with the `(ref)` option gets a picker: entity kinds such as `room`, `flag` names, or dialogue files. The same option powers the inspector's "Used by" list. A new schema field shows up in the editor without UI work.
+- **Forms and columns come from the schema.** The inspector builds every component's form from `world.proto`. A field marked with the `(ref)` option gets a picker: entities with the named components, such as `room`, `flag` names, or dialogue files. The same option powers the inspector's "Used by" list. A new schema field shows up in the editor without UI work.
 
 ## What works today
 
-The **Layout** workspace is the complete workflow:
+The **Data** workspace is the complete workflow:
 
-- **Outliner.** The world, then zones, rooms, and the things and exits in each room. Offstage things and things whose place doesn't exist are listed separately. Filter by name, id or kind.
-- **Inspector.** Edit the name and every component of the selected entity. Add a component the entity's kind supports, or remove one. The components that decide the kind (world, zone, room, exit) are locked.
-- **Text view.** The selected entity as it will be saved.
-- **New entity** (N): a room in a zone; an item or NPC in a room or offstage; an exit from a room; or a zone. The id is made from the name and can be changed.
-- **Delete** (Del), **undo** (Ctrl+Z) and **redo** (Ctrl+Shift+Z).
+- **Queries.** Saved queries list everything, each template, problems and AI text nobody has reviewed. "By component" lists every component with a count. The query bar takes `has:location -has:room is:item` and plain words that match ids and names.
+- **The table.** One row per entity and a column per component any visible row has. Names, descriptions and locations edit in place. A component with no settings, such as Portable or Room, is a checkbox where it can be combined with the row's other components.
+- **Inspector.** Edit the name and every component of the selected row. Add any component that combines with the ones there, or remove one. "Used by" lists the entities that point at it.
+- **Batch edit.** Shift or Ctrl click selects several rows (Ctrl+A selects every visible row). Add a component to all of them, remove one from all, or move them to a place. Each batch edit is one undo step.
+- **Textproto.** The selected rows as `world.textproto` holds them.
+- **New entity** (N) from a template, **delete** (Del, every selected row), **undo** (Ctrl+Z) and **redo** (Ctrl+Shift+Z). Up and down arrows move through the rows.
 
-The other workspaces are placeholders that describe what is planned: Map, Logic, Data, Dialogue and Playtest.
+The other workspaces are placeholders that describe what is planned: Map, Logic, Dialogue and Playtest.
 
-Not yet supported: renaming an entity's id (other entities refer to it), new entity files, and editing dialogue files.
+Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue files.
 
 ## Developing the UI
 

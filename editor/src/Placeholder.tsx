@@ -20,12 +20,6 @@ export const planned: Record<string, Planned> = {
     summary: "Rules as a node graph: events in, conditions, effects out. Needs the State component and events to replace global flags first.",
     points: ["Event nodes from components (bell rung, clock chime)", "Rules with conditions and once/each-time", "Effects that set components, narrate or swap behaviour sets", "A timeline of beats with author-named lanes"],
   },
-  Data: {
-    icon: "table",
-    title: "Data",
-    summary: "The whole entity table as a spreadsheet: saved queries like has:Location -has:Room, one column per component field, batch edits across a selection.",
-    points: ["Saved queries and by-component lists", "Edit a cell, or one field across many rows", "Live textproto for the selection"],
-  },
   Dialogue: {
     icon: "speech",
     title: "Dialogue",
@@ -48,7 +42,7 @@ export function Placeholder({ view }: { view: Planned }) {
         <h1>{view.title} · coming later</h1>
         <p>{view.summary}</p>
         <ul>{view.points.map((p) => <li key={p}>{p}</li>)}</ul>
-        <p className="muted">Entities are editable in the Layout workspace today.</p>
+        <p className="muted">Entities are editable in the Data workspace today.</p>
       </div>
     </div>
   );

@@ -6,24 +6,43 @@ export type Entity = Json & { id: string };
 
 export interface EntityRow {
   id: string;
-  file: string;
-  kind: Kind | "";
-  kind_error?: string;
+  /** The first template the components match, for the icon; "" if none. */
+  template: string;
   components: string[];
+  /** Why the components aren't a supported combination, if they aren't. */
+  issue?: string;
   entity: Entity;
 }
-
-export type Kind = "world" | "zone" | "room" | "exit" | "item" | "npc";
 
 export interface State {
   world: string;
   author: string;
   revision: number;
   problem: string;
-  files: { path: string; dirty: boolean }[];
+  dirty: boolean;
   entities: EntityRow[];
   dialogues: string[];
   flags: string[];
+}
+
+export interface Template {
+  name: string;
+  label: string;
+  icon: string;
+  match: string[];
+  /** Components the place a new one goes must have; "" goes nowhere. */
+  in?: string;
+  in_label?: string;
+  offstage?: boolean;
+  create: boolean;
+  hint: string;
+}
+
+export interface NewEntityRequest {
+  template: string;
+  id: string;
+  name: string;
+  in: string;
 }
 
 export interface Field {
@@ -37,14 +56,13 @@ export interface Field {
 
 export interface Schema {
   components: { name: string; message: string }[];
-  marks: string[];
-  allowed: Record<string, string[]>;
+  rules: Record<string, { with: string[]; requires: string[] }>;
+  templates: Template[];
   messages: Record<string, { fields: Field[] }>;
   enums: Record<string, string[]>;
 }
 
 export interface Removed {
-  file: string;
   index: number;
   entity: Entity;
 }
@@ -78,13 +96,14 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   schema: () => call<Schema>("GET", "/api/schema"),
   state: () => call<State>("GET", "/api/state"),
-  update: (e: Entity) => call<State>("PUT", `/api/entities/${encodeURIComponent(e.id)}`, e),
-  /** Puts back an exact earlier version (undo, redo): no provenance stamp. */
-  restoreVersion: (e: Entity) => call<State>("PUT", `/api/entities/${encodeURIComponent(e.id)}?restore=1`, e),
-  create: (req: { kind: string; id: string; name: string; in: string }) => call<State>("POST", "/api/entities", req),
+  /** Replaces entities, all or none. */
+  update: (es: Entity[]) => call<State>("PUT", "/api/entities", { entities: es }),
+  /** Puts back exact earlier versions (undo, redo): no provenance stamp. */
+  restoreVersions: (es: Entity[]) => call<State>("PUT", "/api/entities", { entities: es, restore: true }),
+  create: (req: NewEntityRequest) => call<State>("POST", "/api/entities", req),
   restore: (r: Removed) => call<State>("POST", "/api/entities", { restore: r }),
   remove: (id: string) => call<{ state: State; removed: Removed }>("DELETE", `/api/entities/${encodeURIComponent(id)}`),
-  text: (id: string) => call<string>("GET", `/api/entities/${encodeURIComponent(id)}/text`),
+  text: (ids: string[]) => call<string>("GET", `/api/text?${ids.map((id) => `id=${encodeURIComponent(id)}`).join("&")}`),
   save: () => call<State>("POST", "/api/save"),
   revert: () => call<State>("POST", "/api/revert"),
 };
