@@ -208,9 +208,9 @@ func verify(data: PackedByteArray, signature: PackedByteArray) -> bool:
 func read_state() -> Dictionary:
 	var path := state_path()
 	if not FileAccess.file_exists(path):
-		# A save stopped between removing the old file and renaming the new
-		# one (only possible where rename can't replace a file).
-		path += ".new"
+		# A save stopped after moving the old file aside (only where rename
+		# can't replace a file). The .new file is never read: it may be partial.
+		path += ".old"
 		if not FileAccess.file_exists(path):
 			return {}
 	var parsed = TextProto.parse(FileAccess.get_file_as_string(path), REPEATED)
@@ -221,7 +221,8 @@ func read_state() -> Dictionary:
 
 
 ## Saves the state whole or not at all: writes a new file, then renames it
-## over the old one. Returns false when it couldn't.
+## over the old one. Some saved state is always on disk, as state.textproto
+## or (mid-save) state.textproto.old. Returns false when it couldn't save.
 func write_state(st: Dictionary) -> bool:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var out := {}
@@ -242,12 +243,24 @@ func write_state(st: Dictionary) -> bool:
 		push_error("Could not write %s" % tmp)
 		DirAccess.remove_absolute(tmp)
 		return false
-	err = DirAccess.rename_absolute(tmp, state_path())
-	if err != OK and FileAccess.file_exists(state_path()):
-		# Some platforms won't rename over a file.
-		DirAccess.remove_absolute(state_path())
+	var old := state_path() + ".old"
+	if FileAccess.file_exists(state_path()):
+		err = DirAccess.rename_absolute(tmp, state_path())
+		if err != OK:
+			# Some platforms won't rename over a file: move the old one aside
+			# first, and put it back if the new one still won't go in.
+			DirAccess.remove_absolute(old)
+			err = DirAccess.rename_absolute(state_path(), old)
+			if err == OK:
+				err = DirAccess.rename_absolute(tmp, state_path())
+				if err != OK:
+					DirAccess.rename_absolute(old, state_path())
+	else:
+		# Recovering from .old: it stays until the new file is in place.
 		err = DirAccess.rename_absolute(tmp, state_path())
 	if err != OK:
 		push_error("Could not save %s (%s)" % [state_path(), error_string(err)])
+		DirAccess.remove_absolute(tmp)
 		return false
+	DirAccess.remove_absolute(old)
 	return true

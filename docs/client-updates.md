@@ -30,7 +30,9 @@ A release exports the client as two packs, `fonts.pck` and `app.pck`
 
 The client caps what it will download: 256 KB for the manifest, 4 KB for the
 signature, and each pack's signed `size`, so a bad server can't fill the disk.
-The state file is written to `state.textproto.new` and renamed into place, so
+The state file is written to `state.textproto.new` and renamed into place (or,
+where rename can't replace a file, the old one is first moved to `.old`, which
+is read if a save stopped half way), so
 a crash mid-save keeps the old state; if the save fails, the update isn't
 installed and no old packs are removed.
 

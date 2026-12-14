@@ -183,6 +183,23 @@ func test_install_that_cannot_save_state_keeps_packs():
 	DirAccess.remove_absolute(up.state_path())
 
 
+func test_state_recovers_from_old_file_and_keeps_it_until_saved():
+	up.write_state({"current": _install("0.4.1", [_pack("a.pck")]), "confirmed": true})
+	# A save that stopped after moving the old file aside, mid-way through
+	# writing the new one.
+	DirAccess.rename_absolute(up.state_path(), up.state_path() + ".old")
+	var partial := FileAccess.open(up.state_path() + ".new", FileAccess.WRITE)
+	partial.store_string("current {")
+	partial.close()
+	var st: Dictionary = up.read_state()
+	assert_eq(st.current.build, "0.4.1")
+	st.confirmed = false
+	assert_true(up.write_state(st))
+	assert_false(up.read_state().confirmed)
+	assert_false(FileAccess.file_exists(up.state_path() + ".old"))
+	assert_false(FileAccess.file_exists(up.state_path() + ".new"))
+
+
 func test_state_file_is_text_format():
 	up.write_state({"current": _install("0.4.1", [_pack("a.pck")]), "confirmed": true, "rejected_build": "0.4.2"})
 	var text := FileAccess.get_file_as_string(up.state_path())
