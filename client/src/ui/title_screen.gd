@@ -36,6 +36,8 @@ const ITEMS := ["Start Game", "Join Game"]
 const NAME_MAX := 32
 const CODE_LEN := 8
 const HEX := "0123456789ABCDEF"
+## Unicode combining-mark blocks.
+const COMBINING := [[0x0300, 0x036F], [0x1AB0, 0x1AFF], [0x1DC0, 0x1DFF], [0x20D0, 0x20FF], [0xFE20, 0xFE2F]]
 ## Width of the field labels ("Invite code").
 const LABEL_W := 11
 
@@ -99,11 +101,16 @@ static func allowed_in_name(ch: String) -> bool:
 	# A letter has an upper and a lower case. That takes accented Latin,
 	# Greek and Cyrillic, and leaves out symbols, marks and invisible
 	# characters (and scripts without case, for now).
-	# Case must round-trip too: a combining mark such as U+0345 has an upper
-	# case (U+0399) but neither case maps back to it.
+	# Combining marks are left out by range: U+0345 has an upper case
+	# (U+0399) but isn't a letter. (A case round-trip test would also drop
+	# real letters such as final sigma and dotless i.)
 	if ch.length() != 1 or ch.to_upper() == ch.to_lower():
 		return false
-	return ch.to_upper().to_lower() == ch or ch.to_lower().to_upper() == ch
+	var c := ch.unicode_at(0)
+	for r in COMBINING:
+		if c >= r[0] and c <= r[1]:
+			return false
+	return true
 
 
 ## Handles one key; returns true if the title used it.

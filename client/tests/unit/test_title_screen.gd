@@ -103,8 +103,9 @@ func test_paste_goes_through_the_field_rules():
 
 
 func test_letters_by_script_and_no_combining_marks():
-	for ch in ["a", "Z", "é", "Ñ", "ß", "λ", "Ω", "ж", "Я"]:
+	for ch in ["a", "Z", "é", "Ñ", "ß", "λ", "Ω", "ς", "ı", "ж", "Я"]:
 		assert_true(TitleScreen.allowed_in_name(ch), ch)
 	for cp in [0x0345, 0x0301, 0x200B, 0x202E, 0x5B, 0x3A]:
 		assert_false(TitleScreen.allowed_in_name(String.chr(cp)), "U+%04X" % cp)
 	assert_eq(TitleScreen.clean_name("A" + String.chr(0x0345)), "A")
+	assert_eq(TitleScreen.clean_name("Νίκος"), "Νίκος")
