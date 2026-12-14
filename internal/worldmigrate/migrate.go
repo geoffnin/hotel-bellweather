@@ -342,14 +342,16 @@ func Write(dir string, files []File) error {
 	for i, f := range files {
 		s := swap{path: f.Path}
 		if _, err := root.Lstat(f.Path); err == nil {
-			s.backup = f.Path + ".v1-bak"
-			// Rename would replace an existing file, so never reuse a backup name.
-			if _, err := root.Lstat(s.backup); err == nil {
-				return fail(fmt.Errorf("%s already exists; move it away and run again", s.backup))
-			}
-			if err := root.Rename(f.Path, s.backup); err != nil {
+			// A hard link keeps the original under a backup name. Unlike a
+			// rename, creating a link never replaces an existing file, so a
+			// backup name already taken is an error rather than a loss.
+			if err := root.Link(f.Path, f.Path+".v1-bak"); err != nil {
+				if errors.Is(err, fs.ErrExist) {
+					err = fmt.Errorf("%s.v1-bak already exists; move it away and run again", f.Path)
+				}
 				return fail(fmt.Errorf("%s: could not set the original aside: %w", f.Path, err))
 			}
+			s.backup = f.Path + ".v1-bak"
 		}
 		done = append(done, s)
 		if err := root.Rename(staged[i], f.Path); err != nil {
