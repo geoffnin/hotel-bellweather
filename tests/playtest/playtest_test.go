@@ -2,6 +2,7 @@ package playtest
 
 import (
 	"context"
+	"errors"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/telemetry"
 	"hotel-bellweather/internal/telemetry/telemetrypb"
@@ -227,5 +228,27 @@ func TestScriptedGroup(t *testing.T) {
 	}
 	if counts["run"] != 2 || counts["command"] != 8 || counts["turn"] < 8 {
 		t.Errorf("event counts %v", counts)
+	}
+}
+
+type failingMind struct{}
+
+func (failingMind) Think(context.Context, Prompt) (Plan, string, Usage, error) {
+	return Plan{}, "", Usage{}, errors.New("401 invalid x-api-key")
+}
+func (failingMind) WorstCase(Prompt) float64 { return 0 }
+
+func TestModelErrorsFailTheRun(t *testing.T) {
+	c := scriptedConfig(1, "look")
+	if err := c.Check(); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Run(context.Background(), c, Options{Out: t.TempDir(), Root: root,
+		NewMind: func(*playtestpb.Persona, *playtestpb.ModelChoice) (Mind, error) { return failingMind{}, nil }})
+	if err == nil {
+		t.Fatal("want an error when no bot completes a turn")
+	}
+	if got := res.Groups[0][0].Stats.Stopped; !strings.Contains(got, "invalid x-api-key") {
+		t.Errorf("stopped %q; want the model's error in it", got)
 	}
 }

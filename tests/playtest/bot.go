@@ -240,8 +240,9 @@ func (b *Bot) play(ctx context.Context) {
 			}
 			errorsInRow++
 			fmt.Fprintf(&b.transcript, "\n## Turn %d\n\nModel error: %v\n", turn, err)
+			log.Printf("%s: model error: %v", b.Name, err)
 			if errorsInRow >= maxConsecutiveErrors {
-				b.stop(fmt.Sprintf("%d model errors in a row", errorsInRow))
+				b.stop(fmt.Sprintf("%d model errors in a row, last: %s", errorsInRow, oneLine(err.Error(), 300)))
 				return
 			}
 			b.inbox = append([]string{read}, b.inbox...)
@@ -370,4 +371,14 @@ func firstLine(s string) string {
 		line = line[:80] + "…"
 	}
 	return line
+}
+
+// oneLine flattens text for a Markdown table cell and cuts it to n bytes.
+func oneLine(text string, n int) string {
+	text = strings.Join(strings.Fields(text), " ")
+	text = strings.ReplaceAll(text, "|", "/")
+	if len(text) > n {
+		text = text[:n] + "…"
+	}
+	return text
 }

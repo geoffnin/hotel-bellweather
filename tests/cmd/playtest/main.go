@@ -57,10 +57,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	res, err := playtest.Run(ctx, cfg, playtest.Options{Out: *out, Root: ".", Embedder: loadModel(*model), Commit: commit()})
 	stop()
+	if res != nil {
+		fmt.Printf("Report: %s/report.md\nCost: $%.4f (budget $%.2f)\n", res.Dir, res.CostUSD, r.Limits.BudgetUsd)
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("Report: %s/report.md\nCost: $%.4f (budget $%.2f)\n", res.Dir, res.CostUSD, r.Limits.BudgetUsd)
 }
 
 func loadModel(dir string) dialogue.Embedder {
