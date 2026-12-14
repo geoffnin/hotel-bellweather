@@ -112,9 +112,10 @@ key means everyone downloads the client again.
   local HTTP server (good, unsigned, tampered and damaged updates).
 - Run an exported build with `-- --no-update` to skip the check, or
   `-- --update-url=http://127.0.0.1:8000/manifest.textproto` to update from
-  a local folder: `go run ./cmd/client-release -unsigned ...` writes one
-  (sign it by setting `CLIENT_UPDATE_SIGNING_KEY` to a test key whose public
-  half the build carries).
+  a local folder. To write one, set `CLIENT_UPDATE_SIGNING_KEY` to a test key
+  whose public half the build carries and run `go run ./cmd/client-release
+  -build ... -engine ... -frozen 1 -out DIR PACKS` (no `-unsigned`, which skips
+  signing). `-unsigned` only suits checking that clients refuse unsigned updates.
 - Updates are always off when running from the Godot editor.
 - `tools/update_screenshots.gd` saves the update screen in each state.
 

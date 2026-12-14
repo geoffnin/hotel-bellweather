@@ -74,6 +74,20 @@ func TestPublishRejectsBadVersions(t *testing.T) {
 	}
 }
 
+func TestPublishRejectsHiddenPackNames(t *testing.T) {
+	pack := filepath.Join(t.TempDir(), ".app.pck")
+	if err := os.WriteFile(pack, []byte("pack"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if _, err := Publish("1.2", "4.7.2", nil, []string{pack}, out); err == nil {
+		t.Fatal("hidden pack name accepted")
+	}
+	if files, _ := os.ReadDir(out); len(files) != 0 {
+		t.Fatalf("copied %d files before refusing", len(files))
+	}
+}
+
 func TestSignVerifies(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

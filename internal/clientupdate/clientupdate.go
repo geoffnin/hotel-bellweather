@@ -46,6 +46,12 @@ func Publish(build, engine string, notes, packs []string, outDir string) (*updat
 	if len(packs) == 0 {
 		return nil, errors.New("no packs")
 	}
+	for _, p := range packs {
+		// Clients refuse hidden file names (see UpdateClient.parse_manifest).
+		if strings.HasPrefix(filepath.Base(p), ".") {
+			return nil, fmt.Errorf("pack %q starts with a dot, which clients refuse", p)
+		}
+	}
 	m := &updatepb.Manifest{Build: build, Engine: engine, Notes: notes}
 	for _, p := range packs {
 		sum, size, err := copyHashed(p, outDir)
