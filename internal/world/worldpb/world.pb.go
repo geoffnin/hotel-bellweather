@@ -324,15 +324,17 @@ func (x *Text) GetProvenance() *Provenance {
 type World struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// The room players enter when the car arrives.
+	// The room players enter when the host starts the adventure.
 	Entry string `protobuf:"bytes,2,opt,name=entry,proto3" json:"entry,omitempty"`
-	// Narration shown while the car drives to the entry room.
+	// Narration shown when play begins.
 	Arrival []*Text `protobuf:"bytes,3,rep,name=arrival,proto3" json:"arrival,omitempty"`
 	Clock   *Clock  `protobuf:"bytes,4,opt,name=clock,proto3" json:"clock,omitempty"`
-	// Area file, relative to the world directory, that defines only the car room.
+	// Optional extra area file, relative to the world directory.
 	Car string `protobuf:"bytes,5,opt,name=car,proto3" json:"car,omitempty"`
-	// Area file, relative to the world directory, for every other room.
-	Hotel         string `protobuf:"bytes,6,opt,name=hotel,proto3" json:"hotel,omitempty"`
+	// Main area file, relative to the world directory.
+	Hotel string `protobuf:"bytes,6,opt,name=hotel,proto3" json:"hotel,omitempty"`
+	// Room where the host and guests gather before start. Defaults to "car".
+	StartingRoom  string `protobuf:"bytes,7,opt,name=starting_room,json=startingRoom,proto3" json:"starting_room,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -405,6 +407,13 @@ func (x *World) GetCar() string {
 func (x *World) GetHotel() string {
 	if x != nil {
 		return x.Hotel
+	}
+	return ""
+}
+
+func (x *World) GetStartingRoom() string {
+	if x != nil {
+		return x.StartingRoom
 	}
 	return ""
 }
@@ -1472,14 +1481,15 @@ const file_bellweather_world_v1_world_proto_rawDesc = "" +
 	"\x05value\x18\x01 \x01(\tR\x05value\x12@\n" +
 	"\n" +
 	"provenance\x18\x02 \x01(\v2 .bellweather.world.v1.ProvenanceR\n" +
-	"provenance\"\xc2\x01\n" +
+	"provenance\"\xe7\x01\n" +
 	"\x05World\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05entry\x18\x02 \x01(\tR\x05entry\x124\n" +
 	"\aarrival\x18\x03 \x03(\v2\x1a.bellweather.world.v1.TextR\aarrival\x121\n" +
 	"\x05clock\x18\x04 \x01(\v2\x1b.bellweather.world.v1.ClockR\x05clock\x12\x10\n" +
 	"\x03car\x18\x05 \x01(\tR\x03car\x12\x14\n" +
-	"\x05hotel\x18\x06 \x01(\tR\x05hotel\"y\n" +
+	"\x05hotel\x18\x06 \x01(\tR\x05hotel\x12#\n" +
+	"\rstarting_room\x18\a \x01(\tR\fstartingRoom\"y\n" +
 	"\x05Clock\x12\x12\n" +
 	"\x04room\x18\x01 \x01(\tR\x04room\x12.\n" +
 	"\x04near\x18\x02 \x01(\v2\x1a.bellweather.world.v1.TextR\x04near\x12,\n" +

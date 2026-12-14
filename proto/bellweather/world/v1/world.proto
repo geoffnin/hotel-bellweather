@@ -44,15 +44,17 @@ message Text {
 // World is the root file, world.textproto.
 message World {
   string name = 1;
-  // The room players enter when the car arrives.
+  // The room players enter when the host starts the adventure.
   string entry = 2;
-  // Narration shown while the car drives to the entry room.
+  // Narration shown when play begins.
   repeated Text arrival = 3;
   Clock clock = 4;
-  // Area file, relative to the world directory, that defines only the car room.
+  // Optional extra area file, relative to the world directory.
   string car = 5;
-  // Area file, relative to the world directory, for every other room.
+  // Main area file, relative to the world directory.
   string hotel = 6;
+  // Room where the host and guests gather before start. Defaults to "car".
+  string starting_room = 7;
 }
 
 // Clock chimes on a schedule. Players in its room hear `near`, everyone else `far`.

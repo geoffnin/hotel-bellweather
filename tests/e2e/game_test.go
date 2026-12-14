@@ -103,6 +103,15 @@ func TestLoginCarAdmissionAndStreams(t *testing.T) {
 	_, err = extra.Join(s.Context, invitation)
 	code(t, err, "FULL")
 	v := syncClient(t, s, a[0])
+	if v.Game.AcceptingPlayers {
+		t.Fatal("full party advertised an open seat")
+	}
+	for _, client := range b {
+		gameView := syncClient(t, s, client).Game
+		if !gameView.AcceptingPlayers || gameView.Room.ID != "shuttle" || gameView.Self.Room != "shuttle" {
+			t.Fatalf("expected host and guest in the authored starting room with open seats: %+v", gameView)
+		}
+	}
 	for i, p := range v.Game.Players {
 		if p.Seat != game.Seats[i] {
 			t.Fatal("seat order", v.Game.Players)
@@ -298,7 +307,7 @@ func TestReconnectReplacementAndRestartForgetsEverything(t *testing.T) {
 	replacement, _ := s.Client(t, "")
 	v, err := replacement.Resume(s.Context, login.Token)
 	v = must(t, v, err)
-	if v.PlayerID != login.PlayerID || v.Game.Self.Seat != "driver" || len(v.Game.Inventory) != 1 {
+	if v.PlayerID != login.PlayerID || v.Game.Self.Seat != "driver" || v.Game.AcceptingPlayers || len(v.Game.Inventory) != 1 {
 		t.Fatal("seat restoration")
 	}
 	// A resumed token replaces an existing connection, rather than creating another seat.

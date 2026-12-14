@@ -37,7 +37,7 @@ func systemPrompt(brief string, p *playtestpb.Persona, name string, host bool, o
 		fmt.Fprintf(&b, "You are playing with %s. You only know what you see and hear in the game.\n", strings.Join(others, ", "))
 	}
 	if host {
-		b.WriteString("You started this game, so you are the driver. Everyone is already in the car. Typing `start` sets off.\n")
+		b.WriteString("You started this game, so you are the driver. Everyone is already here. Type `start` to begin.\n")
 	}
 	b.WriteString(`
 ## How each turn works

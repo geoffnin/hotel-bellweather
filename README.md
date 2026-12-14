@@ -38,6 +38,14 @@ There is no party directory: players reach a game only by starting one or by joi
 
 The Godot desktop client is in `client/`: a two-pane terminal-style UI that runs against a local fake server until the network transport lands. `make godot-test` runs its tests and `make godot` exports it to `client/build/`; see [client/README.md](client/README.md).
 
+### Game state
+
+The server uses an entity component system in [internal/game](internal/game). [Compile](internal/game/components.go) builds shared room, item, action and NPC components from the validated world. Each party has its own player, location and exploration components. The clock, puzzle flags and whether the host has started are resources for that party.
+
+A location points to one parent entity. For example, taking the key changes its parent from the lounge to the player. The player still points to the lounge. Systems query these references to find direct occupants in seat order or items in ID order. Rooms have no parent, and only portable items can point to players. Exits form a separate graph that can have cycles.
+
+[Commands](internal/game/commands.go), [item interactions](internal/game/items.go), [time](internal/game/clock.go) and [player views](internal/game/view.go) all use these components. The [session](internal/game/session.go) clones mutable stores for each operation and publishes events only on success. When adding a mutable component, update `State.Clone` and test isolation after a failed operation.
+
 ## Verification
 
 | Suite | Command | Coverage |

@@ -184,6 +184,9 @@ func TestDrainRefusesNewPlayersAndGames(t *testing.T) {
 	idleLogin := handle(t, m, idle, protocol.Request{Op: "login", Name: "Idle"})
 	deadline := time.Now().Add(130 * time.Second)
 	m.Drain(deadline)
+	if handle(t, m, host, protocol.Request{Op: "sync"}).Game.AcceptingPlayers {
+		t.Fatal("draining game advertised an open seat")
+	}
 	if !m.Playing("host") || !m.Playing("guest") || m.Playing("idle") || m.Playing("unknown") {
 		t.Fatal("Playing reports the wrong connections")
 	}
