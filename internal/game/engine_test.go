@@ -286,3 +286,22 @@ func TestExactItemIDWinsOverDisplayName(t *testing.T) {
 		t.Fatal("drop by ID should drop the item with that ID")
 	}
 }
+
+func TestExamineNPC(t *testing.T) {
+	w := testWorld(t)
+	keeper := w.NPCs["keeper"]
+	keeper.Room, keeper.Description = w.StartingRoom, "A keeper in a long coat."
+	w.NPCs["keeper"] = keeper
+	s := newGame(t, Compile(w), "a")
+	for _, input := range []string{"examine keeper", "x test keeper"} {
+		out := apply(t, s, "a", input, 0)
+		if len(out) != 1 || out[0].Message.Text != "A keeper in a long coat." {
+			t.Fatalf("%s: %+v", input, out)
+		}
+	}
+	keeper.Description = ""
+	w.NPCs["keeper"] = keeper
+	s = newGame(t, Compile(w), "a")
+	_, err := s.Apply("a", "examine keeper", 0, nil)
+	hasCode(t, err, "NO_ITEM")
+}

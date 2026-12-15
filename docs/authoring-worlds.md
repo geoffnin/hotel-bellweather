@@ -23,13 +23,51 @@ The engine still treats a few components very differently, so the loader checks 
 | `exit` | nothing else yet | |
 | `room` | `location` (its zone or floor), `description`, `clock`, `plot` | `location` |
 | `plot` | `room`, `location`, `description`, `clock` | `room` |
-| `location`, `description`, `portable`, `usable` | each other | |
+| `location`, `description`, `portable`, `usable` | each other (`location` and `description` also with `speech`) | |
 | `clock` | `room`, `plot`, `location`, `description`, `usable` (a clock stays in one room, so not `portable`) | `location` |
-| `speech` | `location` | |
+| `speech` | `location`, `description` | |
+| `prototype` | anything | |
 
 The engine reads an entity with `world`, `zone`, `room` or `exit` as that, one with `speech` as a character, and any other as an item. An entity with no components is allowed: it loads and the engine ignores it until it has some. The rule list is `rules` in [internal/world/entities.go](../internal/world/entities.go); the loader rejects a combination outside it rather than ignoring part of it.
 
-The world editor offers templates, such as Room or Item, that start a new entity with a useful set of components. They are only starting points.
+The world editor offers templates, such as Room or Item, that start a new entity with a useful set of components. They are only starting points: an entity doesn't remember its template.
+
+## Prototypes
+
+A prototype is a pattern for a family of similar entities, like a Godot scene you instance or inherit. Mark it with `prototype: {}` and give other entities `based_on` naming it:
+
+```textproto
+entities: {
+  id: "guest-room"
+  name: { value: "Guest room" }
+  prototype: {}
+  room: {}
+  description: { text: { value: "A tidy room with a narrow bed." } }
+}
+entities: {
+  id: "room-201"
+  name: { value: "Room 201" }
+  based_on: "guest-room"
+  location: { in: "second-floor" }
+}
+entities: {
+  id: "penthouse"
+  based_on: "guest-room"
+  location: { in: "top-floor" }
+  description: { text: { value: "Glass on three sides, and the city below." } }
+}
+```
+
+When the world loads, an entity based on a prototype starts as a copy of it, then:
+
+- each component the entity sets replaces the inherited one whole (there is no merging inside a component),
+- its `name`, if set, replaces the inherited name,
+- `without: "usable"` drops an inherited component,
+- its `id`, `location` and `plot` are always its own. An entity inherits from its prototype, never from the place it is in.
+
+A prototype can be based on another prototype. A prototype is never spawned, can't have a `location` or `plot`, and nothing but `based_on` may name it: not an exit, a location or a spawn room. Its components must combine as usual, but what they need (such as a room's `location`) can come from the entities based on it. The loader checks each entity after merging, so a mistake shows up on the entity that has it. Changing a prototype changes every entity based on it, except where an entity set that component itself.
+
+Starting a new entity from an editor template copies components once. Use a prototype only when you want the copies to keep following the pattern.
 
 ## Files
 
@@ -64,7 +102,7 @@ The host and each joining player appear in `spawn.start`. Both rooms can be the 
 - A room (`room: {}`) has a `name` and a `description`. The description's `additions` add text once a flag (`when`) is set.
 - An exit is its own entity. Its `exit` component names the room it leads `from`, the `direction` typed there, the room it leads `to`, and the `back` direction typed there to return. Leave `back` empty for a one-way exit. Set `sound` if voices carry through it. An optional `requires` flag hides the exit, from both sides, until the flag is set. One entity serves both sides, so a door has one state.
 - An item has a `name`, a `location` naming its starting room, and a `description`. In play its location changes: a carried item is in the player carrying it. An item or NPC with no `location` starts offstage, defined but nowhere, until something places it. Add `portable: {}` for items players can carry. `usable` gives `actions`: a `verb` (`VERB_OPEN` or `VERB_USE`), a private `result` and a room `observation`. To make an action happen once per game, give it a `flag` and `repeat` text. It can also send an `effect` (a `room` and `text`) on first use.
-- An NPC has a `name`, a `location` and a `speech` component naming its dialogue file. Players greet it with `talk <id>` and ask with `ask <id> <question>`.
+- An NPC has a `name`, a `location` and a `speech` component naming its dialogue file. Players greet it with `talk <id>` and ask with `ask <id> <question>`. An optional `description` is what players see with `examine <id or name>`.
 - One entity has a `clock` with `near` and `far` chime text. Players in its room hear `near`, everyone else `far`. On a room the clock's room is the room itself; on an item it is the item's room.
 
 ## Dialogue

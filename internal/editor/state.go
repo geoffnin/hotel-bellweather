@@ -59,7 +59,14 @@ func (w *Workspace) State() (State, error) {
 		Flags:     []string{},
 	}
 	flags := map[string]bool{}
-	for _, e := range w.table.GetEntities() {
+	// Icons and issues come from each entity with its prototype merged in,
+	// as the loader sees it; components are what the entity sets itself.
+	entities := w.table.GetEntities()
+	resolved, err := world.Resolve(entities)
+	if err != nil {
+		resolved = entities
+	}
+	for i, e := range entities {
 		data, err := marshal.Marshal(e)
 		if err != nil {
 			return State{}, err
@@ -68,8 +75,9 @@ func (w *Workspace) State() (State, error) {
 		if names == nil {
 			names = []string{}
 		}
-		row := EntityState{ID: e.GetId(), Template: templateOf(names), Components: names, Entity: data}
-		if err := world.Check(names); err != nil {
+		merged := world.Components(resolved[i])
+		row := EntityState{ID: e.GetId(), Template: templateOf(merged), Components: names, Entity: data}
+		if err := world.Check(merged); err != nil {
 			row.Issue = err.Error()
 		}
 		for _, a := range e.GetUsable().GetActions() {

@@ -24,11 +24,33 @@ func (c *command) resolveItem(target string) (entity, bool) {
 	return entity{}, false
 }
 
+// resolveNPC finds an NPC in the actor's room by id, then by name.
+func (c *command) resolveNPC(target string) (entity, bool) {
+	room := c.parent(c.actor)
+	if e := npcID(target); c.parent(e) == room {
+		if _, ok := c.npcs[e]; ok {
+			return e, true
+		}
+	}
+	for _, e := range c.npcOrder {
+		if c.parent(e) == room && strings.ToLower(c.npcs[e].name) == target {
+			return e, true
+		}
+	}
+	return entity{}, false
+}
+
 func (c *command) interact(verb, target string) error {
 	if target == "" {
 		return protocol.Fail("MISSING_ARGUMENT", "Name an item.")
 	}
 	e, ok := c.resolveItem(target)
+	if !ok && verb == "examine" {
+		if n, ok := c.resolveNPC(target); ok && c.npcs[n].description != "" {
+			c.direct("examine", c.npcs[n].description, nil)
+			return nil
+		}
+	}
 	if !ok {
 		return protocol.Fail("NO_ITEM", "You cannot see that item here.")
 	}

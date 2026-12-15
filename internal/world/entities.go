@@ -32,6 +32,9 @@ const (
 	roleExit  role = "exit"
 	roleItem  role = "item"
 	roleNPC   role = "npc"
+	// rolePrototype is a pattern for other entities: the engine never
+	// spawns it, and only based_on may name it.
+	rolePrototype role = "prototype"
 	// roleNone is an entity with no components yet: it loads, and the
 	// engine ignores it.
 	roleNone role = ""
@@ -57,12 +60,17 @@ var rules = map[string]Rule{
 	"room":        {With: []string{"location", "description", "clock", "plot"}, Requires: []string{"location"}},
 	"plot":        {With: []string{"room", "location", "description", "clock"}, Requires: []string{"room"}},
 	"location":    {With: []string{"floor", "room", "plot", "description", "clock", "portable", "usable", "speech"}},
-	"description": {With: []string{"room", "plot", "location", "clock", "portable", "usable"}},
+	"description": {With: []string{"room", "plot", "location", "clock", "portable", "usable", "speech"}},
 	"clock":       {With: []string{"room", "plot", "location", "description", "usable"}, Requires: []string{"location"}},
 	"portable":    {With: []string{"location", "description", "usable"}},
 	"usable":      {With: []string{"location", "description", "clock", "portable"}},
-	"speech":      {With: []string{"location"}},
+	"speech":      {With: []string{"location", "description"}},
 }
+
+// prototype goes with every component. A prototype is a pattern, not a
+// whole entity, so it only has to avoid pairs that can't be combined: what
+// a component requires can come from the entities based on it.
+const prototype = "prototype"
 
 var color = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
@@ -73,13 +81,15 @@ type located struct {
 
 // check reports the first unsupported combination of components.
 func check(names []string) error {
+	pattern := slices.Contains(names, prototype)
+	names = slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == prototype })
 	for _, a := range names {
 		r, ok := rules[a]
 		if !ok {
 			return fmt.Errorf("has the %s component, which the loader doesn't know", a)
 		}
 		for _, need := range r.Requires {
-			if !slices.Contains(names, need) {
+			if !pattern && !slices.Contains(names, need) {
 				return fmt.Errorf("has %s, which needs %s too", a, need)
 			}
 		}
@@ -97,6 +107,9 @@ func check(names []string) error {
 func roleOf(names []string) role {
 	if len(names) == 0 {
 		return roleNone
+	}
+	if slices.Contains(names, prototype) {
+		return rolePrototype
 	}
 	for _, r := range []role{roleWorld, roleZone, roleFloor, roleRoom, roleExit} {
 		if slices.Contains(names, string(r)) {
@@ -129,16 +142,25 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	if err := read(manifestFile, root); err != nil {
 		return nil, err
 	}
-	table := map[string]located{}
-	var order []string
+	ids := map[string]bool{}
 	for _, e := range root.GetEntities() {
 		id := e.GetId()
 		if !identifier.MatchString(id) {
 			return nil, fmt.Errorf("%s: invalid entity id %q", manifestFile, id)
 		}
-		if _, dup := table[id]; dup {
+		if ids[id] {
 			return nil, fmt.Errorf("%s: duplicate entity %s", manifestFile, id)
 		}
+		ids[id] = true
+	}
+	resolved, err := Resolve(root.GetEntities())
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", manifestFile, err)
+	}
+	table := map[string]located{}
+	var order []string
+	for _, e := range resolved {
+		id := e.GetId()
 		names := components(e)
 		if err := check(names); err != nil {
 			return nil, fmt.Errorf("%s: entity %s %w", manifestFile, id, err)
@@ -256,7 +278,10 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			}
 			w.Items[id] = item
 		case roleNPC:
-			w.NPCs[id] = NPC{Name: text(e.GetName()), Room: e.GetLocation().GetIn(), Dialogue: e.GetSpeech().GetDialogue()}
+			if e.GetDescription().GetAdditions() != nil {
+				return nil, fmt.Errorf("%s: description additions are supported on rooms only", where)
+			}
+			w.NPCs[id] = NPC{Name: text(e.GetName()), Room: e.GetLocation().GetIn(), Description: text(e.GetDescription().GetText()), Dialogue: e.GetSpeech().GetDialogue()}
 		}
 		if e.GetClock() != nil {
 			if e.GetPortable() != nil || (l.role != roleRoom && e.GetLocation() == nil) {
@@ -319,9 +344,13 @@ func Components(e *worldpb.Entity) []string { return components(e) }
 // Rules says, per component, what it combines with and what it needs.
 func Rules() map[string]Rule {
 	out := map[string]Rule{}
+	all := []string{}
 	for name, r := range rules {
-		out[name] = Rule{With: slices.Clone(r.With), Requires: slices.Clone(r.Requires)}
+		out[name] = Rule{With: append(slices.Clone(r.With), prototype), Requires: slices.Clone(r.Requires)}
+		all = append(all, name)
 	}
+	slices.Sort(all)
+	out[prototype] = Rule{With: all}
 	return out
 }
 

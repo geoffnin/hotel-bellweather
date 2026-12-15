@@ -89,9 +89,12 @@ type Item struct {
 type NPC struct {
 	Name string
 	// Room is where the NPC starts; empty means offstage.
-	Room     string
-	Dialogue string
-	dialogue *npcDialogue
+	Room string
+	// Description is what players see when they examine the NPC; empty
+	// means there is nothing to see.
+	Description string
+	Dialogue    string
+	dialogue    *npcDialogue
 }
 type Area struct {
 	// Zones maps each zone's id to its name.

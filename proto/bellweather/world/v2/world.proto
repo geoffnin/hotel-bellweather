@@ -72,6 +72,13 @@ message Entity {
   string id = 1;
   // What players and authors call it. Optional on exits.
   Text name = 2;
+  // The prototype this entity starts from. It gets the prototype's name and
+  // components, and every component it sets itself replaces the inherited
+  // one whole. Its id and location are always its own.
+  string based_on = 3 [(ref) = "prototype"];
+  // Components inherited from based_on that this entity drops, by field
+  // name, such as `usable`.
+  repeated string without = 4;
 
   // The engine treats an entity with one of these four very differently,
   // so an entity has at most one of them.
@@ -90,7 +97,14 @@ message Entity {
   Speech speech = 26;
   Clock clock = 27;
   Plot plot = 28;
+  Prototype prototype = 29;
 }
+
+// Prototype marks a pattern for other entities to be based on, like a
+// Godot scene that is instanced or inherited. A prototype is never placed
+// or spawned, and only based_on may name it. A prototype can itself be
+// based on another prototype.
+message Prototype {}
 
 // World marks the one entity that stands for the world itself. Its settings
 // are its other components: intro and spawn.

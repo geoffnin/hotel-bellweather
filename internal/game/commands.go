@@ -55,7 +55,7 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 	var err error
 	switch verb {
 	case "help":
-		c.direct("help", "start; look; go <exit> (north/south/east/west); examine <item>; open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Your own words come back once here, not in the world stream.", nil)
+		c.direct("help", "start; look; go <exit> (north/south/east/west); examine <item or npc>; open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Your own words come back once here, not in the world stream.", nil)
 	case "start":
 		err = c.start(now)
 	case "look":

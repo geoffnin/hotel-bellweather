@@ -23,8 +23,16 @@ var Steps = map[string][2]int{
 // in file order.
 func Place(c *worldpb.Collection) []string {
 	byID := map[string]*worldpb.Entity{}
-	for _, e := range c.GetEntities() {
+	// A room may get its Room component from a prototype; prototypes
+	// themselves are never placed.
+	rooms := map[*worldpb.Entity]bool{}
+	resolved, err := Resolve(c.GetEntities())
+	if err != nil {
+		resolved = c.GetEntities()
+	}
+	for i, e := range c.GetEntities() {
 		byID[e.GetId()] = e
+		rooms[e] = resolved[i].GetRoom() != nil && resolved[i].GetPrototype() == nil
 	}
 	// The map a room is on: its floor, or its zone when it has no floor.
 	mapOf := func(e *worldpb.Entity) string { return e.GetLocation().GetIn() }
@@ -57,7 +65,7 @@ func Place(c *worldpb.Collection) []string {
 	var queue []string
 	before := map[string]bool{}
 	for _, e := range c.GetEntities() {
-		if p := e.GetPlot(); e.GetRoom() != nil && p != nil {
+		if p := e.GetPlot(); rooms[e] && p != nil {
 			cell(mapOf(e))[[2]int{int(p.GetX()), int(p.GetY())}] = true
 			queue = append(queue, e.GetId())
 			before[e.GetId()] = true
@@ -76,7 +84,7 @@ func Place(c *worldpb.Collection) []string {
 			from := byID[id]
 			for _, l := range links[id] {
 				to := byID[l.to]
-				if to == nil || to.GetRoom() == nil || to.GetPlot() != nil || mapOf(to) != mapOf(from) {
+				if to == nil || !rooms[to] || to.GetPlot() != nil || mapOf(to) != mapOf(from) {
 					continue
 				}
 				want := [2]int{int(from.GetPlot().GetX()) + l.step[0], int(from.GetPlot().GetY()) + l.step[1]}
@@ -87,7 +95,7 @@ func Place(c *worldpb.Collection) []string {
 	}
 	spread()
 	for _, e := range c.GetEntities() {
-		if e.GetRoom() != nil && e.GetPlot() == nil {
+		if rooms[e] && e.GetPlot() == nil {
 			// A new group starts two cells east of everything on its map.
 			at, cells := [2]int{0, 0}, cell(mapOf(e))
 			if len(cells) > 0 {
@@ -104,7 +112,7 @@ func Place(c *worldpb.Collection) []string {
 	}
 	var placed []string
 	for _, e := range c.GetEntities() {
-		if e.GetRoom() != nil && !before[e.GetId()] {
+		if rooms[e] && !before[e.GetId()] {
 			placed = append(placed, e.GetId())
 		}
 	}

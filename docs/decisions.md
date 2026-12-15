@@ -166,3 +166,11 @@ Confirmed by the owner before implementation:
 - **Approved (owner's ask, same day):** The spreadsheet (Data workspace) replaces the Layout workspace as the complete workflow.
 - **Approved (owner's ask, same day):** Entities have no kinds. Rules about which components combine belong to components; the editor's templates are starting sets of components with a default icon, as Godot offers node types.
 - **Approved (owner's ask, same day):** Every entity lives in one file, `world.textproto`; `include` is gone (reserved in the schema, and rejected with a clear error if an old world still uses it). buf's breaking check now allows deleting a field whose number and name are reserved.
+
+## 2026-12-15 — Prototype inheritance
+
+- **Approved (owner's ask):** Entities can inherit from prototypes (`prototype: {}` marker, `based_on`, `without`), as Godot inherited scenes, Unity prefab variants and flecs `IsA` do. Containment (`location`) and inheritance stay separate links: nothing is inherited from the place an entity is in.
+- **Selected:** Single base with chains; each component the entity sets replaces the inherited one whole; `id`, `location` and `plot` are never inherited. Inheritance is resolved when the world loads, as Unity ECS bakes prefabs, so the engine only sees complete entities.
+- **Selected:** Editor templates stay copy-style starting sets, not live parents, so there is no root prototype every room hangs off.
+- **Selected:** NPCs may have a `description`, shown by `examine`.
+- **Pending:** Editor support (based-on picker, inherited components shown dimmed with Override/Revert, prototypes group), and forms (a prototype applied at runtime, such as a werewolf).

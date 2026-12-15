@@ -32,7 +32,7 @@ type dialogue interface {
 	Respond(string, map[string]bool) world.Turn
 }
 type npc struct {
-	name string
+	name, description string
 	dialogue
 }
 
@@ -95,7 +95,7 @@ func Compile(w *world.World) *Definitions {
 		def := w.NPCs[id]
 		e := npcID(id)
 		d.npcOrder = append(d.npcOrder, e)
-		d.npcs[e] = npc{def.Name, def}
+		d.npcs[e] = npc{def.Name, def.Description, def}
 		if def.Room != "" {
 			d.spawn[e] = location{roomID(def.Room)}
 		}

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/reflect/protoreflect"
+
 	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
@@ -207,7 +209,7 @@ func TestEntityTableRules(t *testing.T) {
 		}, "duplicate entity atrium"},
 		{"unsupported combination", manifestFile, func(s string) string {
 			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  speech: {}", 1)
-		}, "entity coin has description and speech, which can't be combined yet"},
+		}, "entity coin has portable and speech, which can't be combined yet"},
 		{"missing requirement", manifestFile, func(s string) string {
 			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  intro: {}", 1)
 		}, "entity coin has intro, which needs world too"},
@@ -269,7 +271,9 @@ func TestComponentRulesCoverTheSchema(t *testing.T) {
 	fields := (&worldpb.Entity{}).ProtoReflect().Descriptor().Fields()
 	for i := range fields.Len() {
 		f := fields.Get(i)
-		if f.Name() == "id" || f.Name() == "name" {
+		// id, based_on and without are plain fields, not components, and
+		// prototype goes with everything (see Rules).
+		if f.Kind() != protoreflect.MessageKind || f.Name() == "name" || f.Name() == prototype {
 			continue
 		}
 		if _, ok := rules[string(f.Name())]; !ok {
