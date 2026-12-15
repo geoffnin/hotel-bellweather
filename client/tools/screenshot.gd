@@ -206,6 +206,11 @@ func worlds(wait_for_worlds := false) -> void:
 	var deadline := Time.get_ticks_msec() + 10000
 	while wait_for_worlds and main.title.worlds.is_empty() and Time.get_ticks_msec() < deadline:
 		await wait(0.1)
+	if wait_for_worlds and main.title.worlds.is_empty():
+		push_error("no world list from the server after 10 s; stopping")
+		quit(1)
+		await process_frame
+		return
 	await type_title("ls")
 	await press(KEY_ENTER)
 	await type_title("start kings")
