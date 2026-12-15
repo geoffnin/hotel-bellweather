@@ -46,9 +46,6 @@ func (c *command) observe(room entity, kind, text string) {
 // Apply dispatches systems on the candidate state. The session publishes
 // deliveries only after the entire operation succeeds.
 func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Delivery, error) {
-	if s.ending != "" {
-		return nil, protocol.Fail("FINISHED", "This game is over.")
-	}
 	actor := playerID(id)
 	if _, ok := s.players[actor]; !ok {
 		return nil, protocol.Fail("NOT_IN_GAME", "Join a game first.")
@@ -57,6 +54,18 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 	verb, arg := Parse(input)
 	target := strings.ToLower(arg)
 	var err error
+	if s.ending != "" {
+		// After the end the party can still look around and talk it over,
+		// but nothing in the world changes.
+		switch verb {
+		case "help":
+			c.direct("help", "This game is over. look [thing or person]; inventory; map; say <text>; shout <text>; leave to go back to the lobby.", nil)
+			return c.out, nil
+		case "look", "map", "inventory", "say", "shout":
+		default:
+			return nil, protocol.Fail("FINISHED", "This game is over. Type leave to go back to the lobby.")
+		}
+	}
 	switch verb {
 	case "help":
 		c.direct("help", "start; look [thing or person] (also examine, describe); go <exit>, or just the exit (north, out); open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say and shout use this world’s sound ranges. Your own words come back once here, not in the world stream.", nil)

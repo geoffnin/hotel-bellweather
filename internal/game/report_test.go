@@ -27,6 +27,11 @@ func TestPartyReport(t *testing.T) {
 			if err := s.move(itemID("ring"), s.host); err != nil {
 				t.Fatal(err)
 			}
+			if !won {
+				// The outcome comes from the action that ends the game, not
+				// from a flag something else might have set.
+				s.Flags[world.WonFlag] = true
+			}
 			if _, err := s.Apply("a", "use "+choice, 0, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -52,6 +57,11 @@ func TestPartyReport(t *testing.T) {
 			}
 			if _, err := s.Apply("a", "drop ring", 1000, nil); err == nil {
 				t.Fatal("accepted command after ending")
+			}
+			for _, input := range []string{"look", "inventory", "map", "say well played", "help"} {
+				if _, err := s.Apply("a", input, 1000, nil); err != nil {
+					t.Fatalf("%s after ending: %v", input, err)
+				}
 			}
 		})
 	}

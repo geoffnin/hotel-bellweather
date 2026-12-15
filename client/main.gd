@@ -40,6 +40,8 @@ var source: MessageSource
 var prompt: PromptLine
 ## Start or Join, and your name, before connecting.
 var report := RichTextLabel.new()
+## The game is over and its report has arrived; Tab switches views.
+var finished := false
 var title := TitleScreen.new()
 var _options: LaunchOptions
 var _blink := Timer.new()
@@ -165,10 +167,7 @@ func _on_title_chosen(choice: String, player_name: String, code: String) -> void
 func use_source(src: MessageSource) -> void:
 	if not is_node_ready():
 		await ready
-	report.clear()
-	report.hide()
-	root_box.visible = not title.visible
-	input.editable = true
+	_close_report()
 	if source:
 		source.queue_free()
 	# A new server sends its own icons; drop the old one's.
@@ -240,10 +239,9 @@ func _set_line(t: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not input.editable and event is InputEventKey and event.keycode == KEY_TAB:
+	if finished and event is InputEventKey and event.keycode == KEY_TAB:
 		if event.pressed and not event.echo:
-			report.visible = not report.visible
-			root_box.visible = not report.visible
+			_show_report(not report.visible)
 		get_viewport().set_input_as_handled()
 		return
 	if title.visible and event is InputEventKey:
@@ -463,10 +461,31 @@ func _layout() -> void:
 	room_pane.rule_bleed = floorf(cell.x / 2.0) + 0.5  # meets the column divider
 
 
+## Shows the final report, or the transcript, where the prompt still takes
+## the few commands a finished game allows (look, say, leave…).
+func _show_report(on: bool) -> void:
+	report.visible = on
+	root_box.visible = not on
+	input.editable = not on
+	if not on:
+		_refocus()
+
+
+func _close_report() -> void:
+	finished = false
+	report.clear()
+	report.hide()
+	root_box.visible = not title.visible
+	input.editable = true
+
+
+## A report without an outcome means the player left the game.
 func _on_report(data: Dictionary) -> void:
-	input.editable = false
-	root_box.hide()
-	report.show()
+	if not data.has("won"):
+		_close_report()
+		return
+	finished = true
+	_show_report(true)
 	report.clear()
 	var won := bool(data.get("won", false))
 	var seconds := int(float(data.get("elapsed_ms", 0)) / 1000.0)
@@ -482,5 +501,6 @@ func _on_report(data: Dictionary) -> void:
 		data.get("party_size", 0), floori(seconds / 60.0), seconds % 60])
 	report.add_text("Rooms on your map   %d     •     Items carried   %d\n\n" % [
 		data.get("rooms", 0), data.get("carried", 0)])
-	report.add_text("[Tab]  Switch between report and transcript")
+	report.add_text("[Tab]  Switch between report and transcript\n")
+	report.add_text("Type leave there to go back to the lobby")
 	report.pop()

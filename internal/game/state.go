@@ -41,7 +41,8 @@ type State struct {
 	Code       string
 	host       entity
 	started    bool
-	ending     string
+	ending     string // the final report's summary; set once the game ends
+	won        bool
 	Flags      map[string]bool
 	ElapsedMS  int64
 	states     map[property]bool
@@ -94,6 +95,9 @@ func (s *State) Clone() *State {
 	}
 	return &n
 }
+
+// Finished is whether an action has ended the game.
+func (s *State) Finished() bool { return s.ending != "" }
 
 // joinError says why nobody new can join: the game has started (and the
 // world doesn't let players join late), or it is full.

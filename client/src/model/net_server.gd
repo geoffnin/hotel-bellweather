@@ -205,6 +205,9 @@ func send_intent(id: int, text: String) -> void:
 		if verb == "join" and words.size() == 2:
 			_request("join", {"code": words[1]}, id)
 			return
+	if verb == "leave" and words.size() == 1 and not _view.is_empty():
+		_request("leave", {}, id)
+		return
 	if verb == "sync" and words.size() == 1:
 		_request("sync", {}, id)
 		return
@@ -327,6 +330,8 @@ func _on_result(m: Dictionary) -> void:
 	match req.op:
 		"create":
 			_system("You're waiting to begin %s. Game code %s: share it so friends can join. Type start when everyone's in." % [world_name(_view), _view.get("code", "?")])
+		"leave":
+			_system("You left the game. Type create to start a game, or join CODE to join a friend's.")
 		"join":
 			_system("You joined %s, game %s. The host types start to begin." % [world_name(_view), _view.get("code", "?")])
 	if intent >= 0:
@@ -424,6 +429,7 @@ func _apply_view(game: Variant, move: String) -> void:
 			if not _server_room:
 				_emit({"type": "room"})
 			_emit({"type": "vocab", "targets": {}})
+			_emit({"type": "report"})
 		_view = {}
 		return
 	var prev := _view

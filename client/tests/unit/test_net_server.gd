@@ -192,6 +192,17 @@ func test_leaving_the_game_clears_the_panes():
 	assert_eq(got[2].targets, {})
 
 
+func test_leave_asks_the_server_and_closes_the_report():
+	_login()
+	_reply(0, _game("throne-room", "Throne Room\nA throne."))
+	net.send_intent(7, "leave")
+	assert_eq(net.sent[-1].op, "leave")
+	got.clear()
+	_reply(net.sent.size() - 1, {"name": "Geoff", "game": null})
+	assert_true(got.has({"type": "report"}))
+	assert_true(got.any(func(m): return str(m.get("text", "")).begins_with("You left the game")))
+
+
 func test_a_drop_from_a_stopped_draining_server_falls_back():
 	net._reconnect_path = "/slot/a/ws"
 	net._on_closed("Can't reach it.")

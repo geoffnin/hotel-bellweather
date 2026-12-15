@@ -195,8 +195,9 @@ func (c *command) interact(verb, target string) error {
 	if err := c.change(action.Changes); err != nil {
 		return err
 	}
-	if action.Flag == "game-won" || action.Flag == "game-lost" {
+	if action.Flag == world.WonFlag || action.Flag == world.LostFlag {
 		c.ending = c.players[c.actor].name + " " + action.Observation
+		c.won = action.Flag == world.WonFlag
 	}
 	if effect := action.Effect; effect != nil {
 		recipients := c.audience(roomID(effect.Room), entity{})

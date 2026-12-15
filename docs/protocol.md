@@ -10,6 +10,7 @@ Connect to `/ws` using WebSocket text frames. Send one JSON object per frame. Ve
 | `join` | `code` | Joins the invited game in its lobby, if it hasn't started and isn't full |
 | `command` | `text` | Runs a typed command within the player's game |
 | `sync` | | Returns the current authorized view |
+| `leave` | | Leaves a finished game for the lobby; fails with `GAME_IN_PROGRESS` before the game ends |
 
 ```json
 {"id":"1","op":"login","version":1,"name":"Driver"}
@@ -23,7 +24,7 @@ Successful replies have `type: "result"`, the request `id`, `ok: true`, and a `d
 
 Use `game.acceptingPlayers` to decide whether to offer an invitation. It is true at the time of the view when the game is waiting for its start (or the world permits late joins), the game is below the world's player limit (`max_players`, default 4) and the server is accepting new players. Reservations survive disconnects. A later `join` still checks availability. Refresh with `sync` after a party change and treat a `draining` notice as closing admissions. A player in a game can still use `resume` while the game is live.
 
-`phase` is `lobby` before the host starts and `playing` after. The lobby is the zone of the world's start room: players can move between its rooms, but no exit leaves it until the start. Use `room.id` for the actual room, which the world author chooses.
+`phase` is `lobby` before the host starts, `playing` after, and `finished` once an action ends the game. A finished game accepts only `look`, `inventory`, `map`, `say`, `shout` and `help`; other commands, and `join`, fail with `FINISHED`. The lobby is the zone of the world's start room: players can move between its rooms, but no exit leaves it until the start. Use `room.id` for the actual room, which the world author chooses.
 
 On failure, `ok` is absent and `error` contains `code` and `message`. Render command errors in the command stream. Errors such as `FULL`, `STARTED`, `HOST_ONLY`, and `NO_EXIT` can drive UI behavior. `DRAINING` means the server is restarting soon: `login`, `create`, and `join` are refused until it does, and so is `resume` for anyone not in a running game. Players in a game get a world-stream `draining` event, with `deadline` (Unix milliseconds) set to when the server stops at the latest, and can keep playing until then; their game and all its progress end with the restart. A player in a game whose connection drops can open a new one and `resume` within 10 seconds of connecting; they get the `draining` event again. If the event has `reconnect`, open that new connection at that path on the same host and scheme instead of the usual `/ws` (a proxy may route only that path to the draining server). Other connections are closed, and `/health` returns HTTP 503. Nothing survives a restart, so reconnect tokens and invite codes from before it return `INVALID_TOKEN` and `NO_GAME`. Use the message for display.
 
@@ -44,6 +45,8 @@ Panes are messages of their own type, sent to one player whenever what they show
 ```json
 {"type":"map","map":"hotel","floor":"Hotel","here":"foyer","zone":{"id":"hotel","name":"Hotel"},"nodes":{"foyer":{"at":[0,0],"state":"visited","name":"Foyer"},"hallway":{"at":[0,-1],"state":"remembered"}},"edges":[["foyer","hallway","fade"]]}
 ```
+
+`{"type":"report"}` is sent to every player when the game ends, and again on reconnect: `world` (its name), `won`, `summary` (the ending action's actor and observation), `elapsed_ms`, `party_size`, and the player's own `rooms` (visited) and `carried` (item count).
 
 Dialogue events include `data.npc`. Inline dialogue also includes `data.topics` with IDs that work as exact ask commands. Scripted dialogue offers example questions in its display text.
 

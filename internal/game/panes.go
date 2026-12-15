@@ -164,7 +164,7 @@ func (s *State) Refresh() []Delivery {
 		}
 		if s.ending != "" {
 			panes["report"] = map[string]any{
-				"type": "report", "world": s.manifest.Name, "won": s.Flags["game-won"],
+				"type": "report", "world": s.manifest.Name, "won": s.won,
 				"summary": s.ending, "elapsed_ms": s.ElapsedMS, "party_size": len(s.party),
 				"rooms": len(s.visited[e]), "carried": len(s.itemViews(e)),
 			}

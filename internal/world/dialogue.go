@@ -48,6 +48,9 @@ func (w *World) readDialogue(read func(string, proto.Message) error, flags map[s
 				if !identifier.MatchString(f) {
 					return nil, fmt.Errorf("npc %s: question %s sets an invalid flag %q", id, q.GetId(), f)
 				}
+				if f == WonFlag || f == LostFlag {
+					return nil, fmt.Errorf("npc %s: %s: question %s sets %q, but only an action can end the game", id, npc.Dialogue, q.GetId(), f)
+				}
 				flags[f] = true
 			}
 		}

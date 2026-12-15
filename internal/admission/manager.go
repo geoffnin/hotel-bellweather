@@ -168,6 +168,9 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 		}
 		return protocol.SessionView{}, protocol.Fail("NOT_IN_GAME", "Start a game or join one with an invite code first.")
 	}
+	if r.Op == "leave" {
+		return m.leave(ctx, peer, c, session)
+	}
 	type spoken struct {
 		game, npc, said string
 		turn            world.Turn
@@ -356,6 +359,40 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 	}
 	return m.sessionView(c.identity, view), nil
 }
+
+// leave takes a player out of a finished game and back to the lobby. Their
+// seat stays in the game, offline, so the others' reports don't change.
+func (m *Manager) leave(ctx context.Context, peer Peer, c connection, session *game.Session) (protocol.SessionView, error) {
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
+	_, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
+		m.mu.RLock()
+		current := m.online[c.identity.ID]
+		m.mu.RUnlock()
+		if current == nil || current.ID() != peer.ID() {
+			return nil, nil, protocol.Fail("SESSION_REPLACED", "Reconnect on the active connection.")
+		}
+		if !s.Finished() {
+			return nil, nil, protocol.Fail("GAME_IN_PROGRESS", "You can leave once the game is over.")
+		}
+		s.SetConnected(c.identity.ID, false, now)
+		return nil, nil, nil
+	})
+	if err != nil {
+		return protocol.SessionView{}, err
+	}
+	m.mu.Lock()
+	m.setGame(c.identity.ID, "")
+	now := m.clock.Now().UnixMilli()
+	for _, a := range m.accounts {
+		if a.ID == c.identity.ID {
+			a.idleSince = now
+		}
+	}
+	m.mu.Unlock()
+	c.identity.GameCode = ""
+	return m.sessionView(c.identity, nil), nil
+}
 func (m *Manager) Disconnect(peer Peer) error {
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
@@ -397,7 +434,11 @@ func (m *Manager) Tick(ctx context.Context) error {
 		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
 			m.mu.RLock()
 			defer m.mu.RUnlock()
-			expired := s.RefreshPresence(func(id string) bool { return m.online[id] != nil }, now)
+			// A player who left a finished game is online, but not here.
+			expired := s.RefreshPresence(func(id string) bool {
+				p := m.online[id]
+				return p != nil && m.connections[p.ID()].identity.GameCode == code
+			}, now)
 			return expired, nil, nil
 		})
 		if err != nil {

@@ -201,7 +201,7 @@ func Decode(data []byte) (Request, error) {
 		if r.World != "" && !validText(r.World, 64) {
 			return r, Fail("BAD_REQUEST", "World must be a world id.")
 		}
-	case "sync":
+	case "sync", "leave":
 	case "join":
 		if !hexString(r.Code, 8) {
 			return r, Fail("BAD_REQUEST", "Expected an eight-character invite code.")
