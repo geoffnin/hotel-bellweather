@@ -48,9 +48,6 @@ type Manager struct {
 	accounts    map[string]*account // By token hash; only hashes are kept.
 	connections map[string]connection
 	online      map[string]Peer
-	// ReconnectPath is sent in draining events so dropped players can find this server
-	// again behind a proxy; set it before serving.
-	ReconnectPath string
 	// Record, if set, receives every dialogue turn after its command succeeds,
 	// outside the game's lock, with the id of the game's world. Set it
 	// before serving.
@@ -509,7 +506,7 @@ func (m *Manager) drainNotice() protocol.Message {
 	deadline := m.deadline
 	m.mu.RUnlock()
 	return protocol.Message{
-		Type: "event", Stream: "world", Kind: "draining", Deadline: deadline.UnixMilli(), Reconnect: m.ReconnectPath,
+		Type: "event", Stream: "world", Kind: "draining", Deadline: deadline.UnixMilli(),
 		Text: fmt.Sprintf("The server is restarting. You can keep playing for up to %s; then this game ends and all its progress is lost. It stops sooner once every player has disconnected, so reconnect quickly if you drop. New games are paused.", approximately(time.Until(deadline))),
 	}
 }

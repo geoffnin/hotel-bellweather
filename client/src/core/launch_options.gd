@@ -1,8 +1,8 @@
 class_name LaunchOptions
 extends RefCounted
 ## Command-line flags that pick the server. Pass them after `--`:
-##   godot --path client -- --server=play.hotelbellweather.com --name=Geoff
-##   ./hotel-bellweather.x86_64 -- --server=dev.hotelbellweather.com
+##   godot --path client -- --server=example.com --name=Geoff
+##   ./hotel-bellweather.x86_64 -- --server=localhost:3000
 ##
 ## --server=HOST     wss://HOST/ws. A full ws:// or wss:// URL is used as is,
 ##                   and localhost or 127.0.0.1 (with an optional port) uses

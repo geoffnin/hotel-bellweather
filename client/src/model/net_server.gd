@@ -45,7 +45,6 @@ var _view := {}
 var _map := WalkedMap.new()
 var _server_map := false
 var _server_room := false
-var _reconnect_path := ""
 var _retry_s := 1.0
 var _retry_at := -1.0
 var _sync_queued := false
@@ -82,8 +81,6 @@ func _set_status(s: String) -> void:
 
 func _open() -> void:
 	var target := url
-	if _reconnect_path != "":
-		target = url.get_slice("://", 0) + "://" + host() + _reconnect_path
 	_ws = WebSocketPeer.new()
 	_connected = false
 	_connecting = true
@@ -135,10 +132,6 @@ func _on_closed(why: String) -> void:
 	_connected = false
 	_connecting = false
 	_logged_in = false
-	if not was and _reconnect_path != "":
-		# The draining server has stopped: go back to the usual address,
-		# where the new server is (it won't know us, so we log in again).
-		_reconnect_path = ""
 	for id in _requests:
 		var intent: int = _requests[id].intent
 		if intent >= 0:
@@ -381,7 +374,6 @@ func _on_event(m: Dictionary) -> void:
 			if data.has("room"):
 				out.runs = room_block(out.text)
 		"draining":
-			_reconnect_path = str(m.get("reconnect", ""))
 			out.kind = "event"
 			out.text = "The server is restarting by %s. Keep playing until then; this game ends with the restart." \
 				% Time.get_time_string_from_unix_time(int(m.get("deadline", 0)) / 1000 + _utc_offset_s()).left(5)

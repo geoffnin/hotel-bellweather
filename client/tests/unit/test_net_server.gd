@@ -203,12 +203,6 @@ func test_leave_asks_the_server_and_closes_the_report():
 	assert_true(got.any(func(m): return str(m.get("text", "")).begins_with("You left the game")))
 
 
-func test_a_drop_from_a_stopped_draining_server_falls_back():
-	net._reconnect_path = "/slot/a/ws"
-	net._on_closed("Can't reach it.")
-	assert_eq(net._reconnect_path, "", "the next try uses the usual address")
-
-
 func test_an_unwalked_way_to_a_known_room_shows_its_doorway():
 	var m := WalkedMap.new()
 	m.visit("a", "A")

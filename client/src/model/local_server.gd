@@ -7,9 +7,10 @@ extends Node
 ## standard input closes, which happens even if the client crashes.
 ##
 ## Where the server is: $BELLWEATHER_SERVER if set (for development), else
+## the one an update delivered for the build running now (ServerBundle), else
 ## server/bellweather-server next to the client's executable. Its worlds are
-## in worlds/ beside it, and the dialogue model, when bundled, in
-## models/potion-base-8M/.
+## in worlds/ beside it. The dialogue model, when there is one, is in
+## models/potion-base-8M/ beside it or beside the executable's server.
 
 signal started(url: String)
 signal failed(why: String)
@@ -39,17 +40,30 @@ static func find_binary() -> String:
 	var env := OS.get_environment("BELLWEATHER_SERVER")
 	if env != "":
 		return env if FileAccess.file_exists(env) else ""
-	var exe := "bellweather-server" + (".exe" if OS.get_name() == "Windows" else "")
-	var path := OS.get_executable_path().get_base_dir().path_join(DIR).path_join(exe)
+	var updater: Node = Engine.get_main_loop().root.get_node_or_null("Updater") if Engine.get_main_loop() is SceneTree else null
+	if updater != null and updater.enabled():
+		var updated := ServerBundle.binary_for(updater.dir, updater.build())
+		if updated != "":
+			return updated
+	var path := bundled_dir().path_join(ServerBundle.binary_name())
 	return path if FileAccess.file_exists(path) else ""
+
+
+## The server/ folder beside the client's executable.
+static func bundled_dir() -> String:
+	return OS.get_executable_path().get_base_dir().path_join(DIR)
 
 
 ## The arguments the server runs with, given its executable.
 static func arguments(binary: String) -> PackedStringArray:
 	var dir := binary.get_base_dir()
 	var args := PackedStringArray(["-worlds", dir.path_join("worlds"), "-addr", "127.0.0.1:0", "-exit-with-stdin"])
-	var model := dir.path_join(MODEL)
-	args.append_array(["-model", model if FileAccess.file_exists(model.path_join("model.safetensors")) else "none"])
+	var model := "none"
+	for d in [dir, bundled_dir()]:
+		if FileAccess.file_exists(d.path_join(MODEL).path_join("model.safetensors")):
+			model = d.path_join(MODEL)
+			break
+	args.append_array(["-model", model])
 	return args
 
 
