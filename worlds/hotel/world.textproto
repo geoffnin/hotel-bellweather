@@ -488,19 +488,19 @@ entities: {
   }
   description: {
     text: {
-      value: "The heavy vault door shuts out every voice from reception."
+      value: "The heavy vault door shuts out every voice from reception. Rows of deposit boxes line the walls. Box 12 hangs open."
+    }
+    additions: {
+      text: {
+        value: "A bank of deposit boxes stands open to the south."
+      }
+      conditions: {
+        entity: "vault"
+        state: "matinee"
+      }
     }
     summary: {
       value: "Steel, silence and deposit boxes."
-    }
-    details: {
-      names: "box"
-      names: "box 12"
-      names: "lining"
-      names: "symbols"
-      text: {
-        value: "A switchboard diagram! From left to right: moon, pine, trout, crown. A pencilled note says: Twins always book the two outside lines. See the suitcase upstairs for which twin got which pair. Under the lining, in smaller letters: KNOCK for the picture show."
-      }
     }
     details: {
       names: "deposit boxes"
@@ -530,6 +530,10 @@ entities: {
       }
       command: "knock"
       state: "matinee"
+      changes: {
+        entity: "box-12"
+        set: "matinee"
+      }
     }
   }
   plot: {
@@ -747,7 +751,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A brown card tag on a loop of string, torn from a trunk. In careful ink: ROOM 12. ARRIVED IN THE RAIN. Return to laundry for registration."
+      value: "A brown card tag on a loop of string, torn from a trunk. In careful ink: ROOM 12. ARRIVED IN THE RAIN. Below, in red: TO BE REGISTERED AT THE LAUNDRY."
     }
   }
   portable: {}
@@ -961,6 +965,9 @@ entities: {
         state: "registered"
       }
     }
+    summary: {
+      value: "Sheets turn on the line past the press."
+    }
     details: {
       names: "sheets"
       names: "line"
@@ -1060,6 +1067,9 @@ entities: {
         entity: "panel"
         state: "powered"
       }
+    }
+    summary: {
+      value: "The cage creaks on its chains."
     }
     details: {
       names: "buttons"
@@ -1219,6 +1229,9 @@ entities: {
         state: "registered"
       }
     }
+    summary: {
+      value: "Four ivory switches above the black water."
+    }
     details: {
       names: "water"
       names: "duckboard"
@@ -1228,6 +1241,7 @@ entities: {
     }
   }
   plot: {
+    x: -1
     y: -1
   }
 }
@@ -1544,6 +1558,9 @@ entities: {
         state: "answered"
       }
     }
+    summary: {
+      value: "The projector hums at the bedsheet."
+    }
     details: {
       names: "sheet"
       names: "bedsheet"
@@ -1606,5 +1623,45 @@ entities: {
       }
       state: "shown"
     }
+  }
+}
+entities: {
+  id: "box-12"
+  name: {
+    value: "box 12"
+  }
+  location: {
+    in: "vault"
+  }
+  description: {
+    text: {
+      value: "A switchboard diagram! From left to right: moon, pine, trout, crown. A pencilled note says: Twins always book the two outside lines. See the suitcase upstairs for which twin got which pair. Under the lining, in smaller letters: KNOCK for the picture show."
+    }
+  }
+  usable: {
+    actions: {
+      result: {
+        value: "Two knocks answer yours. A bank of deposit boxes swings south on a hidden hinge."
+      }
+      observation: {
+        value: "knocks on box 12. A passage opens south."
+      }
+      repeat: {
+        value: "A small voice whispers, “Shh! It’s started.”"
+      }
+      command: "knock"
+      state: "matinee"
+      changes: {
+        entity: "vault"
+        set: "matinee"
+      }
+    }
+  }
+  scenery: {}
+  aliases: {
+    words: "box"
+    words: "deposit box"
+    words: "lining"
+    words: "symbols"
   }
 }
