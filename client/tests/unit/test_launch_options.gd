@@ -53,3 +53,12 @@ func test_update_flags_are_not_unknown():
 func test_name_flag_is_marked_as_given():
 	assert_true(LaunchOptions.parse(["--name=Zoe"]).name_given)
 	assert_false(LaunchOptions.parse(["--server=fake"]).name_given)
+
+
+func test_local_means_the_bundled_server():
+	var o := LaunchOptions.parse(PackedStringArray(["--server=local"]))
+	assert_true(o.is_local())
+	assert_false(o.is_fake())
+	assert_eq(o.url, "")
+	assert_true(o.server_given)
+	assert_false(LaunchOptions.parse(PackedStringArray()).server_given)

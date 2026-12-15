@@ -6,6 +6,8 @@ extends SceneTree
 ##     --script res://tools/screenshot.gd -- OUT_DIR [scenario]
 ## The "live" scenario plays against a real server instead:
 ##   ... -- OUT_DIR live ws://127.0.0.1:3000/ws
+## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
+## plays the "worlds" scenario on it.
 
 var main: Control
 var settings: Node
@@ -38,6 +40,15 @@ func _initialize() -> void:
 	if scenario == "live":
 		main.use_source(NetServer.new(args[2] if args.size() > 2 else "ws://127.0.0.1:3000/ws", "Geoff"))
 		await live()
+		quit()
+		return
+	if scenario == "local":
+		main.local_server = LocalServer.new()
+		main.add_child(main.local_server)
+		main.local_server.start()
+		main.show_title(LaunchOptions.parse(["--server=local", "--name=Geoff"]))
+		await main.local_server.wait_url()
+		await worlds(true)
 		quit()
 		return
 	if scenario == "worlds":
@@ -184,13 +195,22 @@ func live() -> void:
 
 ## Against a server offering several worlds: Start Game asks which, then
 ## The King's Road's lobby opens onto the castle at the start.
-func worlds() -> void:
+## wait_for_worlds: wait for the server's world list rather than a fixed time.
+func worlds(wait_for_worlds := false) -> void:
 	settings.effects_enabled = true
 	settings.screen_shader = false
 	settings.changed.emit()
 	await wait(0.3)
 	await press(KEY_ENTER)
 	await wait(1.5)
+	var deadline := Time.get_ticks_msec() + 10000
+	while wait_for_worlds and main.title.worlds.is_empty() and Time.get_ticks_msec() < deadline:
+		await wait(0.1)
+	if wait_for_worlds and main.title.worlds.is_empty():
+		push_error("no world list from the server after 10 s; stopping")
+		quit(1)
+		await process_frame
+		return
 	await type_title("ls")
 	await press(KEY_ENTER)
 	await type_title("start kings")

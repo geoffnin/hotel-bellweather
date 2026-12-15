@@ -166,3 +166,9 @@ Confirmed by the owner before implementation:
 - **Approved (owner's ask, same day):** The spreadsheet (Data workspace) replaces the Layout workspace as the complete workflow.
 - **Approved (owner's ask, same day):** Entities have no kinds. Rules about which components combine belong to components; the editor's templates are starting sets of components with a default icon, as Godot offers node types.
 - **Approved (owner's ask, same day):** Every entity lives in one file, `world.textproto`; `include` is gone (reserved in the schema, and rejected with a clear error if an old world still uses it). buf's breaking check now allows deleting a field whose number and name are reserved.
+
+## 2026-12-15 — Player-hosted games with a Cloudflare relay
+
+- **Approved:** The game is for the owner and about three friends. Games run on players' own computers: the desktop client bundles the Go server and runs it on 127.0.0.1. This replaces the dev and play VMs, which are switched off once online hosting works. No transition plan is needed (no live games). See [player-hosted-multiplayer.md](player-hosted-multiplayer.md).
+- **Approved:** Friends reach a hosted game through a small Cloudflare Worker with one Durable Object per game, on the Workers Free plan. Chosen over Tailscale (each friend would install and sign up for a VPN), `cloudflared` Quick Tunnels (meant for testing), and a gateway on a VM (keeps the bill).
+- **Approved:** Over-the-air updates also deliver the server binary, so friends stay on matching versions; GitHub Releases stays the update host.
