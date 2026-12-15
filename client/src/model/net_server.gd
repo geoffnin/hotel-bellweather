@@ -148,16 +148,27 @@ func _on_closed(why: String) -> void:
 			_emit({"re": intent, "stream": "command", "kind": "error", "text": "The connection dropped before the reply; it may or may not have happened."})
 	_requests.clear()
 	# Say so once; later retries only show in the status bar.
-	if was:
+	if _fail_join(why):
+		pass  # The listener takes over; it frees this source.
+	elif was:
 		_system("Lost the connection to %s (%s). Reconnecting…" % [host(), why])
-	elif _joining:
-		_joining = false
-		join_failed.emit(why)
 	elif _retry_s <= 1.0:
 		_system("%s It keeps trying every few seconds." % why)
 	_set_status("%s · offline" % host().to_upper())
 	_retry_at = _now() + _retry_s
 	_retry_s = minf(_retry_s * 2.0, MAX_RETRY_S)
+
+
+## Ends a pending start-up join with join_failed, once. Returns false, so the
+## caller reports the problem itself, when nothing listens for it.
+func _fail_join(why: String) -> bool:
+	if not _joining:
+		return false
+	_joining = false
+	if join_failed.get_connections().is_empty():
+		return false
+	join_failed.emit(why)
+	return true
 
 
 func _exit_tree() -> void:
@@ -312,9 +323,8 @@ func _on_result(m: Dictionary) -> void:
 			_system("The server no longer knows you (%s). Logging in again." % msg)
 			_request("login", {"name": player_name})
 			return
-		if req.op == "join" and _joining:
-			_joining = false
-			join_failed.emit(msg)
+		# A refused login (the host's server is closing) fails the join too.
+		if req.op in ["join", "login"] and _fail_join(msg):
 			return
 		if intent >= 0:
 			_emit({"re": intent, "stream": "command", "kind": "error", "text": msg})

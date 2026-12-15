@@ -51,12 +51,12 @@ type Server struct {
 	manager   *admission.Manager
 	draining  atomic.Bool
 	cancel    context.CancelFunc
+	life      context.Context // Ends when Close starts.
 	wg        sync.WaitGroup
 	once      sync.Once
 	events    *telemetry.Writer
 	hostedMu  sync.Mutex
-	offline   bool // Close has taken every hosted game offline.
-	hosted    []*relay.Hosted
+	hosted    map[string]*relay.Hosted // By game code.
 }
 
 func Start(config Config) (*Server, error) {
@@ -109,23 +109,41 @@ func Start(config Config) (*Server, error) {
 	}
 	transport := websocket.New(manager)
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel, events: events}
+	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel, life: ctx, events: events, hosted: map[string]*relay.Hosted{}}
 	if config.Relay != "" {
 		client := &relay.Client{URL: config.Relay, Serve: func(ctx context.Context, conn *ws.Conn) {
 			transport.ServeConn(ctx, conn, true)
 		}}
-		manager.Share = func(ctx context.Context, _ string) (string, error) {
-			s.hostedMu.Lock()
-			defer s.hostedMu.Unlock()
-			if s.offline {
-				return "", fmt.Errorf("the server is closing")
-			}
+		manager.Share = func(ctx context.Context, game string) (string, error) {
+			// Registration gives up after a while, or when the server closes;
+			// the hosted game then lives on its own until Close or Unshare.
+			ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			defer cancel()
+			defer context.AfterFunc(s.life, cancel)()
 			h, err := client.Host(ctx)
 			if err != nil {
 				return "", err
 			}
-			s.hosted = append(s.hosted, h)
+			s.hostedMu.Lock()
+			defer s.hostedMu.Unlock()
+			if s.hosted == nil {
+				go h.Close() // The server closed meanwhile.
+				return "", fmt.Errorf("the server is closing")
+			}
+			if old := s.hosted[game]; old != nil {
+				go old.Close()
+			}
+			s.hosted[game] = h
 			return h.Code, nil
+		}
+		manager.Unshare = func(game string) {
+			s.hostedMu.Lock()
+			h := s.hosted[game]
+			delete(s.hosted, game)
+			s.hostedMu.Unlock()
+			if h != nil {
+				go h.Close()
+			}
 		}
 	}
 	mux := http.NewServeMux()
@@ -209,11 +227,12 @@ func (s *Server) Close() {
 	s.once.Do(func() {
 		s.cancel()
 		s.hostedMu.Lock()
-		for _, h := range s.hosted {
+		hosted := s.hosted
+		s.hosted = nil
+		s.hostedMu.Unlock()
+		for _, h := range hosted {
 			h.Close()
 		}
-		s.hosted, s.offline = nil, true
-		s.hostedMu.Unlock()
 		_ = s.http.Close()
 		s.transport.Close()
 		s.wg.Wait()

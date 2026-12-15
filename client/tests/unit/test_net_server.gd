@@ -282,3 +282,37 @@ func test_an_unreachable_game_to_join_fails_the_join():
 	n._on_closed("Can't reach it.")
 	n._on_closed("Can't reach it.")
 	assert_eq(why, ["Can't reach it."], "once, not on every retry")
+
+
+
+func test_a_drop_after_login_but_before_the_join_fails_it():
+	var n: Wire = autofree(Wire.new("wss://relay.example.com/v1/play/BELL7KQ9", "Geoff", "BELL7KQ9"))
+	var why := []
+	n.join_failed.connect(func(w): why.append(w))
+	n._on_open()
+	n.receive_text(JSON.stringify({"type": "result", "id": n.sent[0].id, "ok": true,
+		"data": {"name": "Geoff", "token": "ab".repeat(32), "game": null}}))
+	n._on_closed("Gone.")
+	assert_eq(why, ["Gone."])
+
+
+func test_a_refused_login_fails_the_join():
+	var n: Wire = autofree(Wire.new("wss://relay.example.com/v1/play/BELL7KQ9", "Geoff", "BELL7KQ9"))
+	var why := []
+	n.join_failed.connect(func(w): why.append(w))
+	n._on_open()
+	n.receive_text(JSON.stringify({"type": "result", "id": n.sent[0].id,
+		"error": {"code": "DRAINING", "message": "The server is restarting soon."}}))
+	assert_eq(why, ["The server is restarting soon."])
+
+
+func test_without_a_listener_a_refused_join_is_shown():
+	var n: Wire = autofree(Wire.new("wss://relay.example.com/v1/play/BELL7KQ9", "Geoff", "BELL7KQ9"))
+	var shown := []
+	n.message_received.connect(func(m): shown.append(m))
+	n._on_open()
+	n.receive_text(JSON.stringify({"type": "result", "id": n.sent[0].id, "ok": true,
+		"data": {"name": "Geoff", "token": "ab".repeat(32), "game": null}}))
+	n.receive_text(JSON.stringify({"type": "result", "id": n.sent[1].id,
+		"error": {"code": "NO_GAME", "message": "No game has that code."}}))
+	assert_true(shown.any(func(m): return m.get("kind") == "error" and m.get("text") == "No game has that code."))

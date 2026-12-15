@@ -135,7 +135,17 @@ func _ready() -> void:
 			if not o.name_given and Settings.player_name != "":
 				o.name = Settings.player_name
 			await _resolve_local(o)
-			use_source(source_from_flags(o))  # --join skips the title
+			var src := source_from_flags(o)  # --join skips the title
+			if src is NetServer:
+				src.join_failed.connect(func(why: String):
+					# Back to the terminal, which says why.
+					var code := o.join
+					o.join = ""
+					source.queue_free()
+					source = null
+					show_title(o)
+					title.print_line("join: couldn't join %s (%s)." % [code, why.trim_suffix(".")], TerminalScreen.ERR))
+			use_source(src)
 		else:
 			show_title(o)
 	# The update loaded at start (if any) got this far, so keep it.

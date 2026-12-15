@@ -190,6 +190,10 @@ func (h *Hosted) control(ctx context.Context, conn *ws.Conn) {
 	}
 }
 
+// defaultHTTP bounds each relay call, so a relay that never answers can't
+// hold up a share or a shutdown.
+var defaultHTTP = &http.Client{Timeout: 15 * time.Second}
+
 var errGone = errors.New("the relay no longer knows this game")
 
 func (h *Hosted) dial(ctx context.Context, path string) (*ws.Conn, error) {
@@ -222,5 +226,5 @@ func (c *Client) http() *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
 	}
-	return http.DefaultClient
+	return defaultHTTP
 }

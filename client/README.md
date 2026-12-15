@@ -79,6 +79,12 @@ name you used is remembered for next time.
 
 ### Playing with friends online
 
+Online play needs a relay, and it's off until one is deployed and its
+address is in `DEFAULT_RELAY` (`src/core/launch_options.gd`); until then,
+both players pass `--relay=URL` (a deployed relay, or
+`http://127.0.0.1:8787` from `wrangler dev` for a test on one computer).
+Without a relay, `share` says online play isn't set up.
+
 With the bundled server, a game runs on your own computer. To let friends
 in, type `share` in the game: you get an online code, and a friend types
 `join CODE` on their title screen. Their client reaches your game through

@@ -66,6 +66,9 @@ type Manager struct {
 	// returns the code friends join it with. Without it, share fails with
 	// NO_RELAY. Set it before serving.
 	Share func(ctx context.Context, game string) (online string, err error)
+	// Unshare, if set, is told when a shared game ends, so it can take it
+	// off the relay. Set it before serving.
+	Unshare func(game string)
 	// shared maps each online code to its game's code.
 	shared   map[string]string
 	draining bool
@@ -517,7 +520,8 @@ func (m *Manager) Tick(ctx context.Context) error {
 			m.mu.Lock()
 			delete(m.games, code)
 			delete(m.gameWorld, code)
-			delete(m.shared, m.onlineCode(code))
+			online := m.onlineCode(code)
+			delete(m.shared, online)
 			now := m.clock.Now().UnixMilli()
 			for _, a := range m.accounts {
 				if a.GameCode == code {
@@ -526,6 +530,9 @@ func (m *Manager) Tick(ctx context.Context) error {
 			}
 			m.mu.Unlock()
 			session.Stop()
+			if online != "" && m.Unshare != nil {
+				m.Unshare(code)
+			}
 		}
 	}
 	now := m.clock.Now().UnixMilli()

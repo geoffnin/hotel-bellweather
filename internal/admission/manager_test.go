@@ -376,3 +376,24 @@ func TestSharedGamesAndRemotePlayers(t *testing.T) {
 		t.Fatalf("local join by online code: %+v", v.Game)
 	}
 }
+
+func TestAnExpiredSharedGameIsUnshared(t *testing.T) {
+	m, c := setup(t)
+	host := &testPeer{id: "host"}
+	handle(t, m, host, protocol.Request{Op: "login", Name: "Host"})
+	code := handle(t, m, host, protocol.Request{Op: "create"}).Game.Code
+	m.Share = func(context.Context, string) (string, error) { return "BELL7KQ9", nil }
+	var unshared []string
+	m.Unshare = func(game string) { unshared = append(unshared, game) }
+	handle(t, m, host, protocol.Request{Op: "share"})
+	if err := m.Disconnect(host); err != nil {
+		t.Fatal(err)
+	}
+	c.ms.Add(game.RetentionMS + game.GraceMS)
+	if err := m.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(unshared) != 1 || unshared[0] != code {
+		t.Fatalf("unshared %v, want [%s]", unshared, code)
+	}
+}

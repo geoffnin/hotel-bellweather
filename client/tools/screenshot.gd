@@ -12,7 +12,8 @@ extends SceneTree
 ## with its own bundled server; run host first, then guest, in two processes:
 ##   ... -- OUT_DIR host http://127.0.0.1:8787
 ##   ... -- OUT_DIR guest http://127.0.0.1:8787
-## The host writes the online code to OUT_DIR/online-code.txt for the guest.
+## The host writes the online code to OUT_DIR/online-code.txt for the guest,
+## after deleting any left from an earlier run (start the host first).
 
 var main: Control
 var settings: Node
@@ -57,6 +58,9 @@ func _initialize() -> void:
 		quit()
 		return
 	if scenario in ["host", "guest"]:
+		if scenario == "host":
+			# Before anything waits, so a guest can't read a code from an earlier run.
+			DirAccess.remove_absolute(out_dir.path_join("online-code.txt"))
 		var o := LaunchOptions.parse(["--server=local", "--name=" + ("Geoff" if scenario == "host" else "Maya"), "--relay=" + args[2]])
 		main.local_server = LocalServer.new()
 		main.local_server.relay = o.relay
