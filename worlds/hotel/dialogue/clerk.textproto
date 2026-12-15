@@ -89,7 +89,7 @@ questions: {
     value: "(where is|how do i get to|can you point me to) the lounge"
   }
   reply: {
-    value: "The lounge is at the far end of the hallway. Please make yourself comfortable."
+    value: "The lounge is at the far end of the hallway (north, then north again). Please make yourself comfortable."
   }
   examples: {
     value: "where is the lounge"

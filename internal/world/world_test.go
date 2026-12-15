@@ -207,7 +207,7 @@ func TestEntityTableRules(t *testing.T) {
 		}, "duplicate entity atrium"},
 		{"unsupported combination", manifestFile, func(s string) string {
 			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  speech: {}", 1)
-		}, "entity coin has description and speech, which can't be combined yet"},
+		}, "entity coin has portable and speech, which can't be combined yet"},
 		{"missing requirement", manifestFile, func(s string) string {
 			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  intro: {}", 1)
 		}, "entity coin has intro, which needs world too"},

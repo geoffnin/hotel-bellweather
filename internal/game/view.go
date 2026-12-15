@@ -85,7 +85,8 @@ func (s *State) Arrival(id string, announce bool) []Delivery {
 	if announce {
 		out = append(out, s.Event(s.audience(room, e), "world", "joined", s.players[e].name+" takes a seat.", nil))
 	}
-	return append(out, s.Event([]string{id}, "world", "room", s.describe(room), nil))
+	s.see(e, room)
+	return append(out, s.Event([]string{id}, "command", "room", s.lookText(e, room), map[string]string{"room": room.id}))
 }
 
 func (s *State) audience(room, exclude entity) []string {

@@ -16,7 +16,7 @@ const MAX_RETRY_S := 10.0
 const KIND_STYLE := {
 	"dialogue": "npc", "travel": "scenery", "movement": "observe",
 	"examine": "result", "map": "result", "inventory": "result",
-	"moved": "result", "started": "result",
+	"moved": "result", "arrived": "result", "started": "result",
 }
 const DIRS := {"n": "north", "s": "south", "e": "east", "w": "west", "u": "up", "d": "down"}
 
@@ -290,10 +290,20 @@ func _on_event(m: Dictionary) -> void:
 	# is here or what's in the room, so fetch the view (once per frame).
 	if stream == "world" and not kind in ["speech", "dialogue", "draining"]:
 		_sync_queued = true
+	var data: Dictionary = m.data if m.get("data") is Dictionary else {}
 	match kind:
 		"room":
 			if stream == "world":
-				out = room_note(out.text)
+				var note := room_note(out.text, data.get("short", false))
+				note.merge(out, false)
+				note.erase("text")
+				out = note
+			else:
+				out.runs = room_block(out.text)
+		"moved", "arrived", "examine":
+			# The room you walked into, or looked around: its name as a title.
+			if data.has("room"):
+				out.runs = room_block(out.text)
 		"draining":
 			_reconnect_path = str(m.get("reconnect", ""))
 			out.kind = "event"
@@ -306,9 +316,20 @@ static func _utc_offset_s() -> int:
 	return int(Time.get_time_zone_from_system().get("bias", 0)) * 60
 
 
-## The world stream's short note for a room: its name, the first sentence of
-## its description, and anything added to it.
-static func room_note(text: String) -> Dictionary:
+## A room's text with its first line, the name, as a title.
+static func room_block(text: String) -> Array:
+	var nl := text.find("\n")
+	if nl < 0:
+		return [{"text": text, "style": "room.title"}]
+	return [{"text": text.substr(0, nl), "style": "room.title"}, {"text": text.substr(nl)}]
+
+
+## The world stream's short note for a room: its name and the first
+## sentence of its description. A short note from the server (its name and
+## who is there) is shown as it is.
+static func room_note(text: String, short := false) -> Dictionary:
+	if short:
+		return {"stream": "world", "kind": "room", "runs": room_block(text)}
 	var lines := text.split("\n")
 	var name := lines[0] if lines.size() > 0 else ""
 	var desc := lines[1] if lines.size() > 1 else ""

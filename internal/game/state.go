@@ -23,6 +23,20 @@ type State struct {
 	visited   map[entity][]entity
 	// sent is the JSON of the last map and room pane each player was sent.
 	sent map[entity]map[string]string
+	// seen is what each player last saw of each room, so a return visit
+	// can say what changed.
+	seen map[entity]map[entity]roomMemory
+
+	// The ride narrated while the party waits: the last line shown (-1 for
+	// none), when the next is due, and the state of the generator that
+	// picks lines and gaps, so a game replays the same way.
+	rideLast int
+	rideAt   int64
+	rng      uint64
+	// The paced arrival after start: the next line (-1 when none is under
+	// way) and when it is due.
+	arrivalNext int
+	arrivalAt   int64
 
 	Code       string
 	host       entity
@@ -45,10 +59,12 @@ func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
 		Definitions: d, Code: code, host: playerID(id), LastTime: now,
 		players: map[entity]player{}, locations: maps.Clone(d.spawn),
 		visited: map[entity][]entity{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{},
+		seen: map[entity]map[entity]roomMemory{}, arrivalNext: -1, rideLast: -1, rng: seed(code),
 	}
 	if err := s.Add(id, name); err != nil {
 		return nil, err
 	}
+	s.rideAt = now + s.rideGap()
 	return s, nil
 }
 
@@ -64,6 +80,10 @@ func (s *State) Clone() *State {
 	n.sent = maps.Clone(s.sent)
 	for e, panes := range n.sent {
 		n.sent[e] = maps.Clone(panes)
+	}
+	n.seen = maps.Clone(s.seen)
+	for e, rooms := range n.seen {
+		n.seen[e] = maps.Clone(rooms)
 	}
 	n.Flags = maps.Clone(s.Flags)
 	if s.EmptySince != nil {

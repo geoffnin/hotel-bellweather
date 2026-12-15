@@ -6,13 +6,15 @@ import (
 	"hotel-bellweather/internal/telemetry/telemetrypb"
 	"hotel-bellweather/tests/client"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
 
 func TestDialogueTurnsAreLogged(t *testing.T) {
 	dir := t.TempDir()
-	server, err := Start(Config{WorldDirectory: "../../worlds/hotel", Address: "127.0.0.1:0", DisableTicker: true, TelemetryDir: dir})
+	clock := &stepClock{now: time.Now()}
+	server, err := Start(Config{WorldDirectory: "../../worlds/hotel", Address: "127.0.0.1:0", DisableTicker: true, TelemetryDir: dir, Clock: clock})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,6 +28,8 @@ func TestDialogueTurnsAreLogged(t *testing.T) {
 		func() error { _, err := c.Login(ctx, "logger"); return err },
 		func() error { _, err := c.Create(ctx); return err },
 		func() error { _, err := c.Command(ctx, "start"); return err },
+		// The hotel paces its arrival; skip ahead to the foyer.
+		func() error { clock.add(time.Minute); return nil },
 		func() error { _, err := c.Command(ctx, "ask clerk Where did you leave the brass key?"); return err },
 		func() error { _, err := c.Command(ctx, "ask clerk do you sell pizza"); return err },
 	} {
@@ -57,4 +61,17 @@ func TestDialogueTurnsAreLogged(t *testing.T) {
 	if turns[1].GetSaid() != "do you sell pizza" || turns[1].GetOutcome() != telemetrypb.Outcome_OUTCOME_NOT_UNDERSTOOD {
 		t.Fatalf("second turn: %v", turns[1])
 	}
+}
+
+// stepClock is a clock the test moves forward by hand.
+type stepClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *stepClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
+func (c *stepClock) add(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
 }

@@ -32,6 +32,7 @@ func TestMapPaneShowsOnlyWhatThePlayerKnows(t *testing.T) {
 		t.Fatalf("in the car: %+v", p)
 	}
 	apply(t, s, "a", "start", 0)
+	s.Advance(60_000) // the hotel paces its arrival
 	p = s.MapPane("a")
 	want := map[string]string{"foyer": "visited", "hallway": "remembered", "vault": "remembered"}
 	if p.Map != "hotel" || p.Floor != "Hotel" || p.Here != "foyer" || !reflect.DeepEqual(nodeStates(p), want) {
@@ -66,6 +67,7 @@ func TestMapPaneDrawsFarAndOffMapExits(t *testing.T) {
 	w.Rooms["foyer"].Exits["out"] = world.Exit{To: "car"}
 	s := newGame(t, Compile(w), "a")
 	apply(t, s, "a", "start", 0)
+	s.Advance(60_000) // the hotel paces its arrival
 	p := s.MapPane("a")
 	if !reflect.DeepEqual(p.Nodes["foyer"].Links, []protocol.MapLink{{Kind: "named"}}) {
 		t.Fatalf("links %+v", p.Nodes["foyer"].Links)
@@ -99,12 +101,13 @@ func TestRoomPane(t *testing.T) {
 		t.Fatal(err)
 	}
 	apply(t, s, "a", "start", 0)
+	s.Advance(60_000) // the hotel paces its arrival
 	apply(t, s, "a", "north", 0)
 	apply(t, s, "a", "south", 0)
 	p := s.RoomPane("a")
 	raw, _ := json.Marshal(p)
 	want := `{"type":"room","name":"Foyer","exits":[{"dir":"east"},{"dir":"north","to":"Hallway"}],` +
-		`"people":[{"name":"Bo"},{"name":"The clerk"}],"things":[{"name":"reception bell","usable":true}],` +
+		`"people":[{"name":"Bo"},{"name":"The clerk"}],"things":[{"name":"reception bell","usable":true},{"name":"grandfather clock"}],` +
 		`"party":[{"name":"Alice","online":true,"self":true,"where":"Foyer"},{"name":"Bo","online":true,"where":"Foyer"}]}`
 	if string(raw) != want {
 		t.Fatalf("got  %s\nwant %s", raw, want)

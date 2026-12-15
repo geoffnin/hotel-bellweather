@@ -90,6 +90,7 @@ message Entity {
   Speech speech = 26;
   Clock clock = 27;
   Plot plot = 28;
+  Scenery scenery = 29;
 }
 
 // World marks the one entity that stands for the world itself. Its settings
@@ -168,9 +169,18 @@ message Description {
   repeated Addition additions = 2;
 }
 
-// Intro is the narration shown when play begins. World entity only.
+// Intro is the narration around the start of play. World entity only.
 message Intro {
+  // The arrival, shown when the host starts: the last of the journey.
   repeated Text lines = 1;
+  // Milliseconds between arrival lines; players reach the entry room after
+  // the last one. 0 shows them all at once.
+  int32 pace_ms = 2;
+  // The journey while players wait for the host: one line every `ride_ms`,
+  // in order, starting again after the last.
+  repeated Text ride = 3;
+  // Milliseconds between ride lines. 0 means the default, 20000.
+  int32 ride_ms = 4;
 }
 
 // Spawn says where players appear. World entity only.
@@ -180,6 +190,11 @@ message Spawn {
   // Room players enter when the host starts the adventure.
   string entry = 2 [(ref) = "room"];
 }
+
+// Scenery is part of its room: players can look at it, and use it if it is
+// usable, but it is left out of the room's list of things, because the
+// room's description already shows it.
+message Scenery {}
 
 // Portable things can be picked up and carried.
 message Portable {}
@@ -212,6 +227,11 @@ enum Verb {
   VERB_UNSPECIFIED = 0;
   VERB_OPEN = 1;
   VERB_USE = 2;
+  // `turn on` or `switch on`.
+  VERB_TURN_ON = 3;
+  // `turn off` or `switch off`.
+  VERB_TURN_OFF = 4;
+  VERB_TUNE = 5;
 }
 
 message Action {
@@ -225,6 +245,12 @@ message Action {
   Text repeat = 5;
   // Text sent to another room on the first use.
   Effect effect = 6;
+  // A flag the action clears, such as `radio-on` for turning it off.
+  string clears = 8 [(ref) = "flag"];
+  // A flag that must be set for the action to work. Without it the player
+  // sees `unready` instead, and nothing happens.
+  string needs = 9 [(ref) = "flag"];
+  Text unready = 10;
 }
 
 message Effect {

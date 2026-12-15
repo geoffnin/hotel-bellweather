@@ -620,11 +620,11 @@ func _doors(nodes: Dictionary) -> Dictionary:
 		if e.size() > 2 and e[2] == "named":
 			continue  # not a doorway
 		var how: Variant = "locked" if e.size() > 2 and e[2] == "locked" else true
+		# Both rooms show the doorway, also a room you haven't entered yet
+		# ("fade"): you know that way in. Its other ways stay closed until
+		# you go through.
 		out[e[0]][side] = how
-		# A way you know of but haven't followed ("fade") is open only on the
-		# side you came from; the far room stays closed until you go through.
-		if not (e.size() > 2 and e[2] == "fade"):
-			out[e[1]][back] = how
+		out[e[1]][back] = how
 	return out
 
 
