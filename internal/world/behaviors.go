@@ -144,7 +144,7 @@ func (w *World) checkConditions(states map[stateKey]bool, id string, list []Cond
 		if c.In != "" {
 			_, item := w.Items[c.Entity]
 			_, npc := w.NPCs[c.Entity]
-			if c.State != "" || (!item && !npc) || (w.Rooms[c.In].Name == "" && !(w.Containers[c.In] && w.portable(c.Entity))) {
+			if c.State != "" || (!item && !npc) || !w.validParent(c.Entity, c.In) {
 				return fmt.Errorf("entity %s: invalid location condition on %s", id, c.Entity)
 			}
 			continue
@@ -199,6 +199,11 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 
 func (w *World) portable(id string) bool { return w.Items[id].Takeable || w.NPCs[id].Takeable }
 
+func (w *World) validParent(id, parent string) bool {
+	_, room := w.Rooms[parent]
+	return room || (id != parent && w.Containers[parent] && w.portable(id))
+}
+
 func (w *World) validateAction(a Action) error {
 	if a.Result == "" || a.Observation == "" {
 		return fmt.Errorf("missing result or observation")
@@ -243,7 +248,7 @@ func (w *World) validateChange(c Change) error {
 	_, room := w.Rooms[c.Entity]
 	_, door := w.Doors[c.Entity]
 	if c.Set != "" || c.Clear != "" {
-		if !(item || npc || room || door) || !identifier.MatchString(c.Set+c.Clear) {
+		if (!item && !npc && !room && !door) || !identifier.MatchString(c.Set+c.Clear) {
 			return fmt.Errorf("invalid state target or name on %q", c.Entity)
 		}
 		return nil
@@ -254,7 +259,7 @@ func (w *World) validateChange(c Change) error {
 	if c.GiveToActor && !w.portable(c.Entity) {
 		return fmt.Errorf("cannot give nonportable entity %q", c.Entity)
 	}
-	if c.MoveTo != "" && w.Rooms[c.MoveTo].Name == "" && !(w.Containers[c.MoveTo] && w.portable(c.Entity) && c.MoveTo != c.Entity) {
+	if c.MoveTo != "" && !w.validParent(c.Entity, c.MoveTo) {
 		return fmt.Errorf("unknown destination %q", c.MoveTo)
 	}
 	return nil
