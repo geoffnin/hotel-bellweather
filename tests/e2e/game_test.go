@@ -458,6 +458,8 @@ func TestShippingHotelContent(t *testing.T) {
 	command(t, s, a[0], "open glove compartment")
 	command(t, s, a[0], "start")
 	command(t, s, b[0], "start")
+	// The hotel paces its arrival; let it play out.
+	s.Process.Advance(t, 20_000)
 	command(t, s, a[0], "talk clerk")
 	command(t, s, a[0], "ask clerk key")
 	command(t, s, a[0], "ask clerk brass key")

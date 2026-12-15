@@ -60,7 +60,7 @@ func hasCode(t *testing.T, err error, code string) {
 	}
 }
 func TestParser(t *testing.T) {
-	for _, tc := range []struct{ input, verb, arg string }{{"  SAY  Are You There?  ", "say", "Are You There?"}, {"N", "go", "north"}, {"x instrument case", "examine", "instrument case"}, {"", "", ""}} {
+	for _, tc := range []struct{ input, verb, arg string }{{"  SAY  Are You There?  ", "say", "Are You There?"}, {"N", "go", "north"}, {"x instrument case", "look", "instrument case"}, {"describe the clerk", "look", "the clerk"}, {"", "", ""}} {
 		verb, arg := Parse(tc.input)
 		if verb != tc.verb || arg != tc.arg {
 			t.Fatalf("%q: %q %q", tc.input, verb, arg)

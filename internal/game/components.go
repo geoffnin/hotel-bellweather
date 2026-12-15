@@ -24,7 +24,11 @@ type player struct {
 	name, seat string
 	connected  bool
 }
-type item struct{ name, description string }
+type item struct {
+	name, description string
+	// scenery is part of its room: it can be looked at but isn't listed.
+	scenery bool
+}
 
 // Keep the original NPC spawn room out of runtime dialogue queries.
 type dialogue interface {
@@ -32,7 +36,7 @@ type dialogue interface {
 	Respond(string, map[string]bool) world.Turn
 }
 type npc struct {
-	name string
+	name, description string
 	dialogue
 }
 
@@ -79,7 +83,7 @@ func Compile(w *world.World) *Definitions {
 	}
 	for _, id := range world.Keys(w.Items) {
 		e, def := itemID(id), w.Items[id]
-		d.items[e] = item{def.Name, def.Description}
+		d.items[e] = item{def.Name, def.Description, def.Scenery}
 		d.itemOrder = append(d.itemOrder, e)
 		if def.Takeable {
 			d.portable[e] = true
@@ -95,7 +99,7 @@ func Compile(w *world.World) *Definitions {
 		def := w.NPCs[id]
 		e := npcID(id)
 		d.npcOrder = append(d.npcOrder, e)
-		d.npcs[e] = npc{def.Name, def}
+		d.npcs[e] = npc{def.Name, def.Description, def}
 		if def.Room != "" {
 			d.spawn[e] = location{roomID(def.Room)}
 		}

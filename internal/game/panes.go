@@ -136,7 +136,7 @@ func (s *State) RoomPane(id string) *protocol.RoomPane {
 	for e := range s.at(here, s.npcOrder) {
 		pane.People = append(pane.People, protocol.RoomThing{Name: s.npcs[e].name})
 	}
-	for e := range s.at(here, s.itemOrder) {
+	for _, e := range s.loose(here) {
 		pane.Things = append(pane.Things, protocol.RoomThing{Name: s.items[e].name, Usable: len(s.actions[e]) > 0})
 	}
 	for _, e := range s.seatOrder {

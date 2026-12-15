@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"hotel-bellweather/internal/dialogue"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -77,6 +79,9 @@ type Action struct {
 	Flag        string
 	Repeat      string
 	Effect      *Effect
+	// Undo makes the action a switch: while Flag is set, a use clears it
+	// and shows Undo (and UndoObservation to others) instead of Repeat.
+	Undo, UndoObservation string
 }
 type Item struct {
 	Name string
@@ -84,14 +89,17 @@ type Item struct {
 	Room        string
 	Description string
 	Takeable    bool
-	Actions     map[string]Action
+	// Scenery is part of the room: it can be looked at but isn't listed.
+	Scenery bool
+	Actions map[string]Action
 }
 type NPC struct {
 	Name string
 	// Room is where the NPC starts; empty means offstage.
-	Room     string
-	Dialogue string
-	dialogue *npcDialogue
+	Room        string
+	Dialogue    string
+	Description string
+	dialogue    *npcDialogue
 }
 type Area struct {
 	// Zones maps each zone's id to its name.
@@ -111,7 +119,12 @@ type Manifest struct {
 	Entry        string
 	StartingRoom string
 	Arrival      []string
-	Clock        Clock
+	// ArrivalPaceMS is the time between arrival lines; 0 shows them at once.
+	ArrivalPaceMS int64
+	// Ride is narrated while players wait to start, one line every RideMS.
+	Ride   []string
+	RideMS int64
+	Clock  Clock
 }
 type World struct {
 	Manifest
@@ -343,14 +356,17 @@ func (w *World) validate(flags map[string]bool) error {
 			return fmt.Errorf("invalid item %s", id)
 		}
 		for verb, a := range item.Actions {
-			if (verb != "open" && verb != "use") || a.Result == "" || a.Observation == "" {
+			if !slices.Contains(slices.Collect(maps.Values(Verbs)), verb) || a.Result == "" || a.Observation == "" {
 				return fmt.Errorf("invalid action %s/%s", id, verb)
 			}
 			if a.Flag != "" {
-				if !identifier.MatchString(a.Flag) || a.Repeat == "" {
+				if !identifier.MatchString(a.Flag) || (a.Repeat == "" && a.Undo == "") {
 					return fmt.Errorf("flagged action needs a valid flag and repeat text")
 				}
 				flags[a.Flag] = true
+			}
+			if (a.Undo != "") != (a.UndoObservation != "") || (a.Undo != "" && (a.Flag == "" || a.Effect != nil)) {
+				return fmt.Errorf("action %s/%s: a switch needs a flag, undo and undo_observation, and no effect", id, verb)
 			}
 			if a.Effect != nil && (a.Flag == "" || w.Rooms[a.Effect.Room].Name == "" || a.Effect.Text == "") {
 				return fmt.Errorf("invalid effect on %s", id)
@@ -375,6 +391,7 @@ func (w *World) validate(flags map[string]bool) error {
 			}
 		}
 	}
+
 	for id, npc := range w.NPCs {
 		if !identifier.MatchString(id) || (npc.Room != "" && w.Rooms[npc.Room].Name == "") || strings.TrimSpace(npc.Name) == "" {
 			return fmt.Errorf("invalid npc %s", id)

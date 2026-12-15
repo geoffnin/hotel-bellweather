@@ -88,11 +88,12 @@ func test_locked_edges_mark_both_doorways():
 	assert_eq(d.b.w, "locked")
 
 
-func test_a_fading_link_opens_only_the_near_side():
-	map.data = {"here": "a", "nodes": {"a": {"at": [0, 0]}, "b": {"at": [1, 0]}}, "edges": [["a", "b", "fade"]]}
+func test_a_room_you_havent_entered_shows_the_way_you_know():
+	map.data = {"here": "a", "nodes": {"a": {"at": [0, 0]}, "b": {"at": [1, 0], "state": "remembered"}}, "edges": [["a", "b", "fade"]]}
 	var d: Dictionary = map._doors(map.data.nodes)
 	assert_true(d.a.has("e"))
-	assert_false(d.get("b", {}).has("w"))
+	assert_true(d.b.has("w"), "the doorway shows on both sides")
+	assert_eq(d.b.size(), 1, "its other ways stay closed")
 
 
 func test_a_named_way_is_not_a_doorway():
