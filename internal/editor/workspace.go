@@ -5,6 +5,7 @@
 package editor
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
@@ -403,20 +404,22 @@ func (w *Workspace) dialogues() []string {
 	return out
 }
 
-// firstLine reads the first line of a file, up to a few hundred bytes.
+// firstLine reads the first line of a file, through the newline or the end
+// of the file, within the loader's file size limit.
 func (w *Workspace) firstLine(path string) (string, error) {
 	f, err := w.root.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	buf := make([]byte, 256)
-	k, err := io.ReadFull(f, buf)
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+	line, err := bufio.NewReader(io.LimitReader(f, maxFile+1)).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
 		return "", err
 	}
-	first, _, _ := bytes.Cut(buf[:k], []byte("\n"))
-	return string(first), nil
+	if len(line) > maxFile {
+		return "", fmt.Errorf("%s exceeds %d bytes", path, maxFile)
+	}
+	return line, nil
 }
 
 // provenance marks text the person at the keyboard wrote.

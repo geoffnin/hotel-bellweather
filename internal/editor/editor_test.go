@@ -550,8 +550,12 @@ func TestDialogueHeaderMatchesLoader(t *testing.T) {
 	write("trailing.textproto", slices.Concat(first, []byte("  \t\n"), rest))
 	write("only.textproto", first) // no newline at all
 	write("other.textproto", slices.Concat(first, []byte("Extra\n"), rest))
+	// Long lines: leading blanks the loader trims, and text after a long run
+	// of blanks that makes the header wrong.
+	write("padded.textproto", slices.Concat([]byte(strings.Repeat(" ", 1000)), first, []byte("\n"), rest))
+	write("tail.textproto", slices.Concat(first, []byte(strings.Repeat(" ", 1000)+"x\n"), rest))
 	w := open(t, dir)
-	want := []string{"dialogue/clerk.textproto", "dialogue/crlf.textproto", "dialogue/only.textproto", "dialogue/trailing.textproto"}
+	want := []string{"dialogue/clerk.textproto", "dialogue/crlf.textproto", "dialogue/only.textproto", "dialogue/padded.textproto", "dialogue/trailing.textproto"}
 	if got := w.dialogues(); !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
