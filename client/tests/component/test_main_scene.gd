@@ -335,3 +335,69 @@ func test_tab_switches_to_the_transcript_and_leaving_closes_the_report():
 	assert_false(main.report.visible)
 	assert_true(main.root_box.visible)
 	assert_true(main.input.editable)
+
+
+func _key(code: Key) -> void:
+	var k := InputEventKey.new()
+	k.keycode = code
+	k.pressed = true
+	main.get_viewport().push_input(k)
+	await wait_process_frames(1)
+
+
+func _menu_text() -> String:
+	var lines := []
+	for row in main.menu.rows():
+		lines.append("".join(row.map(func(s): return s[0])))
+	return "\n".join(lines)
+
+
+func test_escape_opens_the_game_menu_over_the_game():
+	await _key(KEY_ESCAPE)
+	assert_true(main.menu.visible)
+	assert_true(main.root_box.visible, "the game stays drawn under the menu")
+	var text := _menu_text()
+	assert_string_contains(text, "GAME MENU")
+	assert_string_contains(text, "Leave game")
+	assert_string_contains(text, "when the game ends")
+	# Keys go to the menu, not the prompt.
+	await _key(KEY_S)
+	assert_eq(main.input.text, "")
+	assert_eq(main.menu.selected, 1)
+	await _key(KEY_ESCAPE)
+	assert_false(main.menu.visible)
+
+
+func test_menu_changes_settings_in_place():
+	var effects: bool = Settings.effects_enabled
+	var size: int = Settings.text_size
+	await _key(KEY_ESCAPE)
+	await _key(KEY_DOWN)
+	await _key(KEY_ENTER)
+	assert_eq(Settings.effects_enabled, not effects)
+	assert_string_contains(_menu_text(), "Text effects")
+	await _key(KEY_DOWN)
+	await _key(KEY_DOWN)
+	await _key(KEY_RIGHT)
+	assert_eq(Settings.text_size, size + 1)
+	await _key(KEY_LEFT)
+	assert_eq(Settings.text_size, size)
+	Settings.set_value("effects_enabled", effects)
+	await _key(KEY_ESCAPE)
+
+
+func test_leave_is_only_offered_once_the_game_is_over():
+	await _key(KEY_ESCAPE)
+	for i in 6:
+		await _key(KEY_DOWN)
+	assert_ne(main.menu.items[main.menu.selected].id, "leave", "skipped while disabled")
+	await _key(KEY_ESCAPE)
+	StreamRouter.receive({"type": "report", "won": true, "world": "Castle", "summary": "Done."})
+	await _key(KEY_ESCAPE)
+	assert_true(main.menu.visible)
+	assert_false(_menu_text().contains("when the game ends"))
+	main.menu.selected = 4
+	await _key(KEY_ENTER)
+	assert_false(main.menu.visible)
+	var echoes := StreamRouter.messages("command").filter(func(m): return m.get("kind") == "echo")
+	assert_string_contains(str(echoes[-1]), "leave", "the menu sends leave")
