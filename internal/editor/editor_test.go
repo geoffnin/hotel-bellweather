@@ -765,3 +765,27 @@ func TestPlacementSuggestsWithoutChanging(t *testing.T) {
 		t.Fatal("Placement changed the working copy")
 	}
 }
+
+func TestCreateFromTheMap(t *testing.T) {
+	w := open(t, hotel(t))
+	room, err := w.Create(NewEntity{Template: "room", ID: "attic", Name: "Attic", In: "hotel", Plot: &Cell{X: 0, Y: -3}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := room.GetPlot(); p == nil || p.GetY() != -3 {
+		t.Fatalf("plot %v", p)
+	}
+	exit, err := w.Create(NewEntity{Template: "exit", ID: "lounge-north", In: "lounge", Exit: &NewExit{To: "attic", Direction: "north", Back: "south"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x := exit.GetExit(); x.GetFrom() != "lounge" || x.GetTo() != "attic" || x.GetBack() != "south" {
+		t.Fatalf("exit %v", x)
+	}
+	if w.problem != "" {
+		t.Fatalf("a drawn room and exit should load: %s", w.problem)
+	}
+	if _, err := w.Create(NewEntity{Template: "item", ID: "rug", In: "attic", Plot: &Cell{}}); err == nil {
+		t.Fatal("placed an item on the map")
+	}
+}

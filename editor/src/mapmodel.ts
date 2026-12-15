@@ -123,3 +123,27 @@ export function moveCells(state: State, map: string, ids: string[], dx: number, 
   }
   return { cells };
 }
+
+const compass = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
+const opposite: Record<string, string> = {
+  north: "south", south: "north", east: "west", west: "east", northeast: "southwest", southwest: "northeast", northwest: "southeast", southeast: "northwest", up: "down", down: "up",
+};
+
+/** The compass direction from one cell toward another, to the nearest
+ * eighth of a turn, and the way back. */
+export function heading(a: Cell, b: Cell): { direction: string; back: string } {
+  const octant = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 4));
+  const direction = compass[(octant + 8) % 8];
+  return { direction, back: opposite[direction] };
+}
+
+/** The words a room's exits already use, both its own and the ways back
+ * into it. */
+export function wordsUsed(state: State, room: string): Set<string> {
+  const used = new Set<string>();
+  for (const l of links(state)) {
+    if (l.from === room && l.direction) used.add(l.direction);
+    if (l.to === room && l.back) used.add(l.back);
+  }
+  return used;
+}
