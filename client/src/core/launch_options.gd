@@ -8,9 +8,9 @@ extends RefCounted
 ##                   and localhost or 127.0.0.1 (with an optional port) uses
 ##                   plain ws://. "fake" (the default) is the built-in
 ##                   FakeServer, which needs no network.
-## --name=NAME       Fills in the title screen's name (default: the saved
+## --name=NAME       Fills in the terminal's login name (default: the saved
 ##                   name, else your computer user name).
-## --join=CODE       Skip the title and join this game once logged in.
+## --join=CODE       Skip the terminal and join this game once logged in.
 
 const FAKE := "fake"
 const FLAGS := ["--server", "--name", "--join"]

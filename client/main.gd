@@ -38,9 +38,11 @@ var source: MessageSource
 @onready var input: LineEdit = $InputCapture
 
 var prompt: PromptLine
-## Start or Join, and your name, before connecting.
-var title := TitleScreen.new()
+## The pretend terminal you log in on and start or join a game from.
+var title := TerminalScreen.new()
 var _options: LaunchOptions
+## The fake server picked on the terminal, started only once a world runs.
+var _pending: MessageSource
 var _blink := Timer.new()
 var _last_text := ""
 var _last_caret := -1
@@ -97,7 +99,10 @@ func _ready() -> void:
 	input.grab_focus()
 	title.name = "Title"
 	title.visible = false
-	title.chosen.connect(_on_title_chosen)
+	title.logged_in.connect(_on_logged_in)
+	title.run_world.connect(_on_run_world)
+	title.join_game.connect(_on_join_game)
+	title.logged_out.connect(_on_logged_out)
 	viewport.add_child(title)
 	if autostart:
 		var o := LaunchOptions.from_os()
@@ -109,7 +114,7 @@ func _ready() -> void:
 			show_title(o)
 	# The update loaded at start (if any) got this far, so keep it.
 	Updater.confirm()
-	print("Story Engine client ready")
+	print("%s client ready" % TerminalScreen.ENGINE_NAME)
 
 
 ## The source the launch flags ask for: a real server (--server=HOST) or
@@ -128,8 +133,9 @@ static func source_from_flags(o: LaunchOptions, create := false) -> MessageSourc
 	return src
 
 
-## Shows the title screen; its choice then picks the game. A name given
-## with --name wins over the one saved last time.
+## Shows the terminal; logging in there connects, and run or join there
+## picks the game. A name given with --name wins over the one saved last
+## time.
 func show_title(o: LaunchOptions) -> void:
 	if not is_node_ready():
 		await ready
@@ -138,19 +144,64 @@ func show_title(o: LaunchOptions) -> void:
 	title.open(o.name if o.name_given or Settings.player_name == "" else Settings.player_name)
 
 
-func _on_title_chosen(choice: String, player_name: String, code: String) -> void:
+## Logged in on the terminal: connect, so its ls can list the server's
+## worlds. The fake server waits until a world runs.
+func _on_logged_in(player_name: String) -> void:
 	Settings.set_value("player_name", player_name)
 	if use_saved_settings:
 		Settings.save_to_disk()
+	_options.name = player_name
+	_options.join = ""
+	var src := source_from_flags(_options)
+	if src is NetServer:
+		var h := (src as NetServer).host().get_slice(":", 0)
+		title.host = h if h.is_valid_ip_address() else h.get_slice(".", 0)
+		(src as NetServer).quiet_login = true
+		src.worlds_changed.connect(func(): title.set_worlds(src.worlds))
+		src.game_joined.connect(_leave_terminal)
+		use_source(src)
+	else:
+		title.host = "bells"
+		(src as FakeServer).in_car = true
+		_pending = src
+		title.set_worlds(src.worlds)
+
+
+func _on_run_world(world_id: String) -> void:
+	if _pending:
+		var src := _pending
+		_pending = null
+		_leave_terminal()
+		use_source(src)
+	elif source:
+		source.create_game_of(world_id)
+
+
+func _on_join_game(code: String) -> void:
+	if _pending:
+		title.print_line("join: the offline demo has no other games. Start the client with --server=HOST to join one.", TerminalScreen.ERR)
+		title.busy = false
+	elif source:
+		source.join_game(code)
+
+
+## logout on the terminal: drop the connection so the next login is fresh.
+func _on_logged_out() -> void:
+	if _pending:
+		_pending.free()
+		_pending = null
+	if source:
+		source.queue_free()
+		source = null
+
+
+## A game started or was joined: show it.
+func _leave_terminal() -> void:
+	if not title.visible:
+		return
 	title.visible = false
 	root_box.visible = true
-	_options.name = player_name
-	_options.join = code
 	input.clear()
-	use_source(source_from_flags(_options, choice == "start"))
-	if choice == "join" and _options.is_fake():
-		StreamRouter.local("command", "system",
-			"The fake server has no other games, so code %s wasn't used. Run with --server=HOST to join a real one." % code)
 	_refocus()
 
 
@@ -165,6 +216,9 @@ func use_source(src: MessageSource) -> void:
 	map_view.queue_redraw()
 	source = src
 	source.status_changed.connect(_update_status)
+	source.message_received.connect(func(m):
+		if title.visible:
+			title.show_message(m))
 	if source.get_parent() == null:
 		add_child(source)
 	StreamRouter.attach(source)
@@ -286,6 +340,9 @@ func _refocus() -> void:
 
 func _notification(what: int) -> void:
 	match what:
+		NOTIFICATION_PREDELETE:
+			if is_instance_valid(_pending):
+				_pending.free()
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
 			if prompt:
 				prompt.set_window_focused(false)
