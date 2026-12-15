@@ -162,7 +162,14 @@ func (s *State) Refresh() []Delivery {
 		if p := s.RoomPane(e.id); p != nil {
 			panes["room"] = p
 		}
-		for _, kind := range []string{"map", "room"} {
+		if s.ending != "" {
+			panes["report"] = map[string]any{
+				"type": "report", "world": s.manifest.Name, "won": s.Flags["game-won"],
+				"summary": s.ending, "elapsed_ms": s.ElapsedMS, "party_size": len(s.party),
+				"rooms": len(s.visited[e]), "carried": len(s.itemViews(e)),
+			}
+		}
+		for _, kind := range []string{"map", "room", "report"} {
 			pane, ok := panes[kind]
 			if !ok {
 				continue

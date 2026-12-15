@@ -65,7 +65,7 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 		end = min(end, *s.EmptySince+GraceMS)
 	}
 	previous := s.ElapsedMS
-	if s.started && !s.Paused {
+	if s.started && !s.Paused && s.ending == "" {
 		s.ElapsedMS += max(int64(0), end-s.LastTime)
 	}
 	s.LastTime = now
@@ -73,6 +73,9 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 	if s.EmptySince != nil && now >= *s.EmptySince+GraceMS && !s.Paused {
 		s.Paused = true
 		changed = true
+	}
+	if s.ending != "" {
+		return nil, changed
 	}
 	var out []Delivery
 	if lines := s.manifest.Waiting; !s.started && len(lines) > 0 && s.EmptySince == nil && now >= s.waitingAt {

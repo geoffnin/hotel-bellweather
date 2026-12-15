@@ -288,3 +288,16 @@ func test_keys_on_the_title_never_reach_the_prompt():
 	main.title.activate()
 	await wait_process_frames(2)
 	assert_eq(main.input.text, "")
+
+
+func test_final_report():
+	for won in [true, false]:
+		StreamRouter.receive({"type": "report", "won": won, "world": "Castle",
+			"summary": "The seal breaks.", "elapsed_ms": 65000, "rooms": 4})
+		assert_true(main.report.visible)
+		assert_false(main.input.editable)
+		var text: String = main.report.get_parsed_text()
+		assert_string_contains(text, "VICTORY" if won else "DEFEAT")
+		assert_string_contains(text, "The seal breaks.")
+		assert_string_contains(text, "01:05")
+		assert_string_contains(text, "Rooms on your map   4")

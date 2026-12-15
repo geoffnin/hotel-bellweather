@@ -165,3 +165,20 @@ The server loads a world at startup with `-world DIR`. `make server WORLD=path/t
 Version 1 (`bellweather.world.v1`: a `World` manifest plus `Area` files of rooms, items and NPCs) is kept only for the converter. `go run ./cmd/world-migrate -world path/to/world` rewrites a v1 world as v2 in place (`-n` prints the result instead). Each area file becomes a zone named after the file. Two exits that lead back to each other with the same `sound` become one exit entity. When only one side had a `requires` flag, the converter prints a note, because the flag then applies from both sides.
 
 See the [hotel world](../worlds/hotel/world.textproto) and [test world](../tests/worlds/observatory/world.textproto) for complete examples.
+
+### Ending a game
+
+Set an action's `flag` to `game-won` or `game-lost` to finish the whole
+party's game when the action succeeds. Use the usual conditions, required
+item and blocked text to control when it succeeds. Warn players before an
+irreversible choice. Worlds without these flags stay open-ended.
+
+Write the action's `observation` as the rest of a sentence following the
+actor's name. Everyone sees that sentence in the final report, even players
+in other rooms. The actor also sees the usual `result` in their transcript.
+See the pardon and warrant in `worlds/kings-road/world.textproto`.
+
+The desktop client shows the outcome, story title, elapsed play time, party
+size, rooms on your map and items you carry. Press Tab to review the
+transcript or return to the report. Reconnecting restores the report while
+the server retains the game.

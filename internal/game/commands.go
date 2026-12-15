@@ -46,6 +46,9 @@ func (c *command) observe(room entity, kind, text string) {
 // Apply dispatches systems on the candidate state. The session publishes
 // deliveries only after the entire operation succeeds.
 func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Delivery, error) {
+	if s.ending != "" {
+		return nil, protocol.Fail("FINISHED", "This game is over.")
+	}
 	actor := playerID(id)
 	if _, ok := s.players[actor]; !ok {
 		return nil, protocol.Fail("NOT_IN_GAME", "Join a game first.")

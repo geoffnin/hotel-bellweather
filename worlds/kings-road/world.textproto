@@ -274,7 +274,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A tall, cold room. The throne stands empty on its dais, a crown resting on the cushion as if its owner stepped out a moment ago."
+      value: "A tall, cold room. The throne stands empty on its dais, a crown resting on the cushion as if its owner stepped out a moment ago. Two proclamations await your seal. Use the pardon to free the prisoner or use the warrant to condemn him. Your choice ends the game for everyone."
     }
     summary: {
       value: "The throne stands empty."
@@ -570,4 +570,40 @@ entities: {
     back: "up"
     requires: "shaft-open"
   }
+}
+entities: {
+  id: "pardon"
+  name: { value: "pardon" }
+  location: { in: "throne-room" }
+  description: { text: { value: "A circle of warm wax awaits the royal signet." } }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      requires_item: "ring"
+      blocked: { value: "You need the king's signet ring to seal this order." }
+      result: { value: "The king returns to his throne." }
+      observation: { value: "seals the pardon. The guards free the king before the conspirators can take the throne." }
+      flag: "game-won"
+      repeat: { value: "The order is sealed." }
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "warrant"
+  name: { value: "warrant" }
+  location: { in: "throne-room" }
+  description: { text: { value: "A circle of warm wax awaits the royal signet." } }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      requires_item: "ring"
+      blocked: { value: "You need the king's signet ring to seal this order." }
+      result: { value: "The guards march the king away." }
+      observation: { value: "seals the warrant. The prisoner was the king. By dawn, the conspirators hold the crown." }
+      flag: "game-lost"
+      repeat: { value: "The order is sealed." }
+    }
+  }
+  scenery: {}
 }

@@ -41,6 +41,7 @@ type State struct {
 	Code       string
 	host       entity
 	started    bool
+	ending     string
 	Flags      map[string]bool
 	ElapsedMS  int64
 	states     map[property]bool
@@ -97,6 +98,9 @@ func (s *State) Clone() *State {
 // joinError says why nobody new can join: the game has started (and the
 // world doesn't let players join late), or it is full.
 func (s *State) joinError() error {
+	if s.ending != "" {
+		return protocol.Fail("FINISHED", "This game is over.")
+	}
 	if s.started && !s.manifest.AllowLateJoin {
 		return protocol.Fail("STARTED", "This game has already started. Only its players can rejoin.")
 	}
