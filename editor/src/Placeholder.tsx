@@ -12,7 +12,7 @@ export const planned: Record<string, Planned> = {
     icon: "map",
     title: "Map",
     summary: "Rooms drawn as boxes and exits as lines, per zone and floor. Drawing a line between two rooms creates an exit entity.",
-    points: ["Drag rooms to lay them out (positions saved as an editor-only component)", "Draw exits; edit direction and way back on the line", "Things shown inside their room; drag between rooms to move them"],
+    points: ["Drag rooms to lay them out (positions are each room's Plot component, which players' maps use too)", "Draw exits; edit direction and way back on the line", "Things shown inside their room; drag between rooms to move them"],
   },
   Logic: {
     icon: "graph",

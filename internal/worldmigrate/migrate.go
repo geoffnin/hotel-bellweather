@@ -502,3 +502,28 @@ func Marshal(m proto.Message) ([]byte, error) {
 	}
 	return data, nil
 }
+
+// Place gives every unplotted room in a v2 world a plot from its exits (see
+// world.Place) and returns the new world.textproto and the rooms it placed.
+// It returns no files when every room already has a plot.
+func Place(dir string) (files []File, placed []string, err error) {
+	data, err := os.ReadFile(filepath.Join(dir, root))
+	if err != nil {
+		return nil, nil, err
+	}
+	if !isV2Header(data) {
+		return nil, nil, fmt.Errorf("%s is not a v2 world; convert it first", dir)
+	}
+	c := &v2.Collection{}
+	if err := prototext.Unmarshal(data, c); err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", root, err)
+	}
+	if placed = world.Place(c); len(placed) == 0 {
+		return nil, nil, nil
+	}
+	out, err := Marshal(c)
+	if err != nil {
+		return nil, nil, err
+	}
+	return []File{{Path: root, Data: out}}, placed, nil
+}

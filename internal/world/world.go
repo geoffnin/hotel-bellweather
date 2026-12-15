@@ -40,11 +40,32 @@ type Addition struct {
 }
 type Room struct {
 	// Zone is the id of the zone entity the room belongs to.
-	Zone        string
+	Zone string
+	// Floor is the id of the floor entity the room is on, or empty in a
+	// zone without floors.
+	Floor       string
 	Name        string
 	Description string
 	Exits       map[string]Exit
 	Additions   []Addition
+	// Plot is where the room sits on its map; nil while it is unplaced.
+	Plot *Plot
+}
+
+// Plot is a room's cell on its map and what is drawn in it.
+type Plot struct {
+	X, Y      int
+	Icons     []string
+	IconColor string
+	Fill      string
+}
+
+// Floor is one map inside a zone.
+type Floor struct {
+	Zone  string
+	Name  string
+	Label string
+	Order int
 }
 type Effect struct {
 	Room string
@@ -73,9 +94,10 @@ type NPC struct {
 	dialogue *npcDialogue
 }
 type Area struct {
-	Rooms map[string]Room
-	Items map[string]Item
-	NPCs  map[string]NPC
+	Floors map[string]Floor
+	Rooms  map[string]Room
+	Items  map[string]Item
+	NPCs   map[string]NPC
 }
 type Clock struct {
 	Room string

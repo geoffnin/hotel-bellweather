@@ -46,6 +46,7 @@ entities: {
       value: "Rain beads on the glass. The glove compartment rattles beneath a silent radio. A corner of paper sticks out from the sun visor. The driver can start the journey when everyone is ready."
     }
   }
+  plot: {}
 }
 entities: {
   id: "glove-compartment"
@@ -159,6 +160,7 @@ entities: {
       value: "A faint chime carries through the walls."
     }
   }
+  plot: {}
 }
 entities: {
   id: "hallway"
@@ -180,6 +182,9 @@ entities: {
       }
     }
   }
+  plot: {
+    y: -1
+  }
 }
 entities: {
   id: "lounge"
@@ -194,6 +199,9 @@ entities: {
     text: {
       value: "Cold tea sits beside a fireplace. Rain taps the windows."
     }
+  }
+  plot: {
+    y: -2
   }
 }
 entities: {
@@ -210,6 +218,9 @@ entities: {
       value: "The heavy vault door shuts out every voice from reception."
     }
   }
+  plot: {
+    x: 1
+  }
 }
 entities: {
   id: "hidden-room"
@@ -224,6 +235,10 @@ entities: {
     text: {
       value: "A chair faces the wall. Someone has left the light on for you."
     }
+  }
+  plot: {
+    x: 1
+    y: -1
   }
 }
 entities: {

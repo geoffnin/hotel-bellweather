@@ -51,8 +51,16 @@ var templates = []template{
 		},
 	},
 	{
-		Name: "room", Label: "Room", Icon: "room", Match: []string{"room"}, Create: true,
+		Name: "floor", Label: "Floor", Icon: "floor", Match: []string{"floor"}, Create: true,
 		In: "zone", InLabel: "Zone",
+		Hint: "One map in a zone, such as a storey or a cellar. Rooms go on it.",
+		build: func(in string, _ []string) *worldpb.Entity {
+			return &worldpb.Entity{Floor: &worldpb.Floor{}, Location: &worldpb.Location{In: in}}
+		},
+	},
+	{
+		Name: "room", Label: "Room", Icon: "room", Match: []string{"room"}, Create: true,
+		In: "floor,zone", InLabel: "Zone or floor",
 		Hint: "A place players can be.",
 		build: func(in string, _ []string) *worldpb.Entity {
 			return &worldpb.Entity{

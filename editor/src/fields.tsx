@@ -128,7 +128,9 @@ function Scalar({ field, value, path, ctx, id, label: aria }: { field: Field; va
     );
   }
   if (field.type === "float" || field.type === "int")
-    return <Commit a={a} value={value === undefined ? "" : String(value)} type="number" onCommit={(v) => ctx.set(path, v === "" ? undefined : Number(v))} />;
+    // An unset int is 0 (a plot at 0, 0 has no x or y); an unset float
+    // usually means "use the default", so it stays blank.
+    return <Commit a={a} value={value === undefined ? (field.type === "int" ? "0" : "") : String(value)} type="number" onCommit={(v) => ctx.set(path, v === "" || (field.type === "int" && Number(v) === 0) ? undefined : Number(v))} />;
   if (refAccepts(field.ref).length) {
     const options = refOptions(state, field.ref);
     const v = (value as string) ?? "";

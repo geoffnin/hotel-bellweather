@@ -19,10 +19,12 @@ The engine still treats a few components very differently, so the loader checks 
 | `world` (exactly one per world) | `intro`, `spawn` | |
 | `intro`, `spawn` | `world` and each other | `world` |
 | `zone` | nothing else yet | |
+| `floor` | `location` (its zone) | `location` |
 | `exit` | nothing else yet | |
-| `room` | `location` (its zone), `description`, `clock` | `location` |
+| `room` | `location` (its zone or floor), `description`, `clock`, `plot` | `location` |
+| `plot` | `room`, `location`, `description`, `clock` | `room` |
 | `location`, `description`, `portable`, `usable` | each other | |
-| `clock` | `room`, `location`, `description`, `usable` (a clock stays in one room, so not `portable`) | `location` |
+| `clock` | `room`, `plot`, `location`, `description`, `usable` (a clock stays in one room, so not `portable`) | `location` |
 | `speech` | `location` | |
 
 The engine reads an entity with `world`, `zone`, `room` or `exit` as that, one with `speech` as a character, and any other as an item. An entity with no components is allowed: it loads and the engine ignores it until it has some. The rule list is `rules` in [internal/world/entities.go](../internal/world/entities.go); the loader rejects a combination outside it rather than ignoring part of it.
@@ -57,6 +59,8 @@ The host and each joining player appear in `spawn.start`. Both rooms can be the 
 ## Zones, rooms, exits, items and NPCs
 
 - A zone (`zone: {}`) groups rooms into a place, such as the hotel or the car. A room's `location` names its zone.
+- A floor (`floor: { label: "G" order: 0 }`) is one map inside a zone: a storey, a cellar, a mirror world. Its `location` names its zone, and it needs a `name` and a `label`, the short text on the player's floor list (unique within the zone; lower `order` is listed higher). Once a zone has a floor, each of its rooms must name a floor as its `location` instead of the zone. A zone without floors is a single map.
+- A room's `plot` (`plot: { x: 2 y: -1 }`) places it on its map's grid: `x` grows east and `y` grows south, and two rooms of one map can't share a cell. `icons` (names from the client's icon set, such as `bed`, or any symbol), `icon_color` and `fill` (`#rrggbb`) change how the room is drawn. A room without a plot is unplaced and still plays. The map is only a drawing: exits are the truth, an exit may join any two rooms whatever their plots, and nothing checks its direction against them. `go run ./cmd/world-migrate -place -world path/to/world` plots every unplaced room from its exits' compass directions (`-n` prints the result instead).
 - A room (`room: {}`) has a `name` and a `description`. The description's `additions` add text once a flag (`when`) is set.
 - An exit is its own entity. Its `exit` component names the room it leads `from`, the `direction` typed there, the room it leads `to`, and the `back` direction typed there to return. Leave `back` empty for a one-way exit. Set `sound` if voices carry through it. An optional `requires` flag hides the exit, from both sides, until the flag is set. One entity serves both sides, so a door has one state.
 - An item has a `name`, a `location` naming its starting room, and a `description`. In play its location changes: a carried item is in the player carrying it. An item or NPC with no `location` starts offstage, defined but nowhere, until something places it. Add `portable: {}` for items players can carry. `usable` gives `actions`: a `verb` (`VERB_OPEN` or `VERB_USE`), a private `result` and a room `observation`. To make an action happen once per game, give it a `flag` and `repeat` text. It can also send an `effect` (a `room` and `text`) on first use.

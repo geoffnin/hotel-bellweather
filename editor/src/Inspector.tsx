@@ -5,7 +5,7 @@ import { Icon } from "./icons";
 import { addable, blank, iconOf, label, edit, title, usages } from "./model";
 
 export const dots: Record<string, string> = {
-  world: "c-world", zone: "c-world", room: "b-room", exit: "b-exit", location: "b-loc", description: "b-desc", intro: "b-desc",
+  world: "c-world", zone: "c-world", floor: "c-world", room: "b-room", plot: "b-room", exit: "b-exit", location: "b-loc", description: "b-desc", intro: "b-desc",
   spawn: "b-loc", portable: "b-port", usable: "b-use", speech: "b-speech", clock: "b-clock",
 };
 
