@@ -714,8 +714,10 @@ func (x *Floor) GetOrder() int32 {
 	return 0
 }
 
-// Plot places a room on its map, one room per grid cell. A room without a
-// plot is unplaced: the editor lists it so the author can place it.
+// Plot places a room on its map, one room per grid cell. The map is only a
+// drawing for players and authors: exits are the truth, and an exit may join
+// any two rooms whatever their plots, with no check that its direction
+// matches. A room without a plot is unplaced and still plays.
 type Plot struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Grid column; east is larger.
