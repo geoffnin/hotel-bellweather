@@ -1,0 +1,494 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, ApiError, type Entity, type NewEntityRequest, type Schema, type State } from "./api";
+import { Batch } from "./Batch";
+import { drafts } from "./fields";
+import { describe, empty, push, touched, type History, type Step } from "./history";
+import { Icon } from "./icons";
+import { Inspector } from "./Inspector";
+import { label, matches, mentioned, parseQuery } from "./model";
+import { NewEntity } from "./NewEntity";
+import { Placeholder, planned } from "./Placeholder";
+import { Sheet } from "./Sheet";
+import { Left } from "./Tree";
+
+const workspaces: [string, string][] = [["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Playtest", "play"]];
+
+interface Toast {
+  text: string;
+  error?: boolean;
+  /** A delete whose Undo the toast offers. */
+  step?: Step;
+}
+
+export function App() {
+  const [schema, setSchema] = useState<Schema>();
+  const [state, setState] = useState<State>();
+  const [selected, setSelectedIds] = useState<string[]>([]);
+  // anchor is where a range starts; cursor is the row the keyboard is on.
+  const anchor = useRef("");
+  const cursor = useRef("");
+  // The list the selection was last made in: arrows step through its order.
+  const activeList = useRef<"table" | "tree">("table");
+  const treeOrder = useRef<string[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [panel, setPanel] = useState<"inspector" | "text">("inspector");
+  const [ws, setWs] = useState("Data");
+  const [history, setHistory] = useState<History>(empty);
+  const [toast, setToast] = useState<Toast>();
+  const [creating, setCreating] = useState(false);
+  // The entity whose name is being edited in the hierarchy, as after a
+  // create in Godot.
+  const [renaming, setRenaming] = useState("");
+
+
+  useEffect(() => {
+    if (!toast || toast.error) return;
+    const t = setTimeout(() => setToast(undefined), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Refs mirror the newest state and history so queued operations work on
+  // what the server last accepted, not on what a render captured.
+  const stateRef = useRef<State>(undefined);
+  const historyRef = useRef<History>(empty);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const [pending, setPending] = useState(0);
+
+  const commitState = useCallback((s: State) => {
+    stateRef.current = s;
+    setState(s);
+  }, []);
+  const commitHistory = useCallback((next: History) => {
+    historyRef.current = next;
+    setHistory(next);
+  }, []);
+  const record = useCallback(
+    (step: Step) => {
+      commitHistory(push(historyRef.current, step));
+      // A new step means a delete toast's Undo would no longer undo that delete.
+      setToast((t) => (t?.step && t.step !== step ? undefined : t));
+    },
+    [commitHistory],
+  );
+
+  useEffect(() => {
+    Promise.all([api.schema(), api.state()])
+      .then(([sc, st]) => {
+        setSchema(sc);
+        commitState(st);
+        const first = st.entities.find((e) => e.components.includes("room"))?.id ?? st.entities[0]?.id;
+        setSelectedIds(first ? [first] : []);
+      })
+      .catch((e) => setToast({ text: `Can't reach the editor server: ${e.message}`, error: true }));
+  }, [commitState]);
+
+  /** Queues an operation: they run one at a time, in order, so no edit is
+   * dropped or applied to a stale copy of an entity. */
+  const failures = useRef(0);
+  const enqueue = useCallback(
+    <T,>(op: () => Promise<T>): Promise<T | undefined> => {
+      setPending((n) => n + 1);
+      const p = queue.current.then(async () => {
+        try {
+          return await op();
+        } catch (e) {
+          failures.current++;
+          if (e instanceof ApiError && e.state) commitState(e.state);
+          setToast({ text: (e as Error).message, error: true });
+          return undefined;
+        } finally {
+          setPending((n) => n - 1);
+        }
+      });
+      queue.current = p;
+      return p;
+    },
+    [commitState],
+  );
+
+  /** Applies a history step forward or backward. Throws on failure. */
+  const applyStep = useCallback(
+    async (s: Step, fwd: boolean) => {
+      switch (s.type) {
+        case "update":
+          commitState(await api.restoreVersions(fwd ? s.after : s.before));
+          break;
+        case "create":
+          if (fwd) {
+            // Bring back the entity that was made, provenance and all,
+            // rather than building a new one from the template.
+            commitState(s.removed ? await api.restore(s.removed) : await api.create(s.req));
+          } else {
+            const res = await api.remove([s.id]);
+            s.removed = res.removed;
+            commitState(res.state);
+          }
+          break;
+        case "delete":
+          // Both directions are all or none, so a failure leaves the step
+          // where it was and the world as it was.
+          if (fwd) {
+            const res = await api.remove(s.removed.map((r) => r.entity.id));
+            s.removed = res.removed;
+            commitState(res.state);
+          } else {
+            // Put back in reverse order, so each index is right again.
+            commitState(await api.restore([...s.removed].reverse()));
+          }
+          break;
+      }
+      setSelectedIds((s.type === "create" || s.type === "delete") && fwd === (s.type === "delete") ? [] : touched(s));
+    },
+    [commitState],
+  );
+
+  /** Edits entities as one step: one row, or a batch across rows. */
+  const changeMany = useCallback(
+    (ids: string[], mutate: (e: Entity) => Entity) =>
+      enqueue(async () => {
+        const rows = stateRef.current?.entities ?? [];
+        const before: Entity[] = [];
+        const after: Entity[] = [];
+        for (const id of ids) {
+          const b = rows.find((e) => e.id === id)?.entity;
+          if (!b) continue;
+          const a = mutate(b);
+          if (JSON.stringify(a) === JSON.stringify(b)) continue;
+          before.push(b);
+          after.push(a);
+        }
+        if (!after.length) return;
+        const next = await api.update(after);
+        commitState(next);
+        // Record what the server kept, provenance stamps included, so undo
+        // and redo put back exact versions.
+        const kept = after.map((a) => next.entities.find((e) => e.id === a.id)?.entity ?? a);
+        record({ type: "update", before, after: kept });
+      }),
+    [enqueue, commitState, record],
+  );
+  const change = useCallback((id: string, mutate: (e: Entity) => Entity) => changeMany([id], mutate), [changeMany]);
+
+  const create = (req: NewEntityRequest) => {
+    setCreating(false);
+    enqueue(async () => {
+      commitState(await api.create(req));
+      record({ type: "create", id: req.id, req });
+      setSelectedIds([req.id]);
+      anchor.current = cursor.current = req.id;
+      if (req.template !== "exit") setRenaming(req.id);
+    });
+  };
+
+  const remove = useCallback(() => {
+    const ids = selected;
+    if (!ids.length) return;
+    enqueue(async () => {
+      const live = ids.filter((id) => stateRef.current?.entities.some((e) => e.id === id));
+      if (!live.length) return;
+      const res = await api.remove(live);
+      commitState(res.state);
+      const step: Step = { type: "delete", removed: res.removed };
+      record(step);
+      setToast({ text: `Deleted ${describe(step).replace(/^delete /, "")}.`, step });
+      setSelectedIds([]);
+    });
+  }, [enqueue, commitState, record, selected]);
+
+  /** Undoes the newest step; with only, only if that step is still newest. */
+  const undo = useCallback(
+    (only?: Step) =>
+      enqueue(async () => {
+        const s = historyRef.current.done.at(-1);
+        if (!s) return;
+        if (only && s !== only) {
+          setToast({ text: "Other changes came after that; use Undo in the toolbar to step back through them." });
+          return;
+        }
+        await applyStep(s, false);
+        const h = historyRef.current;
+        commitHistory({ done: h.done.slice(0, -1), undone: [...h.undone, s] });
+      }),
+    [enqueue, applyStep, commitHistory],
+  );
+
+  const redo = useCallback(
+    () =>
+      enqueue(async () => {
+        const s = historyRef.current.undone.at(-1);
+        if (!s) return;
+        await applyStep(s, true);
+        const h = historyRef.current;
+        commitHistory({ done: [...h.done, s], undone: h.undone.slice(0, -1) });
+      }),
+    [enqueue, applyStep, commitHistory],
+  );
+
+  const save = useCallback(() => {
+    // Leaving the focused field commits its draft first; the queue keeps
+    // that edit ahead of the save.
+    const mark = failures.current;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    enqueue(async () => {
+      // An edit queued ahead of the save failed (the draft included): don't
+      // save without it, and keep its error showing.
+      if (failures.current !== mark) return;
+      const dirty = stateRef.current?.dirty;
+      commitState(await api.save());
+      setToast({ text: dirty ? "Saved world.textproto." : "Nothing new to save." });
+    });
+  }, [enqueue, commitState]);
+
+  const revert = () =>
+    enqueue(async () => {
+      commitState(await api.revert());
+      commitHistory(empty);
+      setToast({ text: "Reloaded the world from disk. Unsaved edits were dropped." });
+    });
+
+  const dirty = !!state?.dirty;
+  const broken = useMemo(() => (state?.problem ? mentioned(state.problem, state) : []), [state]);
+  const visible = useMemo(() => {
+    if (!state) return [];
+    const q = parseQuery(query);
+    const byId = new Map(state.entities.map((r) => [r.id, r]));
+    return state.entities.filter((r) => matches(r, q, byId, broken));
+  }, [state, query, broken]);
+
+  const select = useCallback(
+    (id: string, how: "only" | "toggle" | "range" = "only", order?: string[]) => {
+      commitFocused();
+      activeList.current = order ? "tree" : "table";
+      if (how === "toggle") {
+        setSelectedIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+        anchor.current = id;
+      } else if (how === "range" && anchor.current) {
+        // A range runs in the order of the list clicked: table or tree.
+        const ids = order ?? visible.map((r) => r.id);
+        const a = ids.indexOf(anchor.current);
+        const b = ids.indexOf(id);
+        if (a < 0 || b < 0) setSelectedIds([id]);
+        else setSelectedIds(ids.slice(Math.min(a, b), Math.max(a, b) + 1));
+        cursor.current = id;
+      } else {
+        setSelectedIds([id]);
+        anchor.current = id;
+      }
+      if (how !== "range") cursor.current = id;
+    },
+    [visible],
+  );
+  const showOne = useCallback((id: string) => {
+    commitFocused();
+    // A link to an entity the query hides clears the query.
+    if (!visible.some((r) => r.id === id)) setQuery("");
+    setSelectedIds([id]);
+    anchor.current = cursor.current = id;
+    setPanel("inspector");
+  }, [visible]);
+
+  /** Moves the selection up or down the rows of the list in use. */
+  const step = useCallback(
+    (delta: number, extend: boolean) => {
+      commitFocused();
+      const inTree = activeList.current === "tree" && treeOrder.current !== null;
+      const ids = inTree ? treeOrder.current! : visible.map((r) => r.id);
+      if (!ids.length) return;
+      // Move from the keyboard cursor, not from whichever row was selected
+      // last, so Shift+Up after Shift+Down shrinks the range again.
+      const from = selected.includes(cursor.current) ? cursor.current : (selected.at(-1) ?? "");
+      const at = ids.indexOf(from);
+      const next = ids[Math.max(0, Math.min(ids.length - 1, at < 0 ? 0 : at + delta))];
+      cursor.current = next;
+      const a = ids.indexOf(anchor.current);
+      if (extend && a >= 0) {
+        const b = ids.indexOf(next);
+        setSelectedIds(ids.slice(Math.min(a, b), Math.max(a, b) + 1));
+      } else {
+        setSelectedIds([next]);
+        anchor.current = next;
+      }
+      document.querySelector(`${inTree ? ".trow" : "tr"}[data-id="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" });
+    },
+    [visible, selected],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // The new-entity dialog handles its own keys.
+      if (creating) return;
+      const typing = e.target instanceof HTMLElement && e.target.closest("input,textarea,select");
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        save();
+      } else if (typing) {
+        return;
+      } else if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (mod && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redo();
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        if (!e.repeat) remove();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        step(e.key === "ArrowDown" ? 1 : -1, e.shiftKey);
+      } else if (mod && e.key.toLowerCase() === "a" && ws === "Data") {
+        e.preventDefault();
+        setSelectedIds(visible.map((r) => r.id));
+      } else if (e.key.toLowerCase() === "n" && !mod) {
+        e.preventDefault();
+        setCreating(true);
+      } else if (e.key === "F2" && selected.length === 1) {
+        // Rename in the hierarchy, as in Godot.
+        e.preventDefault();
+        setRenaming(selected[0]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [save, undo, redo, remove, creating, step, visible, ws, selected]);
+
+  // Warn before leaving with unsaved edits, edits still on their way to the
+  // server, or typing not yet committed from a field.
+  const unsaved = useRef(false);
+  unsaved.current = dirty || pending > 0;
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (unsaved.current || drafts.size > 0) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+
+  const chosen = (state?.entities ?? []).filter((e) => selected.includes(e.id));
+  const worldRow = state?.entities.find((e) => e.components.includes("world"));
+  const worldName = (worldRow && label(worldRow)) || state?.world || "…";
+  const row = chosen.length === 1 ? chosen[0] : undefined;
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const e of state?.entities ?? []) c[e.template || "none"] = (c[e.template || "none"] ?? 0) + 1;
+    return c;
+  }, [state]);
+
+  return (
+    <div className="app">
+      <div className="top">
+        <div className="brand"><Icon name="hotel" />World editor <span className="sub">· {worldName}</span></div>
+        <nav className="ws">
+          {workspaces.map(([name, icon]) => (
+            <button key={name} className={name === ws ? "on" : ""} onClick={() => setWs(name)}>
+              <Icon name={icon} />
+              {name}
+              {name !== "Data" && <span className="soon">soon</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="grow" />
+        <button className="iconbtn" disabled={!history.done.length} onClick={() => undo()} title={history.done.length ? `Undo ${describe(history.done.at(-1)!)} (Ctrl+Z)` : "Nothing to undo"}><Icon name="undo" /></button>
+        <button className="iconbtn" disabled={!history.undone.length} onClick={redo} title={history.undone.length ? `Redo ${describe(history.undone.at(-1)!)} (Ctrl+Shift+Z)` : "Nothing to redo"}><Icon name="redo" /></button>
+        <button className="btn" onClick={revert} title="Drop unsaved edits and read the files again"><Icon name="reload" />Revert</button>
+        <button className="btn pri" disabled={!dirty || !!state?.problem} onClick={save} title={state?.problem ? "Fix the load error first" : dirty ? "Save (Ctrl+S)" : "No unsaved changes"}><Icon name="save" />Save</button>
+      </div>
+
+      {!state || !schema ? (
+        <div className="empty">Loading the world…</div>
+      ) : ws === "Data" ? (
+        <div className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>
+          <Left state={state} schema={schema} query={query} broken={broken} selected={selected} onQuery={setQuery} onSelect={select} onChangeMany={changeMany} onNew={() => setCreating(true)} renaming={renaming} onRename={setRenaming} orderRef={treeOrder} />
+          <Sheet state={state} schema={schema} rows={visible} query={query} selected={selected} broken={broken} onQuery={setQuery} onSelect={select} onChange={change} />
+          <div className="area insp">
+            <div className="ahead">
+              <div className="tabs" role="tablist">
+                <button role="tab" aria-selected={panel === "inspector"} className={panel === "inspector" ? "on" : ""} onClick={() => setPanel("inspector")}><Icon name="sliders" />Inspector</button>
+                <button role="tab" aria-selected={panel === "text"} className={panel === "text" ? "on" : ""} onClick={() => setPanel("text")}><Icon name="copy" />Textproto</button>
+              </div>
+              <span className="r">
+                <button className="btn sm" onClick={() => setCreating(true)} title="New entity (N)"><Icon name="plus" />New</button>
+                <button className="iconbtn" disabled={!chosen.length} title="Delete selected (Del)" onClick={remove}><Icon name="trash" /></button>
+              </span>
+            </div>
+            <div className="abody">
+              {panel === "text" ? (
+                <TextView ids={chosen.map((c) => c.id)} revision={state.revision} />
+              ) : row ? (
+                <Inspector key={row.id} row={row} state={state} schema={schema} onChange={change} onSelect={showOne} />
+              ) : chosen.length > 1 ? (
+                <Batch rows={chosen} state={state} schema={schema} onChange={changeMany} onSelect={showOne} />
+              ) : (
+                <div className="empty">Select a row. Shift or Ctrl click selects several to edit at once.</div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="main"><Placeholder view={planned[ws]} /></div>
+      )}
+
+      <div className="status">
+        {state?.problem ? (
+          <span className="bad" title={state.problem}>
+            <Icon name="warn" />
+            Doesn't load:&nbsp;
+            {renderProblem(state.problem, broken, showOne)}
+          </span>
+        ) : (
+          <span className="ok"><Icon name="check" />World loads</span>
+        )}
+        <span className="grow" />
+        {pending > 0 && <span className="dirty">Working…</span>}
+        {chosen.length > 1 && <span>{chosen.length} selected</span>}
+        {state && <span>{state.entities.length} entities · {counts.room ?? 0} rooms · {counts.exit ?? 0} exits · {counts.item ?? 0} items · {counts.npc ?? 0} character{counts.npc === 1 ? "" : "s"}</span>}
+        <span className={dirty ? "dirty" : ""}>{dirty ? "Unsaved changes" : "All saved"}</span>
+      </div>
+
+      {creating && state && schema && <NewEntity state={state} schema={schema} selected={row} onCreate={create} onClose={() => setCreating(false)} />}
+      {toast && (
+        <div className={`toast ${toast.error ? "err" : ""}`} role="status">
+          <span>{toast.text}</span>
+          {toast.step && <button onClick={() => { const step = toast.step; setToast(undefined); undo(step); }}>Undo</button>}
+          <button className="iconbtn" onClick={() => setToast(undefined)} title="Dismiss"><Icon name="x" /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function renderProblem(problem: string, ids: string[], select: (id: string) => void) {
+  if (!ids.length) return problem;
+  const parts = problem.split(new RegExp(`(?<![a-z0-9_-])(${ids.map((i) => i.replace(/[-]/g, "\\-")).join("|")})(?![a-z0-9_.-])`));
+  return parts.map((p, i) => (ids.includes(p) ? <button key={i} onClick={() => select(p)}>{p}</button> : <span key={i}>{p}</span>));
+}
+
+function TextView({ ids, revision }: { ids: string[]; revision: number }) {
+  const [text, setText] = useState("");
+  const key = ids.join(" ");
+  useEffect(() => {
+    if (!key) {
+      setText("");
+      return;
+    }
+    let live = true;
+    api.text(key.split(" ")).then((t) => live && setText(t), () => live && setText(""));
+    return () => {
+      live = false;
+    };
+  }, [key, revision]);
+  if (!key) return <div className="empty">Select rows to see them in text format.</div>;
+  return (
+    <>
+      <div className="muted" style={{ marginBottom: 8 }}>How Save will write these rows to world.textproto, unsaved edits included. Read-only.</div>
+      <pre className="text">{text}</pre>
+    </>
+  );
+}
+
+/** Commits the focused field's typing before the inspector it belongs to
+ * goes away: its draft commits on blur. */
+function commitFocused() {
+  const el = document.activeElement;
+  if (el instanceof HTMLElement && el.closest("input,textarea,select")) el.blur();
+}

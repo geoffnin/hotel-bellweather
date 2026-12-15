@@ -16,6 +16,7 @@ package worldpbv2
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	descriptorpb "google.golang.org/protobuf/types/descriptorpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -322,14 +323,11 @@ func (x *Text) GetProvenance() *Provenance {
 	return nil
 }
 
-// Collection is one file of entities. Files are only storage: an entity
-// means the same thing whichever file holds it. world.textproto is the root
-// collection; it alone may include other files.
+// Collection is the world's table of entities. A world keeps every entity
+// in one file, world.textproto.
 type Collection struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Other collection files to load, relative to the world directory.
-	Include       []string  `protobuf:"bytes,1,rep,name=include,proto3" json:"include,omitempty"`
-	Entities      []*Entity `protobuf:"bytes,2,rep,name=entities,proto3" json:"entities,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entities      []*Entity              `protobuf:"bytes,2,rep,name=entities,proto3" json:"entities,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -364,13 +362,6 @@ func (*Collection) Descriptor() ([]byte, []int) {
 	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *Collection) GetInclude() []string {
-	if x != nil {
-		return x.Include
-	}
-	return nil
-}
-
 func (x *Collection) GetEntities() []*Entity {
 	if x != nil {
 		return x.Entities
@@ -378,23 +369,24 @@ func (x *Collection) GetEntities() []*Entity {
 	return nil
 }
 
-// Entity is one row of the world table. A component is present when its
-// field is set. The loader rejects a component that the entity's kind does
-// not support yet, rather than ignoring it.
+// Entity is one row of the world table: an id, a name and components. An
+// entity has no type; what it is follows from its components, and the
+// editor's templates are only starting sets of components. A component is
+// present when its field is set. The loader rejects a combination of
+// components the engine does not support yet, rather than ignoring part of
+// it.
 type Entity struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Lowercase identifier, unique across the whole world, such as `bell`.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// What players and authors call it. Optional on exits.
 	Name *Text `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	// Kinds. An entity has at most one of world, zone, room and exit. An
-	// entity with none of these is a thing: an item, or an NPC when it has
-	// speech.
-	World *World `protobuf:"bytes,10,opt,name=world,proto3" json:"world,omitempty"`
-	Zone  *Zone  `protobuf:"bytes,11,opt,name=zone,proto3" json:"zone,omitempty"`
-	Room  *Room  `protobuf:"bytes,12,opt,name=room,proto3" json:"room,omitempty"`
-	Exit  *Exit  `protobuf:"bytes,13,opt,name=exit,proto3" json:"exit,omitempty"`
-	// Components.
+	// The engine treats an entity with one of these four very differently,
+	// so an entity has at most one of them.
+	World         *World       `protobuf:"bytes,10,opt,name=world,proto3" json:"world,omitempty"`
+	Zone          *Zone        `protobuf:"bytes,11,opt,name=zone,proto3" json:"zone,omitempty"`
+	Room          *Room        `protobuf:"bytes,12,opt,name=room,proto3" json:"room,omitempty"`
+	Exit          *Exit        `protobuf:"bytes,13,opt,name=exit,proto3" json:"exit,omitempty"`
 	Location      *Location    `protobuf:"bytes,20,opt,name=location,proto3" json:"location,omitempty"`
 	Description   *Description `protobuf:"bytes,21,opt,name=description,proto3" json:"description,omitempty"`
 	Intro         *Intro       `protobuf:"bytes,22,opt,name=intro,proto3" json:"intro,omitempty"`
@@ -1749,11 +1741,28 @@ func (x *DialogueCase) GetSet() CaseSet {
 	return CaseSet_CASE_SET_UNSPECIFIED
 }
 
+var file_bellweather_world_v2_world_proto_extTypes = []protoimpl.ExtensionInfo{
+	{
+		ExtendedType:  (*descriptorpb.FieldOptions)(nil),
+		ExtensionType: (*string)(nil),
+		Field:         50001,
+		Name:          "bellweather.world.v2.ref",
+		Tag:           "bytes,50001,opt,name=ref",
+		Filename:      "bellweather/world/v2/world.proto",
+	},
+}
+
+// Extension fields to descriptorpb.FieldOptions.
+var (
+	// optional string ref = 50001;
+	E_Ref = &file_bellweather_world_v2_world_proto_extTypes[0]
+)
+
 var File_bellweather_world_v2_world_proto protoreflect.FileDescriptor
 
 const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\n" +
-	" bellweather/world/v2/world.proto\x12\x14bellweather.world.v2\"\xbc\x01\n" +
+	" bellweather/world/v2/world.proto\x12\x14bellweather.world.v2\x1a google/protobuf/descriptor.proto\"\xbc\x01\n" +
 	"\n" +
 	"Provenance\x124\n" +
 	"\x06origin\x18\x01 \x01(\x0e2\x1c.bellweather.world.v2.OriginR\x06origin\x12\x16\n" +
@@ -1766,11 +1775,10 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x05value\x18\x01 \x01(\tR\x05value\x12@\n" +
 	"\n" +
 	"provenance\x18\x02 \x01(\v2 .bellweather.world.v2.ProvenanceR\n" +
-	"provenance\"`\n" +
+	"provenance\"U\n" +
 	"\n" +
-	"Collection\x12\x18\n" +
-	"\ainclude\x18\x01 \x03(\tR\ainclude\x128\n" +
-	"\bentities\x18\x02 \x03(\v2\x1c.bellweather.world.v2.EntityR\bentities\"\xcd\x05\n" +
+	"Collection\x128\n" +
+	"\bentities\x18\x02 \x03(\v2\x1c.bellweather.world.v2.EntityR\bentitiesJ\x04\b\x01\x10\x02R\ainclude\"\xcd\x05\n" +
 	"\x06Entity\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12.\n" +
 	"\x04name\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04name\x121\n" +
@@ -1789,45 +1797,45 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x05clock\x18\x1b \x01(\v2\x1b.bellweather.world.v2.ClockR\x05clock\"\a\n" +
 	"\x05World\"\x06\n" +
 	"\x04Zone\"\x06\n" +
-	"\x04Room\"\x8e\x01\n" +
-	"\x04Exit\x12\x12\n" +
-	"\x04from\x18\x01 \x01(\tR\x04from\x12\x1c\n" +
-	"\tdirection\x18\x02 \x01(\tR\tdirection\x12\x0e\n" +
-	"\x02to\x18\x03 \x01(\tR\x02to\x12\x12\n" +
+	"\x04Room\"\xac\x01\n" +
+	"\x04Exit\x12\x1c\n" +
+	"\x04from\x18\x01 \x01(\tB\b\x8a\xb5\x18\x04roomR\x04from\x12\x1c\n" +
+	"\tdirection\x18\x02 \x01(\tR\tdirection\x12\x18\n" +
+	"\x02to\x18\x03 \x01(\tB\b\x8a\xb5\x18\x04roomR\x02to\x12\x12\n" +
 	"\x04back\x18\x04 \x01(\tR\x04back\x12\x14\n" +
-	"\x05sound\x18\x05 \x01(\bR\x05sound\x12\x1a\n" +
-	"\brequires\x18\x06 \x01(\tR\brequires\"\x1a\n" +
-	"\bLocation\x12\x0e\n" +
-	"\x02in\x18\x01 \x01(\tR\x02in\"{\n" +
+	"\x05sound\x18\x05 \x01(\bR\x05sound\x12$\n" +
+	"\brequires\x18\x06 \x01(\tB\b\x8a\xb5\x18\x04flagR\brequires\")\n" +
+	"\bLocation\x12\x1d\n" +
+	"\x02in\x18\x01 \x01(\tB\r\x8a\xb5\x18\tzone,roomR\x02in\"{\n" +
 	"\vDescription\x12.\n" +
 	"\x04text\x18\x01 \x01(\v2\x1a.bellweather.world.v2.TextR\x04text\x12<\n" +
 	"\tadditions\x18\x02 \x03(\v2\x1e.bellweather.world.v2.AdditionR\tadditions\"9\n" +
 	"\x05Intro\x120\n" +
-	"\x05lines\x18\x01 \x03(\v2\x1a.bellweather.world.v2.TextR\x05lines\"3\n" +
-	"\x05Spawn\x12\x14\n" +
-	"\x05start\x18\x01 \x01(\tR\x05start\x12\x14\n" +
-	"\x05entry\x18\x02 \x01(\tR\x05entry\"\n" +
+	"\x05lines\x18\x01 \x03(\v2\x1a.bellweather.world.v2.TextR\x05lines\"G\n" +
+	"\x05Spawn\x12\x1e\n" +
+	"\x05start\x18\x01 \x01(\tB\b\x8a\xb5\x18\x04roomR\x05start\x12\x1e\n" +
+	"\x05entry\x18\x02 \x01(\tB\b\x8a\xb5\x18\x04roomR\x05entry\"\n" +
 	"\n" +
 	"\bPortable\"@\n" +
 	"\x06Usable\x126\n" +
-	"\aactions\x18\x01 \x03(\v2\x1c.bellweather.world.v2.ActionR\aactions\"$\n" +
-	"\x06Speech\x12\x1a\n" +
-	"\bdialogue\x18\x01 \x01(\tR\bdialogue\"e\n" +
+	"\aactions\x18\x01 \x03(\v2\x1c.bellweather.world.v2.ActionR\aactions\"2\n" +
+	"\x06Speech\x12(\n" +
+	"\bdialogue\x18\x01 \x01(\tB\f\x8a\xb5\x18\bdialogueR\bdialogue\"e\n" +
 	"\x05Clock\x12.\n" +
 	"\x04near\x18\x01 \x01(\v2\x1a.bellweather.world.v2.TextR\x04near\x12,\n" +
-	"\x03far\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x03far\"N\n" +
-	"\bAddition\x12\x12\n" +
-	"\x04when\x18\x01 \x01(\tR\x04when\x12.\n" +
-	"\x04text\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04text\"\xa8\x02\n" +
+	"\x03far\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x03far\"X\n" +
+	"\bAddition\x12\x1c\n" +
+	"\x04when\x18\x01 \x01(\tB\b\x8a\xb5\x18\x04flagR\x04when\x12.\n" +
+	"\x04text\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04text\"\xb2\x02\n" +
 	"\x06Action\x12.\n" +
 	"\x04verb\x18\x01 \x01(\x0e2\x1a.bellweather.world.v2.VerbR\x04verb\x122\n" +
 	"\x06result\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x06result\x12<\n" +
-	"\vobservation\x18\x03 \x01(\v2\x1a.bellweather.world.v2.TextR\vobservation\x12\x12\n" +
-	"\x04flag\x18\x04 \x01(\tR\x04flag\x122\n" +
+	"\vobservation\x18\x03 \x01(\v2\x1a.bellweather.world.v2.TextR\vobservation\x12\x1c\n" +
+	"\x04flag\x18\x04 \x01(\tB\b\x8a\xb5\x18\x04flagR\x04flag\x122\n" +
 	"\x06repeat\x18\x05 \x01(\v2\x1a.bellweather.world.v2.TextR\x06repeat\x124\n" +
-	"\x06effect\x18\x06 \x01(\v2\x1c.bellweather.world.v2.EffectR\x06effect\"L\n" +
-	"\x06Effect\x12\x12\n" +
-	"\x04room\x18\x01 \x01(\tR\x04room\x12.\n" +
+	"\x06effect\x18\x06 \x01(\v2\x1c.bellweather.world.v2.EffectR\x06effect\"V\n" +
+	"\x06Effect\x12\x1c\n" +
+	"\x04room\x18\x01 \x01(\tB\b\x8a\xb5\x18\x04roomR\x04room\x12.\n" +
 	"\x04text\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04text\"\x83\x03\n" +
 	"\bDialogue\x126\n" +
 	"\bgreeting\x18\x01 \x01(\v2\x1a.bellweather.world.v2.TextR\bgreeting\x126\n" +
@@ -1871,7 +1879,8 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\aCaseSet\x12\x18\n" +
 	"\x14CASE_SET_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13CASE_SET_REGRESSION\x10\x01\x12\x14\n" +
-	"\x10CASE_SET_HELDOUT\x10\x02B,Z*hotel-bellweather/internal/world/worldpbv2b\x06proto3"
+	"\x10CASE_SET_HELDOUT\x10\x02:1\n" +
+	"\x03ref\x12\x1d.google.protobuf.FieldOptions\x18ц\x03 \x01(\tR\x03refB,Z*hotel-bellweather/internal/world/worldpbv2b\x06proto3"
 
 var (
 	file_bellweather_world_v2_world_proto_rawDescOnce sync.Once
@@ -1888,34 +1897,35 @@ func file_bellweather_world_v2_world_proto_rawDescGZIP() []byte {
 var file_bellweather_world_v2_world_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_bellweather_world_v2_world_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_bellweather_world_v2_world_proto_goTypes = []any{
-	(Origin)(0),           // 0: bellweather.world.v2.Origin
-	(Verb)(0),             // 1: bellweather.world.v2.Verb
-	(CaseSet)(0),          // 2: bellweather.world.v2.CaseSet
-	(*Provenance)(nil),    // 3: bellweather.world.v2.Provenance
-	(*Text)(nil),          // 4: bellweather.world.v2.Text
-	(*Collection)(nil),    // 5: bellweather.world.v2.Collection
-	(*Entity)(nil),        // 6: bellweather.world.v2.Entity
-	(*World)(nil),         // 7: bellweather.world.v2.World
-	(*Zone)(nil),          // 8: bellweather.world.v2.Zone
-	(*Room)(nil),          // 9: bellweather.world.v2.Room
-	(*Exit)(nil),          // 10: bellweather.world.v2.Exit
-	(*Location)(nil),      // 11: bellweather.world.v2.Location
-	(*Description)(nil),   // 12: bellweather.world.v2.Description
-	(*Intro)(nil),         // 13: bellweather.world.v2.Intro
-	(*Spawn)(nil),         // 14: bellweather.world.v2.Spawn
-	(*Portable)(nil),      // 15: bellweather.world.v2.Portable
-	(*Usable)(nil),        // 16: bellweather.world.v2.Usable
-	(*Speech)(nil),        // 17: bellweather.world.v2.Speech
-	(*Clock)(nil),         // 18: bellweather.world.v2.Clock
-	(*Addition)(nil),      // 19: bellweather.world.v2.Addition
-	(*Action)(nil),        // 20: bellweather.world.v2.Action
-	(*Effect)(nil),        // 21: bellweather.world.v2.Effect
-	(*Dialogue)(nil),      // 22: bellweather.world.v2.Dialogue
-	(*Question)(nil),      // 23: bellweather.world.v2.Question
-	(*Variant)(nil),       // 24: bellweather.world.v2.Variant
-	(*Clarification)(nil), // 25: bellweather.world.v2.Clarification
-	(*DialogueTests)(nil), // 26: bellweather.world.v2.DialogueTests
-	(*DialogueCase)(nil),  // 27: bellweather.world.v2.DialogueCase
+	(Origin)(0),                       // 0: bellweather.world.v2.Origin
+	(Verb)(0),                         // 1: bellweather.world.v2.Verb
+	(CaseSet)(0),                      // 2: bellweather.world.v2.CaseSet
+	(*Provenance)(nil),                // 3: bellweather.world.v2.Provenance
+	(*Text)(nil),                      // 4: bellweather.world.v2.Text
+	(*Collection)(nil),                // 5: bellweather.world.v2.Collection
+	(*Entity)(nil),                    // 6: bellweather.world.v2.Entity
+	(*World)(nil),                     // 7: bellweather.world.v2.World
+	(*Zone)(nil),                      // 8: bellweather.world.v2.Zone
+	(*Room)(nil),                      // 9: bellweather.world.v2.Room
+	(*Exit)(nil),                      // 10: bellweather.world.v2.Exit
+	(*Location)(nil),                  // 11: bellweather.world.v2.Location
+	(*Description)(nil),               // 12: bellweather.world.v2.Description
+	(*Intro)(nil),                     // 13: bellweather.world.v2.Intro
+	(*Spawn)(nil),                     // 14: bellweather.world.v2.Spawn
+	(*Portable)(nil),                  // 15: bellweather.world.v2.Portable
+	(*Usable)(nil),                    // 16: bellweather.world.v2.Usable
+	(*Speech)(nil),                    // 17: bellweather.world.v2.Speech
+	(*Clock)(nil),                     // 18: bellweather.world.v2.Clock
+	(*Addition)(nil),                  // 19: bellweather.world.v2.Addition
+	(*Action)(nil),                    // 20: bellweather.world.v2.Action
+	(*Effect)(nil),                    // 21: bellweather.world.v2.Effect
+	(*Dialogue)(nil),                  // 22: bellweather.world.v2.Dialogue
+	(*Question)(nil),                  // 23: bellweather.world.v2.Question
+	(*Variant)(nil),                   // 24: bellweather.world.v2.Variant
+	(*Clarification)(nil),             // 25: bellweather.world.v2.Clarification
+	(*DialogueTests)(nil),             // 26: bellweather.world.v2.DialogueTests
+	(*DialogueCase)(nil),              // 27: bellweather.world.v2.DialogueCase
+	(*descriptorpb.FieldOptions)(nil), // 28: google.protobuf.FieldOptions
 }
 var file_bellweather_world_v2_world_proto_depIdxs = []int32{
 	0,  // 0: bellweather.world.v2.Provenance.origin:type_name -> bellweather.world.v2.Origin
@@ -1963,10 +1973,11 @@ var file_bellweather_world_v2_world_proto_depIdxs = []int32{
 	27, // 42: bellweather.world.v2.DialogueTests.cases:type_name -> bellweather.world.v2.DialogueCase
 	4,  // 43: bellweather.world.v2.DialogueCase.says:type_name -> bellweather.world.v2.Text
 	2,  // 44: bellweather.world.v2.DialogueCase.set:type_name -> bellweather.world.v2.CaseSet
-	45, // [45:45] is the sub-list for method output_type
-	45, // [45:45] is the sub-list for method input_type
-	45, // [45:45] is the sub-list for extension type_name
-	45, // [45:45] is the sub-list for extension extendee
+	28, // 45: bellweather.world.v2.ref:extendee -> google.protobuf.FieldOptions
+	46, // [46:46] is the sub-list for method output_type
+	46, // [46:46] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	45, // [45:46] is the sub-list for extension extendee
 	0,  // [0:45] is the sub-list for field type_name
 }
 
@@ -1982,13 +1993,14 @@ func file_bellweather_world_v2_world_proto_init() {
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_world_v2_world_proto_rawDesc), len(file_bellweather_world_v2_world_proto_rawDesc)),
 			NumEnums:      3,
 			NumMessages:   25,
-			NumExtensions: 0,
+			NumExtensions: 1,
 			NumServices:   0,
 		},
 		GoTypes:           file_bellweather_world_v2_world_proto_goTypes,
 		DependencyIndexes: file_bellweather_world_v2_world_proto_depIdxs,
 		EnumInfos:         file_bellweather_world_v2_world_proto_enumTypes,
 		MessageInfos:      file_bellweather_world_v2_world_proto_msgTypes,
+		ExtensionInfos:    file_bellweather_world_v2_world_proto_extTypes,
 	}.Build()
 	File_bellweather_world_v2_world_proto = out.File
 	file_bellweather_world_v2_world_proto_goTypes = nil

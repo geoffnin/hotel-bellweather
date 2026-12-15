@@ -7,3 +7,9 @@ lint:
 breaking:
   use:
     - FILE
+    # A deleted field is fine once its number and name are reserved: world
+    # files name fields, so the reserved name stops old files loading wrongly.
+    - FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED
+    - FIELD_NO_DELETE_UNLESS_NAME_RESERVED
+  except:
+    - FIELD_NO_DELETE

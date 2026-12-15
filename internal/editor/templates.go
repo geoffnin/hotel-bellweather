@@ -1,0 +1,132 @@
+package editor
+
+import (
+	"slices"
+
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
+)
+
+// A template is a starting set of components and a default icon, like a
+// node type offered when adding a node in Godot. Entities don't remember
+// their template: the editor shows each entity with the icon of the first
+// template it matches, and changing components can change that.
+type template struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	Icon  string `json:"icon"`
+	// Match lists components; an entity with any of them matches.
+	Match []string `json:"match"`
+	// In is the (ref) of the place a new entity goes: components the place
+	// must have. Empty means it goes nowhere.
+	In string `json:"in,omitempty"`
+	// InLabel names that place in the New dialog.
+	InLabel string `json:"in_label,omitempty"`
+	// Offstage allows creating it with no place.
+	Offstage bool `json:"offstage,omitempty"`
+	// Create is false for templates the editor only uses for icons.
+	Create bool `json:"create"`
+	// Starts lists the components a new entity gets, for the New dialog.
+	Starts []string `json:"starts"`
+	// Hint says what the template is for.
+	Hint  string                                              `json:"hint"`
+	build func(in string, dialogues []string) *worldpb.Entity `json:"-"`
+}
+
+func placeholder(s string) *worldpb.Text { return &worldpb.Text{Value: s} }
+
+// templates are tried in order, so the most specific come first.
+var templates = []template{
+	{
+		Name: "world", Label: "World", Icon: "world", Match: []string{"world"},
+		Hint: "The world itself; its settings are its components.",
+		build: func(string, []string) *worldpb.Entity {
+			return &worldpb.Entity{World: &worldpb.World{}}
+		},
+	},
+	{
+		Name: "zone", Label: "Zone", Icon: "folder", Match: []string{"zone"}, Create: true,
+		Hint: "A group of rooms, such as a building or a vehicle.",
+		build: func(string, []string) *worldpb.Entity {
+			return &worldpb.Entity{Zone: &worldpb.Zone{}}
+		},
+	},
+	{
+		Name: "room", Label: "Room", Icon: "room", Match: []string{"room"}, Create: true,
+		In: "zone", InLabel: "Zone",
+		Hint: "A place players can be.",
+		build: func(in string, _ []string) *worldpb.Entity {
+			return &worldpb.Entity{
+				Room: &worldpb.Room{}, Location: &worldpb.Location{In: in},
+				Description: &worldpb.Description{Text: placeholder("Describe what players see here.")},
+			}
+		},
+	},
+	{
+		Name: "exit", Label: "Exit", Icon: "exit", Match: []string{"exit"}, Create: true,
+		In: "room", InLabel: "Leads from",
+		Hint: "A way between two rooms, both directions in one entity.",
+		build: func(in string, _ []string) *worldpb.Entity {
+			return &worldpb.Entity{Exit: &worldpb.Exit{From: in}}
+		},
+	},
+	{
+		Name: "npc", Label: "Character", Icon: "npc", Match: []string{"speech"}, Create: true,
+		In: "room", InLabel: "Room", Offstage: true,
+		Hint: "Someone players can talk to.",
+		build: func(in string, dialogues []string) *worldpb.Entity {
+			e := &worldpb.Entity{Speech: &worldpb.Speech{}}
+			if in != "" {
+				e.Location = &worldpb.Location{In: in}
+			}
+			if len(dialogues) > 0 {
+				e.Speech.Dialogue = dialogues[0]
+			}
+			return e
+		},
+	},
+	{
+		Name: "item", Label: "Item", Icon: "item", Match: []string{"portable", "usable", "description", "location", "clock"}, Create: true,
+		In: "room", InLabel: "Room", Offstage: true,
+		Hint: "Something in a room that players can look at, take or use.",
+		build: func(in string, _ []string) *worldpb.Entity {
+			e := &worldpb.Entity{
+				Description: &worldpb.Description{Text: placeholder("Describe it up close.")},
+				Portable:    &worldpb.Portable{},
+			}
+			if in != "" {
+				e.Location = &worldpb.Location{In: in}
+			}
+			return e
+		},
+	},
+	{
+		Name: "empty", Label: "Empty", Icon: "empty", Create: true,
+		Hint:  "An entity with no components yet: it loads but does nothing in play until you add some in the inspector.",
+		build: func(string, []string) *worldpb.Entity { return &worldpb.Entity{} },
+	},
+}
+
+func templateNamed(name string) (template, bool) {
+	for _, t := range templates {
+		if t.Name == name && t.Create {
+			return t, true
+		}
+	}
+	return template{}, false
+}
+
+// templateOf names the first template an entity's components match: "empty"
+// for none, "" when no template matches.
+func templateOf(components []string) string {
+	if len(components) == 0 {
+		return "empty"
+	}
+	for _, t := range templates {
+		for _, c := range t.Match {
+			if slices.Contains(components, c) {
+				return t.Name
+			}
+		}
+	}
+	return ""
+}

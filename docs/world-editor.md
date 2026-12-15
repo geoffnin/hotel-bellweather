@@ -1,0 +1,52 @@
+# World editor
+
+The world editor runs on your own machine and edits a world folder in the browser. It is a Go program, [cmd/world-editor](../cmd/world-editor), which reads and writes the textproto files and serves a React UI from [editor/](../editor).
+
+```sh
+make editor                       # edits worlds/hotel
+make editor WORLD=path/to/world   # any world folder
+```
+
+Then open <http://localhost:4000>. Stop it with Ctrl+C.
+
+## How it works
+
+- **An entity is an id, a name and components.** There are no entity types. What an entity does follows from its components, and the loader checks that they combine in ways the engine supports, for example that an exit stands alone, or that intro needs world. Templates (Zone, Room, Exit, Character, Item, Empty) are only starting sets of components, each with a default icon. An entity shows the icon of the first template its components match.
+- **One file.** Every entity lives in `world.textproto`. Dialogue and dialogue tests keep their own folders, because they aren't entities yet.
+- **The loader is the only validator.** Every edit is checked by loading the whole working copy with the same loader the server uses. The status bar shows "World loads" or the loader's error, with links to the entities it names.
+- **Edits stay in memory until Save.** Save (Ctrl+S) writes `world.textproto` only when the world loads. It also refuses to overwrite the file if it changed on disk since the editor read it. The new file is written beside the old one and renamed over it, so the file is always whole. Revert reads the file again and drops unsaved edits.
+- **The file is written the way the converter writes it**: the header line, then canonical multi-line text format. When there are unsaved edits, Save rewrites the whole file that way, so hand formatting and comments in it don't survive; with no unsaved edits, Save leaves the file untouched. A file already in that form, saved with no change in meaning, comes out byte for byte the same.
+- **Text records who wrote it.** When you change a piece of text, its provenance becomes human-written, with your name (`git config user.name`, or `-author`) and the time.
+- **Forms and columns come from the schema.** The inspector builds every component's form from `world.proto`. A field marked with the `(ref)` option gets a picker: entities with the named components, such as `room`, `flag` names, or dialogue files (the dialogue list shows `.textproto` files with the Dialogue header outside hidden folders; a path the loader accepts but the list skips still works and shows as "not listed"). The same option powers the inspector's "Used by" list. A new schema field shows up in the editor without UI work.
+
+## What works today
+
+The **Data** workspace is the complete workflow:
+
+- **Hierarchy** (left, default tab). Entities nest under the entity their `location` names: zones, then rooms, then what's in them; exits sit under the room they lead from. **Offstage** lists entities with no place yet (defined, but not in play until a rule places them), and "In a missing place" lists any whose place doesn't exist. Drag entities onto a place to move them, or onto Offstage to take them out; dragging a multi-selection moves all of it as one undo step. Icons: world globe, zone folder, room an outlined square, exit door, character a little person, item a box, empty entity a dotted circle.
+- **Queries** (left, second tab). Saved queries list everything, each template, problems and AI text nobody has reviewed. "By component" lists every component with a count. The query bar takes `has:location -has:room is:item` and plain words that match ids and names.
+- **The table.** One row per entity, with only what every entity has: name (editable in place), id, template and a dot for each component. Components differ per entity, so they are edited in the inspector, not as columns.
+- **Inspector.** Edit the name and every component of the selected row. Add any component that combines with the ones there, or remove one. "Used by" lists the entities that point at it.
+- **Batch edit.** Shift or Ctrl click selects several rows (Ctrl+A selects every visible row; Shift+arrows extend). The inspector then shows only the components they all share, with fields that differ shown empty. A value set there is set on all of them, and adding or removing a component applies to all. Each change is one undo step.
+- **Textproto.** The selected rows as Save will write them, unsaved edits included.
+- **New entity** (N, or + above the hierarchy) works like Godot's Create New Node: search the templates (Recent on the left), see what each starts with and where it will go, and press Enter. It goes under the selected entity, or the nearest place up its location chain that can hold it, is named after its template, and the hierarchy opens an inline rename (F2 or double-click renames later).
+- **Delete** (Del, every selected row), **undo** (Ctrl+Z) and **redo** (Ctrl+Shift+Z). Up and down arrows move through the rows.
+
+The other workspaces are placeholders that describe what is planned: Map, Logic, Dialogue and Playtest.
+
+Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue files.
+
+## Developing the UI
+
+`make editor-test` type checks, unit tests and builds the UI in Docker, as CI does. For hot reload while working on the UI, run the Go server and Vite side by side:
+
+```sh
+go run ./cmd/world-editor -world worlds/hotel   # API on :4000
+cd editor && npm install && npm run dev         # UI on :5173, proxies /api to :4000
+```
+
+`npm run build` writes the UI into `internal/editor/dist`, which the Go binary embeds. That folder is not committed. A binary built without it still runs and explains how to build the UI.
+
+## Safety
+
+The editor writes files, so it only answers on loopback host names. Every write must carry the editor's own header and come from its own origin, so a page on another site can't drive it.

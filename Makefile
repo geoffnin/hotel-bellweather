@@ -13,7 +13,7 @@ ARGS ?=
 WORLD ?= worlds/hotel
 export WORLD_DIR := $(abspath $(WORLD))
 
-.PHONY: test lint proto build server check model dialogue-eval dialogue-triage playtest client godot godot-test shell clean
+.PHONY: test lint proto build server editor editor-test check model dialogue-eval dialogue-triage playtest client godot godot-test shell clean
 
 test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
@@ -29,6 +29,13 @@ build: ## Write Linux binaries to bin/
 
 server: ## Start the playtest server on 127.0.0.1:3000: make server WORLD=path/to/world
 	$(COMPOSE) up --build server
+
+editor: ## Edit a world in the browser at http://localhost:4000: make editor WORLD=path/to/world
+	EDITOR_UID=$$(id -u) EDITOR_GID=$$(id -g) BELLWEATHER_AUTHOR="$$(git config user.name)" \
+		$(COMPOSE) run --rm --build --service-ports editor
+
+editor-test: ## Type check, test and build the world editor's UI
+	docker build --target editor-ui .
 
 check: ## Check that a world loads: make check WORLD=path/to/world
 	$(COMPOSE) run --rm --build -T server -world /world -check

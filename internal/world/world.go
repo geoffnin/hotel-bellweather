@@ -13,9 +13,15 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
 
 	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
@@ -138,7 +144,7 @@ func LoadWith(directory string, embedder dialogue.Embedder) (*World, error) {
 			return nil, err
 		}
 		defer f.Close()
-		const limit = 2 << 20
+		const limit = MaxFileSize
 		data, err := io.ReadAll(io.LimitReader(f, limit+1))
 		if err != nil {
 			return nil, err
@@ -148,6 +154,12 @@ func LoadWith(directory string, embedder dialogue.Embedder) (*World, error) {
 		}
 		return data, nil
 	}
+	return LoadFrom(readFile, embedder)
+}
+
+// LoadFrom loads a world whose files come from readFile, given paths relative
+// to the world directory. The world editor uses it to check unsaved edits.
+func LoadFrom(readFile func(file string) ([]byte, error), embedder dialogue.Embedder) (*World, error) {
 	digest := sha256.New()
 	read := func(file string, into proto.Message) error {
 		data, err := readFile(file)
@@ -184,6 +196,35 @@ func LoadWith(directory string, embedder dialogue.Embedder) (*World, error) {
 // manifestFile is the root file of every world directory.
 const manifestFile = "world.textproto"
 
+// ManifestFile is the root file of every world directory.
+const ManifestFile = manifestFile
+
+// DecodeFile parses one world file, checking its header line.
+func DecodeFile(file string, data []byte, into proto.Message) error {
+	return decodeWorldFile(file, data, into)
+}
+
+// extraSpace undoes the whitespace prototext randomly adds after a field
+// name, so files written by different builds are byte-identical.
+var extraSpace = regexp.MustCompile(`(?m)^(\s*[a-z_]+):\s+`)
+
+// MarshalFile writes a world file the way the editor and converter do: the
+// header line naming the message type, a blank line, then multiline text.
+func MarshalFile(m proto.Message) ([]byte, error) {
+	body, err := prototext.MarshalOptions{Multiline: true, Indent: "  "}.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	body = extraSpace.ReplaceAll(body, []byte("$1: "))
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "# proto-message: %s\n\n", m.ProtoReflect().Descriptor().FullName())
+	out.Write(body)
+	return out.Bytes(), nil
+}
+
+// MaxFileSize is the largest world file the loader reads.
+const MaxFileSize = 2 << 20
+
 // decodeWorldFile parses one textproto file. Its first line must name the
 // file's message type, as the world editor writes it.
 func decodeWorldFile(file string, data []byte, into proto.Message) error {
@@ -192,8 +233,69 @@ func decodeWorldFile(file string, data []byte, into proto.Message) error {
 	if got := strings.TrimSpace(string(first)); got != want {
 		return fmt.Errorf("%s: first line must be %q, found %q", file, want, got)
 	}
+	// prototext skips reserved field names without a word, so an old world
+	// that still includes other files would load with entities missing.
+	if _, ok := into.(*worldpb.Collection); ok {
+		if err := rejectInclude(data); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+	}
 	if err := prototext.Unmarshal(data, into); err != nil {
 		return fmt.Errorf("%s: %w", file, err)
+	}
+	return nil
+}
+
+// oldCollection is Collection as it was before include was reserved, so
+// the text parser itself can say whether a file sets it, whatever the
+// layout, and ignore the word in comments and strings.
+var oldCollection = sync.OnceValues(func() (protoreflect.MessageDescriptor, error) {
+	field := func(name string, n int32, typ descriptorpb.FieldDescriptorProto_Type, msg string) *descriptorpb.FieldDescriptorProto {
+		f := &descriptorpb.FieldDescriptorProto{
+			Name:     proto.String(name),
+			JsonName: proto.String(name),
+			Number:   proto.Int32(n),
+			Label:    descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(),
+			Type:     typ.Enum(),
+		}
+		if msg != "" {
+			f.TypeName = proto.String(msg)
+		}
+		return f
+	}
+	v2 := worldpb.File_bellweather_world_v2_world_proto
+	fd := &descriptorpb.FileDescriptorProto{
+		Name:       proto.String("bellweather/world/v2/old_collection.proto"),
+		Package:    proto.String("bellweather.world.v2.old"),
+		Syntax:     proto.String("proto3"),
+		Dependency: []string{v2.Path()},
+		MessageType: []*descriptorpb.DescriptorProto{{
+			Name: proto.String("Collection"),
+			Field: []*descriptorpb.FieldDescriptorProto{
+				field("include", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING, ""),
+				field("entities", 2, descriptorpb.FieldDescriptorProto_TYPE_MESSAGE, ".bellweather.world.v2.Entity"),
+			},
+		}},
+	}
+	f, err := protodesc.NewFile(fd, protoregistry.GlobalFiles)
+	if err != nil {
+		return nil, err
+	}
+	return f.Messages().ByName("Collection"), nil
+})
+
+func rejectInclude(data []byte) error {
+	md, err := oldCollection()
+	if err != nil {
+		return err
+	}
+	m := dynamicpb.NewMessage(md)
+	// A file that doesn't parse here fails the real parse with a better error.
+	if prototext.Unmarshal(data, m) != nil {
+		return nil
+	}
+	if m.Has(md.Fields().ByName("include")) {
+		return fmt.Errorf("include is no longer supported; a world keeps every entity in %s (move the included files' entities into it)", manifestFile)
 	}
 	return nil
 }

@@ -188,6 +188,39 @@ jobs:
             docker compose run --rm -T dev buf breaking --against '.git#branch=main'
           fi
 
+  editor:
+    name: World editor
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The editor-ui stage type checks, unit tests and builds the UI; the
+      # editor image embeds it.
+      - name: Build the editor image
+        run: docker compose build editor
+
+      # The editor must load the shipping world cleanly and serve its UI.
+      - name: Smoke test the editor
+        run: |
+          world=$(mktemp -d)
+          cp -r worlds/hotel/. "$world"
+          chmod -R a+rwX "$world"
+          WORLD_DIR="$world" docker compose run -d --rm --service-ports --name editor editor
+          for i in $(seq 1 30); do
+            if state=$(curl -fsS http://localhost:4000/api/state); then
+              echo "$state" | python3 -c 'import json,sys; s=json.load(sys.stdin); assert s["problem"] == "", s["problem"]; print(len(s["entities"]), "entities")'
+              curl -fsS http://localhost:4000/ | grep -q '<div id="root">'
+              docker stop editor
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs editor
+          exit 1
+
   images:
     name: Build images
     runs-on: ubuntu-latest

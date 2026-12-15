@@ -28,6 +28,10 @@ func main() {
 	}
 	if *dry {
 		for _, f := range files {
+			if f.Data == nil {
+				fmt.Printf("==> %s (removed) <==\n\n", f.Path)
+				continue
+			}
 			fmt.Printf("==> %s <==\n%s\n", f.Path, f.Data)
 		}
 		return

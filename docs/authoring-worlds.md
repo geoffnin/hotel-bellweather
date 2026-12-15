@@ -6,28 +6,34 @@ A world is a directory of typed text-format protobuf files (`.textproto`). The s
 # proto-message: bellweather.world.v2.Collection
 ```
 
-The world editor will be the normal way to change these files. Until it exists, edit them by hand and check them with `make check WORLD=path/to/world`. The loader rejects unknown fields, a missing or wrong first line, and broken references, and reports the file and line where it can.
+The normal way to change these files is the [world editor](world-editor.md): `make editor WORLD=path/to/world`. You can also edit them by hand and check them with `make check WORLD=path/to/world`. The loader rejects unknown fields, a missing or wrong first line, and broken references, and reports the file and line where it can.
 
 ## One table of entities
 
-Everything in a world is an entity: the world itself, its zones, rooms, exits, items and NPCs. An entity has an `id`, unique across the whole world, a `name`, and components. A component is a field that is either set or not, and an entity is whatever its components make it:
+Everything in a world is an entity: the world itself, its zones, rooms, exits, items and characters. An entity has an `id`, unique across the whole world, a `name`, and components. A component is a field that is either set or not. An entity has no type of its own; what it does follows from its components.
 
-| Kind | Marked by | Other components it supports |
+The engine still treats a few components very differently, so the loader checks that an entity's components combine in ways it supports. The rules belong to components, not to kinds of entity:
+
+| Component | Can share an entity with | Needs |
 | --- | --- | --- |
-| World | `world` (exactly one per world) | `intro`, `spawn` |
-| Zone | `zone` | none yet |
-| Room | `room` | `location` (its zone, required), `description` (required), `clock` |
-| Exit | `exit` | none yet |
-| Item | none of the marks above | `location`, `description` (required), `portable`, `usable`, `clock` |
-| NPC | `speech` and none of the marks above | `location` |
+| `world` (exactly one per world) | `intro`, `spawn` | |
+| `intro`, `spawn` | `world` and each other | `world` |
+| `zone` | nothing else yet | |
+| `exit` | nothing else yet | |
+| `room` | `location` (its zone), `description`, `clock` | `location` |
+| `location`, `description`, `portable`, `usable` | each other | |
+| `clock` | `room`, `location`, `description`, `usable` (a clock stays in one room, so not `portable`) | `location` |
+| `speech` | `location` | |
 
-The loader rejects a component that an entity's kind doesn't support yet rather than silently ignoring it.
+The engine reads an entity with `world`, `zone`, `room` or `exit` as that, one with `speech` as a character, and any other as an item. An entity with no components is allowed: it loads and the engine ignores it until it has some. The rule list is `rules` in [internal/world/entities.go](../internal/world/entities.go); the loader rejects a combination outside it rather than ignoring part of it.
+
+The world editor offers templates, such as Room or Item, that start a new entity with a useful set of components. They are only starting points.
 
 ## Files
 
-- `world.textproto` is the root `Collection`. It holds the world entity and `include`s the other collection files. Only the root can include.
-- Every other collection file holds `entities`. Files are storage only: an entity means the same thing in any file. By convention each zone gets one file with its rooms, exits and things.
-- Each NPC's dialogue lives in its own file (`Dialogue`), such as `dialogue/clerk.textproto`, named by its `speech` component.
+- Every entity lives in `world.textproto`, a `Collection` of `entities`. There are no other entity files and no `include`.
+- A v2 world from before this rule, whose `world.textproto` still has `include` lines, now fails to load with a message saying so. To upgrade it, append each included file's `entities: { ... }` blocks to `world.textproto` (order doesn't matter, and ids are already unique across files), delete the `include` lines and the included files, then run `make check WORLD=<dir>`. A v1 world needs no extra step: `world-migrate` writes one file.
+- Each character's dialogue lives in its own file (`Dialogue`), such as `dialogue/clerk.textproto`, named by its `speech` component.
 
 ## The world entity
 
@@ -92,7 +98,7 @@ Run the server with `-telemetry-dir DIR` and every line said to an NPC is logged
 
 ## Who wrote it
 
-Every piece of prose is a `Text` with a `value` and an optional `provenance`: whether a person or an AI wrote it (`ORIGIN_HUMAN`, `ORIGIN_AI`, or `ORIGIN_HUMAN_THEN_AI` with the person's wording kept in `human_original`), who, when, and whether a person has reviewed AI text. The editor will set it. Content written before provenance tracking has no origin recorded.
+Every piece of prose is a `Text` with a `value` and an optional `provenance`: whether a person or an AI wrote it (`ORIGIN_HUMAN`, `ORIGIN_AI`, or `ORIGIN_HUMAN_THEN_AI` with the person's wording kept in `human_original`), who, when, and whether a person has reviewed AI text. The editor sets it when you change a piece of text. Content written before provenance tracking has no origin recorded.
 
 ## Loading
 

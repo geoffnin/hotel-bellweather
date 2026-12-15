@@ -3,8 +3,11 @@ package world
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
 func TestIndependentWorldDirectories(t *testing.T) {
@@ -99,19 +102,19 @@ func TestInvalidWorldsFailBeforeListening(t *testing.T) {
 		edit func(string) string
 		want string
 	}{
-		{"missing exit", "observatory.textproto", func(s string) string {
+		{"missing exit", manifestFile, func(s string) string {
 			return strings.Replace(s, `to: "gallery"`, `to: "missing"`, 1)
 		}, "unknown exit target"},
-		{"unknown flag", "observatory.textproto", func(s string) string {
+		{"unknown flag", manifestFile, func(s string) string {
 			return strings.Replace(s, `requires: "annex-open"`, `requires: "missing"`, 1)
 		}, "unknown flag"},
-		{"unknown field", "observatory.textproto", func(s string) string {
+		{"unknown field", manifestFile, func(s string) string {
 			return strings.Replace(s, `id: "atrium"`, `id: "atrium"`+"\n  colour: \"red\"", 1)
-		}, `observatory.textproto: proto:`},
-		{"wrong header", "car.textproto", func(s string) string {
+		}, `world.textproto: proto:`},
+		{"wrong header", manifestFile, func(s string) string {
 			return strings.Replace(s, "bellweather.world.v2.Collection", "bellweather.world.v1.Area", 1)
 		}, `first line must be "# proto-message: bellweather.world.v2.Collection"`},
-		{"escape", "observatory.textproto", nil, "escapes"},
+		{"escape", manifestFile, nil, "escapes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := copyWorld(t, "../../tests/worlds/observatory", tc.file, tc.edit)
@@ -178,7 +181,6 @@ func TestWorldFingerprintIncludesDialogueFiles(t *testing.T) {
 
 func TestStartingRoom(t *testing.T) {
 	single := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
-		s = strings.Replace(s, `include: "car.textproto"`, "", 1)
 		return strings.Replace(s, `start: "shuttle"`, `start: "atrium"`, 1)
 	})
 	if w, err := Load(single); err != nil || w.StartingRoom != w.Entry {
@@ -200,30 +202,36 @@ func TestEntityTableRules(t *testing.T) {
 		edit func(string) string
 		want string
 	}{
-		{"id shared across files", "car.textproto", func(s string) string {
+		{"duplicate id", manifestFile, func(s string) string {
 			return strings.Replace(s, `id: "shuttle"`, `id: "atrium"`, 1)
 		}, "duplicate entity atrium"},
-		{"unsupported component", "observatory.textproto", func(s string) string {
+		{"unsupported combination", manifestFile, func(s string) string {
+			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  speech: {}", 1)
+		}, "entity coin has description and speech, which can't be combined yet"},
+		{"missing requirement", manifestFile, func(s string) string {
 			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  intro: {}", 1)
-		}, "entity coin: the intro component is not supported on item entities yet"},
-		{"two kinds", "observatory.textproto", func(s string) string {
+		}, "entity coin has intro, which needs world too"},
+		{"two of world, zone, room and exit", manifestFile, func(s string) string {
 			return strings.Replace(s, `id: "annex"`, `id: "annex"`+"\n  zone: {}", 1)
-		}, "has more than one of world, zone, room and exit"},
-		{"room outside a zone", "observatory.textproto", func(s string) string {
+		}, "has zone and room, which can't be combined yet"},
+		{"room outside a zone", manifestFile, func(s string) string {
 			return strings.Replace(s, `in: "observatory"`, `in: "gallery"`, 1)
 		}, "location must name a zone"},
-		{"empty entity", "observatory.textproto", func(s string) string {
-			return strings.Replace(s, "entities: {", "entities: {\n  id: \"nothing\"\n}\nentities: {", 1)
-		}, "entity nothing has no components"},
-		{"clashing directions", "observatory.textproto", func(s string) string {
+		{"clashing directions", manifestFile, func(s string) string {
 			return strings.Replace(s, `direction: "north"`, `direction: "east"`, 1)
 		}, "room atrium has two east exits"},
-		{"nested include", "car.textproto", func(s string) string {
-			return strings.Replace(s, "entities: {", "include: \"observatory.textproto\"\nentities: {", 1)
-		}, "only world.textproto may include"},
+		{"old include", manifestFile, func(s string) string {
+			return strings.Replace(s, "entities: {", "include: \"other.textproto\"\nentities: {", 1)
+		}, "include is no longer supported"},
+		{"old include after a brace", manifestFile, func(s string) string {
+			return strings.Replace(s, "\n}\nentities: {", "\n} include: \"other.textproto\"\nentities: {", 1)
+		}, "include is no longer supported"},
+		{"old include with a comment before its colon", manifestFile, func(s string) string {
+			return strings.Replace(s, "entities: {", "include # old\n: \"other.textproto\"\nentities: {", 1)
+		}, "include is no longer supported"},
 		{"no world entity", manifestFile, func(s string) string {
 			return strings.Replace(s, "  world: {}\n", "", 1)
-		}, "the intro component is not supported on item entities yet"},
+		}, "has intro, which needs world too"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := copyWorld(t, obs, tc.file, tc.edit)
@@ -231,6 +239,54 @@ func TestEntityTableRules(t *testing.T) {
 				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestEntityWithNoComponentsLoads(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
+		return strings.Replace(s, "entities: {", "entities: {\n  id: \"nothing\"\n  name: { value: \"Nothing yet\" }\n}\nentities: {", 1)
+	})
+	w, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w.Items["nothing"]; ok {
+		t.Fatal("an entity with no components became an item")
+	}
+}
+
+func TestIncludeInCommentsAndTextIsFine(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
+		s = strings.Replace(s, "entities: {", "# include: \"other.textproto\"\nentities: {", 1)
+		return strings.Replace(s, `value: "`, `value: "include: this. `, 1)
+	})
+	if _, err := Load(root); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestComponentRulesCoverTheSchema(t *testing.T) {
+	fields := (&worldpb.Entity{}).ProtoReflect().Descriptor().Fields()
+	for i := range fields.Len() {
+		f := fields.Get(i)
+		if f.Name() == "id" || f.Name() == "name" {
+			continue
+		}
+		if _, ok := rules[string(f.Name())]; !ok {
+			t.Errorf("component %s has no rule", f.Name())
+		}
+	}
+	for a, r := range rules {
+		for _, b := range r.With {
+			if !slices.Contains(rules[b].With, a) {
+				t.Errorf("%s combines with %s, but not the other way round", a, b)
+			}
+		}
+		for _, b := range r.Requires {
+			if !slices.Contains(r.With, b) {
+				t.Errorf("%s requires %s but can't be combined with it", a, b)
+			}
+		}
 	}
 }
 
@@ -249,7 +305,7 @@ func TestOneExitEntityServesBothRooms(t *testing.T) {
 }
 
 func TestThingsMustBeInRooms(t *testing.T) {
-	root := copyWorld(t, "../../tests/worlds/observatory", "observatory.textproto", func(s string) string {
+	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
 		return strings.Replace(s, "  location: {\n    in: \"atrium\"\n  }\n", "  location: {\n    in: \"observatory\"\n  }\n", 1)
 	})
 	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), `location must name a room, not "observatory"`) {
@@ -258,7 +314,7 @@ func TestThingsMustBeInRooms(t *testing.T) {
 }
 
 func TestOffstageThingsLoad(t *testing.T) {
-	root := copyWorld(t, "../../tests/worlds/observatory", "observatory.textproto", func(s string) string {
+	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
 		return strings.Replace(s, "  location: {\n    in: \"atrium\"\n  }\n", "", 1)
 	})
 	w, err := Load(root)
@@ -271,10 +327,15 @@ func TestOffstageThingsLoad(t *testing.T) {
 }
 
 func TestClocksStayPut(t *testing.T) {
-	root := copyWorld(t, "../../tests/worlds/observatory", "observatory.textproto", func(s string) string {
-		return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  clock: {\n    near: { value: \"tick\" }\n    far: { value: \"tock\" }\n  }", 1)
+	const clock = "\n  clock: {\n    near: { value: \"tick\" }\n    far: { value: \"tock\" }\n  }"
+	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
+		return strings.Replace(s, `id: "coin"`, `id: "coin"`+clock, 1)
 	})
-	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "can't be portable or offstage") {
-		t.Fatalf("got %v", err)
+	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "entity coin has portable and clock, which can't be combined yet") {
+		t.Fatalf("portable clock: got %v", err)
+	}
+	// An offstage clock is refused by the rules too, so the editor knows.
+	if err := Check([]string{"clock"}); err == nil || !strings.Contains(err.Error(), "needs location") {
+		t.Fatalf("offstage clock: got %v", err)
 	}
 }

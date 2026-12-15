@@ -9,3 +9,7 @@ bin/
 models/
 playtest-results/
 /events/
+# World editor UI: dependencies, and the build that internal/editor embeds.
+editor/node_modules/
+/internal/editor/dist/*
+!/internal/editor/dist/.gitkeep

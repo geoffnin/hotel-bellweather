@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -16,6 +15,7 @@ import (
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 
+	"hotel-bellweather/internal/world"
 	v1 "hotel-bellweather/internal/world/worldpb"
 	v2 "hotel-bellweather/internal/world/worldpbv2"
 )
@@ -25,6 +25,7 @@ const root = "world.textproto"
 // File is one converted world file.
 type File struct {
 	Path string
+	// Data is the new content; nil means the file is removed.
 	Data []byte
 }
 
@@ -32,8 +33,9 @@ type File struct {
 // its world, area, dialogue and dialogue test files, plus notes on any
 // change of meaning the conversion made.
 //
-// Each area file becomes a zone, named after the file, holding that area's
-// rooms, exits and things. Exits that lead both ways between two rooms with
+// Each area file becomes a zone, named after the file, and its rooms, exits
+// and things join every other entity in world.textproto; the area file is
+// removed (a File with nil Data). Exits that lead both ways between two rooms with
 // the same sound become one exit entity. When only one side had a flag
 // requirement, the requirement now applies from both sides, and a note says
 // so.
@@ -113,7 +115,7 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 	for _, line := range manifest.GetArrival() {
 		world.Intro.Lines = append(world.Intro.Lines, convertText(line))
 	}
-	rootFile := &v2.Collection{Include: areaFiles, Entities: []*v2.Entity{world}}
+	rootFile := &v2.Collection{Entities: []*v2.Entity{world}}
 
 	// Every room's exits, to pair them up across files.
 	exitsFrom := map[string][]*v1.Exit{}
@@ -133,9 +135,12 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 			zoneID += "-zone"
 		}
 		zoneID = unique(zoneID)
-		out := &v2.Collection{Entities: []*v2.Entity{{
+		// A v2 world keeps every entity in world.textproto, so each area
+		// file's entities join the root and the area file is removed.
+		out := rootFile
+		out.Entities = append(out.Entities, &v2.Entity{
 			Id: zoneID, Name: convertText(&v1.Text{Value: title(base)}), Zone: &v2.Zone{},
-		}}}
+		})
 		var exits []*v2.Entity
 		for _, r := range a.GetRooms() {
 			e := &v2.Entity{
@@ -206,11 +211,7 @@ func V1ToV2(dir string) (files []File, notes []string, err error) {
 				Speech:   &v2.Speech{Dialogue: n.GetDialogue()},
 			})
 		}
-		data, err := Marshal(out)
-		if err != nil {
-			return nil, nil, err
-		}
-		files = append(files, File{file, data})
+		files = append(files, File{Path: file})
 	}
 	data, err := Marshal(rootFile)
 	if err != nil {
@@ -283,7 +284,8 @@ func confined(dir, file string) error {
 	return nil
 }
 
-// Write replaces a world directory's files with converted ones. It writes
+// Write replaces a world directory's files with converted ones, and removes
+// those with nil Data. It writes
 // every file beside its target first and only then renames them into place,
 // so a failed write leaves the original v1 world untouched.
 func Write(dir string, files []File) error {
@@ -297,13 +299,19 @@ func Write(dir string, files []File) error {
 	staged := make([]string, 0, len(files))
 	cleanup := func() {
 		for _, tmp := range staged {
-			_ = root.Remove(tmp)
+			if tmp != "" {
+				_ = root.Remove(tmp)
+			}
 		}
 	}
 	for _, f := range files {
 		if !filepath.IsLocal(f.Path) {
 			cleanup()
 			return fmt.Errorf("%s: not a path within the world; nothing was changed", f.Path)
+		}
+		if f.Data == nil {
+			staged = append(staged, "")
+			continue
 		}
 		if err := root.MkdirAll(filepath.Dir(f.Path), 0o755); err != nil {
 			cleanup()
@@ -356,7 +364,12 @@ func Write(dir string, files []File) error {
 	}
 	for i, f := range files {
 		s := swap{path: f.Path}
-		if _, err := root.Lstat(f.Path); err == nil {
+		_, err := root.Lstat(f.Path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			// Only a file that is really missing needs no backup.
+			return fail(fmt.Errorf("%s: %w", f.Path, err))
+		}
+		if err == nil {
 			// A hard link keeps the original under a backup name. Unlike a
 			// rename, creating a link never replaces an existing file, so a
 			// backup name already taken is an error rather than a loss.
@@ -367,6 +380,17 @@ func Write(dir string, files []File) error {
 				return fail(fmt.Errorf("%s: could not set the original aside: %w", f.Path, err))
 			}
 			s.backup = f.Path + ".v1-bak"
+		}
+		if f.Data == nil {
+			if s.backup == "" {
+				continue // already gone
+			}
+			// The backup link keeps the original until every file is done.
+			done = append(done, s)
+			if err := root.Remove(f.Path); err != nil {
+				return fail(fmt.Errorf("%s not removed: %w", f.Path, err))
+			}
+			continue
 		}
 		done = append(done, s)
 		if testHookBeforeReplace != nil {
@@ -465,20 +489,16 @@ func title(s string) string {
 	return strings.Join(words, " ")
 }
 
-// extraSpace undoes the whitespace prototext randomly adds after a field
-// name, so files written by different builds are byte-identical.
-var extraSpace = regexp.MustCompile(`(?m)^(\s*[a-z_]+):\s+`)
-
-// Marshal writes a world file the way the editor will: a header line naming
-// the message type, then multi-line text format with two-space indents.
+// Marshal writes a world file the way the editor does, and refuses one the
+// loader would not read, so a migration never removes the files it merged
+// into a world that can't load.
 func Marshal(m proto.Message) ([]byte, error) {
-	body, err := prototext.MarshalOptions{Multiline: true, Indent: "  "}.Marshal(m)
+	data, err := world.MarshalFile(m)
 	if err != nil {
 		return nil, err
 	}
-	body = extraSpace.ReplaceAll(body, []byte("$1: "))
-	var out bytes.Buffer
-	fmt.Fprintf(&out, "# proto-message: %s\n\n", m.ProtoReflect().Descriptor().FullName())
-	out.Write(body)
-	return out.Bytes(), nil
+	if len(data) > world.MaxFileSize {
+		return nil, fmt.Errorf("the converted world.textproto would be %d bytes, over the loader's %d-byte limit; nothing was changed", len(data), world.MaxFileSize)
+	}
+	return data, nil
 }

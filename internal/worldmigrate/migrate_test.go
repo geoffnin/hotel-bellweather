@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"hotel-bellweather/internal/world"
+	v2 "hotel-bellweather/internal/world/worldpbv2"
 )
 
 // The committed v2 observatory test world is exactly what the converter
@@ -22,6 +23,12 @@ func TestObservatoryConvertsToCommittedV2(t *testing.T) {
 	const committed = "../../tests/worlds/observatory"
 	for _, f := range files {
 		want, err := os.ReadFile(filepath.Join(committed, f.Path))
+		if f.Data == nil {
+			if !os.IsNotExist(err) {
+				t.Errorf("%s should be gone from the v2 world", f.Path)
+			}
+			continue
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -189,7 +196,7 @@ func TestStagingRefusesExistingFiles(t *testing.T) {
 	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(victim, filepath.Join(dir, "car.textproto.v2-tmp")); err != nil {
+	if err := os.Symlink(victim, filepath.Join(dir, "world.textproto.v2-tmp")); err != nil {
 		t.Fatal(err)
 	}
 	if err := Write(dir, files); err == nil {
@@ -309,8 +316,10 @@ func TestWriteRetriesAfterAFailedReplace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Break a file replaced after others, so there is something to restore.
+	target := files[len(files)-1]
 	testHookBeforeReplace = func(staged string) {
-		if strings.HasPrefix(staged, files[1].Path) {
+		if strings.HasPrefix(staged, target.Path) {
 			_ = os.Remove(filepath.Join(dir, staged))
 		}
 	}
@@ -319,7 +328,7 @@ func TestWriteRetriesAfterAFailedReplace(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "the original files were restored") {
 		t.Fatalf("got %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(dir, files[1].Path+".v1-bak")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(dir, target.Path+".v1-bak")); !os.IsNotExist(err) {
 		t.Fatalf("backup left behind: %v", err)
 	}
 	if err := Write(dir, files); err != nil {
@@ -327,5 +336,14 @@ func TestWriteRetriesAfterAFailedReplace(t *testing.T) {
 	}
 	if _, _, err := V1ToV2(dir); err == nil || !strings.Contains(err.Error(), "already a v2 world") {
 		t.Fatalf("after retry: %v", err)
+	}
+}
+
+// A merged world the loader couldn't read is refused, so the source files
+// are never removed for it.
+func TestMarshalRefusesOversizedWorld(t *testing.T) {
+	big := &v2.Collection{Entities: []*v2.Entity{{Id: "hall", Description: &v2.Description{Text: &v2.Text{Value: strings.Repeat("x", world.MaxFileSize)}}}}}
+	if _, err := Marshal(big); err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Fatalf("Marshal = %v, want a size error", err)
 	}
 }
