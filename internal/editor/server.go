@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 
 	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
@@ -33,11 +35,28 @@ var maxBody = 8 * maxFile // a var so tests can lower it
 func Handler(w *Workspace) http.Handler {
 	mux := http.NewServeMux()
 	schema := BuildSchema()
+	// Entity changes carry the revision the client last saw, so a second
+	// tab can't overwrite edits it never loaded. writes keeps the check and
+	// the change together.
+	var writes sync.Mutex
+	fresh := func(next http.HandlerFunc) http.HandlerFunc {
+		return func(rw http.ResponseWriter, r *http.Request) {
+			writes.Lock()
+			defer writes.Unlock()
+			if h := r.Header.Get("X-Bellweather-Revision"); h != "" {
+				if rev, err := strconv.Atoi(h); err != nil || rev != w.Revision() {
+					respond(rw, w, ErrStale)
+					return
+				}
+			}
+			next(rw, r)
+		}
+	}
 	mux.HandleFunc("GET /api/schema", func(rw http.ResponseWriter, _ *http.Request) { writeJSON(rw, http.StatusOK, schema) })
 	mux.HandleFunc("GET /api/state", func(rw http.ResponseWriter, _ *http.Request) { respond(rw, w, nil) })
 	// PUT replaces entities, all or none: one edit, or a batch edit across
 	// selected rows. restore is undo or redo: put versions back exactly.
-	mux.HandleFunc("PUT /api/entities", func(rw http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("PUT /api/entities", fresh(func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Entities []json.RawMessage `json:"entities"`
 			Restore  bool              `json:"restore"`
@@ -59,10 +78,10 @@ func Handler(w *Workspace) http.Handler {
 			return
 		}
 		respond(rw, w, w.Update(es...))
-	})
+	}))
 	// POST creates an entity from a template, or with restore puts deleted
 	// entities back (undo), all or none.
-	mux.HandleFunc("POST /api/entities", func(rw http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/entities", fresh(func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {
 			NewEntity
 			Restore []struct {
@@ -88,10 +107,10 @@ func Handler(w *Workspace) http.Handler {
 		}
 		_, err := w.Create(req.NewEntity)
 		respond(rw, w, err)
-	})
+	}))
 	// POST /api/entities/delete removes entities, all or none, and returns
 	// them so they can be put back.
-	mux.HandleFunc("POST /api/entities/delete", func(rw http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/entities/delete", fresh(func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {
 			IDs []string `json:"ids"`
 		}
@@ -116,7 +135,7 @@ func Handler(w *Workspace) http.Handler {
 			return
 		}
 		writeJSON(rw, http.StatusOK, map[string]any{"state": s, "removed": out})
-	})
+	}))
 	// GET /api/text?id=a&id=b shows entities as world.textproto holds them.
 	mux.HandleFunc("GET /api/text", func(rw http.ResponseWriter, r *http.Request) {
 		text, err := w.Text(r.URL.Query()["id"]...)
@@ -205,6 +224,9 @@ func respond(rw http.ResponseWriter, w *Workspace, err error) {
 func status(err error) int {
 	if errors.Is(err, ErrNotFound) {
 		return http.StatusNotFound
+	}
+	if errors.Is(err, ErrStale) {
+		return http.StatusConflict
 	}
 	if errors.Is(err, errTooLargeToUndo) {
 		return http.StatusRequestEntityTooLarge

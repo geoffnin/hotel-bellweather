@@ -56,6 +56,18 @@ export function NewEntity({ state, schema, selected, onCreate, onClose }: { stat
   const taken = useMemo(() => new Set(state.entities.map((e) => e.id)), [state]);
   const place = spec ? placeFor(spec, selected, state) : "";
   const list = useRef<HTMLDivElement>(null);
+  const bg = useRef<HTMLDivElement>(null);
+  // A modal: make the rest of the page inert (no Tab, no screen reader),
+  // and give focus back to where it was on close.
+  useEffect(() => {
+    const before = document.activeElement;
+    const others = [...(bg.current?.parentElement?.children ?? [])].filter((el): el is HTMLElement => el !== bg.current && el instanceof HTMLElement && !el.inert);
+    for (const el of others) el.inert = true;
+    return () => {
+      for (const el of others) el.inert = false;
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+    };
+  }, []);
   useEffect(() => {
     list.current?.querySelector(".on")?.scrollIntoView({ block: "nearest" });
   }, [spec]);
@@ -84,14 +96,15 @@ export function NewEntity({ state, schema, selected, onCreate, onClose }: { stat
   const where = !spec?.in ? "Nowhere: it isn't placed in anything." : place ? `Under ${label(byId.get(place), byId)} (${place})` : spec.offstage ? "Offstage, until a rule places it" : "Nothing fits yet; choose a place in the inspector.";
 
   return (
-    <div className="modal-bg" onMouseDown={onClose}>
+    <div className="modal-bg" ref={bg} onMouseDown={onClose}>
       <div
         className="modal create"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "Escape") onClose();
           else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); move(e.key === "ArrowDown" ? 1 : -1); }
-          else if (e.key === "Enter") { e.preventDefault(); create(); }
+          // Cancel and Create handle their own Enter.
+          else if (e.key === "Enter" && !(e.target as HTMLElement).closest(".foot")) { e.preventDefault(); create(); }
         }}
         role="dialog"
         aria-modal="true"

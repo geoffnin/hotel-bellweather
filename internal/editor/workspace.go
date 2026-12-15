@@ -29,7 +29,7 @@ import (
 )
 
 // maxFile matches the loader's limit on a world file.
-const maxFile = 2 << 20
+const maxFile = world.MaxFileSize
 
 // Workspace is the working copy of one world directory: its entity table,
 // world.textproto. Its methods are safe for concurrent use.
@@ -130,6 +130,17 @@ func (w *Workspace) find(id string) int {
 	return slices.IndexFunc(w.table.GetEntities(), func(e *worldpb.Entity) bool { return e.GetId() == id })
 }
 
+// ErrStale refuses a change made from an out-of-date view of the world,
+// such as a second tab's.
+var ErrStale = errors.New("the world changed in another tab or window since this one last loaded it; this view is now up to date, so make the change again")
+
+// Revision counts changes to the working copy.
+func (w *Workspace) Revision() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.revision
+}
+
 // ErrNotFound means no entity has the id.
 var ErrNotFound = errors.New("no such entity")
 
@@ -163,7 +174,10 @@ func (w *Workspace) replace(es []*worldpb.Entity, edit bool) error {
 	changed := false
 	for n, e := range es {
 		old := w.table.Entities[at[n]]
-		prune(e.ProtoReflect())
+		if edit {
+			// Forms add blank text; restores put back exactly what was there.
+			prune(e.ProtoReflect())
+		}
 		if proto.Equal(old, e) {
 			continue
 		}
@@ -203,18 +217,18 @@ func (w *Workspace) Insert(rs ...Removed) error {
 		seen[id] = true
 	}
 	for _, r := range rs {
-		w.insert(r.Index, r.Entity)
+		index := r.Index
+		if index < 0 || index > len(w.table.Entities) {
+			index = len(w.table.Entities)
+		}
+		w.table.Entities = slices.Insert(w.table.Entities, index, r.Entity)
+	}
+	if len(rs) > 0 {
+		// Load the world once for the whole batch.
+		w.dirty = true
+		w.check()
 	}
 	return nil
-}
-
-func (w *Workspace) insert(index int, e *worldpb.Entity) {
-	if index < 0 || index > len(w.table.Entities) {
-		index = len(w.table.Entities)
-	}
-	w.table.Entities = slices.Insert(w.table.Entities, index, e)
-	w.dirty = true
-	w.check()
 }
 
 // Delete removes entities, all or none. The result lists them in the order
@@ -286,7 +300,9 @@ func (w *Workspace) Create(n NewEntity) (*worldpb.Entity, error) {
 	case w.find(e.GetId()) >= 0:
 		return nil, fmt.Errorf("an entity named %s already exists", e.GetId())
 	}
-	w.insert(-1, e)
+	w.table.Entities = append(w.table.Entities, e)
+	w.dirty = true
+	w.check()
 	return e, nil
 }
 
@@ -323,6 +339,15 @@ func (w *Workspace) Save() error {
 	}
 	if testHookStaged != nil {
 		testHookStaged()
+	}
+	// Look again right before replacing: the load and the write above take
+	// time, and another program (or editor) may have saved meanwhile.
+	if current, err := w.readDisk(world.ManifestFile); err != nil || sha256.Sum256(current) != w.disk {
+		_ = w.root.Remove(tmp)
+		if err != nil {
+			return fmt.Errorf("reading %s again failed, so nothing was saved: %w", world.ManifestFile, err)
+		}
+		return fmt.Errorf("%s changed on disk since the editor read it; revert to load it, then redo your edits", world.ManifestFile)
 	}
 	if err := w.root.Rename(tmp, world.ManifestFile); err != nil {
 		_ = w.root.Remove(tmp)

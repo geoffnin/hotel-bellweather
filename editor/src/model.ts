@@ -188,11 +188,43 @@ export const ID = /^[a-z][a-z0-9_-]*$/;
  * while another is queued lands after it instead of on the same slot. */
 export const APPEND = -1;
 
-/** A list entry to remove, as it was when the author asked. setIn removes
- * that entry even if earlier queued edits moved it, and nothing if it's
- * gone, so two quick removals can't take out the wrong one. */
-export class Removal {
-  constructor(readonly item: unknown) {}
+/** Marks a list entry for removal: setIn(entity, [...list, i], new Removal()). */
+export class Removal {}
+
+// List entries removed so far, in order, so a path made before a removal
+// (an edit or another removal still queued behind it) can be moved to where
+// its entry is now. Entries only move when an earlier one is removed: edits
+// change contents, and adds go at the end.
+let clock = 0;
+const removals: { id: string; list: (string | number)[]; index: number; at: number }[] = [];
+
+/**
+ * Returns a mutation that sets path to value, for an entity edited through
+ * the queue. Made now, it may run after earlier queued list removals; it
+ * follows its entry to its new index, and does nothing if the entry is gone.
+ */
+export function edit(path: (string | number)[], value: unknown): (e: Entity) => Entity {
+  const since = clock;
+  return (e) => {
+    const p = rebase(e.id, path, since);
+    return p ? setIn(e, p, value) : e;
+  };
+}
+
+/** Moves a path past list removals made after since; undefined if one of
+ * them removed its entry. */
+export function rebase(id: string, path: (string | number)[], since: number): (string | number)[] | undefined {
+  const p = [...path];
+  for (const r of removals) {
+    if (r.at <= since || r.id !== id) continue;
+    const n = r.list.length;
+    if (p.length <= n || !r.list.every((k, i) => p[i] === k)) continue;
+    const k = p[n];
+    if (typeof k !== "number" || k === APPEND) continue;
+    if (k === r.index) return undefined;
+    if (k > r.index) p[n] = k - 1;
+  }
+  return p;
 }
 
 export function setIn(entity: Entity, path: (string | number)[], value: unknown): Entity {
@@ -207,15 +239,16 @@ export function setIn(entity: Entity, path: (string | number)[], value: unknown)
     o = (o as Json)[k as string] as Json;
   }
   const last = path[path.length - 1];
-  if (value instanceof Removal) {
-    if (!Array.isArray(o)) return copy;
-    const want = JSON.stringify(value.item);
-    const same = (x: unknown) => JSON.stringify(x) === want;
-    const at = same(o[last as number]) ? (last as number) : o.findIndex(same);
-    if (at >= 0) o.splice(at, 1);
+  if (Array.isArray(o) && typeof last === "number" && last !== APPEND && (value === undefined || value instanceof Removal)) {
+    if (last < o.length) {
+      o.splice(last, 1);
+      removals.push({ id: entity.id, list: path.slice(0, -1), index: last, at: ++clock });
+      if (removals.length > 500) removals.splice(0, removals.length - 500);
+    }
+  } else if (value instanceof Removal) {
+    return copy;
   } else if (value === undefined) {
-    if (Array.isArray(o)) o.splice(last as number, 1);
-    else delete (o as Json)[last as string];
+    delete (o as Json)[last as string];
   } else if (last === APPEND && Array.isArray(o)) {
     o.push(value);
   } else {

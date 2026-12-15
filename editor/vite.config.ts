@@ -6,5 +6,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   build: { outDir: "../internal/editor/dist", emptyOutDir: false },
-  server: { proxy: { "/api": "http://127.0.0.1:4000" } },
+  // Keep the browser's Host header (changeOrigin: false; a string target
+  // turns it on): the server checks a write's Origin against its Host.
+  server: { proxy: { "/api": { target: "http://127.0.0.1:4000", changeOrigin: false } } },
 });

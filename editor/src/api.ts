@@ -75,10 +75,26 @@ export class ApiError extends Error {
   }
 }
 
+/** The revision of the last state this page received. Entity changes send
+ * it, so the server refuses one made from a view another tab has
+ * outdated. */
+let seen: number | undefined;
+
+function noteRevision(data: unknown) {
+  const d = data as { revision?: unknown; state?: { revision?: unknown } } | null;
+  const rev = d?.revision ?? d?.state?.revision;
+  if (typeof rev === "number") seen = rev;
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const entityChange = method !== "GET" && path.startsWith("/api/entities");
   const res = await fetch(path, {
     method,
-    headers: { "X-Bellweather-Editor": "1", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    headers: {
+      "X-Bellweather-Editor": "1",
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(entityChange && seen !== undefined ? { "X-Bellweather-Revision": String(seen) } : {}),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
@@ -88,6 +104,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch {
     // Plain text, such as an entity's textproto.
   }
+  noteRevision(data);
   if (!res.ok) {
     const d = data as { error?: string; state?: State };
     throw new ApiError(d?.error ?? `${res.status} ${res.statusText}`, d?.state);

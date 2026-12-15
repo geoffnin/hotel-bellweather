@@ -2,14 +2,14 @@ import type { Entity, EntityRow, Json, Schema, State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
 import { AddComponent, dots, newComponent } from "./Inspector";
-import { addable, common, iconOf, label, setIn, title } from "./model";
+import { addable, common, iconOf, label, edit, title } from "./model";
 
 /** Edits several selected rows at once: the components they all have, as
  * one undo step per change. */
 export function Batch({ rows, state, schema, onChange, onSelect }: { rows: EntityRow[]; state: State; schema: Schema; onChange: (ids: string[], mutate: (e: Entity) => Entity) => void; onSelect: (id: string) => void }) {
   const ids = rows.map((r) => r.id);
   const byId = new Map(state.entities.map((r) => [r.id, r]));
-  const ctx: Ctx = { schema, state, set: (path, value) => onChange(ids, (e) => setIn(e, path, value)) };
+  const ctx: Ctx = { schema, state, set: (path, value) => onChange(ids, edit(path, value)) };
   // Only the components every selected row has: their intersection.
   const shared = schema.components.filter((c) => rows.every((r) => r.components.includes(c.name)));
   const some = schema.components.filter((c) => !shared.includes(c) && rows.some((r) => r.components.includes(c.name)));

@@ -489,5 +489,16 @@ func title(s string) string {
 	return strings.Join(words, " ")
 }
 
-// Marshal writes a world file the way the editor does.
-func Marshal(m proto.Message) ([]byte, error) { return world.MarshalFile(m) }
+// Marshal writes a world file the way the editor does, and refuses one the
+// loader would not read, so a migration never removes the files it merged
+// into a world that can't load.
+func Marshal(m proto.Message) ([]byte, error) {
+	data, err := world.MarshalFile(m)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > world.MaxFileSize {
+		return nil, fmt.Errorf("the converted world.textproto would be %d bytes, over the loader's %d-byte limit; nothing was changed", len(data), world.MaxFileSize)
+	}
+	return data, nil
+}

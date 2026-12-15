@@ -5,7 +5,8 @@ import type { Entity, NewEntityRequest, Removed } from "./api";
 export type Step =
   /** One edit, or one batch edit across several rows. */
   | { type: "update"; before: Entity[]; after: Entity[] }
-  | { type: "create"; id: string; req: NewEntityRequest }
+  /** removed is set once undone, so redo restores that exact entity. */
+  | { type: "create"; id: string; req: NewEntityRequest; removed?: Removed[] }
   /** Removed entities, in the order they were deleted. */
   | { type: "delete"; removed: Removed[] };
 

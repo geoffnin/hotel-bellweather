@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -653,5 +654,75 @@ func TestDeleteRefusedWhenUndoWouldNotFit(t *testing.T) {
 	}
 	if got := ids(); !slices.Equal(got, before) {
 		t.Fatalf("undo order:\n got %v\nwant %v", got, before)
+	}
+}
+
+func TestSaveRechecksDiskBeforeReplacing(t *testing.T) {
+	dir := hotel(t)
+	w := open(t, dir)
+	file := filepath.Join(dir, "world.textproto")
+	key := entity(t, w, "key")
+	key.Name.Value = "skeleton key"
+	if err := w.Update(key); err != nil {
+		t.Fatal(err)
+	}
+	// Another program saves while this save is loading and staging.
+	theirs := []byte("# someone else's save\n")
+	testHookStaged = func() {
+		if err := os.WriteFile(file, theirs, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func() { testHookStaged = nil }()
+	if err := w.Save(); err == nil || !strings.Contains(err.Error(), "changed on disk") {
+		t.Fatalf("save = %v", err)
+	}
+	if got, _ := os.ReadFile(file); !bytes.Equal(got, theirs) {
+		t.Fatal("the other save was overwritten")
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".edit-tmp") {
+			t.Fatalf("left %s behind", e.Name())
+		}
+	}
+}
+
+func TestStaleRevisionIsRefused(t *testing.T) {
+	w := open(t, hotel(t))
+	h := Handler(w)
+	put := func(rev int, name string) int {
+		key := map[string]any{"id": "key", "name": map[string]any{"value": name}, "location": map[string]any{"in": "vault"}, "description": map[string]any{"text": map[string]any{"value": "Heavy."}}, "portable": map[string]any{}}
+		data, _ := json.Marshal(map[string]any{"entities": []any{key}})
+		r := httptest.NewRequest("PUT", "http://localhost:4000/api/entities", bytes.NewReader(data))
+		r.Header.Set("X-Bellweather-Editor", "1")
+		r.Header.Set("X-Bellweather-Revision", strconv.Itoa(rev))
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, r)
+		return rw.Code
+	}
+	seen := w.Revision()
+	if code := put(seen, "brass key"); code != http.StatusOK {
+		t.Fatalf("fresh edit: %d", code)
+	}
+	// A second tab that loaded before that edit can't overwrite it.
+	if code := put(seen, "iron key"); code != http.StatusConflict {
+		t.Fatalf("stale edit: %d, want 409", code)
+	}
+	if got := entity(t, w, "key").GetName().GetValue(); got != "brass key" {
+		t.Fatalf("name = %q", got)
+	}
+}
+
+func TestRestoreKeepsEntityExactly(t *testing.T) {
+	w := open(t, hotel(t))
+	key := entity(t, w, "key")
+	// Empty text with provenance is what prune drops from form edits.
+	key.Description.Text = &worldpb.Text{Provenance: &worldpb.Provenance{Origin: worldpb.Origin_ORIGIN_HUMAN, Author: "Ada"}}
+	if err := w.Restore(key); err != nil {
+		t.Fatal(err)
+	}
+	if got := entity(t, w, "key"); !proto.Equal(got, key) {
+		t.Fatalf("restore changed the entity:\n got %v\nwant %v", got, key)
 	}
 }

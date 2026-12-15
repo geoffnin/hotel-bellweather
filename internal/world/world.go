@@ -144,7 +144,7 @@ func LoadWith(directory string, embedder dialogue.Embedder) (*World, error) {
 			return nil, err
 		}
 		defer f.Close()
-		const limit = 2 << 20
+		const limit = MaxFileSize
 		data, err := io.ReadAll(io.LimitReader(f, limit+1))
 		if err != nil {
 			return nil, err
@@ -221,6 +221,9 @@ func MarshalFile(m proto.Message) ([]byte, error) {
 	out.Write(body)
 	return out.Bytes(), nil
 }
+
+// MaxFileSize is the largest world file the loader reads.
+const MaxFileSize = 2 << 20
 
 // decodeWorldFile parses one textproto file. Its first line must name the
 // file's message type, as the world editor writes it.

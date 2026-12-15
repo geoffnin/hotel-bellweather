@@ -38,7 +38,7 @@ function FieldRow({ field, value, path, ctx }: { field: Field; value: unknown; p
             <div className="sub" key={i}>
               <div className="subh">
                 {one} {i + 1}
-                <button className="iconbtn r" title={`Remove ${one.toLowerCase()}`} onClick={() => ctx.set([...path, i], new Removal(item))}>
+                <button className="iconbtn r" title={`Remove ${one.toLowerCase()}`} onClick={() => ctx.set([...path, i], new Removal())}>
                   <Icon name="x" />
                 </button>
               </div>
@@ -59,7 +59,7 @@ function FieldRow({ field, value, path, ctx }: { field: Field; value: unknown; p
           {list.map((item, i) => (
             <div className="v" key={i}>
               <Scalar field={{ ...field, repeated: false }} value={item} path={[...path, i]} ctx={ctx} label={`${one} ${i + 1}`} />
-              <button className="iconbtn" title="Remove" onClick={() => ctx.set([...path, i], new Removal(item))}>
+              <button className="iconbtn" title="Remove" onClick={() => ctx.set([...path, i], new Removal())}>
                 <Icon name="x" />
               </button>
             </div>
@@ -180,6 +180,10 @@ function Scalar({ field, value, path, ctx, id, label: aria }: { field: Field; va
 /** A text field that keeps typing local and commits on blur or Enter. */
 type A11y = { id?: string; "aria-label"?: string; placeholder?: string };
 
+/** Fields whose typing hasn't been committed yet, so leaving the page can
+ * warn about them. */
+export const drafts = new Set<symbol>();
+
 export function Commit({ value, onCommit, long, type, list, mono, a }: { value: string; onCommit: (v: string) => void; long?: boolean; type?: string; list?: string; mono?: boolean; a?: A11y }) {
   const [draft, setDraft] = useState(value);
   const shown = useRef(value);
@@ -189,6 +193,15 @@ export function Commit({ value, onCommit, long, type, list, mono, a }: { value: 
     setDraft((d) => (d === shown.current ? value : d));
     shown.current = value;
   }, [value]);
+  const me = useRef(Symbol("draft"));
+  useEffect(() => {
+    const id = me.current;
+    if (draft !== value) drafts.add(id);
+    else drafts.delete(id);
+    return () => {
+      drafts.delete(id);
+    };
+  }, [draft, value]);
   const commit = () => {
     if (draft !== value) onCommit(draft);
   };

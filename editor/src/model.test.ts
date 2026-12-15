@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, Schema, State } from "./api";
 import { placeFor } from "./NewEntity";
-import { addable, APPEND, blank, common, flatten, hasUnreviewedAI, hierarchy, label, matches, mentioned, parseQuery, placeOf, refOptions, Removal, setIn, slug, summary, usages } from "./model";
+import { addable, APPEND, blank, common, flatten, hasUnreviewedAI, hierarchy, label, matches, mentioned, parseQuery, placeOf, refOptions, Removal, edit, setIn, slug, summary, usages } from "./model";
 
 const row = (id: string, template: string, entity: Record<string, unknown>): EntityRow => ({
   id,
@@ -172,15 +172,40 @@ describe("hierarchy", () => {
   });
 });
 
-describe("Removal", () => {
-  it("removes the entry asked for even after an earlier removal moved it", () => {
+describe("edit", () => {
+  it("follows list entries past removals queued ahead of it", () => {
     let e = { id: "x", list: ["a", "b", "c"] };
-    // Two quick clicks: remove a (index 0), then b (it was index 1 when clicked).
-    e = setIn(e, ["list", 0], new Removal("a")) as typeof e;
-    e = setIn(e, ["list", 1], new Removal("b")) as typeof e;
-    expect(e.list).toEqual(["c"]);
-    // A second removal of the same entry does nothing.
-    expect((setIn(e, ["list", 0], new Removal("a")) as typeof e).list).toEqual(["c"]);
+    // Clicked one after another, before either ran: remove a (index 0),
+    // remove b (index 1 when clicked), edit c (index 2 when clicked).
+    const rmA = edit(["list", 0], new Removal());
+    const rmB = edit(["list", 1], new Removal());
+    const setC = edit(["list", 2], "C");
+    e = rmA(e) as typeof e;
+    e = rmB(e) as typeof e;
+    e = setC(e) as typeof e;
+    expect(e.list).toEqual(["C"]);
+  });
+  it("drops an edit whose entry was removed, and removes an edited entry", () => {
+    let e = { id: "y", list: ["a", "b"] };
+    // Type in a, then click its Remove: the edit runs first.
+    const setA = edit(["list", 0], "A");
+    const rmA = edit(["list", 0], new Removal());
+    const setB = edit(["list", 1], "B");
+    e = setA(e) as typeof e;
+    e = rmA(e) as typeof e;
+    e = setB(e) as typeof e;
+    expect(e.list).toEqual(["B"]);
+    // Removing a again does nothing more.
+    expect((rmA(e) as typeof e).list).toEqual(["B"]);
+    // A path made now uses the indices as they are now.
+    expect((edit(["list", 0], "Z")(e) as typeof e).list).toEqual(["Z"]);
+  });
+  it("only moves paths in the same entity and list", () => {
+    let e = { id: "z", one: ["a", "b"], two: ["c", "d"] };
+    const set = edit(["two", 1], "D");
+    e = edit(["one", 0], new Removal())(e) as typeof e;
+    e = set(e) as typeof e;
+    expect(e).toEqual({ id: "z", one: ["b"], two: ["c", "D"] });
   });
 });
 

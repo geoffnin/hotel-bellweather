@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type Entity, type NewEntityRequest, type Schema, type State } from "./api";
 import { Batch } from "./Batch";
+import { drafts } from "./fields";
 import { describe, empty, push, touched, type History, type Step } from "./history";
 import { Icon } from "./icons";
 import { Inspector } from "./Inspector";
@@ -113,7 +114,15 @@ export function App() {
           commitState(await api.restoreVersions(fwd ? s.after : s.before));
           break;
         case "create":
-          commitState(fwd ? await api.create(s.req) : (await api.remove([s.id])).state);
+          if (fwd) {
+            // Bring back the entity that was made, provenance and all,
+            // rather than building a new one from the template.
+            commitState(s.removed ? await api.restore(s.removed) : await api.create(s.req));
+          } else {
+            const res = await api.remove([s.id]);
+            s.removed = res.removed;
+            commitState(res.state);
+          }
           break;
         case "delete":
           // Both directions are all or none, so a failure leaves the step
@@ -248,6 +257,7 @@ export function App() {
 
   const select = useCallback(
     (id: string, how: "only" | "toggle" | "range" = "only", order?: string[]) => {
+      commitFocused();
       activeList.current = order ? "tree" : "table";
       if (how === "toggle") {
         setSelectedIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -269,6 +279,7 @@ export function App() {
     [visible],
   );
   const showOne = useCallback((id: string) => {
+    commitFocused();
     // A link to an entity the query hides clears the query.
     if (!visible.some((r) => r.id === id)) setQuery("");
     setSelectedIds([id]);
@@ -279,6 +290,7 @@ export function App() {
   /** Moves the selection up or down the rows of the list in use. */
   const step = useCallback(
     (delta: number, extend: boolean) => {
+      commitFocused();
       const inTree = activeList.current === "tree" && treeOrder.current !== null;
       const ids = inTree ? treeOrder.current! : visible.map((r) => r.id);
       if (!ids.length) return;
@@ -340,12 +352,17 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [save, undo, redo, remove, creating, step, visible, ws, selected]);
 
+  // Warn before leaving with unsaved edits, edits still on their way to the
+  // server, or typing not yet committed from a field.
+  const unsaved = useRef(false);
+  unsaved.current = dirty || pending > 0;
   useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const warn = (e: BeforeUnloadEvent) => {
+      if (unsaved.current || drafts.size > 0) e.preventDefault();
+    };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, []);
 
   const chosen = (state?.entities ?? []).filter((e) => selected.includes(e.id));
   const worldRow = state?.entities.find((e) => e.components.includes("world"));
@@ -467,4 +484,11 @@ function TextView({ ids, revision }: { ids: string[]; revision: number }) {
       <pre className="text">{text}</pre>
     </>
   );
+}
+
+/** Commits the focused field's typing before the inspector it belongs to
+ * goes away: its draft commits on blur. */
+function commitFocused() {
+  const el = document.activeElement;
+  if (el instanceof HTMLElement && el.closest("input,textarea,select")) el.blur();
 }

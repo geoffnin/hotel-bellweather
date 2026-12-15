@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Entity, EntityRow, Schema, State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
-import { addable, blank, iconOf, label, setIn, title, usages } from "./model";
+import { addable, blank, iconOf, label, edit, title, usages } from "./model";
 
 export const dots: Record<string, string> = {
   world: "c-world", zone: "c-world", room: "b-room", exit: "b-exit", location: "b-loc", description: "b-desc", intro: "b-desc",
@@ -40,7 +40,7 @@ export function AddComponent({ options, onAdd, label: text = "Add" }: { options:
 
 export function Inspector({ row, state, schema, onChange, onSelect }: { row: EntityRow; state: State; schema: Schema; onChange: (id: string, mutate: (e: Entity) => Entity) => void; onSelect: (id: string) => void }) {
   const rows = new Map(state.entities.map((r) => [r.id, r]));
-  const ctx: Ctx = { schema, state, set: (path, value) => onChange(row.id, (e) => setIn(e, path, value)) };
+  const ctx: Ctx = { schema, state, set: (path, value) => onChange(row.id, edit(path, value)) };
   const used = usages(state, schema, row.id);
   const comps = schema.components.filter((c) => row.components.includes(c.name));
   const template = schema.templates.find((t) => t.name === row.template);

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"hotel-bellweather/internal/world"
+	v2 "hotel-bellweather/internal/world/worldpbv2"
 )
 
 // The committed v2 observatory test world is exactly what the converter
@@ -335,5 +336,14 @@ func TestWriteRetriesAfterAFailedReplace(t *testing.T) {
 	}
 	if _, _, err := V1ToV2(dir); err == nil || !strings.Contains(err.Error(), "already a v2 world") {
 		t.Fatalf("after retry: %v", err)
+	}
+}
+
+// A merged world the loader couldn't read is refused, so the source files
+// are never removed for it.
+func TestMarshalRefusesOversizedWorld(t *testing.T) {
+	big := &v2.Collection{Entities: []*v2.Entity{{Id: "hall", Description: &v2.Description{Text: &v2.Text{Value: strings.Repeat("x", world.MaxFileSize)}}}}}
+	if _, err := Marshal(big); err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Fatalf("Marshal = %v, want a size error", err)
 	}
 }
