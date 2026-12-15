@@ -148,7 +148,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	}
 
 	is := func(id string, r role) bool { e, ok := table[id]; return ok && e.role == r }
-	w := &World{Area: Area{Floors: map[string]Floor{}, Rooms: map[string]Room{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}}
+	w := &World{Area: Area{Zones: map[string]string{}, Floors: map[string]Floor{}, Rooms: map[string]Room{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}}
 	var worlds, clocks []string
 	// A zone with floors is several maps, so each of its rooms must be on
 	// one of them.
@@ -177,6 +177,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			if strings.TrimSpace(text(e.GetName())) == "" {
 				return nil, fmt.Errorf("%s needs a name", where)
 			}
+			w.Zones[id] = text(e.GetName())
 		case roleFloor:
 			zone, label := e.GetLocation().GetIn(), e.GetFloor().GetLabel()
 			if !is(zone, roleZone) {

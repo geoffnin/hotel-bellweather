@@ -43,6 +43,87 @@ type Message struct {
 	// Reconnect is the path on the same host to use for a new connection after a drop
 	// while draining (draining events only; absent means the usual /ws).
 	Reconnect string `json:"reconnect,omitempty"`
+	// Pane, when set, is the whole message instead of the fields above: a
+	// MapPane or RoomPane, which carry their own type.
+	Pane any `json:"-"`
+}
+
+// MarshalJSON writes a pane as itself, and any other message field by field.
+func (m Message) MarshalJSON() ([]byte, error) {
+	if m.Pane != nil {
+		return json.Marshal(m.Pane)
+	}
+	type fields Message
+	return json.Marshal(fields(m))
+}
+
+// MapPane is a {"type":"map"} message: what one player knows of the map
+// they are on. Rooms they have been in are "visited"; rooms one visible exit
+// away from those are "remembered" and nameless. Hidden exits and the rooms
+// only they lead to are never sent.
+type MapPane struct {
+	Type  string             `json:"type"`
+	Map   string             `json:"map"`
+	Floor string             `json:"floor"`
+	Here  string             `json:"here"`
+	Zone  *MapZone           `json:"zone,omitempty"`
+	Nodes map[string]MapNode `json:"nodes"`
+	// Edges are [a, b] or [a, b, kind]: "fade" leads to a remembered room,
+	// "named" joins rooms that aren't side by side on the map.
+	Edges [][]string `json:"edges"`
+}
+type MapZone struct {
+	ID     string     `json:"id"`
+	Name   string     `json:"name"`
+	Floors []MapFloor `json:"floors,omitempty"`
+}
+
+// MapFloor is one floor of a zone; State is "here", "visited" or "known".
+type MapFloor struct {
+	ID    string `json:"id"`
+	Map   string `json:"map"`
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+type MapNode struct {
+	At        [2]int    `json:"at"`
+	State     string    `json:"state"`
+	Name      string    `json:"name,omitempty"`
+	Fill      string    `json:"fill,omitempty"`
+	Icon      []string  `json:"icon,omitempty"`
+	IconColor string    `json:"icon_color,omitempty"`
+	Links     []MapLink `json:"links,omitempty"`
+}
+
+// MapLink is a way off the map from its room: Kind is "up", "down" or "named".
+type MapLink struct {
+	Kind string `json:"kind"`
+}
+
+// RoomPane is a {"type":"room"} message: the room a player is in.
+type RoomPane struct {
+	Type   string      `json:"type"`
+	Name   string      `json:"name"`
+	Exits  []RoomExit  `json:"exits"`
+	People []RoomThing `json:"people"`
+	Things []RoomThing `json:"things"`
+	Party  []RoomMate  `json:"party"`
+}
+
+// RoomExit is a visible exit; To names its room once the player has been there.
+type RoomExit struct {
+	Dir string `json:"dir"`
+	To  string `json:"to,omitempty"`
+}
+type RoomThing struct {
+	Name   string `json:"name"`
+	Usable bool   `json:"usable,omitempty"`
+}
+type RoomMate struct {
+	Name   string `json:"name"`
+	Online bool   `json:"online"`
+	Self   bool   `json:"self,omitempty"`
+	Where  string `json:"where,omitempty"`
 }
 type PlayerView struct {
 	ID        string `json:"id"`

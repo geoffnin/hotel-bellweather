@@ -243,7 +243,15 @@ func TestFailedOperationDoesNotPublishOrMutate(t *testing.T) {
 	s := party(t)
 	apply(t, s, "a", "start", 0)
 	delivered := 0
-	actor := NewSession(s, fixedClock{}, func(out []Delivery) { delivered += len(out) })
+	// Panes are left out: the first successful operation sends each player
+	// their map and room.
+	actor := NewSession(s, fixedClock{}, func(out []Delivery) {
+		for _, d := range out {
+			if d.Message.Pane == nil {
+				delivered++
+			}
+		}
+	})
 	defer actor.Stop()
 	rejected := errors.New("rejected after applying")
 	_, err := actor.Do(context.Background(), func(candidate *State, now int64) (any, []Delivery, error) {
