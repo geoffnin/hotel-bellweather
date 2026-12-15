@@ -61,6 +61,12 @@ entities: {
   description: { text: { value: "A quiet study." } }
 }
 entities: {
+  id: "chiming-clock"
+  name: { value: "a clock" }
+  prototype: {}
+  clock: { near: { value: "tick" } far: { value: "tock" } }
+}
+entities: {
   id: "study-1"
   name: { value: "First study" }
   based_on: "study"

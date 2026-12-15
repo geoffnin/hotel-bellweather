@@ -185,6 +185,10 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	labels, cells := map[[2]string]string{}, map[string]string{}
 	for _, id := range order {
 		l := table[id]
+		if l.role == rolePrototype {
+			// Only the entities based on a prototype are played.
+			continue
+		}
 		e, where := l.entity, fmt.Sprintf("%s: entity %s", manifestFile, id)
 		switch l.role {
 		case roleWorld:
