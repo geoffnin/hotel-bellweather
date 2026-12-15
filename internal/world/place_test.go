@@ -97,9 +97,12 @@ func TestPlaceStaysInPlotRange(t *testing.T) {
 func TestPlaceUsesPrototypes(t *testing.T) {
 	c := &worldpb.Collection{Entities: []*worldpb.Entity{
 		{Id: "study", Prototype: &worldpb.Prototype{}, Room: &worldpb.Room{}},
+		{Id: "door", Prototype: &worldpb.Prototype{}, Exit: &worldpb.Exit{From: "hall", Direction: "west", To: "study-1"}},
 		{Id: "hall", Room: &worldpb.Room{}, Location: &worldpb.Location{In: "z"}},
 		{Id: "study-1", BasedOn: "study", Location: &worldpb.Location{In: "z"}},
-		{Id: "hall-east", Exit: &worldpb.Exit{From: "hall", Direction: "east", To: "study-1"}},
+		// A prototype's own exit (listed first, pointing west) is never
+		// followed; the one based on it is.
+		{Id: "hall-east", BasedOn: "door", Exit: &worldpb.Exit{From: "hall", Direction: "east", To: "study-1"}},
 	}}
 	if placed := Place(c); !slices.Equal(placed, []string{"hall", "study-1"}) {
 		t.Fatalf("placed %v", placed)
@@ -107,7 +110,7 @@ func TestPlaceUsesPrototypes(t *testing.T) {
 	if c.Entities[0].GetPlot() != nil {
 		t.Fatal("a prototype was placed")
 	}
-	if p := c.Entities[2].GetPlot(); p.GetX() != 1 || p.GetY() != 0 {
+	if p := c.Entities[3].GetPlot(); p.GetX() != 1 || p.GetY() != 0 {
 		t.Fatalf("study-1 at %v", p)
 	}
 }

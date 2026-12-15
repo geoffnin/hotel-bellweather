@@ -42,9 +42,11 @@ func Place(c *worldpb.Collection) []string {
 		step [2]int
 	}
 	links := map[string][]link{}
-	for _, e := range c.GetEntities() {
+	// Follow the exits the game uses: inherited and overridden ones, never
+	// a prototype's own.
+	for _, e := range resolved {
 		x := e.GetExit()
-		if x == nil {
+		if x == nil || e.GetPrototype() != nil {
 			continue
 		}
 		if s, ok := Steps[x.GetDirection()]; ok {
