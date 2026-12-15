@@ -42,7 +42,7 @@ func TestHotelContentSurvivesConversion(t *testing.T) {
 	if w.Rooms["foyer"].Exits["east"].Sound {
 		t.Fatal("the vault door must not carry sound")
 	}
-	if a := w.Items["bell"].Actions["use"]; a.Flag != "door-revealed" || a.Effect == nil || a.Effect.Room != "hallway" {
+	if a := w.Actions["bell"]["use"]; a.Flag != "door-revealed" || a.Effect == nil || a.Effect.Room != "hallway" {
 		t.Fatalf("bell action: %+v", a)
 	}
 	clerk := w.NPCs["clerk"]
@@ -208,8 +208,8 @@ func TestEntityTableRules(t *testing.T) {
 			return strings.Replace(s, `id: "shuttle"`, `id: "atrium"`, 1)
 		}, "duplicate entity atrium"},
 		{"unsupported combination", manifestFile, func(s string) string {
-			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  speech: {}", 1)
-		}, "entity coin has portable and speech, which can't be combined yet"},
+			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  scenery: {}", 1)
+		}, "entity coin has portable and scenery, which can't be combined yet"},
 		{"missing requirement", manifestFile, func(s string) string {
 			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  intro: {}", 1)
 		}, "entity coin has intro, which needs world too"},
@@ -325,23 +325,23 @@ func TestOffstageThingsLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.Items["coin"].Room != "" {
-		t.Fatalf("coin should start offstage, got %q", w.Items["coin"].Room)
+	if w.Items["coin"].Parent != "" {
+		t.Fatalf("coin should start offstage, got %q", w.Items["coin"].Parent)
 	}
 }
 
-func TestClocksStayPut(t *testing.T) {
-	const clock = "\n  clock: {\n    near: { value: \"tick\" }\n    far: { value: \"tock\" }\n  }"
+func TestMultipleClockOwners(t *testing.T) {
 	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
-		return strings.Replace(s, `id: "coin"`, `id: "coin"`+clock, 1)
+		return strings.Replace(s, `id: "coin"`, `id: "coin" clock: {near:{value:"tick"} far:{value:"tock"} interval_ms:250}`, 1)
 	})
-	if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "entity coin has portable and clock, which can't be combined yet") {
-		t.Fatalf("portable clock: got %v", err)
+	w, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// An offstage clock is refused by the rules too, so the editor knows.
-	if err := Check([]string{"clock"}); err == nil || !strings.Contains(err.Error(), "needs location") {
-		t.Fatalf("offstage clock: got %v", err)
+	if len(w.Clocks) != 2 || w.Clocks["coin"].IntervalMS != 250 || !w.Items["coin"].Takeable {
+		t.Fatal(w.Clocks)
 	}
+
 }
 
 // floored puts every observatory room on a ground floor, adds an empty upper
@@ -418,6 +418,38 @@ func TestFloorsAndPlots(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := Load(copyWorld(t, obs, manifestFile, tc.edit)); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestInvalidBehaviorReferences(t *testing.T) {
+	for _, tc := range []struct{ name, from, to, want string }{
+		{"seat", "world: {}", `world: {seats:"guest" seats:"guest"}`, "duplicate seat"},
+		{"shout range", "world: {}", "world: {shout_hops:-1}", "shout_hops must be nonnegative"},
+		{"say range", "world: {}", "world: {say_hops:-1}", "say_hops must be nonnegative"},
+		{"clock range", "clock: {", "clock: { sound_hops:-1", "invalid clock"},
+		{"clock", "clock: {", "clock: { interval_ms:-1", "invalid clock"},
+		{"command", "verb: VERB_USE", `command: "look"`, "reserved action command"},
+		{"duplicate verb", "verb: VERB_USE", `command: "unlock" verb: VERB_USE`, "reserved action command"},
+		{"state", "verb: VERB_USE", `verb: VERB_USE state:"on"`, "choose either flag or state"},
+		{"requires", "verb: VERB_USE", `verb: VERB_USE requires_item:"switch"`, "must be portable"},
+		{"unwritten state", `requires: "annex-open"`, `conditions:{entity:"coin" state:"open"}`, "unknown state coin.open"},
+		{"destination", "verb: VERB_USE", `verb: VERB_USE changes:{entity:"coin" move_to:"lost"}`, "unknown destination"},
+		{"target", "verb: VERB_USE", `verb: VERB_USE changes:{entity:"lost" set:"on"}`, "invalid state target"},
+		{"ambiguous", "verb: VERB_USE", `verb: VERB_USE changes:{entity:"coin" set:"on" remove:true}`, "exactly one operation"},
+		{"move room", "verb: VERB_USE", `verb: VERB_USE changes:{entity:"atrium" remove:true}`, "cannot move"},
+		{"cycle", "portable: {}", `portable:{} container:{}`, "location cycle"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
+				if tc.name == "cycle" {
+					s = strings.Replace(s, `in: "atrium"`, `in: "coin"`, 1)
+				}
+				return strings.Replace(s, tc.from, tc.to, 1)
+			})
+			if _, err := Load(root); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected %q, got %v", tc.want, err)
 			}
 		})
 	}

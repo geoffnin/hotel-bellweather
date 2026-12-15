@@ -241,6 +241,35 @@ func TestIDsCantChange(t *testing.T) {
 	}
 }
 
+func TestOptionalSoundRanges(t *testing.T) {
+	schema := BuildSchema()
+	for name, message := range map[string]string{"say_hops": "World", "shout_hops": "World", "sound_hops": "Clock"} {
+		fields := schema.Messages["bellweather.world.v2."+message].Fields
+		if !slices.ContainsFunc(fields, func(f Field) bool { return f.Name == name && f.Optional }) {
+			t.Errorf("%s must distinguish zero from an empty field", name)
+		}
+	}
+	dir := hotel(t)
+	w := open(t, dir)
+	settings := entity(t, w, "world")
+	settings.World.ShoutHops = proto.Int32(0)
+	settings.World.SayHops = proto.Int32(0)
+	clock := entity(t, w, "grandfather-clock")
+	clock.Clock.SoundHops = proto.Int32(0)
+	for _, e := range []*worldpb.Entity{settings, clock} {
+		if err := w.Update(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Save(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := open(t, dir)
+	if !proto.Equal(entity(t, reopened, "world").World, settings.World) || !proto.Equal(entity(t, reopened, clock.Id).Clock, clock.Clock) {
+		t.Fatal("lost explicit zero sound ranges on save")
+	}
+}
+
 func TestSchemaCarriesRefs(t *testing.T) {
 	s := BuildSchema()
 	refs := map[string]string{}

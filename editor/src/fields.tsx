@@ -127,10 +127,11 @@ function Scalar({ field, value, path, ctx, id, label: aria }: { field: Field; va
       </select>
     );
   }
-  if (field.type === "float" || field.type === "int")
-    // An unset int is 0 (a plot at 0, 0 has no x or y); an unset float
-    // usually means "use the default", so it stays blank.
-    return <Commit a={a} value={value === undefined ? (field.type === "int" ? "0" : "") : String(value)} type="number" onCommit={(v) => ctx.set(path, v === "" || (field.type === "int" && Number(v) === 0) ? undefined : Number(v))} />;
+  if (field.type === "float" || field.type === "int") {
+    // Optional fields distinguish a blank (use the default) from an explicit zero.
+    const implicitZero = field.type === "int" && !field.optional;
+    return <Commit a={field.optional ? { ...a, placeholder: "Default" } : a} value={String(value ?? (implicitZero ? 0 : ""))} type="number" onCommit={(v) => ctx.set(path, v === "" || (implicitZero && Number(v) === 0) ? undefined : Number(v))} />;
+  }
   if (refAccepts(field.ref).length) {
     const options = refOptions(state, field.ref);
     const v = (value as string) ?? "";

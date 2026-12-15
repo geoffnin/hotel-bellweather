@@ -55,6 +55,7 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 	if s.EmptySince != nil {
 		end = min(end, *s.EmptySince+GraceMS)
 	}
+	previous := s.ElapsedMS
 	if s.started && !s.Paused {
 		s.ElapsedMS += max(int64(0), end-s.LastTime)
 	}
@@ -69,7 +70,7 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 		// One line per tick, however long the stall: a ride doesn't catch up.
 		line := s.rideLine()
 		s.rideAt = now + s.rideGap()
-		out = append(out, s.Event(s.audience(roomID(s.manifest.StartingRoom), entity{}), "world", "travel", line, nil))
+		out = append(out, s.Event(s.partyIDs(), "world", "travel", line, nil))
 		changed = true
 	}
 	for s.arrivalNext >= 0 && now >= s.arrivalAt {
@@ -77,16 +78,37 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 		s.arrivalAt += s.manifest.ArrivalPaceMS
 		changed = true
 	}
-	due := s.ElapsedMS / ChimeMS
-	if due > s.Chimes {
-		s.Chimes = due
+	// Count boundaries crossed rather than keeping one mutable timer per clock.
+	for _, e := range s.clockOrder {
+		clock := s.clocks[e]
+		due := s.ElapsedMS / clock.IntervalMS
+		if due == previous/clock.IntervalMS || !s.matches(clock.Conditions) {
+			continue
+		}
+		room := e
+		for room != (entity{}) {
+			if _, ok := s.rooms[room]; ok {
+				break
+			}
+			room = s.parent(room)
+		}
+		if room == (entity{}) {
+			continue
+		}
+		var heard map[entity]bool
+		if !clock.Broadcast {
+			heard = s.audible(room, clock.SoundHops)
+		}
 		changed = true
 		for _, p := range s.seatOrder {
-			text := s.manifest.Clock.Far
-			if s.parent(p) == roomID(s.manifest.Clock.Room) {
-				text = s.manifest.Clock.Near
+			if heard != nil && !heard[s.parent(p)] {
+				continue
 			}
-			out = append(out, s.Event([]string{p.id}, "world", "chime", text, map[string]int64{"number": due, "elapsedMs": due * ChimeMS}))
+			text := clock.Far
+			if s.parent(p) == room {
+				text = clock.Near
+			}
+			out = append(out, s.Event([]string{p.id}, "world", "chime", text, map[string]any{"clock": e.id, "number": due, "elapsedMs": due * clock.IntervalMS}))
 		}
 	}
 	return out, changed
@@ -99,13 +121,24 @@ func (s *State) arrive() []Delivery {
 	if s.arrivalNext < len(lines) {
 		line := lines[s.arrivalNext]
 		s.arrivalNext++
-		return []Delivery{s.Event(s.audience(roomID(s.manifest.StartingRoom), entity{}), "world", "travel", line, nil)}
+		return []Delivery{s.Event(s.partyIDs(), "world", "travel", line, nil)}
 	}
 	s.arrivalNext = -1
 	var out []Delivery
-	entry := roomID(s.manifest.Entry)
 	for _, e := range s.seatOrder {
+		entry := roomID(s.manifest.Entry)
+		if s.manifest.KeepPositions {
+			entry = s.parent(e)
+		}
 		out = append(out, s.enter(e, entry, "arrived")...)
 	}
 	return out
+}
+
+func (s *State) partyIDs() []string {
+	ids := make([]string, 0, len(s.seatOrder))
+	for _, p := range s.seatOrder {
+		ids = append(ids, p.id)
+	}
+	return ids
 }

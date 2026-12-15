@@ -273,8 +273,8 @@ func TestFailedOperationDoesNotPublishOrMutate(t *testing.T) {
 }
 func TestExactItemIDWinsOverDisplayName(t *testing.T) {
 	w := testWorld(t)
-	w.Items["a-key"] = world.Item{Name: "key", Room: w.StartingRoom, Description: "A plain key.", Takeable: true}
-	w.Items["key"] = world.Item{Name: "Brass key", Room: w.StartingRoom, Description: "A brass key.", Takeable: true}
+	w.Items["a-key"] = world.Item{Name: "key", Parent: w.StartingRoom, Description: "A plain key.", Takeable: true}
+	w.Items["key"] = world.Item{Name: "Brass key", Parent: w.StartingRoom, Description: "A brass key.", Takeable: true}
 	s := newGame(t, Compile(w), "a")
 	apply(t, s, "a", "take a-key", 0)
 	apply(t, s, "a", "take key", 0)

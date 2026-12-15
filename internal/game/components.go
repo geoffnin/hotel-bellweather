@@ -8,8 +8,8 @@ import (
 	"slices"
 )
 
-// IDs are local to a playthrough. Authored IDs are unique only within their
-// source namespace. Systems select entities by component membership.
+// Authored IDs are unique across the world. The namespace keeps player
+// identities separate and selects the runtime store for a reference.
 type entity struct {
 	namespace, id string
 }
@@ -17,6 +17,7 @@ type entity struct {
 func roomID(id string) entity   { return entity{"room", id} }
 func playerID(id string) entity { return entity{"player", id} }
 func itemID(id string) entity   { return entity{"item", id} }
+func exitID(id string) entity   { return entity{"exit", id} }
 func npcID(id string) entity    { return entity{"npc", id} }
 
 type location struct{ parent entity }
@@ -36,6 +37,7 @@ type dialogue interface {
 	Respond(string, map[string]bool) world.Turn
 }
 type npc struct {
+	publicReplies     bool
 	name, description string
 	dialogue
 }
@@ -45,15 +47,22 @@ type npc struct {
 // entity with no spawn location starts offstage: it has no Location until
 // something moves it.
 type Definitions struct {
-	manifest  world.Manifest
-	rooms     map[entity]world.Room
-	items     map[entity]item
-	portable  map[entity]bool
-	actions   map[entity]map[string]world.Action
-	npcs      map[entity]npc
-	itemOrder []entity
-	npcOrder  []entity
-	spawn     map[entity]location
+	manifest world.Manifest
+	// Authored references resolve once to the same identity used by each store.
+	authored   map[string]entity
+	containers map[entity]bool
+	doors      map[entity]world.Door
+	clocks     map[entity]world.Clock
+	clockOrder []entity
+	verbs      map[string]bool
+	rooms      map[entity]world.Room
+	items      map[entity]item
+	portable   map[entity]bool
+	actions    map[entity]map[string]world.Action
+	npcs       map[entity]npc
+	itemOrder  []entity
+	npcOrder   []entity
+	spawn      map[entity]location
 	// Map data: zone names, floors, each zone's floors in order, and whether
 	// any room is plotted (if none is, the server sends no map at all).
 	zones      map[string]string
@@ -65,12 +74,28 @@ type Definitions struct {
 // Compile translates validated authoring data once, before admission starts.
 func Compile(w *world.World) *Definitions {
 	d := &Definitions{
+		authored: map[string]entity{}, containers: map[entity]bool{},
+		doors: map[entity]world.Door{}, clocks: map[entity]world.Clock{}, verbs: map[string]bool{},
 		manifest: w.Manifest, rooms: map[entity]world.Room{}, items: map[entity]item{},
 		portable: map[entity]bool{}, actions: map[entity]map[string]world.Action{},
 		npcs: map[entity]npc{}, spawn: map[entity]location{},
 		zones: w.Zones, floors: w.Floors, zoneFloors: map[string][]string{},
 	}
+	if len(d.manifest.Seats) == 0 {
+		d.manifest.Seats = slices.Clone(Seats)
+	}
+	if d.manifest.StartText == "" {
+		d.manifest.StartText = "You take the last exit."
+	}
+	if d.manifest.JoinText == "" {
+		d.manifest.JoinText = "takes a seat."
+	}
+	for id, door := range w.Doors {
+		d.authored[id] = exitID(id)
+		d.doors[exitID(id)] = door
+	}
 	for id, r := range w.Rooms {
+		d.authored[id] = roomID(id)
 		d.rooms[roomID(id)] = r
 		d.plotted = d.plotted || r.Plot != nil
 	}
@@ -83,33 +108,63 @@ func Compile(w *world.World) *Definitions {
 	}
 	for _, id := range world.Keys(w.Items) {
 		e, def := itemID(id), w.Items[id]
+		d.authored[id] = e
 		d.items[e] = item{def.Name, def.Description, def.Scenery}
 		d.itemOrder = append(d.itemOrder, e)
 		if def.Takeable {
 			d.portable[e] = true
-		}
-		if len(def.Actions) > 0 {
-			d.actions[e] = def.Actions
-		}
-		if def.Room != "" {
-			d.spawn[e] = location{roomID(def.Room)}
 		}
 	}
 	for _, id := range world.Keys(w.NPCs) {
 		def := w.NPCs[id]
 		e := npcID(id)
 		d.npcOrder = append(d.npcOrder, e)
-		d.npcs[e] = npc{def.Name, def.Description, def}
-		if def.Room != "" {
-			d.spawn[e] = location{roomID(def.Room)}
+		d.authored[id] = e
+		d.npcs[e] = npc{publicReplies: def.PublicReplies, name: def.Name, description: def.Description, dialogue: def}
+		if def.Takeable {
+			d.portable[e] = true
 		}
+	}
+	for id := range w.Containers {
+		d.containers[d.authored[id]] = true
+	}
+	for id, item := range w.Items {
+		if item.Parent != "" {
+			d.spawn[itemID(id)] = location{d.parentID(item.Parent)}
+		}
+	}
+	for id, npc := range w.NPCs {
+		if npc.Parent != "" {
+			d.spawn[npcID(id)] = location{d.parentID(npc.Parent)}
+		}
+	}
+	for id, actions := range w.Actions {
+		d.actions[d.authored[id]] = actions
+		for verb := range actions {
+			d.verbs[verb] = true
+		}
+	}
+	for _, id := range world.Keys(w.Clocks) {
+		e := d.authored[id]
+		clock := w.Clocks[id]
+		if clock.IntervalMS == 0 {
+			clock.IntervalMS = ChimeMS
+		}
+		d.clocks[e] = clock
+		d.clockOrder = append(d.clockOrder, e)
 	}
 	return d
 }
 
-// move is the only runtime writer of Location. Rooms are roots. Players
-// and NPCs can occupy rooms, and portable items can also occupy inventories.
-// These edges cannot form a cycle. Exit links are independent of containment.
+// A starting parent can only be a room or an authored container.
+func (d *Definitions) parentID(id string) entity {
+	if _, ok := d.rooms[roomID(id)]; ok {
+		return roomID(id)
+	}
+	return d.authored[id]
+}
+
+// Rooms are roots. Only portable entities can occupy inventories or containers.
 func (s *State) move(e, parent entity) error {
 	_, isPlayer := s.players[e]
 	_, isNPC := s.npcs[e]
@@ -117,9 +172,18 @@ func (s *State) move(e, parent entity) error {
 	_, room := s.rooms[parent]
 	_, inventory := s.players[parent]
 	canOccupyRoom := room && (isPlayer || isNPC || isItem)
-	canBeCarried := inventory && s.portable[e]
+	canBeCarried := (inventory || s.containers[parent]) && s.portable[e]
 	if !canOccupyRoom && !canBeCarried {
 		return fmt.Errorf("invalid location for %v in %v", e, parent)
+	}
+	for ancestor := parent; ancestor != (entity{}); ancestor = s.parent(ancestor) {
+		if ancestor == e {
+			return fmt.Errorf("cannot put %v inside itself", e)
+		}
+	}
+	if old := s.parent(e); isPlayer && old != parent && s.rooms[old].ForgetOnExit {
+		delete(s.seen[e], old)
+		s.visited[e] = slices.DeleteFunc(s.visited[e], func(room entity) bool { return room == old })
 	}
 	s.locations[e] = location{parent}
 	if isPlayer && !slices.Contains(s.visited[e], parent) {

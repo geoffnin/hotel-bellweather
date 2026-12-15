@@ -7,6 +7,7 @@ import (
 	"slices"
 )
 
+// Seats and ChimeMS are the defaults for earlier v2 worlds.
 var Seats = []string{"driver", "front-passenger", "rear-left", "rear-right"}
 
 const ChimeMS int64 = 300_000
@@ -43,7 +44,7 @@ type State struct {
 	started    bool
 	Flags      map[string]bool
 	ElapsedMS  int64
-	Chimes     int64
+	states     map[property]bool
 	LastTime   int64
 	EmptySince *int64
 	Paused     bool
@@ -58,7 +59,7 @@ func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
 	s := &State{
 		Definitions: d, Code: code, host: playerID(id), LastTime: now,
 		players: map[entity]player{}, locations: maps.Clone(d.spawn),
-		visited: map[entity][]entity{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{},
+		visited: map[entity][]entity{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{}, states: map[property]bool{},
 		seen: map[entity]map[entity]roomMemory{}, arrivalNext: -1, rideLast: -1, rng: seed(code),
 	}
 	if err := s.Add(id, name); err != nil {
@@ -86,6 +87,7 @@ func (s *State) Clone() *State {
 		n.seen[e] = maps.Clone(rooms)
 	}
 	n.Flags = maps.Clone(s.Flags)
+	n.states = maps.Clone(s.states)
 	if s.EmptySince != nil {
 		t := *s.EmptySince
 		n.EmptySince = &t
@@ -95,11 +97,11 @@ func (s *State) Clone() *State {
 
 // Seat availability belongs to the party, independently of player locations.
 func (s *State) seatError() error {
-	if s.started {
+	if s.started && !s.manifest.AllowLateJoin {
 		return protocol.Fail("DEPARTED", "Only returning players may join after departure.")
 	}
-	if len(s.seatOrder) >= len(Seats) {
-		return protocol.Fail("FULL", "All four seats are reserved.")
+	if len(s.seatOrder) >= len(s.manifest.Seats) {
+		return protocol.Fail("FULL", "All seats are reserved.")
 	}
 	return nil
 }
@@ -112,8 +114,12 @@ func (s *State) Add(id, name string) error {
 	if _, ok := s.players[e]; ok {
 		return protocol.Fail("ALREADY_JOINED", "You already have a seat.")
 	}
-	s.players[e] = player{name, Seats[len(s.seatOrder)], true}
-	if err := s.move(e, roomID(s.manifest.StartingRoom)); err != nil {
+	s.players[e] = player{name, s.manifest.Seats[len(s.seatOrder)], true}
+	room := s.manifest.StartingRoom
+	if s.started && s.arrivalNext < 0 {
+		room = s.manifest.Entry
+	}
+	if err := s.move(e, roomID(room)); err != nil {
 		delete(s.players, e)
 		return err
 	}

@@ -92,19 +92,19 @@ func TestPrototypes(t *testing.T) {
 		}
 	}
 	plain := w.Items["lamp-1"]
-	if plain.Name != "brass lamp" || plain.Room != "atrium" || plain.Description != "A brass lamp." || !plain.Takeable || plain.Actions["use"].Result != "It glows." {
+	if plain.Name != "brass lamp" || plain.Parent != "atrium" || plain.Description != "A brass lamp." || !plain.Takeable || w.Actions["lamp-1"]["use"].Result != "It glows." {
 		t.Errorf("lamp-1 %+v", plain)
 	}
 	// Two levels: old-lamp replaces the description, lamp-2 the name.
 	dented := w.Items["lamp-2"]
-	if dented.Name != "dented lamp" || dented.Description != "A dented brass lamp." || dented.Actions["use"].Result != "It glows." {
+	if dented.Name != "dented lamp" || dented.Description != "A dented brass lamp." || w.Actions["lamp-2"]["use"].Result != "It glows." {
 		t.Errorf("lamp-2 %+v", dented)
 	}
 	// Location is never inherited, so lamp-3 starts offstage.
-	if bare := w.Items["lamp-3"]; bare.Room != "" || bare.Actions != nil || !bare.Takeable {
+	if bare := w.Items["lamp-3"]; bare.Parent != "" || w.Actions["lamp-3"] != nil || !bare.Takeable {
 		t.Errorf("lamp-3 %+v", bare)
 	}
-	if g := w.NPCs["guide-1"]; g.Name != "a guide" || g.Room != "gallery" || g.Description != "A guide in a grey coat." || g.Dialogue != "dialogue/keeper.textproto" {
+	if g := w.NPCs["guide-1"]; g.Name != "a guide" || g.Parent != "gallery" || g.Description != "A guide in a grey coat." || g.Dialogue != "dialogue/keeper.textproto" {
 		t.Errorf("guide-1 %+v", g)
 	}
 	if r := w.Rooms["study-1"]; r.Name != "First study" || r.Zone != "observatory" || r.Description != "A quiet study." {
@@ -125,10 +125,11 @@ func TestPrototypeMistakes(t *testing.T) {
 		{"without a component it doesn't inherit", `entities: { id: "x" based_on: "lamp" without: "speech" }`, "entity x lists speech in without, but lamp doesn't have it"},
 		{"without what it sets", `entities: { id: "x" based_on: "lamp" without: "portable" portable: {} }`, "entity x both sets portable and lists it in without"},
 		{"without location", `entities: { id: "x" based_on: "lamp" without: "location" }`, "entity x lists location in without, which is never inherited"},
-		{"merged combination is checked", `entities: { id: "x" based_on: "lamp" speech: {} }`, "entity x has portable and speech, which can't be combined yet"},
+		{"merged combination is checked", `entities: { id: "x" based_on: "lamp" room: {} location: { in: "observatory" } }`, "entity x has room and portable, which can't be combined yet"},
 		{"merged requirements are checked", `entities: { id: "x" based_on: "study" }`, "entity x has room, which needs location too"},
 		{"prototype pairs are checked", `entities: { id: "x" prototype: {} room: {} portable: {} }`, "entity x has room and portable, which can't be combined yet"},
 		{"a prototype is not a place", `entities: { id: "x" based_on: "lamp" location: { in: "study" } }`, `location must name a room, not "study"`},
+		{"a prototype container holds nothing", `entities: { id: "chest" prototype: {} description: { text: { value: "A chest." } } container: {} } entities: { id: "x" based_on: "lamp" location: { in: "chest" } }`, `location must name a room, not "chest"`},
 		{"exits can't lead to a prototype", `entities: { id: "x" exit: { from: "atrium" direction: "down" to: "study" } }`, "unknown exit target"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

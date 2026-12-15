@@ -5,7 +5,19 @@ entities: {
   name: {
     value: "Hotel Bellweather"
   }
-  world: {}
+  world: {
+    seats: "driver"
+    seats: "front-passenger"
+    seats: "rear-left"
+    seats: "rear-right"
+    start_text: {
+      value: "You take the last exit."
+    }
+    join_text: {
+      value: "takes a seat."
+    }
+    shout_hops: 1
+  }
   intro: {
     lines: {
       value: "Rain thickens against the windshield. Pine trees slip past in the dark."
@@ -114,10 +126,10 @@ entities: {
       observation: {
         value: "opens the glove compartment."
       }
-      flag: "glove-open"
       repeat: {
         value: "The glove compartment is already open."
       }
+      state: "open"
     }
   }
 }
@@ -143,13 +155,13 @@ entities: {
       observation: {
         value: "switches the radio on. A slow song comes up under the rain."
       }
-      flag: "radio-on"
       undo: {
         value: "You switch the radio off. Just the rain and the wipers again."
       }
       undo_observation: {
         value: "switches the radio off."
       }
+      state: "on"
     }
   }
 }
@@ -175,10 +187,10 @@ entities: {
       observation: {
         value: "flips down the sun visor."
       }
-      flag: "visor-open"
       repeat: {
         value: "The visor is already down."
       }
+      state: "open"
     }
   }
 }
@@ -411,6 +423,7 @@ entities: {
     far: {
       value: "A faint chime carries through the walls."
     }
+    interval_ms: 300000
   }
 }
 entities: {
