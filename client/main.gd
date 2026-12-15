@@ -41,6 +41,8 @@ var prompt: PromptLine
 var report := RichTextLabel.new()
 ## The game is over and its report has arrived; Tab switches views.
 var finished := false
+## Esc's menu, drawn over everything else.
+var menu := GameMenu.new()
 ## The pretend terminal you log in on and start or join a game from.
 var title := TerminalScreen.new()
 var _options: LaunchOptions
@@ -113,6 +115,8 @@ func _ready() -> void:
 	report.offset_left = 24
 	report.offset_right = -24
 	StreamRouter.report_received.connect(_on_report)
+	viewport.add_child(menu)
+	menu.chosen.connect(_on_menu)
 	if autostart:
 		var o := LaunchOptions.from_os()
 		if o.join != "":
@@ -293,6 +297,16 @@ func _set_line(t: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if menu.visible and event is InputEventKey:
+		menu.handle_key(event)
+		get_viewport().set_input_as_handled()
+		return
+	if not title.visible and event is InputEventKey and event.pressed and not event.echo \
+			and event.keycode == KEY_ESCAPE:
+		menu.finished = finished
+		menu.open()
+		get_viewport().set_input_as_handled()
+		return
 	if finished and event is InputEventKey and event.keycode == KEY_TAB:
 		if event.pressed and not event.echo:
 			_show_report(not report.visible)
@@ -387,7 +401,7 @@ func _local_command(text: String) -> void:
 			StreamRouter.local("command", "system", "Text size %d." % Settings.text_size)
 		_:
 			StreamRouter.local("command", "system",
-				"Client commands: /effects on|off, /screen on|off, /size N. Keys: F2 effects, F3 screen, F4 restyle, Ctrl+/- size, PgUp/PgDn scroll.")
+				"Client commands: /effects on|off, /screen on|off, /size N. Keys: Esc menu, F2 effects, F3 screen, F4 restyle, Ctrl+/- size, PgUp/PgDn scroll.")
 	if use_saved_settings:
 		Settings.save_to_disk()
 
@@ -487,6 +501,7 @@ func _update_status() -> void:
 		"F3 screen %s" % on.call(Settings.screen_shader),
 		"F4 restyle" if source is FakeServer else "",
 		"Ctrl± size %d" % Settings.text_size,
+		"Esc menu",
 		"/help",
 	]
 	status_bar.text = "[color=#%s]%s[/color]" % [DefaultStyle.FRAME.lightened(0.15).to_html(false), "  ·  ".join(parts.filter(func(p): return p != ""))]
@@ -516,6 +531,26 @@ func _layout() -> void:
 	map_pane.rule_bottom = true
 	room_pane.rule_bottom = true
 	room_pane.rule_bleed = floorf(cell.x / 2.0) + 0.5  # meets the column divider
+
+
+func _on_menu(id: String, step: int) -> void:
+	match id:
+		"resume":
+			menu.close()
+			_refocus()
+		"effects":
+			Settings.set_value("effects_enabled", not Settings.effects_enabled)
+		"screen":
+			Settings.set_value("screen_shader", not Settings.screen_shader)
+		"size":
+			Settings.set_value("text_size", Settings.text_size + step)
+		"leave":
+			menu.close()
+			StreamRouter.submit("leave", PromptTokenizer.tokenize("leave", vocab))
+		"quit":
+			if use_saved_settings:
+				Settings.save_to_disk()
+			get_tree().quit()
 
 
 ## Shows the final report, or the transcript, where the prompt still takes
@@ -559,5 +594,5 @@ func _on_report(data: Dictionary) -> void:
 	report.add_text("Rooms on your map   %d     •     Items carried   %d\n\n" % [
 		data.get("rooms", 0), data.get("carried", 0)])
 	report.add_text("[Tab]  Switch between report and transcript\n")
-	report.add_text("Type leave there to go back to the lobby")
+	report.add_text("[Esc]  Menu, to leave the game")
 	report.pop()

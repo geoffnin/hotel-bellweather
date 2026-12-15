@@ -469,3 +469,28 @@ func title_small(_fake: FakeServer) -> void:
 	main.show_title(LaunchOptions.parse(["--name=Geoff"]))
 	await wait(0.6)
 	await shot("title-small")
+
+
+## Esc's game menu over a game, then with leave offered after the end.
+func menu(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	await wait(0.5)
+	await type_line("look")
+	await wait(0.6)
+	await type_line("talk clerk")
+	await wait(0.8)
+	main.menu.finished = false
+	main.menu.open()
+	await wait(0.2)
+	await shot("menu-playing")
+	main.menu.close()
+	root.get_node("StreamRouter").receive({"type": "report", "won": true, "world": "Hotel Bellweather",
+		"summary": "Geoff rings the bell. Room 12 answers at last.", "elapsed_ms": 754000,
+		"party_size": 2, "rooms": 9, "carried": 3})
+	main.menu.finished = true
+	main.menu.open()
+	main.menu.selected = 4
+	main.menu.queue_redraw()
+	await wait(0.2)
+	await shot("menu-finished")
