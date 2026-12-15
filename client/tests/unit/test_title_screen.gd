@@ -77,10 +77,13 @@ func test_escape_leaves_the_code():
 func test_the_full_wordmark_always_fits():
 	var view := Vector2(1280, 800)
 	assert_eq(TitleScreen.fit_font_size(view, 17), 17)
-	var big := TitleScreen.fit_font_size(view, 40)
-	assert_lt(big, 40)
+	var big := TitleScreen.fit_font_size(view, 200)
+	assert_lt(big, 200)
+	var width := 0
+	for l in TitleScreen.ART:
+		width = maxi(width, l.length())
 	var font: Font = Cell.FONTS.regular
-	assert_lte(font.get_char_size("M".unicode_at(0), big).x * 121, view.x)
+	assert_lte(font.get_char_size("M".unicode_at(0), big).x * (width + 2), view.x)
 
 
 func test_a_long_name_scrolls_to_keep_the_cursor_visible():

@@ -71,7 +71,7 @@ docker run --detach --name "$(container "$new")" \
 	--publish "127.0.0.1:$port:3000" \
 	--volume "$events:/var/lib/bellweather/events" \
 	"$image" \
-	-world /opt/bellweather/worlds/hotel -addr 0.0.0.0:3000 -drain "$drain" \
+	-world /opt/bellweather/worlds/hotel -worlds /opt/bellweather/worlds -addr 0.0.0.0:3000 -drain "$drain" \
 	-reconnect-path "/slot/$new/ws" -telemetry-dir /var/lib/bellweather/events >/dev/null ||
 	{
 		docker rm -f "$(container "$new")" >/dev/null 2>&1

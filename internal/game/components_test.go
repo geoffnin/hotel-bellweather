@@ -17,12 +17,14 @@ func TestAdmissionIndependentOfLocation(t *testing.T) {
 	if v := s.View("b"); v.Room.ID != "atrium" || !v.AcceptingPlayers {
 		t.Fatal(v)
 	}
-	_, err := s.Apply("b", "north", 0, nil)
-	hasCode(t, err, "NO_EXIT")
-	_, err = s.Apply("b", "start", 0, nil)
+	// The lobby is the start room's zone, here the whole observatory, so
+	// players can walk it before the game starts.
+	apply(t, s, "b", "north", 0)
+	apply(t, s, "b", "south", 0)
+	_, err := s.Apply("b", "start", 0, nil)
 	hasCode(t, err, "HOST_ONLY")
 	if !s.View("a").AcceptingPlayers {
-		t.Fatal("failed start closed seats")
+		t.Fatal("failed start closed the game")
 	}
 	apply(t, s, "a", "start", 0)
 	if v := s.View("b"); v.Room.ID != "atrium" || v.AcceptingPlayers {
@@ -30,7 +32,7 @@ func TestAdmissionIndependentOfLocation(t *testing.T) {
 	}
 	apply(t, s, "b", "north", 0)
 	apply(t, s, "b", "south", 0)
-	hasCode(t, s.Add("c", "Carol"), "DEPARTED")
+	hasCode(t, s.Add("c", "Carol"), "STARTED")
 	if !slices.Equal(s.visited[playerID("b")], []entity{roomID("atrium"), roomID("gallery")}) {
 		t.Fatal("revisiting the starting room duplicated map entries")
 	}

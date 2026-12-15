@@ -3,56 +3,138 @@ package game
 import (
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
+	"slices"
 	"strings"
 )
 
+// inReach is whether the actor can reach e: in the same room, or carried.
 func (c *command) inReach(e entity) bool {
 	parent := c.parent(e)
 	return parent == c.actor || parent == c.parent(c.actor)
 }
 
-// Only visible exits are addressable, including by ID. A door's direction
-// is a local alias for the same entity on either side.
-func (c *command) resolve(target string) (entity, bool) {
-	room := c.parent(c.actor)
-	t := bare(target)
-	var exact, name, short entity
-	match := func(e entity, label string) {
-		label = bare(strings.ToLower(label))
-		switch {
-		case e.id == t && exact == (entity{}):
-			exact = e
-		case label == t && name == (entity{}):
-			name = e
-		case strings.HasSuffix(label, " "+t) && short == (entity{}):
-			short = e
+// names are the words that refer to an entity: its name now, the name it
+// started with and its aliases, all lowercase and without a leading article.
+func (s *State) names(e entity) []string {
+	var base string
+	switch e.namespace {
+	case "item":
+		base = s.items[e].name
+	case "npc":
+		base = s.npcs[e].name
+	case "room":
+		base = s.rooms[e].Name
+	case "exit":
+		base = s.doors[e].Name
+	default:
+		base = s.players[e].name
+	}
+	out := []string{}
+	if base != "" {
+		out = append(out, bare(strings.ToLower(base)))
+	}
+	if now := bare(strings.ToLower(s.name(e))); now != "" && !slices.Contains(out, now) {
+		out = append(out, now)
+	}
+	for _, a := range s.naming[e].Aliases {
+		out = append(out, bare(a))
+	}
+	return out
+}
+
+// nameRank reports how well target names e: 3 for its id, 2 for one of its
+// names, 1 for the end of a name ("kit" for "first aid kit"), 0 for not at
+// all.
+func (s *State) nameRank(e entity, target string) int {
+	names := s.names(e)
+	if e.id == target {
+		return 3
+	}
+	if slices.Contains(names, target) {
+		return 2
+	}
+	for _, n := range names {
+		if strings.HasSuffix(n, " "+target) {
+			return 1
 		}
 	}
+	return 0
+}
+
+// resolve finds anything in reach that a player can name: an item here or
+// carried, then an NPC, then a player here (yourself as "me"), then the room
+// itself and its visible exits. Only visible exits are addressable, and a
+// door's direction is a local alias for the same entity on either side. An
+// id beats a whole name, which beats the end of a name; that order breaks
+// ties. What a verb can do with it is up to its components.
+func (c *command) resolve(target string) (entity, bool) {
+	room := c.parent(c.actor)
+	t := strings.Join(strings.Fields(bare(strings.ToLower(strings.TrimSpace(target)))), " ")
+	if t == "me" || t == "myself" || t == "self" {
+		return c.actor, true
+	}
+	var candidates []entity
 	for _, e := range c.itemOrder {
 		if c.inReach(e) {
-			match(e, c.items[e].name)
+			candidates = append(candidates, e)
 		}
 	}
 	for _, e := range c.npcOrder {
 		if c.inReach(e) {
-			match(e, c.npcs[e].name)
+			candidates = append(candidates, e)
 		}
 	}
-	match(room, c.rooms[room].Name)
+	candidates = append(candidates, slices.Collect(c.at(room, c.party))...)
+	candidates = append(candidates, room)
 	exits := c.exits(room)
+	doors := map[entity]bool{}
 	for _, dir := range world.Keys(exits) {
 		e := exitID(exits[dir].ID)
-		match(e, c.doors[e].Name)
-		if name == (entity{}) && t == dir {
-			name = e
+		candidates = append(candidates, e)
+		if t == dir {
+			doors[e] = true
 		}
 	}
-	for _, e := range []entity{exact, name, short} {
-		if e != (entity{}) {
-			return e, true
+	for _, want := range []int{3, 2, 1} {
+		for _, e := range candidates {
+			if c.nameRank(e, t) == want || (want == 2 && doors[e]) {
+				return e, true
+			}
 		}
 	}
 	return entity{}, false
+}
+
+// name is what players call an entity now: its introduced name once that
+// flag is set.
+func (s *State) name(e entity) string {
+	if i := s.naming[e].Introduction; i != nil && s.Flags[i.When] {
+		return i.Name
+	}
+	if i, ok := s.items[e]; ok {
+		return i.name
+	}
+	if n, ok := s.npcs[e]; ok {
+		return n.name
+	}
+	if r, ok := s.rooms[e]; ok {
+		return r.Name
+	}
+	if d, ok := s.doors[e]; ok {
+		return d.Name
+	}
+	return s.players[e].name
+}
+
+// detail finds a detail of the room's description by one of its names.
+func (s *State) detail(room entity, target string) (world.Detail, bool) {
+	t := strings.Join(strings.Fields(bare(strings.ToLower(target))), " ")
+	for _, d := range s.rooms[room].Details {
+		if slices.Contains(d.Names, t) {
+			return d, true
+		}
+	}
+	return world.Detail{}, false
 }
 
 func (c *command) interact(verb, target string) error {
@@ -65,6 +147,9 @@ func (c *command) interact(verb, target string) error {
 		var ok bool
 		e, ok = c.resolve(target)
 		if !ok {
+			if _, fixed := c.detail(c.parent(c.actor), target); fixed && verb == "take" {
+				return protocol.Fail("FIXED_ITEM", "You can't carry that.")
+			}
 			return protocol.Fail("NO_ITEM", "You cannot see that here.")
 		}
 	}
@@ -118,8 +203,16 @@ func (c *command) interact(verb, target string) error {
 }
 
 func (c *command) transfer(verb string, e entity) error {
+	// Only things with the Portable component can be carried: never a
+	// player, yourself included.
 	if !c.portable[e] {
-		return protocol.Fail("FIXED_ITEM", "That item cannot be carried.")
+		if e == c.actor {
+			return protocol.Fail("FIXED_ITEM", "You can't carry yourself.")
+		}
+		if name := c.name(e); name != "" {
+			return protocol.Fail("FIXED_ITEM", "You can't carry "+name+".")
+		}
+		return protocol.Fail("FIXED_ITEM", "You can't carry that.")
 	}
 	room := c.parent(c.actor)
 	dest := room
@@ -134,10 +227,7 @@ func (c *command) transfer(verb string, e entity) error {
 	if err := c.move(e, dest); err != nil {
 		return err
 	}
-	name := c.items[e].name
-	if n, ok := c.npcs[e]; ok {
-		name = n.name
-	}
+	name := c.name(e)
 	c.direct("item", "You "+verb+" "+name+".", nil)
 	c.observe(room, "interaction", c.players[c.actor].name+" "+verb+"s "+name+".")
 	return nil
@@ -154,7 +244,8 @@ func bare(name string) string {
 }
 
 // look shows the room with no target, or else one thing in reach: an item
-// here or carried, an NPC here, or another player here.
+// here or carried, an NPC or player here, or a detail of the room. What it
+// shows is the thing's Description; without one, only that it is there.
 func (c *command) look(target string) error {
 	room := c.parent(c.actor)
 	target = strings.TrimSpace(strings.TrimPrefix(target+" ", "at "))
@@ -163,7 +254,6 @@ func (c *command) look(target string) error {
 		c.see(c.actor, room)
 		return nil
 	}
-	t := bare(target)
 	if e, ok := c.resolve(target); ok {
 		switch e {
 		case room:
@@ -175,27 +265,39 @@ func (c *command) look(target string) error {
 				return protocol.Fail("NO_ITEM", "You cannot see that here.")
 			}
 			c.direct("examine", text, nil)
-		case npcID(e.id):
-			n := c.npcs[e]
-			text := n.description
-			if text == "" {
-				text = capitalize(n.name) + " is here."
-			}
-			c.direct("examine", text, map[string]string{"npc": e.id})
 		default:
-			c.direct("examine", c.items[e].description, nil)
+			var data map[string]string
+			if _, ok := c.npcs[e]; ok {
+				data = map[string]string{"npc": e.id}
+			}
+			c.direct("examine", c.describeThing(e), data)
 		}
 		return nil
 	}
-	for e := range c.at(room, c.seatOrder) {
-		if name := strings.ToLower(c.players[e].name); name == strings.ToLower(target) || bare(name) == t {
-			text := c.players[e].name + " is here with you."
-			if e == c.actor {
-				text = "You look yourself over. Still in one piece."
-			}
-			c.direct("examine", text, nil)
-			return nil
-		}
+	if d, ok := c.detail(room, target); ok {
+		c.direct("examine", d.Text, nil)
+		return nil
 	}
 	return protocol.Fail("NO_ITEM", "You cannot see that here.")
+}
+
+// describeThing is what a player sees looking at an item, NPC or player.
+func (c *command) describeThing(e entity) string {
+	if i, ok := c.items[e]; ok {
+		return i.description
+	}
+	if n, ok := c.npcs[e]; ok {
+		if n.description != "" {
+			return n.description
+		}
+		return capitalize(c.name(e)) + " is here."
+	}
+	name := c.players[e].name
+	if c.playerDescription != "" {
+		return strings.ReplaceAll(c.playerDescription, "{name}", name)
+	}
+	if e == c.actor {
+		return "You look yourself over. Still in one piece."
+	}
+	return name + " is here with you."
 }

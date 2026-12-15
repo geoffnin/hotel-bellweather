@@ -67,12 +67,12 @@ func TestLookAtPeopleAndThings(t *testing.T) {
 	}
 }
 
-func TestRideAndPacedArrival(t *testing.T) {
+func TestWaitingAndPacedOpening(t *testing.T) {
 	s := party(t)
-	s.manifest.Ride = []string{"RIDE ONE", "RIDE TWO"}
-	s.manifest.RideMS = 1000
-	s.manifest.ArrivalPaceMS = 500
-	s.rideAt = 1000
+	s.manifest.Waiting = []string{"RIDE ONE", "RIDE TWO"}
+	s.manifest.WaitingMS = 1000
+	s.manifest.OpeningPaceMS = 500
+	s.waitingAt = 1000
 	if out, _ := s.Advance(999); len(out) != 0 {
 		t.Fatal("no ride line before it is due")
 	}
@@ -87,11 +87,11 @@ func TestRideAndPacedArrival(t *testing.T) {
 	if second, _ := find(out, "a", "world", "travel"); second == first || second == "" || len(out) != 1 {
 		t.Fatalf("a stall plays one line, never the same one twice running: %v", out)
 	}
-	if gap := s.rideAt - 5000; gap < 1000 || gap > 2000 {
+	if gap := s.waitingAt - 5000; gap < 1000 || gap > 2000 {
 		t.Fatalf("the next line comes after ride_ms to twice that, not %d", gap)
 	}
 	out = apply(t, s, "a", "start", 5000)
-	if text, _ := find(out, "a", "world", "travel"); text != s.manifest.Arrival[0] {
+	if text, _ := find(out, "a", "world", "travel"); text != s.manifest.Opening[0] {
 		t.Fatalf("start plays the first arrival line: %v", out)
 	}
 	if s.parent(playerID("a")) != roomID(s.manifest.StartingRoom) {

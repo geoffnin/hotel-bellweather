@@ -9,12 +9,21 @@ import (
 func (s *State) exits(room entity) map[string]world.Exit {
 	exits := map[string]world.Exit{}
 	for dir, e := range s.rooms[room].Exits {
-		if (s.started || e.BeforeStart) && (e.Requires == "" || s.Flags[e.Requires]) && s.matches(e.Conditions) {
+		// Until the game starts, only exits within the lobby zone, or marked
+		// before_start, can be used.
+		if !s.started && !e.BeforeStart && s.rooms[roomID(e.To)].Zone != s.lobby() {
+			continue
+		}
+		if (e.Requires == "" || s.Flags[e.Requires]) && s.matches(e.Conditions) {
 			exits[dir] = e
 		}
 	}
 	return exits
 }
+
+// lobby is the zone players gather in before the game starts: the zone of
+// the room they appear in.
+func (s *State) lobby() string { return s.rooms[roomID(s.manifest.StartingRoom)].Zone }
 
 func (s *State) describe(room entity) string {
 	r := s.rooms[room]
@@ -31,7 +40,7 @@ func (s *State) describe(room entity) string {
 func (s *State) itemViews(parent entity) []protocol.ItemView {
 	items := []protocol.ItemView{}
 	for e := range s.at(parent, s.itemOrder) {
-		items = append(items, protocol.ItemView{ID: e.id, Name: s.items[e].name})
+		items = append(items, protocol.ItemView{ID: e.id, Name: s.name(e)})
 	}
 	if _, inventory := s.players[parent]; inventory {
 		for e := range s.at(parent, s.npcOrder) {
@@ -41,27 +50,27 @@ func (s *State) itemViews(parent entity) []protocol.ItemView {
 	return items
 }
 
-// View projects only what this player can see, in seat and authored ID order.
+// View projects only what this player can see, in join and authored ID order.
 func (s *State) View(id string) *protocol.GameView {
 	self := playerID(id)
 	if _, ok := s.players[self]; !ok {
 		return nil
 	}
 	room := s.parent(self)
-	// Keep protocol v1 phase labels independent of authored room IDs.
-	phase := "car"
+	phase := "lobby"
 	if s.started {
-		phase = "hotel"
+		phase = "playing"
 	}
 	v := &protocol.GameView{
-		AcceptingPlayers: s.seatError() == nil,
+		World:            s.world,
+		AcceptingPlayers: s.joinError() == nil,
 		Code:             s.Code, Phase: phase, Host: s.host.id, ElapsedMS: s.ElapsedMS, Paused: s.Paused,
 		Room:  protocol.RoomView{ID: room.id, Description: s.describe(room)},
 		Items: s.itemViews(room), Inventory: s.itemViews(self),
 	}
-	for _, e := range s.seatOrder {
+	for _, e := range s.party {
 		p := s.players[e]
-		pv := protocol.PlayerView{ID: e.id, Name: p.name, Seat: p.seat, Connected: p.connected}
+		pv := protocol.PlayerView{ID: e.id, Name: p.name, Connected: p.connected}
 		if s.parent(e) == room {
 			pv.Room = room.id
 		}
@@ -73,7 +82,7 @@ func (s *State) View(id string) *protocol.GameView {
 	return v
 }
 
-// Arrival sends the initial room and optionally announces a new passenger.
+// Arrival sends the initial room and optionally announces a new player.
 func (s *State) Arrival(id string, announce bool) []Delivery {
 	e := playerID(id)
 	room := s.parent(e)
@@ -87,7 +96,7 @@ func (s *State) Arrival(id string, announce bool) []Delivery {
 
 func (s *State) audience(room, exclude entity) []string {
 	ids := []string{}
-	for e := range s.at(room, s.seatOrder) {
+	for e := range s.at(room, s.party) {
 		if e != exclude {
 			ids = append(ids, e.id)
 		}
@@ -103,7 +112,7 @@ func (s *State) speechRecipients(speaker entity, shout bool) []string {
 	}
 	rooms := s.audible(room, hops)
 	ids := []string{}
-	for _, other := range s.seatOrder {
+	for _, other := range s.party {
 		if rooms[s.parent(other)] {
 			ids = append(ids, other.id)
 		}

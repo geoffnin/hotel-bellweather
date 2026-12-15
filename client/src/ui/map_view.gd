@@ -22,7 +22,7 @@ extends Control
 ##   "here": id,
 ##   "map": "ground",
 ##   "zone": {"id": "hotel", "name": "Hotel Bellweather",
-##            "floors": [{"id": "G", "map": "ground", "name": "GROUND FLOOR",
+##            "floors": [{"id": "G", "map": "ground", "name": "GROUND FLOOR", "label": "G",
 ##                        "state": "here|visited|known"}]},
 ##   "moving": bool,
 ## }
@@ -337,7 +337,7 @@ func _draw_floors() -> void:
 		var pos := Vector2(size.x - 12.0, y0 + i * step + fs * 0.35)
 		if st == "here":
 			draw_string(font, pos - Vector2(12, 0), "▸", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, HERE)
-		draw_string(font, pos, str(f.get("id", "?")), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+		draw_string(font, pos, str(f.get("label", f.get("id", "?"))), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 
 
 ## A room as a box: each side is a rule, broken in the middle where a way

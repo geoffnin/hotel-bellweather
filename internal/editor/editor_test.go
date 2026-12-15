@@ -357,7 +357,7 @@ func TestAPIEditRoundTrip(t *testing.T) {
 	if code != 404 {
 		t.Fatalf("batch with a missing entity: %d %v", code, out)
 	}
-	code, out = call("POST", "/api/entities", map[string]any{"template": "room", "id": "attic", "name": "Attic", "in": "hotel"})
+	code, out = call("POST", "/api/entities", map[string]any{"template": "room", "id": "attic", "name": "Attic", "in": "first-floor"})
 	if code != 200 || out["problem"] != "" {
 		t.Fatalf("create: %d %v", code, out["problem"])
 	}
@@ -758,19 +758,24 @@ func TestRestoreKeepsEntityExactly(t *testing.T) {
 
 func TestNewFloorsGetTheNextLabel(t *testing.T) {
 	w := open(t, hotel(t))
-	first, err := w.Create(NewEntity{Template: "floor", ID: "ground", Name: "Ground floor", In: "hotel"})
+	for _, e := range []NewEntity{{Template: "zone", ID: "annex", Name: "Annex"}, {Template: "room", ID: "shed", Name: "Shed", In: "annex"}} {
+		if _, err := w.Create(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := w.Create(NewEntity{Template: "floor", ID: "annex-ground", Name: "Ground floor", In: "annex"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := w.Create(NewEntity{Template: "floor", ID: "upstairs", Name: "Upstairs", In: "hotel"})
+	second, err := w.Create(NewEntity{Template: "floor", ID: "upstairs", Name: "Upstairs", In: "annex"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if f, s := first.GetFloor(), second.GetFloor(); f.GetLabel() != "1" || s.GetLabel() != "2" || s.GetOrder() <= f.GetOrder() {
 		t.Fatalf("floors %v and %v", f, s)
 	}
-	// The hotel's rooms aren't on either floor yet.
-	if !strings.Contains(w.problem, "zone hotel has floors") {
+	// The annex's room isn't on either floor yet.
+	if !strings.Contains(w.problem, "zone annex has floors") {
 		t.Fatalf("problem = %q", w.problem)
 	}
 }
@@ -780,7 +785,7 @@ func TestPlacementSuggestsWithoutChanging(t *testing.T) {
 	if got := w.Placement(); len(got) != 0 {
 		t.Fatalf("the hotel is all plotted, got %v", got)
 	}
-	if _, err := w.Create(NewEntity{Template: "room", ID: "attic", Name: "Attic", In: "hotel"}); err != nil {
+	if _, err := w.Create(NewEntity{Template: "room", ID: "attic", Name: "Attic", In: "first-floor"}); err != nil {
 		t.Fatal(err)
 	}
 	got := w.Placement()
@@ -797,7 +802,7 @@ func TestPlacementSuggestsWithoutChanging(t *testing.T) {
 
 func TestCreateFromTheMap(t *testing.T) {
 	w := open(t, hotel(t))
-	room, err := w.Create(NewEntity{Template: "room", ID: "attic", Name: "Attic", In: "hotel", Plot: &Cell{X: 0, Y: -3}})
+	room, err := w.Create(NewEntity{Template: "room", ID: "attic", Name: "Attic", In: "ground", Plot: &Cell{X: 0, Y: -3}})
 	if err != nil {
 		t.Fatal(err)
 	}

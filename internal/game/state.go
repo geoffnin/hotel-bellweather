@@ -7,9 +7,7 @@ import (
 	"slices"
 )
 
-// Seats and ChimeMS are the defaults for earlier v2 worlds.
-var Seats = []string{"driver", "front-passenger", "rear-left", "rear-right"}
-
+// ChimeMS is a clock's interval when the world doesn't set one.
 const ChimeMS int64 = 300_000
 const GraceMS int64 = 30_000
 const RetentionMS int64 = 86_400_000
@@ -18,8 +16,9 @@ const RetentionMS int64 = 86_400_000
 // resources. The session owns the only committed copy of mutable data.
 type State struct {
 	*Definitions
-	players   map[entity]player
-	seatOrder []entity
+	players map[entity]player
+	// party is the players in the order they joined.
+	party     []entity
 	locations map[entity]location
 	visited   map[entity][]entity
 	// sent is the JSON of the last map and room pane each player was sent.
@@ -28,16 +27,16 @@ type State struct {
 	// can say what changed.
 	seen map[entity]map[entity]roomMemory
 
-	// The ride narrated while the party waits: the last line shown (-1 for
-	// none), when the next is due, and the state of the generator that
-	// picks lines and gaps, so a game replays the same way.
-	rideLast int
-	rideAt   int64
-	rng      uint64
-	// The paced arrival after start: the next line (-1 when none is under
+	// The narration while the party waits in the lobby: the last line
+	// shown (-1 for none), when the next is due, and the state of the
+	// generator that picks lines and gaps, so a game replays the same way.
+	waitingLast int
+	waitingAt   int64
+	rng         uint64
+	// The paced opening after start: the next line (-1 when none is under
 	// way) and when it is due.
-	arrivalNext int
-	arrivalAt   int64
+	openingNext int
+	openingAt   int64
 
 	Code       string
 	host       entity
@@ -60,19 +59,19 @@ func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
 		Definitions: d, Code: code, host: playerID(id), LastTime: now,
 		players: map[entity]player{}, locations: maps.Clone(d.spawn),
 		visited: map[entity][]entity{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{}, states: map[property]bool{},
-		seen: map[entity]map[entity]roomMemory{}, arrivalNext: -1, rideLast: -1, rng: seed(code),
+		seen: map[entity]map[entity]roomMemory{}, openingNext: -1, waitingLast: -1, rng: seed(code),
 	}
 	if err := s.Add(id, name); err != nil {
 		return nil, err
 	}
-	s.rideAt = now + s.rideGap()
+	s.waitingAt = now + s.waitingGap()
 	return s, nil
 }
 
 func (s *State) Clone() *State {
 	n := *s
 	n.players = maps.Clone(s.players)
-	n.seatOrder = slices.Clone(s.seatOrder)
+	n.party = slices.Clone(s.party)
 	n.locations = maps.Clone(s.locations)
 	n.visited = maps.Clone(s.visited)
 	for e, rooms := range n.visited {
@@ -95,41 +94,43 @@ func (s *State) Clone() *State {
 	return &n
 }
 
-// Seat availability belongs to the party, independently of player locations.
-func (s *State) seatError() error {
+// joinError says why nobody new can join: the game has started (and the
+// world doesn't let players join late), or it is full.
+func (s *State) joinError() error {
 	if s.started && !s.manifest.AllowLateJoin {
-		return protocol.Fail("DEPARTED", "Only returning players may join after departure.")
+		return protocol.Fail("STARTED", "This game has already started. Only its players can rejoin.")
 	}
-	if len(s.seatOrder) >= len(s.manifest.Seats) {
-		return protocol.Fail("FULL", "All seats are reserved.")
+	if len(s.party) >= s.manifest.MaxPlayers {
+		return protocol.Fail("FULL", "This game is full.")
 	}
 	return nil
 }
 
 func (s *State) Add(id, name string) error {
-	if err := s.seatError(); err != nil {
+	if err := s.joinError(); err != nil {
 		return err
 	}
 	e := playerID(id)
 	if _, ok := s.players[e]; ok {
-		return protocol.Fail("ALREADY_JOINED", "You already have a seat.")
+		return protocol.Fail("ALREADY_JOINED", "You are already in this game.")
 	}
-	s.players[e] = player{name, s.manifest.Seats[len(s.seatOrder)], true}
+	s.players[e] = player{name, true}
+	// A late joiner arrives where the opening left everyone else.
 	room := s.manifest.StartingRoom
-	if s.started && s.arrivalNext < 0 {
+	if s.started && s.openingNext < 0 && s.manifest.Entry != "" {
 		room = s.manifest.Entry
 	}
 	if err := s.move(e, roomID(room)); err != nil {
 		delete(s.players, e)
 		return err
 	}
-	s.seatOrder = append(s.seatOrder, e)
+	s.party = append(s.party, e)
 	s.EmptySince = nil
 	s.Paused = false
 	return nil
 }
 
-// SetConnected preserves the player's seat, location and inventory on disconnect.
+// SetConnected keeps the player's place in the game, location and inventory on disconnect.
 func (s *State) SetConnected(id string, connected bool, now int64) bool {
 	e := playerID(id)
 	p, ok := s.players[e]

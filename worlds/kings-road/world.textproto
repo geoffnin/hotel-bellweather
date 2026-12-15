@@ -1,0 +1,573 @@
+# proto-message: bellweather.world.v2.Collection
+
+entities: {
+  id: "world"
+  name: {
+    value: "The King's Road"
+  }
+  world: {}
+  intro: {
+    lines: {
+      value: "Grey light spreads over the grass. A rider in the king's blue comes up the road at a gallop."
+    }
+    lines: {
+      value: "\"The castle gates are open to you,\" he calls, wheeling his horse. \"The king asks for you by name. Ride.\""
+    }
+    lines: {
+      value: "The horses stamp, eager. The road north is open."
+    }
+    pace_ms: 3000
+    waiting: {
+      value: "The fire pops and sends a spray of sparks up into the dark."
+    }
+    waiting: {
+      value: "Somewhere out on the plain, a fox barks twice and falls silent."
+    }
+    waiting: {
+      value: "One of the horses blows and shifts its weight."
+    }
+    waiting: {
+      value: "The wind turns, and for a moment you smell rain."
+    }
+    waiting: {
+      value: "Far to the north, a single light burns in the castle's tower."
+    }
+    waiting: {
+      value: "A log settles in the fire. The embers glow brighter, then dim."
+    }
+    waiting_ms: 25000
+  }
+  spawn: {
+    start: "campfire"
+    max_players: 5
+  }
+}
+entities: {
+  id: "traveller"
+  name: {
+    value: "Traveller"
+  }
+  description: {
+    text: {
+      value: "{name} is dusty from the road, a travelling cloak pinned at the shoulder."
+    }
+  }
+  player: {}
+}
+entities: {
+  id: "plains"
+  name: {
+    value: "The plains"
+  }
+  zone: {}
+}
+entities: {
+  id: "campfire"
+  name: {
+    value: "Campfire"
+  }
+  room: {}
+  location: {
+    in: "plains"
+  }
+  description: {
+    text: {
+      value: "A low fire in a ring of stones, sheltered by a single bent thorn tree. Bedrolls lie around it. To the east the horses are tethered for the night."
+    }
+    summary: {
+      value: "The fire burns low in its ring of stones."
+    }
+    details: {
+      names: "thorn tree"
+      names: "tree"
+      text: {
+        value: "Bent almost double by the wind. Someone has carved a crown into the bark, and scratched a line through it."
+      }
+    }
+    details: {
+      names: "bedrolls"
+      names: "bedroll"
+      text: {
+        value: "Rough wool, damp with dew."
+      }
+    }
+  }
+  plot: {}
+}
+entities: {
+  id: "horse-line"
+  name: {
+    value: "Horse line"
+  }
+  room: {}
+  location: {
+    in: "plains"
+  }
+  description: {
+    text: {
+      value: "Your horses stand tethered to a rope between two stakes, saddles stacked beside them. Beyond them, the road runs north toward the castle."
+    }
+    additions: {
+      when: "started"
+      text: {
+        value: "The horses are saddled and ready. You can ride north to the castle."
+      }
+    }
+    summary: {
+      value: "The horses wait on their tether."
+    }
+    details: {
+      names: "horses"
+      names: "horse"
+      text: {
+        value: "Five steady road horses, ears turned toward the north."
+      }
+    }
+    details: {
+      names: "road"
+      text: {
+        value: "A pale track worn into the grass, straight as a spear toward the castle."
+      }
+    }
+  }
+  plot: {
+    x: 1
+  }
+}
+entities: {
+  id: "saddlebag"
+  name: {
+    value: "saddlebag"
+  }
+  location: {
+    in: "horse-line"
+  }
+  description: {
+    text: {
+      value: "A worn leather saddlebag. Inside: a heel of bread, a flint and a folded map of the realm."
+    }
+  }
+  portable: {}
+}
+entities: {
+  id: "campfire-east"
+  exit: {
+    from: "campfire"
+    direction: "east"
+    to: "horse-line"
+    back: "west"
+    sound: true
+  }
+}
+entities: {
+  id: "castle"
+  name: {
+    value: "Castle Harrow"
+  }
+  zone: {}
+}
+entities: {
+  id: "tower"
+  name: {
+    value: "The tower"
+  }
+  floor: {
+    label: "T"
+  }
+  location: {
+    in: "castle"
+  }
+}
+entities: {
+  id: "ground"
+  name: {
+    value: "Ground floor"
+  }
+  floor: {
+    label: "G"
+    order: 1
+  }
+  location: {
+    in: "castle"
+  }
+}
+entities: {
+  id: "dungeon"
+  name: {
+    value: "The dungeon"
+  }
+  floor: {
+    label: "D"
+    order: 2
+  }
+  location: {
+    in: "castle"
+  }
+}
+entities: {
+  id: "gatehouse"
+  name: {
+    value: "Gatehouse"
+  }
+  room: {}
+  location: {
+    in: "ground"
+  }
+  description: {
+    text: {
+      value: "A vaulted passage through the castle wall, the portcullis drawn up above you. Grooms wait to take your horses. The great hall lies north."
+    }
+    summary: {
+      value: "The portcullis hangs above the passage."
+    }
+    details: {
+      names: "portcullis"
+      text: {
+        value: "Black iron, the points of its teeth worn bright. A fresh chain holds it up; the old one lies rusting in a corner."
+      }
+    }
+  }
+  plot: {}
+}
+entities: {
+  id: "great-hall"
+  name: {
+    value: "Great hall"
+  }
+  room: {}
+  location: {
+    in: "ground"
+  }
+  description: {
+    text: {
+      value: "Long tables run the length of the hall under smoke-darkened banners. A stair climbs to the tower, another winds down into the dark. Doors lead east to the throne room and west to the kitchens."
+    }
+    summary: {
+      value: "Banners hang over the empty tables."
+    }
+    details: {
+      names: "banners"
+      names: "banner"
+      text: {
+        value: "The king's blue, and beside it a newer green banner bearing a stag. The green one hangs a little higher."
+      }
+    }
+    details: {
+      names: "tables"
+      text: {
+        value: "Set for a feast nobody has eaten."
+      }
+    }
+  }
+  plot: {
+    y: -1
+  }
+}
+entities: {
+  id: "throne-room"
+  name: {
+    value: "Throne room"
+  }
+  room: {}
+  location: {
+    in: "ground"
+  }
+  description: {
+    text: {
+      value: "A tall, cold room. The throne stands empty on its dais, a crown resting on the cushion as if its owner stepped out a moment ago."
+    }
+    summary: {
+      value: "The throne stands empty."
+    }
+    details: {
+      names: "throne"
+      text: {
+        value: "Old oak, carved with stags and towers. The cushion still holds the shape of whoever sat there last."
+      }
+    }
+    details: {
+      names: "crown"
+      text: {
+        value: "Gold and blue enamel. Too valuable to leave lying about, and yet here it is."
+      }
+    }
+  }
+  plot: {
+    x: 1
+    y: -1
+  }
+}
+entities: {
+  id: "kitchens"
+  name: {
+    value: "Kitchens"
+  }
+  room: {}
+  location: {
+    in: "ground"
+  }
+  description: {
+    text: {
+      value: "Copper pots hang over a hearth gone cold. Flour dusts every surface. One flagstone by the hearth sits a finger's width higher than the rest."
+    }
+    summary: {
+      value: "The hearth is cold."
+    }
+    details: {
+      names: "pots"
+      names: "copper pots"
+      text: {
+        value: "Scoured clean and hung in order of size."
+      }
+    }
+  }
+  plot: {
+    x: -1
+    y: -1
+  }
+}
+entities: {
+  id: "flagstone"
+  name: {
+    value: "loose flagstone"
+  }
+  location: {
+    in: "kitchens"
+  }
+  description: {
+    text: {
+      value: "It rocks when you step on it. There is a gap along one edge, big enough for fingers."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_OPEN
+      result: {
+        value: "You lever the flagstone up. Cold air breathes out of a narrow shaft with iron rungs leading down."
+      }
+      observation: {
+        value: "heaves up a flagstone by the hearth."
+      }
+      flag: "shaft-open"
+      repeat: {
+        value: "The flagstone is already lifted. The shaft waits below."
+      }
+    }
+  }
+  scenery: {}
+  aliases: {
+    words: "flagstone"
+    words: "stone"
+  }
+}
+entities: {
+  id: "letter"
+  name: {
+    value: "sealed letter"
+  }
+  location: {
+    in: "kitchens"
+  }
+  description: {
+    text: {
+      value: "Tucked behind a flour sack: a letter sealed in green wax with a stag. \"When the king walks in the tower at midnight, the stair will be unguarded. The crown will pass at dawn.\""
+    }
+  }
+  portable: {}
+  aliases: {
+    words: "letter"
+  }
+}
+entities: {
+  id: "solar"
+  name: {
+    value: "King's solar"
+  }
+  room: {}
+  location: {
+    in: "tower"
+  }
+  description: {
+    text: {
+      value: "A warm, cluttered room high in the tower: maps pinned to every wall, a chessboard mid-game by the window."
+    }
+    summary: {
+      value: "Maps cover the walls."
+    }
+    details: {
+      names: "chessboard"
+      names: "chess"
+      text: {
+        value: "White's king is hemmed in by his own knights."
+      }
+    }
+    details: {
+      names: "maps"
+      text: {
+        value: "The realm, its rivers and roads. Pins mark the estates of the lords; one pin, in green, sits on the castle itself."
+      }
+    }
+  }
+  plot: {}
+}
+entities: {
+  id: "cells"
+  name: {
+    value: "Cells"
+  }
+  room: {}
+  location: {
+    in: "dungeon"
+  }
+  description: {
+    text: {
+      value: "A row of damp cells, all empty but one. A cot, a bowl, and a man's ring left on the stone."
+    }
+    summary: {
+      value: "Water drips in the empty cells."
+    }
+  }
+  plot: {}
+}
+entities: {
+  id: "cistern"
+  name: {
+    value: "Cistern"
+  }
+  room: {}
+  location: {
+    in: "dungeon"
+  }
+  description: {
+    text: {
+      value: "Black water fills a vaulted chamber. Iron rungs climb the wall to a square of light far above."
+    }
+    summary: {
+      value: "Black water, and rungs up to the light."
+    }
+  }
+  plot: {
+    x: 1
+  }
+}
+entities: {
+  id: "ring"
+  name: {
+    value: "signet ring"
+  }
+  location: {
+    in: "cells"
+  }
+  description: {
+    text: {
+      value: "Heavy gold, a tower engraved on its face: the king's own seal. Whoever was held here was no common prisoner."
+    }
+  }
+  portable: {}
+  aliases: {
+    words: "ring"
+    words: "signet"
+  }
+}
+entities: {
+  id: "steward"
+  name: {
+    value: "a steward"
+  }
+  location: {
+    in: "great-hall"
+  }
+  description: {
+    text: {
+      value: "A tall man in a green doublet, a ring of keys at his belt. He smiles easily and often, and watches your hands."
+    }
+  }
+  speech: {
+    dialogue: "dialogue/steward.textproto"
+  }
+  aliases: {
+    words: "steward"
+  }
+  introduction: {
+    name: {
+      value: "Lord Edric"
+    }
+    when: "steward-introduced"
+  }
+}
+entities: {
+  id: "gate-north"
+  exit: {
+    from: "horse-line"
+    direction: "north"
+    to: "gatehouse"
+    back: "south"
+  }
+}
+entities: {
+  id: "gatehouse-north"
+  exit: {
+    from: "gatehouse"
+    direction: "north"
+    to: "great-hall"
+    back: "south"
+    sound: true
+  }
+}
+entities: {
+  id: "hall-east"
+  exit: {
+    from: "great-hall"
+    direction: "east"
+    to: "throne-room"
+    back: "west"
+    sound: true
+  }
+}
+entities: {
+  id: "hall-west"
+  exit: {
+    from: "great-hall"
+    direction: "west"
+    to: "kitchens"
+    back: "east"
+    sound: true
+  }
+}
+entities: {
+  id: "hall-up"
+  exit: {
+    from: "great-hall"
+    direction: "up"
+    to: "solar"
+    back: "down"
+  }
+}
+entities: {
+  id: "hall-down"
+  exit: {
+    from: "great-hall"
+    direction: "down"
+    to: "cells"
+    back: "up"
+  }
+}
+entities: {
+  id: "cells-east"
+  exit: {
+    from: "cells"
+    direction: "east"
+    to: "cistern"
+    back: "west"
+  }
+}
+entities: {
+  id: "shaft"
+  exit: {
+    from: "kitchens"
+    direction: "down"
+    to: "cistern"
+    back: "up"
+    requires: "shaft-open"
+  }
+}

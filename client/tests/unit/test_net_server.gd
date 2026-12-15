@@ -35,9 +35,9 @@ func _login() -> void:
 
 
 func _game(room: String, desc: String, players := []) -> Dictionary:
-	var me := {"id": "p1", "name": "Geoff", "seat": "driver", "connected": true, "room": room}
+	var me := {"id": "p1", "name": "Geoff", "connected": true, "room": room}
 	return {"version": 1, "playerId": "p1", "name": "Geoff", "game": {
-		"code": "AB12CD34", "phase": "hotel", "host": "p1", "self": me,
+		"code": "AB12CD34", "phase": "playing", "host": "p1", "self": me,
 		"players": [me] + players, "room": {"id": room, "description": desc},
 		"items": [{"id": "bell", "name": "reception bell"}], "inventory": []}}
 
@@ -58,6 +58,45 @@ func test_start_game_creates_once_logged_in():
 		"data": {"name": "Geoff", "token": "ab".repeat(32), "game": null}}))
 	assert_eq(n.sent.size(), 2)
 	assert_eq(n.sent[1].op, "create")
+
+
+const WORLDS := [{"id": "hotel", "name": "Hotel Bellweather"}, {"id": "kings-road", "name": "The King's Road"}]
+
+
+func test_start_game_asks_which_world_when_there_are_several():
+	var n: Wire = autofree(Wire.new("wss://play.example.com/ws", "Geoff", "", true))
+	var said: Array = []
+	n.message_received.connect(func(m): said.append(m))
+	n._on_open()
+	n.receive_text(JSON.stringify({"type": "result", "id": n.sent[0].id, "ok": true,
+		"data": {"name": "Geoff", "token": "ab".repeat(32), "game": null, "worlds": WORLDS}}))
+	assert_eq(n.sent.size(), 1, "no game until a world is picked")
+	assert_true(n.picking_world)
+	assert_string_contains(str(said[-1].get("text", "")), "2. The King's Road")
+	n.send_intent(4, "atlantis")
+	assert_eq(n.sent.size(), 1)
+	n.send_intent(5, "2")
+	assert_eq(n.sent[1].op, "create")
+	assert_eq(n.sent[1].world, "kings-road")
+	assert_false(n.picking_world)
+
+
+func test_pick_world_by_number_id_or_name():
+	assert_eq(NetServer.pick_world(WORLDS, "1"), "hotel")
+	assert_eq(NetServer.pick_world(WORLDS, "kings-road"), "kings-road")
+	assert_eq(NetServer.pick_world(WORLDS, "the king's road"), "kings-road")
+	assert_eq(NetServer.pick_world(WORLDS, "King's Road"), "kings-road")
+	assert_eq(NetServer.pick_world(WORLDS, "3"), "")
+	assert_eq(NetServer.pick_world(WORLDS, "castle"), "")
+
+
+func test_create_names_a_world():
+	net._on_open()
+	_reply(0, {"name": "Geoff", "token": "ab".repeat(32), "game": null, "worlds": WORLDS})
+	net.send_intent(7, "create the king's road")
+	assert_eq(net.sent[1].world, "kings-road")
+	net.send_intent(8, "create nowhere")
+	assert_eq(net.sent.size(), 2)
 
 
 func test_a_join_code_wins_over_create():
@@ -179,16 +218,6 @@ func test_after_a_restart_the_old_game_is_cleared():
 	_reply(2, {"name": "Geoff", "token": "cd".repeat(32), "game": null})
 	assert_true(got.has({"type": "map", "nodes": {}, "edges": []}))
 	assert_true(got.has({"type": "room"}))
-
-
-func test_the_car_map_has_no_exits_before_start():
-	_login()
-	var view := _game("car", "The car\nRain.\nExits: north.")
-	view.game.phase = "car"
-	_reply(0, view)
-	var map: Dictionary = got.filter(func(m): return m.get("type") == "map")[-1]
-	assert_eq(map.nodes.keys(), ["car"])
-	assert_eq(map.edges, [])
 
 
 func test_a_short_room_note_is_shown_as_sent():

@@ -3,6 +3,7 @@ package game
 import (
 	"cmp"
 	"fmt"
+	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
 	"iter"
 	"slices"
@@ -22,8 +23,8 @@ func npcID(id string) entity    { return entity{"npc", id} }
 
 type location struct{ parent entity }
 type player struct {
-	name, seat string
-	connected  bool
+	name      string
+	connected bool
 }
 type item struct {
 	name, description string
@@ -47,6 +48,7 @@ type npc struct {
 // entity with no spawn location starts offstage: it has no Location until
 // something moves it.
 type Definitions struct {
+	world    protocol.WorldInfo
 	manifest world.Manifest
 	// Authored references resolve once to the same identity used by each store.
 	authored   map[string]entity
@@ -69,26 +71,32 @@ type Definitions struct {
 	floors     map[string]world.Floor
 	zoneFloors map[string][]string
 	plotted    bool
+	// playerDescription is what others see when they look at a player,
+	// with {name} for their name.
+	playerDescription string
+	// naming holds items' and NPCs' aliases and introductions.
+	naming map[entity]world.Naming
 }
+
+// World names the world these definitions come from.
+func (d *Definitions) World() protocol.WorldInfo { return d.world }
 
 // Compile translates validated authoring data once, before admission starts.
 func Compile(w *world.World) *Definitions {
 	d := &Definitions{
 		authored: map[string]entity{}, containers: map[entity]bool{},
 		doors: map[entity]world.Door{}, clocks: map[entity]world.Clock{}, verbs: map[string]bool{},
-		manifest: w.Manifest, rooms: map[entity]world.Room{}, items: map[entity]item{},
+		world: protocol.WorldInfo{ID: w.ID, Name: w.Name}, manifest: w.Manifest, rooms: map[entity]world.Room{}, items: map[entity]item{},
 		portable: map[entity]bool{}, actions: map[entity]map[string]world.Action{},
 		npcs: map[entity]npc{}, spawn: map[entity]location{},
 		zones: w.Zones, floors: w.Floors, zoneFloors: map[string][]string{},
-	}
-	if len(d.manifest.Seats) == 0 {
-		d.manifest.Seats = slices.Clone(Seats)
+		playerDescription: w.PlayerDescription, naming: map[entity]world.Naming{},
 	}
 	if d.manifest.StartText == "" {
-		d.manifest.StartText = "You take the last exit."
+		d.manifest.StartText = "The game begins."
 	}
 	if d.manifest.JoinText == "" {
-		d.manifest.JoinText = "takes a seat."
+		d.manifest.JoinText = "joins the game."
 	}
 	for id, door := range w.Doors {
 		d.authored[id] = exitID(id)
@@ -110,6 +118,7 @@ func Compile(w *world.World) *Definitions {
 		e, def := itemID(id), w.Items[id]
 		d.authored[id] = e
 		d.items[e] = item{def.Name, def.Description, def.Scenery}
+		d.naming[e] = def.Naming
 		d.itemOrder = append(d.itemOrder, e)
 		if def.Takeable {
 			d.portable[e] = true
@@ -121,6 +130,7 @@ func Compile(w *world.World) *Definitions {
 		d.npcOrder = append(d.npcOrder, e)
 		d.authored[id] = e
 		d.npcs[e] = npc{publicReplies: def.PublicReplies, name: def.Name, description: def.Description, dialogue: def}
+		d.naming[e] = def.Naming
 		if def.Takeable {
 			d.portable[e] = true
 		}

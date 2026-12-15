@@ -27,6 +27,10 @@ var player_name := "Guest"
 var join_code := ""
 ## Create a game once logged in (Start Game on the title screen).
 var create_game := false
+## The worlds the server offers, [{id, name}], the default first.
+var worlds: Array = []
+## Waiting for the player to pick a world before creating a game.
+var picking_world := false
 
 var _ws := WebSocketPeer.new()
 var _connected := false
@@ -181,8 +185,22 @@ func send_intent(id: int, text: String) -> void:
 	var words := t.split(" ", false)
 	var verb := words[0].to_lower() if words.size() > 0 else ""
 	if _view.is_empty():
-		if verb in ["create", "new"] and words.size() == 1:
-			_request("create", {}, id)
+		if picking_world and not verb in ["create", "new", "join", "sync"]:
+			var picked := pick_world(worlds, t)
+			if picked == "":
+				_emit({"re": id, "stream": "command", "kind": "error", "text": "Type a world's number or name."})
+				return
+			picking_world = false
+			_request("create", {"world": picked}, id)
+			return
+		if verb in ["create", "new"]:
+			var named := t.substr(t.find(" ") + 1) if words.size() > 1 else ""
+			var picked := pick_world(worlds, named) if named != "" else ""
+			if named != "" and picked == "":
+				_emit({"re": id, "stream": "command", "kind": "error", "text": "This server has no world called %s." % named})
+				return
+			picking_world = false
+			_request("create", {"world": picked} if picked != "" else {}, id)
 			return
 		if verb == "join" and words.size() == 2:
 			_request("join", {"code": words[1]}, id)
@@ -202,6 +220,38 @@ static func _direction(words: PackedStringArray) -> String:
 		w = words[1].to_lower()
 	w = DIRS.get(w, w)
 	return w if w in ["north", "south", "east", "west", "up", "down"] else ""
+
+
+## The list of worlds to pick from, numbered.
+static func world_menu(list: Array) -> String:
+	var lines := ["Pick a world to play:"]
+	for i in list.size():
+		lines.append("  %d. %s" % [i + 1, str(list[i].get("name", list[i].get("id", "?")))])
+	lines.append("Type its number or name.")
+	return "\n".join(lines)
+
+
+## The id of the world text names: its number in the list, its id, or its
+## name (case and a leading "the" don't matter). "" when none matches.
+static func pick_world(list: Array, text: String) -> String:
+	var t := text.strip_edges().to_lower()
+	if t.is_valid_int() and int(t) >= 1 and int(t) <= list.size():
+		return str(list[int(t) - 1].get("id", ""))
+	var bare := func(s: String) -> String: return s.trim_prefix("the ").strip_edges()
+	for w in list:
+		var id := str(w.get("id", ""))
+		var name := str(w.get("name", "")).to_lower()
+		if t == id or t == name or bare.call(t) == bare.call(name):
+			return id
+	return ""
+
+
+## The name of the world a game view plays, for messages.
+static func world_name(view: Dictionary) -> String:
+	var w: Variant = view.get("world")
+	if w is Dictionary and str(w.get("name", "")) != "":
+		return str(w.name)
+	return "the game"
 
 
 ## Handles one frame of server JSON. Public so tests can feed it.
@@ -254,12 +304,17 @@ func _on_result(m: Dictionary) -> void:
 			if data.has("token") and str(data.token) != "":
 				_token = str(data.token)
 			player_name = str(data.get("name", player_name))
+			worlds = data.get("worlds", []) if data.get("worlds") is Array else []
 			_set_status("%s · %s" % [host().to_upper(), player_name])
 			if req.op == "login":
 				if join_code != "":
 					_system("Connected to %s as %s." % [host(), player_name])
 					_request("join", {"code": join_code})
 					join_code = ""
+				elif create_game and worlds.size() > 1:
+					_system("Connected to %s as %s.\n%s" % [host(), player_name, world_menu(worlds)])
+					picking_world = true
+					create_game = false
 				elif create_game:
 					_system("Connected to %s as %s." % [host(), player_name])
 					_request("create")
@@ -271,9 +326,9 @@ func _on_result(m: Dictionary) -> void:
 	_apply_view(data.get("game"), req.move)
 	match req.op:
 		"create":
-			_system("You're in the car. Game code %s: share it so friends can join. Type start when everyone's in." % _view.get("code", "?"))
+			_system("You're waiting to begin %s. Game code %s: share it so friends can join. Type start when everyone's in." % [world_name(_view), _view.get("code", "?")])
 		"join":
-			_system("You joined game %s. The host types start to set off." % _view.get("code", "?"))
+			_system("You joined %s, game %s. The host types start to begin." % [world_name(_view), _view.get("code", "?")])
 	if intent >= 0:
 		_emit({"re": intent})
 
@@ -382,9 +437,8 @@ func _apply_view(game: Variant, move: String) -> void:
 	var from := str(prev.get("self", {}).get("room", ""))
 	_map.visit(room_id, room.name, from if from != room_id else "", move if from != room_id else "")
 	if not _server_map:
-		# Before the game starts you're in the car: one room, no way out.
-		var map_exits: Array = [] if game.get("phase") == "car" else room.exits
-		var map_msg := _map.to_message(room_id, map_exits)
+		# The server lists only the exits that are open, in the lobby too.
+		var map_msg := _map.to_message(room_id, room.exits)
 		_emit(map_msg)
 	if not _server_room:
 		_emit(room_message(game, room, _map))

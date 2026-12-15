@@ -99,6 +99,9 @@ message Entity {
   Plot plot = 28;
   Scenery scenery = 29;
   Container container = 30;
+  Player player = 31;
+  Aliases aliases = 32;
+  Introduction introduction = 33;
   Prototype prototype = 40;
 }
 
@@ -108,13 +111,32 @@ message Entity {
 // based on another prototype.
 message Prototype {}
 
-// World holds party rules. Intro and spawn control the opening sequence.
+// Aliases are more words players can use for a thing or character, besides
+// its name and id, such as `clerk` for "a night clerk".
+message Aliases {
+  repeated string words = 1;
+}
+
+// Introduction gives a thing or character the name it goes by once a flag
+// is set: "a clerk" becomes "Mr. Alder" after he says who he is. Players
+// can still use the first name, and the aliases, afterwards.
+message Introduction {
+  Text name = 1;
+  string when = 2 [(ref) = "flag"];
+}
+
+// World marks the one entity that stands for the world itself. Its name is
+// the story's title. It holds party rules; its other components, intro and
+// spawn, control the opening.
 message World {
-  // Seat names in assignment order. Empty keeps the four original seats.
-  repeated string seats = 1;
+  // Seats gave way to spawn.max_players: players have no seat names.
+  reserved 1;
+  reserved "seats";
   bool anyone_can_start = 2;
+  // Shown to whoever starts the game. Empty means "The game begins."
   Text start_text = 3;
-  // Appended to the joining player's name with a space.
+  // Appended to the joining player's name with a space. Empty means
+  // "joins the game."
   Text join_text = 4;
   // Sound-carrying connections. Omit for one hop, set zero for local only.
   optional int32 shout_hops = 5;
@@ -125,8 +147,8 @@ message World {
   optional int32 say_hops = 8;
 }
 
-// Zone groups rooms into a place, such as the hotel or the car. Rooms name
-// their zone with a location.
+// Zone groups rooms into a place, such as a castle, a forest or a moving
+// carriage. Rooms name their zone with a location.
 message Zone {}
 
 // Room is a place players can be. A room needs a description and a location
@@ -198,35 +220,72 @@ message Location {
   string in = 1 [(ref) = "zone,floor,room,container"];
 }
 
-// Description is what players see when they look at the entity.
+// Description makes an entity describable: it is what players see when
+// they look at it. Without one, looking shows only that it is there.
 message Description {
+  // The full description: a room's on a first visit or a look.
   Text text = 1;
   // Text added once a flag is set. Supported on rooms only.
   repeated Addition additions = 2;
+  // A line or two that stands in for the full text when players come back
+  // to a room they have seen. Empty shows only the room's name. Rooms only.
+  Text summary = 3;
+  // Smaller things the text mentions that players can look at, without
+  // making each an entity: the wallpaper, the rain on the windows. Rooms
+  // only. Something players can take or use needs to be an entity.
+  repeated Detail details = 4;
 }
+
+// Detail is one thing in a room's description that can be looked at.
+message Detail {
+  // The words players use for it, such as `wallpaper` or `numbered doors`.
+  repeated string names = 1;
+  Text text = 2;
+}
+
+// Player marks the one entity every player's own entity starts from. It is
+// never placed in the world: each player who joins gets an entity with its
+// components. Its description is what others see when they look at a
+// player, with `{name}` standing for that player's name. Players can be
+// looked at, but never picked up: they have no Portable.
+message Player {}
 
 // Intro is the narration around the start of play. World entity only.
 message Intro {
-  // The arrival, shown when the host starts: the last of the journey.
+  reserved 3, 4;
+  reserved "ride", "ride_ms";
+  // The opening, shown to every player when the host starts the game.
   repeated Text lines = 1;
-  // Milliseconds between arrival lines; players reach the entry room after
-  // the last one. 0 shows them all at once.
+  // Milliseconds between opening lines; when spawn names an entry room,
+  // players reach it after the last one. 0 shows them all at once.
   int32 pace_ms = 2;
-  // The journey while players wait for the host: one line every `ride_ms`,
-  // in order, starting again after the last.
-  repeated Text ride = 3;
-  // Milliseconds between ride lines. 0 means the default, 20000.
-  int32 ride_ms = 4;
+  // Narration while players wait in the lobby for the host to start: one
+  // line at a time, picked at random, every `waiting_ms` to twice that.
+  repeated Text waiting = 5;
+  // Milliseconds between waiting lines. 0 means the default, 20000.
+  int32 waiting_ms = 6;
 }
 
-// Spawn says where players appear. World entity only.
+// Spawn says where players appear and how a game begins. World entity only.
+//
+// Every game starts in a lobby: the zone of the `start` room. Players who
+// join gather there and can move between its rooms, but no exit out of the
+// lobby zone opens until the host starts the game. From then on the lobby
+// is part of the world like any other zone: exits out of it open (unless a
+// flag still hides them), and players can go back to it unless the world
+// says otherwise. The engine sets the flag `started` when the host starts,
+// so exits and description additions can name it.
 message Spawn {
-  // Room where the host and guests gather before the adventure starts.
+  // Room in the lobby where each player appears when they join.
   string start = 1 [(ref) = "room"];
-  // Room players enter when the host starts the adventure.
+  // Room every player is moved to when the host starts, after the opening
+  // lines. Empty leaves players where they are, free to walk out.
   string entry = 2 [(ref) = "room"];
-  // Leave players in their current rooms after the intro.
+  // Leave players in their current rooms after the intro, even when entry
+  // is set.
   bool keep_positions = 3;
+  // Most players in one game. 0 means the default, 4.
+  int32 max_players = 4;
 }
 
 // Scenery is part of its room: players can look at it, and use it if it is
@@ -256,7 +315,8 @@ message Speech {
 
 // Clock chimes on a schedule. Players in its room hear `near`, everyone else
 // `far`. On a room, its room is itself; on a thing, the room it is in. A
-// carried clock follows its owner. Offstage clocks are silent.
+// carried clock follows its owner. Offstage clocks are silent. A world
+// needs no clock.
 message Clock {
   Text near = 1;
   Text far = 2;
@@ -368,6 +428,9 @@ message Question {
   // A short name for the question in a clarification, e.g. "the key": "Did
   // you mean the key, or the bell?". Defaults to the id.
   Text label = 7;
+  // A flag set when the NPC gives this reply, such as one that reveals
+  // their name through an Introduction.
+  string sets = 8 [(ref) = "flag"];
 }
 
 message Variant {

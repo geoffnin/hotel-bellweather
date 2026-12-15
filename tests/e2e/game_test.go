@@ -3,7 +3,6 @@ package e2e
 import (
 	"errors"
 	"fmt"
-	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/tests/client"
 	"hotel-bellweather/tests/harness"
@@ -104,17 +103,17 @@ func TestLoginCarAdmissionAndStreams(t *testing.T) {
 	code(t, err, "FULL")
 	v := syncClient(t, s, a[0])
 	if v.Game.AcceptingPlayers {
-		t.Fatal("full party advertised an open seat")
+		t.Fatal("full party advertised room for more")
 	}
 	for _, client := range b {
 		gameView := syncClient(t, s, client).Game
 		if !gameView.AcceptingPlayers || gameView.Room.ID != "shuttle" || gameView.Self.Room != "shuttle" {
-			t.Fatalf("expected host and guest in the authored starting room with open seats: %+v", gameView)
+			t.Fatalf("expected host and guest in the authored starting room with room for more: %+v", gameView)
 		}
 	}
 	for i, p := range v.Game.Players {
-		if p.Seat != game.Seats[i] {
-			t.Fatal("seat order", v.Game.Players)
+		if p.Name != fmt.Sprintf("party-a-%d", i) {
+			t.Fatal("join order", v.Game.Players)
 		}
 	}
 	command(t, s, a[0], "examine instrument case")
@@ -131,14 +130,14 @@ func TestLoginCarAdmissionAndStreams(t *testing.T) {
 	code(t, err, "HOST_ONLY")
 	command(t, s, a[0], "start")
 	flush(t, s, append(a, b...)...)
-	if syncClient(t, s, a[1]).Game.Room.ID != "atrium" || syncClient(t, s, b[0]).Game.Phase != "car" {
+	if syncClient(t, s, a[1]).Game.Room.ID != "atrium" || syncClient(t, s, b[0]).Game.Phase != "lobby" {
 		t.Fatal("party departure isolation")
 	}
 	if count(a[0], "travel", "TEST ROAD") != 1 {
 		t.Fatal("test-owned world was not loaded")
 	}
 	_, err = extra.Join(s.Context, invitation)
-	code(t, err, "DEPARTED")
+	code(t, err, "STARTED")
 	command(t, s, a[0], "help")
 	command(t, s, a[0], "map")
 	commandLog, worldLog := a[0].Logs()
@@ -289,7 +288,7 @@ func TestIndependentClocksWithIdlePlayers(t *testing.T) {
 		t.Fatal("successive chime spacing")
 	}
 	command(t, s, a[0], "look")
-	if syncClient(t, s, a[0]).Game.Phase != "hotel" {
+	if syncClient(t, s, a[0]).Game.Phase != "playing" {
 		t.Fatal("clock escalated sandbox")
 	}
 }
@@ -307,7 +306,7 @@ func TestReconnectReplacementAndRestartForgetsEverything(t *testing.T) {
 	replacement, _ := s.Client(t, "")
 	v, err := replacement.Resume(s.Context, login.Token)
 	v = must(t, v, err)
-	if v.PlayerID != login.PlayerID || v.Game.Self.Seat != "driver" || v.Game.AcceptingPlayers || len(v.Game.Inventory) != 1 {
+	if v.PlayerID != login.PlayerID || v.Game.Self.ID != login.PlayerID || v.Game.AcceptingPlayers || len(v.Game.Inventory) != 1 {
 		t.Fatal("seat restoration")
 	}
 	// A resumed token replaces an existing connection, rather than creating another seat.
@@ -413,7 +412,7 @@ func TestDrainLetsSeatedPlayersReconnect(t *testing.T) {
 	defer back.Close()
 	v, err := back.Resume(s.Context, guestLogin.Token)
 	v = must(t, v, err)
-	if v.Game == nil || v.Game.Code != invitation || v.Game.Self.Seat == "" {
+	if v.Game == nil || v.Game.Code != invitation || v.Game.Self.ID != guestLogin.PlayerID {
 		t.Fatalf("guest did not get their seat back: %+v", v.Game)
 	}
 	command(t, s, back, "look")
