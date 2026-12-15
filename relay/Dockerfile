@@ -9,6 +9,10 @@
 ARG NODE_VERSION=24
 
 FROM node:${NODE_VERSION}-bookworm-slim AS deps
+# workerd (the local Workers runtime) refuses to start without CA certificates.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /relay
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
