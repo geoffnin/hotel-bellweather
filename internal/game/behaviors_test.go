@@ -13,10 +13,10 @@ import (
 // about the guide, the lock, the ticket or the names of these commands.
 const station = `# proto-message: bellweather.world.v2.Collection
 entities: {id:"world" name:{value:"Station"}
- world:{seats:"lead" seats:"guest" seats:"visitor" anyone_can_start:true
+ world:{anyone_can_start:true
         start_text:{value:"All aboard!"} join_text:{value:"arrives."}
         allow_late_join:true shout_hops:2 full_descriptions:true}
- intro:{lines:{value:"Welcome."}} spawn:{start:"platform" entry:"platform"}}
+ intro:{lines:{value:"Welcome."}} spawn:{start:"platform" entry:"platform" max_players:3}}
 entities: {id:"zone" zone:{} name:{value:"Station"}}
 entities: {id:"platform" name:{value:"Platform"} room:{} location:{in:"zone"}
  description:{text:{value:"A crowd."} additions:{conditions:{entity:"gate" state:"open"} text:{value:"Green light."}}}
@@ -133,7 +133,7 @@ func TestAuthoredPartyAndSound(t *testing.T) {
 	if text, _ := find(apply(t, s, "b", "start", 0), "b", "command", "started"); text != "All aboard!" {
 		t.Fatal(text)
 	}
-	if err := s.Add("c", "Cal"); err != nil || s.View("c").Self.Seat != "visitor" {
+	if err := s.Add("c", "Cal"); err != nil || s.parent(playerID("c")) != roomID("platform") {
 		t.Fatal(err)
 	}
 	hasCode(t, s.Add("d", "Dee"), "FULL")

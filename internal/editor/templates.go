@@ -78,6 +78,16 @@ var templates = []template{
 		},
 	},
 	{
+		Name: "player", Label: "Player", Icon: "npc", Match: []string{"player"}, Create: true,
+		Hint: "What every player's own entity starts as. Others see its description when they look at a player; {name} is the player's name.",
+		build: func(string, []string) *worldpb.Entity {
+			return &worldpb.Entity{
+				Player:      &worldpb.Player{},
+				Description: &worldpb.Description{Text: placeholder("{name} looks ready for anything.")},
+			}
+		},
+	},
+	{
 		Name: "npc", Label: "Character", Icon: "npc", Match: []string{"speech"}, Create: true,
 		In: "room", InLabel: "Room", Offstage: true,
 		Hint: "Someone players can talk to.",

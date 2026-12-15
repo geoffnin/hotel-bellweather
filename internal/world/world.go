@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -44,6 +45,12 @@ type Addition struct {
 	When       string
 	Text       string
 }
+
+// Detail is something in a room's description that players can look at.
+type Detail struct {
+	Names []string
+	Text  string
+}
 type Room struct {
 	ForgetOnExit bool
 	// Zone is the id of the zone entity the room belongs to.
@@ -53,8 +60,11 @@ type Room struct {
 	Floor       string
 	Name        string
 	Description string
-	Exits       map[string]Exit
-	Additions   []Addition
+	// Summary stands in for the description on a return visit.
+	Summary   string
+	Details   []Detail
+	Exits     map[string]Exit
+	Additions []Addition
 	// Plot is where the room sits on its map; nil while it is unplaced.
 	Plot *Plot
 }
@@ -99,7 +109,22 @@ type Action struct {
 	// and shows Undo (and UndoObservation to others) instead of Repeat.
 	Undo, UndoObservation string
 }
+
+// Introduction is the name a thing goes by once a flag is set.
+type Introduction struct {
+	Name string
+	When string
+}
+
+// Naming is how players refer to a thing or character besides its id.
+type Naming struct {
+	// Aliases are more words for it, lowercase.
+	Aliases []string
+	// Introduction, when set, renames it once its flag is set.
+	Introduction *Introduction
+}
 type Item struct {
+	Naming
 	Name string
 	// Parent is where the item starts; empty means offstage.
 	Parent      string
@@ -109,6 +134,7 @@ type Item struct {
 	Scenery bool
 }
 type NPC struct {
+	Naming
 	PublicReplies, Takeable bool
 	Clarification           string
 	Name                    string
@@ -137,23 +163,44 @@ type Clock struct {
 type Manifest struct {
 	KeepPositions bool
 	SayHops       int
-	Name          string
-	Entry         string
-	StartingRoom  string
-	Arrival       []string
-	// ArrivalPaceMS is the time between arrival lines; 0 shows them at once.
-	ArrivalPaceMS int64
-	// Ride is narrated while players wait to start, one line every RideMS.
-	Ride                []string
-	RideMS              int64
-	Seats               []string
+	// Name is the story's title.
+	Name string
+	// Entry is the room players are moved to when the host starts; empty
+	// leaves them where they are.
+	Entry string
+	// StartingRoom is the lobby room players appear in when they join. Its
+	// zone is the lobby.
+	StartingRoom string
+	// Opening is narrated to everyone when the host starts.
+	Opening []string
+	// OpeningPaceMS is the time between opening lines; 0 shows them at once.
+	OpeningPaceMS int64
+	// Waiting is narrated while players wait in the lobby, one line every
+	// WaitingMS to twice that.
+	Waiting   []string
+	WaitingMS int64
+	// MaxPlayers is the most players in one game.
+	MaxPlayers          int
 	AnyoneCanStart      bool
 	FullDescriptions    bool
 	AllowLateJoin       bool
 	StartText, JoinText string
 	ShoutHops           int
+	// PlayerDescription is what others see when they look at a player,
+	// with {name} for the player's name. Empty uses a plain line.
+	PlayerDescription string
 }
+
+// DefaultMaxPlayers is a game's player limit when the world doesn't set one.
+const DefaultMaxPlayers = 4
+
+// StartedFlag is set by the engine when the host starts the game.
+const StartedFlag = "started"
+
 type World struct {
+	// ID names the world on the server: its directory's name. Empty for a
+	// world loaded from files alone.
+	ID         string
 	Containers map[string]bool
 	Clocks     map[string]Clock
 	Doors      map[string]Door
@@ -222,7 +269,12 @@ func LoadWith(directory string, embedder dialogue.Embedder) (*World, error) {
 		}
 		return data, nil
 	}
-	return LoadFrom(readFile, embedder)
+	w, err := LoadFrom(readFile, embedder)
+	if err != nil {
+		return nil, err
+	}
+	w.ID = filepath.Base(root)
+	return w, nil
 }
 
 // LoadFrom loads a world whose files come from readFile, given paths relative
@@ -251,10 +303,14 @@ func LoadFrom(readFile func(file string) ([]byte, error), embedder dialogue.Embe
 		return nil, err
 	}
 	flags := map[string]bool{}
+	files, err := w.readDialogue(read, flags)
+	if err != nil {
+		return nil, err
+	}
 	if err := w.validate(flags); err != nil {
 		return nil, err
 	}
-	if err := w.loadDialogue(read, flags, embedder); err != nil {
+	if err := w.compileDialogue(files, flags, embedder); err != nil {
 		return nil, err
 	}
 	w.Fingerprint = hex.EncodeToString(digest.Sum(nil))
@@ -308,10 +364,41 @@ func decodeWorldFile(file string, data []byte, into proto.Message) error {
 			return fmt.Errorf("%s: %w", file, err)
 		}
 	}
+	if m := renamedField.FindSubmatch(stripped(data)); m != nil {
+		return fmt.Errorf("%s: %s", file, renamed[string(m[1])])
+	}
 	if err := prototext.Unmarshal(data, into); err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
 	return nil
+}
+
+// renamed says what became of fields that were renamed or removed. prototext
+// skips reserved names without a word, so a file still using one would load
+// with its text or settings missing.
+var renamed = map[string]string{
+	"ride":    "the intro field ride is now waiting",
+	"ride_ms": "the intro field ride_ms is now waiting_ms",
+	"seats":   "the world field seats is gone: players have no seats; set spawn max_players for the player limit",
+}
+
+// renamedField finds a renamed field name as a whole token, before a colon
+// or an opening brace (a message field's colon is optional), whatever comes
+// before it.
+var renamedField = regexp.MustCompile(`(?:^|[^\w.])(ride|ride_ms|seats)\s*[:{<]`)
+
+// quotedOrComment matches a string literal or a comment in text format.
+var quotedOrComment = regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|#[^\n]*`)
+
+// stripped blanks out strings and comments, so only field names and values
+// are left to search. A comment becomes a space, as it separates tokens.
+func stripped(data []byte) []byte {
+	return quotedOrComment.ReplaceAllFunc(data, func(m []byte) []byte {
+		if m[0] == '#' {
+			return []byte(" ")
+		}
+		return []byte(`""`)
+	})
 }
 
 // oldCollection is Collection as it was before include was reserved, so
@@ -374,15 +461,22 @@ func (w *World) validate(flags map[string]bool) error {
 	if _, ok := w.Rooms[w.StartingRoom]; !ok {
 		return fmt.Errorf("unknown spawn start room %q", w.StartingRoom)
 	}
-	if strings.TrimSpace(w.Name) == "" || len(w.Arrival) == 0 || w.Rooms[w.Entry].Name == "" {
-		return fmt.Errorf("invalid world name, arrival or entry")
+	if strings.TrimSpace(w.Name) == "" {
+		return fmt.Errorf("the world needs a name")
 	}
-	for _, line := range w.Arrival {
+	if _, ok := w.Rooms[w.Entry]; w.Entry != "" && !ok {
+		return fmt.Errorf("unknown spawn entry room %q", w.Entry)
+	}
+	for _, line := range append(slices.Clone(w.Opening), w.Waiting...) {
 		if strings.TrimSpace(line) == "" {
-			return fmt.Errorf("empty arrival line")
+			return fmt.Errorf("empty intro line")
 		}
 	}
+	flags[StartedFlag] = true
 	for id, item := range w.Items {
+		if err := item.check(flags); err != nil {
+			return fmt.Errorf("item %s: %w", id, err)
+		}
 		if !identifier.MatchString(id) || item.Name == "" || item.Description == "" {
 			return fmt.Errorf("invalid item %s", id)
 		}
@@ -410,12 +504,27 @@ func (w *World) validate(flags map[string]bool) error {
 	}
 
 	for id, npc := range w.NPCs {
+		if err := npc.check(flags); err != nil {
+			return fmt.Errorf("npc %s: %w", id, err)
+		}
 		if !identifier.MatchString(id) || strings.TrimSpace(npc.Name) == "" {
 			return fmt.Errorf("invalid npc %s", id)
 		}
 		if !filepath.IsLocal(npc.Dialogue) {
 			return fmt.Errorf("npc %s: dialogue must be a relative file within the world: %q", id, npc.Dialogue)
 		}
+	}
+	return nil
+}
+
+func (n Naming) check(flags map[string]bool) error {
+	for _, a := range n.Aliases {
+		if a == "" {
+			return fmt.Errorf("an alias can't be empty")
+		}
+	}
+	if i := n.Introduction; i != nil && (strings.TrimSpace(i.Name) == "" || !flags[i.When]) {
+		return fmt.Errorf("an introduction needs a name and a known flag, not %q", i.When)
 	}
 	return nil
 }

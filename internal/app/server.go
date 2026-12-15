@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"hotel-bellweather/internal/admission"
 	"hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/game"
@@ -21,7 +22,12 @@ import (
 )
 
 type Config struct {
-	WorldDirectory, Address string
+	// WorldDirectory is the world new games play by default. Worlds adds
+	// more, each a directory whose name is its id; players pick one when
+	// they start a game.
+	WorldDirectory string
+	Worlds         []string
+	Address        string
 	// ReconnectPath, if set, is where players who drop during a drain should reconnect
 	// (a path on the same host, e.g. one a proxy routes to this server even while it
 	// fails health checks). It's sent in the draining event.
@@ -35,7 +41,8 @@ type Config struct {
 	TelemetryDir string
 }
 type Server struct {
-	URL       string
+	URL string
+	// WorldName is the default world's name.
 	WorldName string
 	http      *http.Server
 	transport *websocket.Server
@@ -48,10 +55,26 @@ type Server struct {
 }
 
 func Start(config Config) (*Server, error) {
-	w, err := world.LoadWith(config.WorldDirectory, config.Embedder)
-	if err != nil {
-		return nil, err
+	var worlds []*world.World
+	fingerprints := map[string]string{}
+	for _, dir := range append([]string{config.WorldDirectory}, config.Worlds...) {
+		if dir == "" {
+			continue
+		}
+		w, err := world.LoadWith(dir, config.Embedder)
+		if err != nil {
+			return nil, fmt.Errorf("world %s: %w", dir, err)
+		}
+		if _, dup := fingerprints[w.ID]; dup {
+			return nil, fmt.Errorf("two worlds are named %s; each world's directory needs its own name", w.ID)
+		}
+		fingerprints[w.ID] = w.Fingerprint
+		worlds = append(worlds, w)
 	}
+	if len(worlds) == 0 {
+		return nil, fmt.Errorf("no world to serve")
+	}
+	w := worlds[0]
 	if config.Address == "" {
 		config.Address = "127.0.0.1:3000"
 	}
@@ -62,7 +85,7 @@ func Start(config Config) (*Server, error) {
 	if config.Clock == nil {
 		config.Clock = game.RealClock{}
 	}
-	manager := admission.New(w, config.Clock)
+	manager := admission.New(config.Clock, worlds...)
 	manager.ReconnectPath = config.ReconnectPath
 	var events *telemetry.Writer
 	if config.TelemetryDir != "" {
@@ -70,10 +93,9 @@ func Start(config Config) (*Server, error) {
 			_ = listener.Close()
 			return nil, err
 		}
-		fingerprint := w.Fingerprint
-		manager.Record = func(game, player, npc, said string, turn world.Turn) {
+		manager.Record = func(worldID, game, player, npc, said string, turn world.Turn) {
 			err := events.Write(&telemetrypb.Event{
-				TimeMs: time.Now().UnixMilli(), Game: game, Player: player, WorldFingerprint: fingerprint,
+				TimeMs: time.Now().UnixMilli(), Game: game, Player: player, WorldFingerprint: fingerprints[worldID],
 				Payload: &telemetrypb.Event_DialogueTurn{DialogueTurn: telemetry.DialogueTurn(npc, said, turn)},
 			})
 			if err != nil {
@@ -94,7 +116,7 @@ func Start(config Config) (*Server, error) {
 			status = "draining"
 			wr.WriteHeader(http.StatusServiceUnavailable)
 		}
-		_ = json.NewEncoder(wr).Encode(map[string]string{"status": status, "world": w.Name})
+		_ = json.NewEncoder(wr).Encode(map[string]any{"status": status, "world": w.Name, "worlds": manager.Worlds()})
 	})
 	s.http = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	s.wg.Add(1)

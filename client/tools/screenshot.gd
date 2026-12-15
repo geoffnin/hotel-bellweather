@@ -40,6 +40,11 @@ func _initialize() -> void:
 		await live()
 		quit()
 		return
+	if scenario == "worlds":
+		main.use_source(NetServer.new(args[2] if args.size() > 2 else "ws://127.0.0.1:3000/ws", "Geoff", "", true))
+		await worlds()
+		quit()
+		return
 	var fake := FakeServer.new()
 	fake.ambient = false
 	main.use_source(fake)
@@ -175,6 +180,38 @@ func live() -> void:
 	await type_line("look at the clock")
 	await wait(0.6)
 	await shot("live-walked")
+
+
+## Against a server offering several worlds: Start Game asks which, then
+## The King's Road's lobby opens onto the castle at the start.
+func worlds() -> void:
+	settings.effects_enabled = true
+	settings.screen_shader = false
+	settings.changed.emit()
+	await wait(1.5)
+	await shot("worlds-pick")
+	await type_line("2")
+	await wait(1.0)
+	await type_line("look tree")
+	await wait(0.4)
+	await type_line("east")
+	await wait(0.6)
+	await type_line("north")
+	await wait(0.6)
+	await shot("worlds-lobby")
+	await type_line("start")
+	await wait(10.0)
+	await type_line("north")
+	await wait(0.6)
+	await type_line("north")
+	await wait(0.6)
+	await type_line("look steward")
+	await wait(0.4)
+	await type_line("ask steward who are you")
+	await wait(0.6)
+	await type_line("look")
+	await wait(0.6)
+	await shot("worlds-castle")
 
 
 func grid() -> void:

@@ -86,13 +86,6 @@ func (w *World) validateBehaviors(flags map[string]bool) error {
 	if err := w.validateContainers(); err != nil {
 		return err
 	}
-	seats := map[string]bool{}
-	for _, name := range w.Seats {
-		if strings.TrimSpace(name) == "" || seats[name] {
-			return fmt.Errorf("empty or duplicate seat %q", name)
-		}
-		seats[name] = true
-	}
 	if w.SayHops < 0 {
 		return fmt.Errorf("say_hops must be nonnegative")
 	}

@@ -69,17 +69,17 @@ func TestParser(t *testing.T) {
 }
 func TestAdmissionAndAuthority(t *testing.T) {
 	s := party(t)
-	for i, e := range s.seatOrder {
-		if s.players[e].seat != Seats[i] {
-			t.Fatal("seat order")
+	for i, id := range []string{"a", "b", "c", "d"} {
+		if s.party[i] != playerID(id) {
+			t.Fatal("join order")
 		}
 	}
 	hasCode(t, s.Add("e", "extra"), "FULL")
 	_, err := s.Apply("b", "start", 0, nil)
 	hasCode(t, err, "HOST_ONLY")
 	apply(t, s, "a", "start", 0)
-	hasCode(t, s.Add("e", "extra"), "DEPARTED")
-	for _, e := range s.seatOrder {
+	hasCode(t, s.Add("e", "extra"), "STARTED")
+	for _, e := range s.party {
 		if s.parent(e) != roomID("atrium") {
 			t.Fatal("arrival")
 		}
@@ -146,7 +146,7 @@ func TestSpeakerSeesOwnSpeechOnlyAsCommandReply(t *testing.T) {
 func TestClockBoundariesAndPause(t *testing.T) {
 	s := party(t)
 	if out, _ := s.Advance(ChimeMS); len(out) != 0 {
-		t.Fatal("car chimed")
+		t.Fatal("the lobby chimed")
 	}
 	apply(t, s, "a", "start", ChimeMS)
 	if out, _ := s.Advance(2*ChimeMS - 1); len(out) != 0 {
@@ -160,7 +160,7 @@ func TestClockBoundariesAndPause(t *testing.T) {
 			t.Fatal("duplicate chime")
 		}
 	}
-	if len(s.Flags) != 0 || !s.started {
+	if len(s.Flags) != 1 || !s.Flags["started"] || !s.started {
 		t.Fatal("clock changed gameplay")
 	}
 	empty := 3 * ChimeMS

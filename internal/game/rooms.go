@@ -43,9 +43,9 @@ func (s *State) exitsLine(room entity) string {
 func (s *State) present(viewer, room entity) []string {
 	var out []string
 	for e := range s.at(room, s.npcOrder) {
-		out = append(out, capitalize(s.npcs[e].name)+" is here.")
+		out = append(out, capitalize(s.name(e))+" is here.")
 	}
-	for e := range s.at(room, s.seatOrder) {
+	for e := range s.at(room, s.party) {
 		if e != viewer {
 			out = append(out, s.players[e].name+" is here.")
 		}
@@ -67,7 +67,7 @@ func (s *State) loose(room entity) []entity {
 func (s *State) itemNames(room entity, items []entity) []string {
 	var names []string
 	for _, e := range items {
-		names = append(names, s.items[e].name)
+		names = append(names, s.name(e))
 	}
 	return names
 }
@@ -84,8 +84,8 @@ func (s *State) lookText(viewer, room entity) string {
 	return strings.Join(append(lines, s.exitsLine(room)), "\n")
 }
 
-// briefText is a room you've been in before: its name, what changed since
-// you were last there, who is there, and the exits.
+// briefText is a room you've been in before: its name and summary, what
+// changed since you were last there, who is there, and the exits.
 func (s *State) briefText(viewer, room entity, was roomMemory) string {
 	lines := []string{s.rooms[room].Name}
 	current := s.additions(room)
@@ -95,6 +95,9 @@ func (s *State) briefText(viewer, room entity, was roomMemory) string {
 		lines = append(lines, s.rooms[room].Description)
 		lines = append(lines, current...)
 	} else {
+		if summary := s.rooms[room].Summary; summary != "" {
+			lines = append(lines, summary)
+		}
 		for _, a := range current {
 			if !slices.Contains(was.additions, a) {
 				lines = append(lines, a)

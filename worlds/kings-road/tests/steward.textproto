@@ -1,0 +1,17 @@
+# proto-message: bellweather.world.v2.DialogueTests
+
+cases: {
+  says: { value: "who are you" }
+  question: "who"
+  set: CASE_SET_REGRESSION
+}
+cases: {
+  says: { value: "where is the king" }
+  question: "king"
+  set: CASE_SET_REGRESSION
+}
+cases: {
+  says: { value: "tell me about the castle" }
+  question: "castle"
+  set: CASE_SET_REGRESSION
+}

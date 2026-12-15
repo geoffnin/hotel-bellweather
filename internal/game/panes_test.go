@@ -34,14 +34,14 @@ func TestMapPaneShowsOnlyWhatThePlayerKnows(t *testing.T) {
 	apply(t, s, "a", "start", 0)
 	s.Advance(60_000) // the hotel paces its arrival
 	p = s.MapPane("a")
-	want := map[string]string{"foyer": "visited", "hallway": "remembered", "vault": "remembered"}
-	if p.Map != "hotel" || p.Floor != "Hotel" || p.Here != "foyer" || !reflect.DeepEqual(nodeStates(p), want) {
+	want := map[string]string{"foyer": "visited", "hallway": "remembered", "vault": "remembered", "kitchen": "remembered"}
+	if p.Map != "ground" || p.Floor != "Ground floor" || p.Here != "foyer" || !reflect.DeepEqual(nodeStates(p), want) {
 		t.Fatalf("in the foyer: %+v", p)
 	}
 	if p.Nodes["hallway"].Name != "" || p.Nodes["foyer"].Name != "Foyer" || p.Nodes["hallway"].At != [2]int{0, -1} {
 		t.Fatalf("remembered rooms are nameless: %+v", p.Nodes)
 	}
-	if want := [][]string{{"foyer", "hallway", "fade"}, {"foyer", "vault", "fade"}}; !reflect.DeepEqual(p.Edges, want) {
+	if want := [][]string{{"foyer", "hallway", "fade"}, {"foyer", "kitchen", "fade"}, {"foyer", "vault", "fade"}}; !reflect.DeepEqual(p.Edges, want) {
 		t.Fatalf("edges %v", p.Edges)
 	}
 	apply(t, s, "a", "north", 0)
@@ -106,8 +106,8 @@ func TestRoomPane(t *testing.T) {
 	apply(t, s, "a", "south", 0)
 	p := s.RoomPane("a")
 	raw, _ := json.Marshal(p)
-	want := `{"type":"room","name":"Foyer","exits":[{"dir":"east"},{"dir":"north","to":"Hallway"}],` +
-		`"people":[{"name":"Bo"},{"name":"The clerk"}],"things":[{"name":"reception bell","usable":true},{"name":"grandfather clock"}],` +
+	want := `{"type":"room","name":"Foyer","exits":[{"dir":"east"},{"dir":"north","to":"Hallway"},{"dir":"out","to":"The car"},{"dir":"west"}],` +
+		`"people":[{"name":"Bo"},{"name":"A clerk"}],"things":[{"name":"reception bell","usable":true},{"name":"grandfather clock"}],` +
 		`"party":[{"name":"Alice","online":true,"self":true,"where":"Foyer"},{"name":"Bo","online":true,"where":"Foyer"}]}`
 	if string(raw) != want {
 		t.Fatalf("got  %s\nwant %s", raw, want)

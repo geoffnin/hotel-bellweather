@@ -37,7 +37,10 @@ type connection struct {
 	peer     Peer
 }
 type Manager struct {
-	definitions *game.Definitions
+	// worlds are the worlds a new game can play, the default first.
+	worlds []*game.Definitions
+	// gameWorld is the id of the world each game plays.
+	gameWorld   map[string]string
 	clock       game.Clock
 	lifecycle   sync.Mutex // Serializes admission/replacement/expiration, never ordinary game commands.
 	mu          sync.RWMutex
@@ -49,8 +52,9 @@ type Manager struct {
 	// again behind a proxy; set it before serving.
 	ReconnectPath string
 	// Record, if set, receives every dialogue turn after its command succeeds,
-	// outside the game's lock. Set it before serving.
-	Record   func(game, player, npc, said string, turn world.Turn)
+	// outside the game's lock, with the id of the game's world. Set it
+	// before serving.
+	Record   func(world, game, player, npc, said string, turn world.Turn)
 	draining bool
 	deadline time.Time // When a drain gives up and the server stops, ending every game.
 	closed   bool
@@ -72,8 +76,33 @@ func hash(token string) string {
 	return hex.EncodeToString(b[:])
 }
 
-func New(w *world.World, clock game.Clock) *Manager {
-	return &Manager{definitions: game.Compile(w), clock: clock, games: map[string]*game.Session{}, accounts: map[string]*account{}, connections: map[string]connection{}, online: map[string]Peer{}}
+// New serves the given worlds; the first is the one a game plays when
+// create names none.
+func New(clock game.Clock, worlds ...*world.World) *Manager {
+	m := &Manager{clock: clock, gameWorld: map[string]string{}, games: map[string]*game.Session{}, accounts: map[string]*account{}, connections: map[string]connection{}, online: map[string]Peer{}}
+	for _, w := range worlds {
+		m.worlds = append(m.worlds, game.Compile(w))
+	}
+	return m
+}
+
+// Worlds lists the worlds a new game can play.
+func (m *Manager) Worlds() []protocol.WorldInfo {
+	out := []protocol.WorldInfo{}
+	for _, d := range m.worlds {
+		out = append(out, d.World())
+	}
+	return out
+}
+
+// definitions finds a world by id; empty means the first.
+func (m *Manager) definitions(id string) (*game.Definitions, error) {
+	for _, d := range m.worlds {
+		if id == "" || d.World().ID == id {
+			return d, nil
+		}
+	}
+	return nil, protocol.Fail("NO_WORLD", "This server has no world by that name.")
 }
 
 // setGame records an identity's seat on its account and on its live connection.
@@ -120,7 +149,7 @@ func (m *Manager) sessionView(i Identity, v *protocol.GameView) protocol.Session
 		v.AcceptingPlayers = v.AcceptingPlayers && !m.draining && !m.closed
 		m.mu.RUnlock()
 	}
-	return protocol.SessionView{Version: protocol.Version, PlayerID: i.ID, Name: i.Name, Game: v}
+	return protocol.SessionView{Version: protocol.Version, PlayerID: i.ID, Name: i.Name, Game: v, Worlds: m.Worlds()}
 }
 func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (protocol.SessionView, error) {
 	if r.Op == "login" || r.Op == "resume" {
@@ -170,7 +199,10 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 		return protocol.SessionView{}, err
 	}
 	for _, t := range turns {
-		m.Record(t.game, c.identity.ID, t.npc, t.said, t.turn)
+		m.mu.RLock()
+		w := m.gameWorld[t.game]
+		m.mu.RUnlock()
+		m.Record(w, t.game, c.identity.ID, t.npc, t.said, t.turn)
 	}
 	return m.sessionView(c.identity, value.(*protocol.GameView)), nil
 }
@@ -210,7 +242,7 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 	old := m.online[identity.ID]
 	m.mu.RUnlock()
 	if draining && session == nil {
-		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon; only players with a seat in a game can reconnect.")
+		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon; only players already in a game can reconnect.")
 	}
 	var view *protocol.GameView
 	if session != nil {
@@ -262,13 +294,13 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		return protocol.SessionView{}, err
 	}
 	if existing != nil {
-		return protocol.SessionView{}, protocol.Fail("ALREADY_IN_GAME", "You already have a reserved seat in a game.")
+		return protocol.SessionView{}, protocol.Fail("ALREADY_IN_GAME", "You are already in a game.")
 	}
 	m.mu.RLock()
 	draining := m.draining
 	m.mu.RUnlock()
 	if draining {
-		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon, so new games and seats are paused.")
+		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon, so no new games can start or be joined.")
 	}
 	var view *protocol.GameView
 	if r.Op == "create" {
@@ -282,7 +314,11 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 			_, used = m.games[code]
 			m.mu.RUnlock()
 		}
-		s, err := m.definitions.New(code, c.identity.ID, c.identity.Name, m.clock.Now().UnixMilli())
+		defs, err := m.definitions(r.World)
+		if err != nil {
+			return protocol.SessionView{}, err
+		}
+		s, err := defs.New(code, c.identity.ID, c.identity.Name, m.clock.Now().UnixMilli())
 		if err != nil {
 			return protocol.SessionView{}, err
 		}
@@ -291,6 +327,7 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		c.identity.GameCode = code
 		m.mu.Lock()
 		m.games[code] = session
+		m.gameWorld[code] = defs.World().ID
 		m.setGame(c.identity.ID, code)
 		m.mu.Unlock()
 		view = s.View(c.identity.ID)
@@ -370,6 +407,7 @@ func (m *Manager) Tick(ctx context.Context) error {
 		if value.(bool) {
 			m.mu.Lock()
 			delete(m.games, code)
+			delete(m.gameWorld, code)
 			now := m.clock.Now().UnixMilli()
 			for _, a := range m.accounts {
 				if a.GameCode == code {

@@ -19,6 +19,9 @@ type Request struct {
 	Token   string `json:"token,omitempty"`
 	Code    string `json:"code,omitempty"`
 	Text    string `json:"text,omitempty"`
+	// World picks the world a new game plays (create only); empty means
+	// the server's first.
+	World string `json:"world,omitempty"`
 }
 type Error struct {
 	Code    string `json:"code"`
@@ -80,9 +83,11 @@ type MapZone struct {
 
 // MapFloor is one floor of a zone; State is "here", "visited" or "known".
 type MapFloor struct {
-	ID    string `json:"id"`
-	Map   string `json:"map"`
-	Name  string `json:"name"`
+	ID   string `json:"id"`
+	Map  string `json:"map"`
+	Name string `json:"name"`
+	// Label is the short label for the floor list, such as "G".
+	Label string `json:"label"`
 	State string `json:"state"`
 }
 type MapNode struct {
@@ -128,7 +133,6 @@ type RoomMate struct {
 type PlayerView struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	Seat      string `json:"seat"`
 	Connected bool   `json:"connected"`
 	Room      string `json:"room,omitempty"`
 }
@@ -140,7 +144,14 @@ type RoomView struct {
 	ID          string `json:"id"`
 	Description string `json:"description"`
 }
+
+// WorldInfo names a world the server offers.
+type WorldInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
 type GameView struct {
+	World            WorldInfo    `json:"world"`
 	AcceptingPlayers bool         `json:"acceptingPlayers"`
 	Code             string       `json:"code"`
 	Phase            string       `json:"phase"`
@@ -159,6 +170,8 @@ type SessionView struct {
 	Name     string    `json:"name"`
 	Token    string    `json:"token,omitempty"`
 	Game     *GameView `json:"game"`
+	// Worlds are the worlds a new game can play, in the server's order.
+	Worlds []WorldInfo `json:"worlds"`
 }
 
 func Decode(data []byte) (Request, error) {
@@ -184,7 +197,11 @@ func Decode(data []byte) (Request, error) {
 		if r.Op == "resume" && !hexString(r.Token, 64) {
 			return r, Fail("BAD_REQUEST", "Invalid reconnect token format.")
 		}
-	case "create", "sync":
+	case "create":
+		if r.World != "" && !validText(r.World, 64) {
+			return r, Fail("BAD_REQUEST", "World must be a world id.")
+		}
+	case "sync":
 	case "join":
 		if !hexString(r.Code, 8) {
 			return r, Fail("BAD_REQUEST", "Expected an eight-character invite code.")

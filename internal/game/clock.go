@@ -1,8 +1,8 @@
 package game
 
-// DefaultRideMS is the shortest time between ride lines when the world
-// doesn't say. The gap is drawn at random up to twice as long.
-const DefaultRideMS int64 = 20_000
+// DefaultWaitingMS is the shortest time between waiting lines when the
+// world doesn't say. The gap is drawn at random up to twice as long.
+const DefaultWaitingMS int64 = 20_000
 
 func seed(code string) uint64 {
 	h := uint64(14695981039346656037)
@@ -23,30 +23,39 @@ func (s *State) random(n int64) int64 {
 	return int64(z % uint64(n))
 }
 
-// rideGap is the time until the next ride line: between the world's
-// ride_ms and twice that, so the details drip in at uneven intervals.
-func (s *State) rideGap() int64 {
-	base := s.manifest.RideMS
+// waitingGap is the time until the next waiting line: between the world's
+// waiting_ms and twice that, so the details drip in at uneven intervals.
+func (s *State) waitingGap() int64 {
+	base := s.manifest.WaitingMS
 	if base <= 0 {
-		base = DefaultRideMS
+		base = DefaultWaitingMS
 	}
 	return base + s.random(base+1)
 }
 
-// rideLine picks a ride line at random, never the one just shown.
-func (s *State) rideLine() string {
-	ride := s.manifest.Ride
-	i := int(s.random(int64(len(ride))))
-	if len(ride) > 1 && i == s.rideLast {
-		i = (i + 1 + int(s.random(int64(len(ride)-1)))) % len(ride)
+// waitingLine picks a waiting line at random, never the one just shown.
+func (s *State) waitingLine() string {
+	lines := s.manifest.Waiting
+	i := int(s.random(int64(len(lines))))
+	if len(lines) > 1 && i == s.waitingLast {
+		i = (i + 1 + int(s.random(int64(len(lines)-1)))) % len(lines)
 	}
-	s.rideLast = i
-	return ride[i]
+	s.waitingLast = i
+	return lines[i]
+}
+
+// everyone is every player in the game, connected or not.
+func (s *State) everyone() []string {
+	ids := []string{}
+	for _, e := range s.party {
+		ids = append(ids, e.id)
+	}
+	return ids
 }
 
 // Advance coalesces overdue chimes after a stall and pauses empty games after
-// grace. It also narrates the ride while the party waits, and plays out a
-// paced arrival after the host starts.
+// grace. It also narrates the wait while the party is in the lobby, and
+// plays out a paced opening after the host starts.
 func (s *State) Advance(now int64) ([]Delivery, bool) {
 	if now < s.LastTime {
 		now = s.LastTime
@@ -66,16 +75,16 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 		changed = true
 	}
 	var out []Delivery
-	if ride := s.manifest.Ride; !s.started && len(ride) > 0 && s.EmptySince == nil && now >= s.rideAt {
-		// One line per tick, however long the stall: a ride doesn't catch up.
-		line := s.rideLine()
-		s.rideAt = now + s.rideGap()
-		out = append(out, s.Event(s.partyIDs(), "world", "travel", line, nil))
+	if lines := s.manifest.Waiting; !s.started && len(lines) > 0 && s.EmptySince == nil && now >= s.waitingAt {
+		// One line per tick, however long the stall: the wait doesn't catch up.
+		line := s.waitingLine()
+		s.waitingAt = now + s.waitingGap()
+		out = append(out, s.Event(s.everyone(), "world", "travel", line, nil))
 		changed = true
 	}
-	for s.arrivalNext >= 0 && now >= s.arrivalAt {
-		out = append(out, s.arrive()...)
-		s.arrivalAt += s.manifest.ArrivalPaceMS
+	for s.openingNext >= 0 && now >= s.openingAt {
+		out = append(out, s.open()...)
+		s.openingAt += s.manifest.OpeningPaceMS
 		changed = true
 	}
 	// Count boundaries crossed rather than keeping one mutable timer per clock.
@@ -100,7 +109,7 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 			heard = s.audible(room, clock.SoundHops)
 		}
 		changed = true
-		for _, p := range s.seatOrder {
+		for _, p := range s.party {
 			if heard != nil && !heard[s.parent(p)] {
 				continue
 			}
@@ -114,31 +123,27 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 	return out, changed
 }
 
-// arrive plays the next arrival line, or, after the last one, takes the
-// party into the entry room.
-func (s *State) arrive() []Delivery {
-	lines := s.manifest.Arrival
-	if s.arrivalNext < len(lines) {
-		line := lines[s.arrivalNext]
-		s.arrivalNext++
-		return []Delivery{s.Event(s.partyIDs(), "world", "travel", line, nil)}
+// open plays the next opening line. After the last one it moves the party
+// to the entry room, if the world names one and doesn't keep positions, or
+// else shows each player the room they are in, now that ways out of the
+// lobby are open.
+func (s *State) open() []Delivery {
+	lines := s.manifest.Opening
+	if s.openingNext < len(lines) {
+		line := lines[s.openingNext]
+		s.openingNext++
+		return []Delivery{s.Event(s.everyone(), "world", "travel", line, nil)}
 	}
-	s.arrivalNext = -1
+	s.openingNext = -1
 	var out []Delivery
-	for _, e := range s.seatOrder {
-		entry := roomID(s.manifest.Entry)
-		if s.manifest.KeepPositions {
-			entry = s.parent(e)
+	for _, e := range s.party {
+		if s.manifest.Entry != "" && !s.manifest.KeepPositions {
+			out = append(out, s.enter(e, roomID(s.manifest.Entry), "arrived")...)
+			continue
 		}
-		out = append(out, s.enter(e, entry, "arrived")...)
+		room := s.parent(e)
+		out = append(out, s.Event([]string{e.id}, "command", "arrived", s.lookText(e, room), map[string]any{"room": room.id}))
+		s.see(e, room)
 	}
 	return out
-}
-
-func (s *State) partyIDs() []string {
-	ids := make([]string, 0, len(s.seatOrder))
-	for _, p := range s.seatOrder {
-		ids = append(ids, p.id)
-	}
-	return ids
 }

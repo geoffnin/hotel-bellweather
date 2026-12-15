@@ -41,7 +41,7 @@ func (s *State) MapPane(id string) *protocol.MapPane {
 		} else if slices.ContainsFunc(visited, func(v entity) bool { return s.rooms[v].Floor == f }) {
 			state = "visited"
 		}
-		pane.Zone.Floors = append(pane.Zone.Floors, protocol.MapFloor{ID: f, Map: f, Name: s.floors[f].Label, State: state})
+		pane.Zone.Floors = append(pane.Zone.Floors, protocol.MapFloor{ID: f, Map: f, Name: s.floors[f].Name, Label: s.floors[f].Label, State: state})
 	}
 	onMap := func(room entity) bool { return s.rooms[room].Plot != nil && s.mapOf(room) == current }
 	node := func(room entity) protocol.MapNode {
@@ -128,18 +128,18 @@ func (s *State) RoomPane(id string) *protocol.RoomPane {
 		}
 		pane.Exits = append(pane.Exits, e)
 	}
-	for e := range s.at(here, s.seatOrder) {
+	for e := range s.at(here, s.party) {
 		if e != self {
 			pane.People = append(pane.People, protocol.RoomThing{Name: s.players[e].name})
 		}
 	}
 	for e := range s.at(here, s.npcOrder) {
-		pane.People = append(pane.People, protocol.RoomThing{Name: s.npcs[e].name})
+		pane.People = append(pane.People, protocol.RoomThing{Name: capitalize(s.name(e))})
 	}
 	for _, e := range s.loose(here) {
-		pane.Things = append(pane.Things, protocol.RoomThing{Name: s.items[e].name, Usable: len(s.actions[e]) > 0})
+		pane.Things = append(pane.Things, protocol.RoomThing{Name: s.name(e), Usable: len(s.actions[e]) > 0})
 	}
-	for _, e := range s.seatOrder {
+	for _, e := range s.party {
 		p := s.players[e]
 		mate := protocol.RoomMate{Name: p.name, Online: p.connected, Self: e == self}
 		if s.parent(e) == here {
@@ -154,7 +154,7 @@ func (s *State) RoomPane(id string) *protocol.RoomPane {
 // last sent them. The session calls it after every change it publishes.
 func (s *State) Refresh() []Delivery {
 	var out []Delivery
-	for _, e := range s.seatOrder {
+	for _, e := range s.party {
 		panes := map[string]any{}
 		if p := s.MapPane(e.id); p != nil {
 			panes["map"] = p

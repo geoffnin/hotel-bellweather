@@ -146,6 +146,11 @@ func (c *Client) Resume(ctx context.Context, token string) (protocol.SessionView
 func (c *Client) Create(ctx context.Context) (protocol.SessionView, error) {
 	return c.Request(ctx, protocol.Request{Op: "create"})
 }
+
+// CreateIn starts a game in the named world.
+func (c *Client) CreateIn(ctx context.Context, world string) (protocol.SessionView, error) {
+	return c.Request(ctx, protocol.Request{Op: "create", World: world})
+}
 func (c *Client) Join(ctx context.Context, code string) (protocol.SessionView, error) {
 	return c.Request(ctx, protocol.Request{Op: "join", Code: code})
 }

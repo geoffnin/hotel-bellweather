@@ -218,8 +218,14 @@ questions: {
 }
 questions: {
   id: "who"
+  phrasings: {
+    value: "who are you"
+  }
+  phrasings: {
+    value: "what is your name"
+  }
   reply: {
-    value: "I'm the night clerk. I've kept this desk longer than I care to count."
+    value: "Alder. Mr. Alder, the night clerk. I've kept this desk longer than I care to count."
     provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
   }
   examples: {
@@ -266,7 +272,9 @@ questions: {
     value: "who I am"
     provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }
   }
+  sets: "clerk-introduced"
 }
+
 questions: {
   id: "place"
   reply: {
