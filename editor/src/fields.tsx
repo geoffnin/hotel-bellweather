@@ -150,7 +150,10 @@ function Scalar({ field, value, path, ctx, id, label: aria }: { field: Field; va
     return (
       <select {...a} value={v} onChange={(e) => ctx.set(path, e.target.value || undefined)}>
         <option value="">— choose a dialogue file —</option>
-        {v && !state.dialogues.includes(v) && <option value={v}>{v} (missing)</option>}
+        {/* The list is a convenience (it skips hidden folders and other
+            extensions); the loader decides whether a path works, and the
+            status bar reports it if not. */}
+        {v && !state.dialogues.includes(v) && <option value={v}>{v} (not listed)</option>}
         {state.dialogues.map((d) => (
           <option key={d} value={d}>
             {d}
