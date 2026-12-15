@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net"
@@ -21,8 +22,11 @@ import (
 //go:embed all:dist
 var dist embed.FS
 
-// maxBody caps a request; an entity is far smaller.
-const maxBody = 1 << 20
+// maxBody caps a request. The largest requests carry every entity once (a
+// batch edit of all rows, or undoing the delete of all rows), and the world
+// file is capped at maxFile as textproto, so this leaves room for JSON's
+// extra quoting and escapes. A delete whose undo would not fit is refused.
+const maxBody = 8 * maxFile
 
 // Handler serves the UI and its API for one workspace.
 func Handler(w *Workspace) http.Handler {
@@ -37,8 +41,7 @@ func Handler(w *Workspace) http.Handler {
 			Entities []json.RawMessage `json:"entities"`
 			Restore  bool              `json:"restore"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&req); err != nil {
-			fail(rw, http.StatusBadRequest, err)
+		if !decode(rw, r, &req) {
 			return
 		}
 		es := make([]*worldpb.Entity, len(req.Entities))
@@ -66,8 +69,7 @@ func Handler(w *Workspace) http.Handler {
 				Entity json.RawMessage `json:"entity"`
 			} `json:"restore"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&req); err != nil {
-			fail(rw, http.StatusBadRequest, err)
+		if !decode(rw, r, &req) {
 			return
 		}
 		if req.Restore != nil {
@@ -92,8 +94,7 @@ func Handler(w *Workspace) http.Handler {
 		var req struct {
 			IDs []string `json:"ids"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&req); err != nil {
-			fail(rw, http.StatusBadRequest, err)
+		if !decode(rw, r, &req) {
 			return
 		}
 		removed, err := w.Delete(req.IDs...)
@@ -101,14 +102,25 @@ func Handler(w *Workspace) http.Handler {
 			respond(rw, w, err)
 			return
 		}
-		out := make([]map[string]any, len(removed))
+		out, size := make([]map[string]any, len(removed)), 0
 		for i, x := range removed {
 			entity, err := marshal.Marshal(x.Entity)
 			if err != nil {
+				err = errors.Join(err, w.Insert(removed...))
 				fail(rw, http.StatusInternalServerError, err)
 				return
 			}
+			size += len(entity) + 32 // and its index
 			out[i] = map[string]any{"index": x.Index, "entity": json.RawMessage(entity)}
+		}
+		// Undo sends these back; don't delete what undo couldn't restore.
+		if size > maxBody {
+			if err := w.Insert(removed...); err != nil {
+				fail(rw, http.StatusInternalServerError, err)
+				return
+			}
+			fail(rw, http.StatusRequestEntityTooLarge, fmt.Errorf("deleting %d entities at once is too large to undo; delete fewer", len(removed)))
+			return
 		}
 		s, err := w.State()
 		if err != nil {
@@ -217,4 +229,20 @@ func writeJSON(rw http.ResponseWriter, code int, v any) {
 	rw.Header().Set("Content-Type", "application/json")
 	rw.WriteHeader(code)
 	_ = json.NewEncoder(rw).Encode(v)
+}
+
+// decode reads a JSON request body of at most maxBody bytes into v, or
+// answers with the error and returns false.
+func decode(rw http.ResponseWriter, r *http.Request, v any) bool {
+	err := json.NewDecoder(http.MaxBytesReader(rw, r.Body, maxBody)).Decode(v)
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooBig):
+		fail(rw, http.StatusRequestEntityTooLarge, fmt.Errorf("request exceeds %d bytes", maxBody))
+	case err != nil:
+		fail(rw, http.StatusBadRequest, err)
+	default:
+		return true
+	}
+	return false
 }

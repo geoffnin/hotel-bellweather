@@ -533,3 +533,47 @@ func TestDialoguePickerListsEveryDialogueFile(t *testing.T) {
 		t.Fatalf("update: %v, problem %q", err, w.problem)
 	}
 }
+
+func TestDialogueHeaderMatchesLoader(t *testing.T) {
+	dir := hotel(t)
+	clerk, err := os.ReadFile(filepath.Join(dir, "dialogue", "clerk.textproto"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, rest, _ := bytes.Cut(clerk, []byte("\n"))
+	write := func(name string, data []byte) {
+		if err := os.WriteFile(filepath.Join(dir, "dialogue", name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("crlf.textproto", slices.Concat(first, []byte("\r\n"), rest))
+	write("trailing.textproto", slices.Concat(first, []byte("  \t\n"), rest))
+	write("only.textproto", first) // no newline at all
+	write("other.textproto", slices.Concat(first, []byte("Extra\n"), rest))
+	w := open(t, dir)
+	want := []string{"dialogue/clerk.textproto", "dialogue/crlf.textproto", "dialogue/only.textproto", "dialogue/trailing.textproto"}
+	if got := w.dialogues(); !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestAPIBodyLimit(t *testing.T) {
+	h := Handler(open(t, hotel(t)))
+	put := func(body []byte) int {
+		r := httptest.NewRequest("PUT", "http://localhost:4000/api/entities", bytes.NewReader(body))
+		r.Header.Set("X-Bellweather-Editor", "1")
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, r)
+		return rw.Code
+	}
+	// A request as large as a full world file (an undo of deleting every
+	// row) is read whole.
+	big := []byte(`{"entities":[{"id":"key","description":{"text":{"value":"` + strings.Repeat("x", maxFile) + `"}}}]}`)
+	if code := put(big); code == http.StatusRequestEntityTooLarge || code == http.StatusBadRequest {
+		t.Fatalf("world-sized request: %d", code)
+	}
+	huge := []byte(`{"entities":[{"id":"key","description":{"text":{"value":"` + strings.Repeat("x", maxBody) + `"}}}]}`)
+	if code := put(huge); code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized request: %d, want 413", code)
+	}
+}

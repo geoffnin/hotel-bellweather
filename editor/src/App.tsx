@@ -26,6 +26,9 @@ export function App() {
   // anchor is where a range starts; cursor is the row the keyboard is on.
   const anchor = useRef("");
   const cursor = useRef("");
+  // The list the selection was last made in: arrows step through its order.
+  const activeList = useRef<"table" | "tree">("table");
+  const treeOrder = useRef<string[] | null>(null);
   const [query, setQuery] = useState("");
   const [panel, setPanel] = useState<"inspector" | "text">("inspector");
   const [ws, setWs] = useState("Data");
@@ -245,6 +248,7 @@ export function App() {
 
   const select = useCallback(
     (id: string, how: "only" | "toggle" | "range" = "only", order?: string[]) => {
+      activeList.current = order ? "tree" : "table";
       if (how === "toggle") {
         setSelectedIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
         anchor.current = id;
@@ -272,11 +276,12 @@ export function App() {
     setPanel("inspector");
   }, [visible]);
 
-  /** Moves the selection up or down the visible rows. */
+  /** Moves the selection up or down the rows of the list in use. */
   const step = useCallback(
     (delta: number, extend: boolean) => {
-      if (!visible.length) return;
-      const ids = visible.map((r) => r.id);
+      const inTree = activeList.current === "tree" && treeOrder.current !== null;
+      const ids = inTree ? treeOrder.current! : visible.map((r) => r.id);
+      if (!ids.length) return;
       // Move from the keyboard cursor, not from whichever row was selected
       // last, so Shift+Up after Shift+Down shrinks the range again.
       const from = selected.includes(cursor.current) ? cursor.current : (selected.at(-1) ?? "");
@@ -291,7 +296,7 @@ export function App() {
         setSelectedIds([next]);
         anchor.current = next;
       }
-      document.querySelector(`tr[data-id="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" });
+      document.querySelector(`${inTree ? ".trow" : "tr"}[data-id="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" });
     },
     [visible, selected],
   );
@@ -376,7 +381,7 @@ export function App() {
         <div className="empty">Loading the world…</div>
       ) : ws === "Data" ? (
         <div className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>
-          <Left state={state} schema={schema} query={query} broken={broken} selected={selected} onQuery={setQuery} onSelect={select} onChangeMany={changeMany} onNew={() => setCreating(true)} renaming={renaming} onRename={setRenaming} />
+          <Left state={state} schema={schema} query={query} broken={broken} selected={selected} onQuery={setQuery} onSelect={select} onChangeMany={changeMany} onNew={() => setCreating(true)} renaming={renaming} onRename={setRenaming} orderRef={treeOrder} />
           <Sheet state={state} schema={schema} rows={visible} query={query} selected={selected} broken={broken} onQuery={setQuery} onSelect={select} onChange={change} />
           <div className="area insp">
             <div className="ahead">

@@ -1,6 +1,6 @@
 // The left panel: the location hierarchy (what is where), or saved queries.
 // Drag entities onto a place to move them there, or onto Offstage.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 import type { Entity, EntityRow, Schema, State } from "./api";
 import { Icon } from "./icons";
 import { flatten, get, hierarchy, iconOf, label, refAccepts, type TreeNode } from "./model";
@@ -9,7 +9,7 @@ import { Queries } from "./Sheet";
 type How = "only" | "toggle" | "range";
 const OFFSTAGE = "\u0000offstage";
 
-type TreeProps = { state: State; schema: Schema; broken: string[]; selected: string[]; onSelect: (id: string, how: How, order: string[]) => void; onChangeMany: (ids: string[], mutate: (e: Entity) => Entity) => void; renaming: string; onRename: (id: string) => void };
+type TreeProps = { state: State; schema: Schema; broken: string[]; selected: string[]; onSelect: (id: string, how: How, order: string[]) => void; onChangeMany: (ids: string[], mutate: (e: Entity) => Entity) => void; renaming: string; onRename: (id: string) => void; orderRef: RefObject<string[] | null> };
 
 export function Left(props: TreeProps & { query: string; onQuery: (q: string) => void; onNew: () => void }) {
   const [tab, setTab] = useState<"tree" | "queries">("tree");
@@ -27,12 +27,19 @@ export function Left(props: TreeProps & { query: string; onQuery: (q: string) =>
   );
 }
 
-function Tree({ state, schema, broken, selected, onSelect, onChangeMany, renaming, onRename }: TreeProps) {
+function Tree({ state, schema, broken, selected, onSelect, onChangeMany, renaming, onRename, orderRef }: TreeProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [over, setOver] = useState("");
   const tree = useMemo(() => hierarchy(state), [state]);
   const byId = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
   const order = useMemo(() => [...flatten(tree.roots, collapsed), ...flatten(tree.offstage, collapsed), ...flatten(tree.lost, collapsed)], [tree, collapsed]);
+  // Arrow keys follow the rows as shown here while the tree is the list in use.
+  useEffect(() => {
+    orderRef.current = order;
+    return () => {
+      orderRef.current = null;
+    };
+  }, [order, orderRef]);
   // Places a location can name, by component (the schema's (ref) option).
   const placeKinds = refAccepts(schema.messages["bellweather.world.v2.Location"]?.fields.find((f) => f.name === "in")?.ref);
 

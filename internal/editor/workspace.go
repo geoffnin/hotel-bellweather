@@ -380,7 +380,9 @@ func (w *Workspace) Text(ids ...string) ([]byte, error) {
 // header names the Dialogue message, which is what the loader accepts for a
 // speech component, wherever it sits.
 func (w *Workspace) dialogues() []string {
-	header := []byte("# proto-message: " + string((&worldpb.Dialogue{}).ProtoReflect().Descriptor().FullName()) + "\n")
+	// The loader compares the first line with spaces trimmed, so CRLF and
+	// trailing blanks pass there and must pass here.
+	header := "# proto-message: " + string((&worldpb.Dialogue{}).ProtoReflect().Descriptor().FullName())
 	var out []string
 	_ = fs.WalkDir(w.root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
 		switch {
@@ -391,7 +393,7 @@ func (w *Workspace) dialogues() []string {
 				return fs.SkipDir
 			}
 		case strings.HasSuffix(path, ".textproto") && d.Type().IsRegular():
-			if data, err := w.readHead(path, len(header)); err == nil && bytes.Equal(data, header) {
+			if first, err := w.firstLine(path); err == nil && strings.TrimSpace(first) == header {
 				out = append(out, path)
 			}
 		}
@@ -401,19 +403,20 @@ func (w *Workspace) dialogues() []string {
 	return out
 }
 
-// readHead reads up to n bytes from the start of a file.
-func (w *Workspace) readHead(path string, n int) ([]byte, error) {
+// firstLine reads the first line of a file, up to a few hundred bytes.
+func (w *Workspace) firstLine(path string) (string, error) {
 	f, err := w.root.Open(path)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	defer f.Close()
-	buf := make([]byte, n)
+	buf := make([]byte, 256)
 	k, err := io.ReadFull(f, buf)
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
-		return nil, err
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return "", err
 	}
-	return buf[:k], nil
+	first, _, _ := bytes.Cut(buf[:k], []byte("\n"))
+	return string(first), nil
 }
 
 // provenance marks text the person at the keyboard wrote.
