@@ -60,7 +60,7 @@ func hasCode(t *testing.T, err error, code string) {
 	}
 }
 func TestParser(t *testing.T) {
-	for _, tc := range []struct{ input, verb, arg string }{{"  SAY  Are You There?  ", "say", "Are You There?"}, {"N", "go", "north"}, {"x instrument case", "examine", "instrument case"}, {"", "", ""}} {
+	for _, tc := range []struct{ input, verb, arg string }{{"  SAY  Are You There?  ", "say", "Are You There?"}, {"N", "go", "north"}, {"x instrument case", "look", "instrument case"}, {"describe the clerk", "look", "the clerk"}, {"", "", ""}} {
 		verb, arg := Parse(tc.input)
 		if verb != tc.verb || arg != tc.arg {
 			t.Fatalf("%q: %q %q", tc.input, verb, arg)
@@ -285,23 +285,4 @@ func TestExactItemIDWinsOverDisplayName(t *testing.T) {
 	if s.parent(itemID("key")) != roomID(w.StartingRoom) || s.parent(itemID("a-key")) != playerID("a") {
 		t.Fatal("drop by ID should drop the item with that ID")
 	}
-}
-
-func TestExamineNPC(t *testing.T) {
-	w := testWorld(t)
-	keeper := w.NPCs["keeper"]
-	keeper.Room, keeper.Description = w.StartingRoom, "A keeper in a long coat."
-	w.NPCs["keeper"] = keeper
-	s := newGame(t, Compile(w), "a")
-	for _, input := range []string{"examine keeper", "x test keeper"} {
-		out := apply(t, s, "a", input, 0)
-		if len(out) != 1 || out[0].Message.Text != "A keeper in a long coat." {
-			t.Fatalf("%s: %+v", input, out)
-		}
-	}
-	keeper.Description = ""
-	w.NPCs["keeper"] = keeper
-	s = newGame(t, Compile(w), "a")
-	_, err := s.Apply("a", "examine keeper", 0, nil)
-	hasCode(t, err, "NO_ITEM")
 }

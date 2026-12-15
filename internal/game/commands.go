@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
 	"slices"
@@ -15,7 +16,7 @@ func Parse(input string) (verb, argument string) {
 	}
 	verb = strings.ToLower(parts[0])
 	argument = strings.Join(parts[1:], " ")
-	aliases := map[string]string{"n": "north", "s": "south", "e": "east", "w": "west", "x": "examine", "l": "look", "i": "inventory"}
+	aliases := map[string]string{"n": "north", "s": "south", "e": "east", "w": "west", "x": "look", "l": "look", "examine": "look", "describe": "look", "i": "inventory"}
 	if alias, ok := aliases[verb]; ok {
 		verb = alias
 	}
@@ -55,11 +56,11 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 	var err error
 	switch verb {
 	case "help":
-		c.direct("help", "start; look; go <exit> (north/south/east/west); examine <item or npc>; open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Your own words come back once here, not in the world stream.", nil)
+		c.direct("help", "start; look [thing or person] (also examine, describe); go <exit> (north/south/east/west); open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Your own words come back once here, not in the world stream.", nil)
 	case "start":
 		err = c.start(now)
 	case "look":
-		c.direct("examine", s.describe(s.parent(actor)), nil)
+		err = c.look(target)
 	case "go":
 		err = c.walk(target)
 	case "say", "shout":
@@ -78,7 +79,7 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 		c.direct("inventory", text, nil)
 	case "talk", "ask":
 		err = c.converse(verb, target, input, hook)
-	case "examine", "open", "use", "take", "drop":
+	case "open", "use", "take", "drop":
 		err = c.interact(verb, target)
 	default:
 		err = protocol.Fail("UNKNOWN_COMMAND", "Unknown command. Type help.")
@@ -101,16 +102,15 @@ func (c *command) start(now int64) error {
 	c.Chimes = 0
 	c.LastTime = now
 	c.direct("started", "You take the last exit.", nil)
-	ids := c.audience(roomID(c.manifest.StartingRoom), entity{})
-	for _, line := range c.manifest.Arrival {
-		c.out = append(c.out, c.Event(ids, "world", "travel", line, nil))
-	}
-	entry := roomID(c.manifest.Entry)
-	for _, e := range c.seatOrder {
-		if err := c.move(e, entry); err != nil {
-			return err
+	// The arrival plays out over time when the world paces it, and the
+	// party reaches the entry room after its last line.
+	c.arrivalNext, c.arrivalAt = 0, now
+	for c.arrivalNext >= 0 {
+		c.out = append(c.out, c.arrive()...)
+		if c.manifest.ArrivalPaceMS > 0 {
+			c.arrivalAt = now + c.manifest.ArrivalPaceMS
+			break
 		}
-		c.out = append(c.out, c.Event([]string{e.id}, "world", "room", c.describe(entry), nil))
 	}
 	return nil
 }
@@ -123,12 +123,11 @@ func (c *command) walk(direction string) error {
 	}
 	name := c.players[c.actor].name
 	dest := roomID(exit.To)
-	if err := c.move(c.actor, dest); err != nil {
-		return err
-	}
 	c.observe(from, "movement", name+" leaves "+direction+".")
-	c.direct("moved", "You go "+direction+".", nil)
-	c.out = append(c.out, c.Event([]string{c.actor.id}, "world", "room", c.describe(dest), nil))
+	c.out = append(c.out, c.enter(c.actor, dest, "moved")...)
+	if c.parent(c.actor) != dest {
+		return fmt.Errorf("could not move %v to %v", c.actor, dest)
+	}
 	c.observe(dest, "movement", name+" enters.")
 	return nil
 }

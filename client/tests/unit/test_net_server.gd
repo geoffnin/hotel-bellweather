@@ -189,3 +189,19 @@ func test_the_car_map_has_no_exits_before_start():
 	var map: Dictionary = got.filter(func(m): return m.get("type") == "map")[-1]
 	assert_eq(map.nodes.keys(), ["car"])
 	assert_eq(map.edges, [])
+
+
+func test_a_short_room_note_is_shown_as_sent():
+	_login()
+	net.receive_text(JSON.stringify({"type": "event", "stream": "world", "kind": "room",
+		"text": "Foyer\nThe clerk is here. Maya is here.", "data": {"room": "foyer", "short": true}}))
+	assert_eq(got[-1].runs, [{"text": "Foyer", "style": "room.title"}, {"text": "\nThe clerk is here. Maya is here."}])
+
+
+func test_the_room_you_walk_into_is_in_the_command_stream_with_a_title():
+	_login()
+	net.receive_text(JSON.stringify({"type": "event", "stream": "command", "kind": "moved",
+		"text": "Hallway\nFaded wallpaper.\nExits: south.", "data": {"room": "hallway", "first": true}}))
+	assert_eq(got[-1].stream, "command")
+	assert_eq(got[-1].runs, [{"text": "Hallway", "style": "room.title"}, {"text": "\nFaded wallpaper.\nExits: south."}])
+

@@ -59,11 +59,12 @@ var rules = map[string]Rule{
 	"exit":        {},
 	"room":        {With: []string{"location", "description", "clock", "plot"}, Requires: []string{"location"}},
 	"plot":        {With: []string{"room", "location", "description", "clock"}, Requires: []string{"room"}},
-	"location":    {With: []string{"floor", "room", "plot", "description", "clock", "portable", "usable", "speech"}},
-	"description": {With: []string{"room", "plot", "location", "clock", "portable", "usable", "speech"}},
-	"clock":       {With: []string{"room", "plot", "location", "description", "usable"}, Requires: []string{"location"}},
+	"location":    {With: []string{"scenery", "floor", "room", "plot", "description", "clock", "portable", "usable", "speech"}},
+	"description": {With: []string{"scenery", "room", "plot", "location", "clock", "portable", "usable", "speech"}},
+	"clock":       {With: []string{"scenery", "room", "plot", "location", "description", "usable"}, Requires: []string{"location"}},
 	"portable":    {With: []string{"location", "description", "usable"}},
-	"usable":      {With: []string{"location", "description", "clock", "portable"}},
+	"scenery":     {With: []string{"location", "description", "usable", "clock"}, Requires: []string{"location", "description"}},
+	"usable":      {With: []string{"scenery", "location", "description", "clock", "portable"}},
 	"speech":      {With: []string{"location", "description"}},
 }
 
@@ -199,6 +200,14 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			for _, line := range e.GetIntro().GetLines() {
 				w.Arrival = append(w.Arrival, text(line))
 			}
+			for _, line := range e.GetIntro().GetRide() {
+				w.Ride = append(w.Ride, text(line))
+			}
+			w.ArrivalPaceMS = int64(e.GetIntro().GetPaceMs())
+			w.RideMS = int64(e.GetIntro().GetRideMs())
+			if w.ArrivalPaceMS < 0 || w.RideMS < 0 {
+				return nil, fmt.Errorf("%s: intro pace_ms and ride_ms can't be negative", where)
+			}
 		case roleZone:
 			if strings.TrimSpace(text(e.GetName())) == "" {
 				return nil, fmt.Errorf("%s needs a name", where)
@@ -262,9 +271,9 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			if e.GetDescription().GetAdditions() != nil {
 				return nil, fmt.Errorf("%s: description additions are supported on rooms only", where)
 			}
-			item := Item{Name: text(e.GetName()), Room: e.GetLocation().GetIn(), Description: text(e.GetDescription().GetText()), Takeable: e.GetPortable() != nil}
+			item := Item{Name: text(e.GetName()), Room: e.GetLocation().GetIn(), Description: text(e.GetDescription().GetText()), Takeable: e.GetPortable() != nil, Scenery: e.GetScenery() != nil}
 			for _, a := range e.GetUsable().GetActions() {
-				verb := map[worldpb.Verb]string{worldpb.Verb_VERB_OPEN: "open", worldpb.Verb_VERB_USE: "use"}[a.GetVerb()]
+				verb := Verbs[a.GetVerb()]
 				if verb == "" {
 					return nil, fmt.Errorf("%s has an action without a verb", where)
 				}
@@ -274,7 +283,8 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 				if _, dup := item.Actions[verb]; dup {
 					return nil, fmt.Errorf("%s has two %s actions", where, verb)
 				}
-				action := Action{Result: text(a.GetResult()), Observation: text(a.GetObservation()), Flag: a.GetFlag(), Repeat: text(a.GetRepeat())}
+				action := Action{Result: text(a.GetResult()), Observation: text(a.GetObservation()), Flag: a.GetFlag(), Repeat: text(a.GetRepeat()),
+					Undo: text(a.GetUndo()), UndoObservation: text(a.GetUndoObservation())}
 				if ef := a.GetEffect(); ef != nil {
 					action.Effect = &Effect{Room: ef.GetRoom(), Text: text(ef.GetText())}
 				}
@@ -285,7 +295,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			if e.GetDescription().GetAdditions() != nil {
 				return nil, fmt.Errorf("%s: description additions are supported on rooms only", where)
 			}
-			w.NPCs[id] = NPC{Name: text(e.GetName()), Room: e.GetLocation().GetIn(), Description: text(e.GetDescription().GetText()), Dialogue: e.GetSpeech().GetDialogue()}
+			w.NPCs[id] = NPC{Name: text(e.GetName()), Room: e.GetLocation().GetIn(), Dialogue: e.GetSpeech().GetDialogue(), Description: text(e.GetDescription().GetText())}
 		}
 		if e.GetClock() != nil {
 			if e.GetPortable() != nil || (l.role != roleRoom && e.GetLocation() == nil) {
@@ -341,6 +351,9 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	}
 	return w, nil
 }
+
+// Verbs are the words players type for each action verb.
+var Verbs = map[worldpb.Verb]string{worldpb.Verb_VERB_OPEN: "open", worldpb.Verb_VERB_USE: "use"}
 
 // Components names the components set on an entity, in schema order.
 func Components(e *worldpb.Entity) []string { return components(e) }

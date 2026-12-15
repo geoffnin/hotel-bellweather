@@ -172,5 +172,4 @@ Confirmed by the owner before implementation:
 - **Approved (owner's ask):** Entities can inherit from prototypes (`prototype: {}` marker, `based_on`, `without`), as Godot inherited scenes, Unity prefab variants and flecs `IsA` do. Containment (`location`) and inheritance stay separate links: nothing is inherited from the place an entity is in.
 - **Selected:** Single base with chains; each component the entity sets replaces the inherited one whole; `id`, `location` and `plot` are never inherited. Inheritance is resolved when the world loads, as Unity ECS bakes prefabs, so the engine only sees complete entities.
 - **Selected:** Editor templates stay copy-style starting sets, not live parents, so there is no root prototype every room hangs off.
-- **Selected:** NPCs may have a `description`, shown by `examine`.
 - **Pending:** Editor support (based-on picker, inherited components shown dimmed with Override/Revert, prototypes group), and forms (a prototype applied at runtime, such as a werewolf).

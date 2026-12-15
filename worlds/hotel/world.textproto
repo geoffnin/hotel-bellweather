@@ -19,6 +19,50 @@ entities: {
     lines: {
       value: "The car stops beneath the awning. You step inside together."
     }
+    pace_ms: 3000
+    ride: {
+      value: "The wipers thump back and forth, steady as a metronome."
+    }
+    ride: {
+      value: "Headlights pick out a mile marker, then lose it again."
+    }
+    ride: {
+      value: "A truck passes the other way. Its spray drums across the windshield."
+    }
+    ride: {
+      value: "The tires hum over a stretch of grooved concrete."
+    }
+    ride: {
+      value: "A reflector post blinks by. Then another. Then a long gap."
+    }
+    ride: {
+      value: "Somewhere off to the left, a single porch light shows through the trees."
+    }
+    ride: {
+      value: "The rain eases for a moment, then comes back harder."
+    }
+    ride: {
+      value: "A deer's eyes catch the headlights at the edge of the road, and it's gone."
+    }
+    ride: {
+      value: "The heater ticks. Warm air smells faintly of dust."
+    }
+    ride: {
+      value: "A gas station sign glows ahead, closed, its pumps wrapped in plastic."
+    }
+    ride: {
+      value: "The road dips and the car floats for half a second."
+    }
+    ride: {
+      value: "Pine branches lean in over the shoulder, heavy with water."
+    }
+    ride: {
+      value: "A green sign drifts past: BELLWEATHER 12."
+    }
+    ride: {
+      value: "The wipers squeak once on a dry patch of glass."
+    }
+    ride_ms: 25000
   }
   spawn: {
     start: "car"
@@ -43,7 +87,7 @@ entities: {
   }
   description: {
     text: {
-      value: "Rain beads on the glass. The glove compartment rattles beneath a silent radio. A corner of paper sticks out from the sun visor. The driver can start the journey when everyone is ready."
+      value: "Rain beads on the windshield and the wipers sweep it away. The glove compartment rattles beneath an old radio. A corner of paper sticks out from the sun visor. The driver can start the journey when everyone is ready."
     }
   }
   plot: {}
@@ -58,14 +102,14 @@ entities: {
   }
   description: {
     text: {
-      value: "A folded road map rests beside an old pair of gloves."
+      value: "A plastic latch, a little loose. Something inside shifts on every curve."
     }
   }
   usable: {
     actions: {
       verb: VERB_OPEN
       result: {
-        value: "You open the glove compartment. Inside are a road map and old gloves."
+        value: "You open the glove compartment. Inside: the registration in a plastic sleeve, a pile of gas receipts, a folded road map and a small first aid kit. Nothing you need."
       }
       observation: {
         value: "opens the glove compartment."
@@ -87,17 +131,24 @@ entities: {
   }
   description: {
     text: {
-      value: "The dial is worn smooth around the local stations."
+      value: "An old dashboard radio with a green-lit dial, worn smooth around the local stations."
     }
   }
   usable: {
     actions: {
       verb: VERB_USE
       result: {
-        value: "The radio finds nothing but static."
+        value: "You switch the radio on. A late-night voice murmurs about the weather, then fades into a slow song."
       }
       observation: {
-        value: "turns the radio dial. Static fills the car for a moment."
+        value: "switches the radio on. A slow song comes up under the rain."
+      }
+      flag: "radio-on"
+      undo: {
+        value: "You switch the radio off. Just the rain and the wipers again."
+      }
+      undo_observation: {
+        value: "switches the radio off."
       }
     }
   }
@@ -150,14 +201,6 @@ entities: {
   description: {
     text: {
       value: "A grandfather clock stands beside a worn reception desk. A brass bell waits within reach."
-    }
-  }
-  clock: {
-    near: {
-      value: "The grandfather clock chimes."
-    }
-    far: {
-      value: "A faint chime carries through the walls."
     }
   }
   plot: {}
@@ -339,7 +382,259 @@ entities: {
   location: {
     in: "foyer"
   }
+  description: {
+    text: {
+      value: "A thin man in a pressed burgundy vest. He watches the door as if expecting someone else, and his name tag has been left blank."
+    }
+  }
   speech: {
     dialogue: "dialogue/clerk.textproto"
   }
+}
+entities: {
+  id: "grandfather-clock"
+  name: {
+    value: "grandfather clock"
+  }
+  location: {
+    in: "foyer"
+  }
+  description: {
+    text: {
+      value: "Taller than you, in dark walnut. The pendulum swings behind a pane of wavy glass, and the hands sit a few minutes from the hour."
+    }
+  }
+  clock: {
+    near: {
+      value: "The grandfather clock chimes."
+    }
+    far: {
+      value: "A faint chime carries through the walls."
+    }
+  }
+}
+entities: {
+  id: "wipers"
+  name: {
+    value: "windshield wipers"
+  }
+  location: {
+    in: "car"
+  }
+  description: {
+    text: {
+      value: "Two black blades, one streaking a little. They thump at the end of every sweep."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "windshield"
+  name: {
+    value: "windshield"
+  }
+  location: {
+    in: "car"
+  }
+  description: {
+    text: {
+      value: "Rain runs across it in crooked lines. The headlights make a bright cone of falling water ahead."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "car-seats"
+  name: {
+    value: "seats"
+  }
+  location: {
+    in: "car"
+  }
+  description: {
+    text: {
+      value: "Cloth seats, worn shiny where hands have pushed off them for years."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "registration"
+  name: {
+    value: "registration"
+  }
+  location: {
+    in: "car"
+  }
+  description: {
+    text: {
+      value: "The car's registration in a cloudy plastic sleeve. It runs out next spring."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "first-aid-kit"
+  name: {
+    value: "first aid kit"
+  }
+  location: {
+    in: "car"
+  }
+  description: {
+    text: {
+      value: "A small red kit: bandages, a roll of tape, aspirin two years out of date."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "receipts"
+  name: {
+    value: "receipts"
+  }
+  location: {
+    in: "car"
+  }
+  description: {
+    text: {
+      value: "Gas receipts from towns you passed hours ago, the ink already fading."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "reception-desk"
+  name: {
+    value: "reception desk"
+  }
+  location: {
+    in: "foyer"
+  }
+  description: {
+    text: {
+      value: "Dark wood scarred by decades of room keys. A guest book lies open, its last entry long ago."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "wallpaper"
+  name: {
+    value: "wallpaper"
+  }
+  location: {
+    in: "hallway"
+  }
+  description: {
+    text: {
+      value: "A pattern of climbing roses, faded to the color of weak tea. It lifts slightly at the seams."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "numbered-doors"
+  name: {
+    value: "numbered doors"
+  }
+  location: {
+    in: "hallway"
+  }
+  description: {
+    text: {
+      value: "Brass numbers on every door, each one locked. Behind a few, a radio plays very quietly."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "cold-tea"
+  name: {
+    value: "cold tea"
+  }
+  location: {
+    in: "lounge"
+  }
+  description: {
+    text: {
+      value: "A cup of tea on a saucer, long gone cold. Someone took one sip."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "fireplace"
+  name: {
+    value: "fireplace"
+  }
+  location: {
+    in: "lounge"
+  }
+  description: {
+    text: {
+      value: "Embers still glow under the ash, though nobody has fed the fire for hours."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "lounge-windows"
+  name: {
+    value: "windows"
+  }
+  location: {
+    in: "lounge"
+  }
+  description: {
+    text: {
+      value: "Tall windows streaming with rain. Beyond them, only dark trees."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "vault-door"
+  name: {
+    value: "vault door"
+  }
+  location: {
+    in: "vault"
+  }
+  description: {
+    text: {
+      value: "A round steel door as thick as your arm, its wheel polished by use."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "chair"
+  name: {
+    value: "chair"
+  }
+  location: {
+    in: "hidden-room"
+  }
+  description: {
+    text: {
+      value: "A plain wooden chair facing the wall, as if someone sat here waiting."
+    }
+  }
+  scenery: {}
+}
+entities: {
+  id: "lamp"
+  name: {
+    value: "light"
+  }
+  location: {
+    in: "hidden-room"
+  }
+  description: {
+    text: {
+      value: "A bare bulb on a cord. It hums, and it's warm, as if just switched on."
+    }
+  }
+  scenery: {}
 }

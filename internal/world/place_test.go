@@ -103,8 +103,12 @@ func TestPlaceUsesPrototypes(t *testing.T) {
 		// A prototype's own exit (listed first, pointing west) is never
 		// followed; the one based on it is.
 		{Id: "hall-east", BasedOn: "door", Exit: &worldpb.Exit{From: "hall", Direction: "east", To: "study-1"}},
+		// An exit that inherits its whole Exit component from a prototype.
+		{Id: "hall-way", Prototype: &worldpb.Prototype{}, Exit: &worldpb.Exit{From: "hall", Direction: "south", To: "cellar"}},
+		{Id: "cellar", Room: &worldpb.Room{}, Location: &worldpb.Location{In: "z"}},
+		{Id: "hall-south", BasedOn: "hall-way"},
 	}}
-	if placed := Place(c); !slices.Equal(placed, []string{"hall", "study-1"}) {
+	if placed := Place(c); !slices.Equal(placed, []string{"hall", "study-1", "cellar"}) {
 		t.Fatalf("placed %v", placed)
 	}
 	if c.Entities[0].GetPlot() != nil {
@@ -112,5 +116,8 @@ func TestPlaceUsesPrototypes(t *testing.T) {
 	}
 	if p := c.Entities[3].GetPlot(); p.GetX() != 1 || p.GetY() != 0 {
 		t.Fatalf("study-1 at %v", p)
+	}
+	if p := c.Entities[6].GetPlot(); p.GetX() != 0 || p.GetY() != 1 {
+		t.Fatalf("cellar at %v, want south of hall", p)
 	}
 }
