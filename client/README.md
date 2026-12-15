@@ -40,9 +40,8 @@ it NPCs match authored phrasings only.
 Pass flags after `--` (an exported build also takes them without it):
 
 ```sh
-# The live game, and the dev server
-godot --path client -- --server=play.hotelbellweather.com --name=Geoff
-./hotel-bellweather.x86_64 -- --server=dev.hotelbellweather.com
+# A server somewhere else
+godot --path client -- --server=example.com --name=Geoff
 # A server on your machine (make server), and joining a friend's game
 godot --path client -- --server=localhost:3000 --join=AB12CD34
 ```

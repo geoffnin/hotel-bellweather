@@ -22,7 +22,7 @@ ARG NODE_VERSION=24
 
 # The toolchain stages run on the build host's own platform. The build stage
 # cross-compiles, so `docker build --platform linux/amd64` on an arm64 Mac
-# (deploy/deploy.sh) doesn't run Go under emulation.
+# doesn't run Go under emulation.
 FROM --platform=$BUILDPLATFORM golangci/golangci-lint:${GOLANGCI_LINT_VERSION} AS golangci-lint
 FROM --platform=$BUILDPLATFORM bufbuild/buf:${BUF_VERSION} AS buf
 

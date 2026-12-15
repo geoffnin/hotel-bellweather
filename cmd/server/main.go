@@ -24,7 +24,6 @@ func main() {
 	drain := flag.Duration("drain", 15*time.Minute, "On SIGINT or SIGTERM, how long to let connected players finish before closing; a second signal closes at once")
 	model := flag.String("model", "", "Embedding model directory for matching NPC dialogue by meaning; default finds one (see internal/embed.Locate), \"none\" matches authored phrasings only")
 	events := flag.String("telemetry-dir", "", "Write the event log (dialogue turns) to this directory; default off")
-	reconnect := flag.String("reconnect-path", "", "Path on the same host where players who drop during a drain should reconnect (sent in the draining event); default is the usual /ws")
 	withStdin := flag.Bool("exit-with-stdin", false, "Close at once when standard input closes, so a server started by the desktop client never outlives it")
 	flag.Parse()
 	more, err := worldDirs(*worlds, *world)
@@ -47,7 +46,7 @@ func main() {
 	// Register before startup so a stop request at any point after "ready" drains.
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	config := app.Config{WorldDirectory: *world, Worlds: more, Address: *addr, ReconnectPath: *reconnect, TelemetryDir: *events}
+	config := app.Config{WorldDirectory: *world, Worlds: more, Address: *addr, TelemetryDir: *events}
 	if embedder := loadModel(*model); embedder != nil {
 		config.Embedder = embedder
 	}

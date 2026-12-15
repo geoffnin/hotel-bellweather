@@ -13,7 +13,7 @@ ARGS ?=
 WORLD ?= worlds/hotel
 export WORLD_DIR := $(abspath $(WORLD))
 
-.PHONY: test lint proto build server editor editor-test check model dialogue-eval dialogue-triage playtest client godot godot-test shell clean
+.PHONY: relay-test test lint proto build server editor editor-test check model dialogue-eval dialogue-triage playtest client godot godot-test shell clean
 
 test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
@@ -54,6 +54,9 @@ playtest: model ## Run LLM bots through a world: make playtest RUN=playtest/runs
 
 client: ## Start a playtest client: make client NAME=Driver
 	$(COMPOSE) run --rm --build client -name "$$NAME"
+
+relay-test: ## Type check and test the relay (Cloudflare Worker) on the local Workers runtime
+	docker build --target test relay
 
 godot: ## Export the Godot client to client/build/ and check that it starts
 	docker build --target out --output client/build client

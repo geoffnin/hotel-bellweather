@@ -28,12 +28,8 @@ type Config struct {
 	WorldDirectory string
 	Worlds         []string
 	Address        string
-	// ReconnectPath, if set, is where players who drop during a drain should reconnect
-	// (a path on the same host, e.g. one a proxy routes to this server even while it
-	// fails health checks). It's sent in the draining event.
-	ReconnectPath string
-	Clock         game.Clock
-	DisableTicker bool
+	Clock          game.Clock
+	DisableTicker  bool
 	// Embedder, if set, lets NPCs match lines by meaning; without it only
 	// authored phrasings match.
 	Embedder dialogue.Embedder
@@ -86,7 +82,6 @@ func Start(config Config) (*Server, error) {
 		config.Clock = game.RealClock{}
 	}
 	manager := admission.New(config.Clock, worlds...)
-	manager.ReconnectPath = config.ReconnectPath
 	var events *telemetry.Writer
 	if config.TelemetryDir != "" {
 		if events, err = telemetry.Open(config.TelemetryDir); err != nil {

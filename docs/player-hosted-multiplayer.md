@@ -31,8 +31,8 @@ risks, is in the owner's planning doc.
       and resume; the server enforces this, not the client.
     - Free plan: past its daily limits new joins fail until the next UTC
       day; nothing is billed.
-4. **Switch off the VMs.** `deploy/` stays for anyone who wants a dedicated
-   server.
+4. **Switch off the VMs.** The `deploy/` scripts, the Deploy workflow and the
+   drain reconnect path (only the blue/green proxy used it) are removed.
 
 ## Limits
 
