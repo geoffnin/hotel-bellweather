@@ -56,7 +56,7 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 	var err error
 	switch verb {
 	case "help":
-		c.direct("help", "start; look [thing or person] (also examine, describe); go <exit> (north/south/east/west); open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say and shout use this world’s sound ranges. Your own words come back once here, not in the world stream.", nil)
+		c.direct("help", "start; look [thing or person] (also examine, describe); go <exit>, or just the exit (north, out); open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say and shout use this world’s sound ranges. Your own words come back once here, not in the world stream.", nil)
 	case "start":
 		err = c.start(now)
 	case "look":
@@ -84,9 +84,14 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 	default:
 		if s.verbs[verb] {
 			err = c.interact(verb, target)
-		} else {
-			err = protocol.Fail("UNKNOWN_COMMAND", "Unknown command. Type help.")
+			break
 		}
+		// Any exit's word works as a command on its own: "out", "upstairs".
+		if _, ok := s.exits(s.parent(actor))[verb]; ok && arg == "" {
+			err = c.walk(verb)
+			break
+		}
+		err = protocol.Fail("UNKNOWN_COMMAND", "Unknown command. Type help.")
 	}
 	if err != nil {
 		return nil, err
@@ -96,22 +101,22 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 
 func (c *command) start(now int64) error {
 	if !c.manifest.AnyoneCanStart && c.actor != c.host {
-		return protocol.Fail("HOST_ONLY", "Only the original host may start.")
+		return protocol.Fail("HOST_ONLY", "Only the host can start the game.")
 	}
 	if c.started {
-		return protocol.Fail("ALREADY_STARTED", "You have already arrived.")
+		return protocol.Fail("ALREADY_STARTED", "The game has already started.")
 	}
 	c.started = true
+	c.Flags[world.StartedFlag] = true
 	c.ElapsedMS = 0
 	c.LastTime = now
 	c.direct("started", c.manifest.StartText, nil)
-	// The arrival plays out over time when the world paces it, and the
-	// party reaches the entry room after its last line.
-	c.arrivalNext, c.arrivalAt = 0, now
-	for c.arrivalNext >= 0 {
-		c.out = append(c.out, c.arrive()...)
-		if c.manifest.ArrivalPaceMS > 0 {
-			c.arrivalAt = now + c.manifest.ArrivalPaceMS
+	// The opening plays out over time when the world paces it.
+	c.openingNext, c.openingAt = 0, now
+	for c.openingNext >= 0 {
+		c.out = append(c.out, c.open()...)
+		if c.manifest.OpeningPaceMS > 0 {
+			c.openingAt = now + c.manifest.OpeningPaceMS
 			break
 		}
 	}
@@ -167,22 +172,41 @@ func (c *command) speak(verb, arg string) error {
 
 func (c *command) converse(verb, target, input string, hook DialogueHook) error {
 	parts := strings.Fields(target)
+	skip := 0
+	if len(parts) > 1 && parts[0] == "to" {
+		parts, skip = parts[1:], 1
+	}
 	if len(parts) == 0 {
 		return protocol.Fail("MISSING_ARGUMENT", "Name an NPC.")
 	}
-	e := npcID(parts[0])
-	n, ok := c.npcs[e]
-	if !ok || !c.inReach(e) {
+	// The NPC is named by the first words: talk takes them all, and ask
+	// takes the most that name someone here and the rest as what is said.
+	e, words := entity{}, 0
+	for n := min(len(parts), 4); n > 0 && words == 0; n-- {
+		if verb == "talk" && n != len(parts) {
+			break
+		}
+		if found := c.npcHere(strings.Join(parts[:n], " ")); found != (entity{}) {
+			e, words = found, n
+		}
+	}
+	if words == 0 {
 		return protocol.Fail("NO_NPC", "That person is not here.")
 	}
+	n := c.npcs[e]
+	// The NPC speaks under the name they had when they began.
+	speaker := capitalize(c.name(e))
 	var text string
 	var topics []string
 	if verb == "talk" {
 		text, topics = n.Hello()
 	} else {
-		said := afterFields(input, 2)
+		said := afterFields(input, 1+skip+words)
 		turn := n.Respond(said, c.Flags)
 		text = turn.Reply
+		if turn.Sets != "" {
+			c.Flags[turn.Sets] = true
+		}
 		if hook != nil {
 			hook(e.id, said, turn)
 		}
@@ -191,11 +215,27 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 	if len(topics) > 0 {
 		data["topics"] = topics
 	}
-	c.direct("dialogue", n.name+": "+text, data)
+	c.direct("dialogue", speaker+": "+text, data)
 	if n.publicReplies {
-		c.observe(c.parent(c.actor), "dialogue", n.name+": "+text)
+		c.observe(c.parent(c.actor), "dialogue", speaker+": "+text)
 	}
 	return nil
+}
+
+// npcHere finds an NPC in reach (in the actor's room, or carried) by id,
+// any of its names or the end of one ("alder" for "Mr. Alder").
+func (c *command) npcHere(target string) entity {
+	t := bare(strings.ToLower(target))
+	best, rank := entity{}, 0
+	for _, e := range c.npcOrder {
+		if !c.inReach(e) {
+			continue
+		}
+		if r := c.nameRank(e, t); r > rank {
+			best, rank = e, r
+		}
+	}
+	return best
 }
 
 // afterFields returns s after its first n whitespace-separated fields, with

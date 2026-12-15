@@ -1,6 +1,7 @@
 class_name TitleScreen
 extends Control
-## The first screen: the hotel's wordmark, your name, and Start or Join.
+## The first screen: the engine's wordmark, your name, and Start or Join.
+## Start picks a world once connected, when the server offers several.
 ## Keyboard first, like the prompt: type to edit your name, Up/Down (or Tab)
 ## to pick, Enter to go. Join asks for the invite code on its own line;
 ## Escape goes back. The mouse can pick a menu line too.
@@ -11,20 +12,17 @@ extends Control
 ## Emitted on Enter. choice is "start" or "join"; code is "" for start.
 signal chosen(choice: String, player_name: String, code: String)
 
-## Geoff's wordmark. Every line keeps its spacing; the block is centred.
+## The engine's name, until it has a real one: a placeholder. Each world
+## names itself once you pick it.
+const ENGINE_NAME := "Story Engine"
+## The wordmark: a plain frame around the engine's name. Every line keeps
+## its spacing; the block is centred.
 const ART := [
-	"                         .------------<>--------   H   O   T   E   L   --------<>------------.",
+	".---------------<>---------------.",
 	"",
+	"S  T  O  R  Y     E  N  G  I  N  E",
 	"",
-	"_______   ________  ____      ____      ___   ___   ___ ________       .      _________ ___   ___ ________  _______",
-	"\\##   \\   \\##    /  \\##/      \\##/      \\#\\   \\#\\   /   \\##    /      /#\\     /  ###  \\ \\#/   \\#/ \\##    /  \\##   \\",
-	" ##    #   ##   '    ##        ##        ##    ##   |    ##   '       /##\\    '  ###  '  ##   ##   ##   '    ##    #",
-	" ##    #   ##  /     ##        ##        \\#\\   \\#\\  /    ##  /       /  ##       ###     ##   ##   ##  /     ##    #",
-	" ##___/    ##--|     ##        ##         ##  / ## |     ##--|       |  \\#\\      ###     ##---##   ##--|     ##___/",
-	" ##   \\    ##  \\     ##        ##         \\#\\ | \\#\\/     ##  \\      /____##      ###     ##   ##   ##  \\     ## \\#\\",
-	" ##    #   ##        ##        ##          ##/   ##      ##         |    \\#\\     ###     ##   ##   ##        ##  \\#\\",
-	" ##    #   ##    .   ##    .   ##    .     \\#    \\#      ##    .   /      ##     ###     ##   ##   ##    .   ##   \\#\\",
-	"/##___/   /##_____\\ /##_____\\ /##_____\\     V     V     /##_____\\ /_\\    /##\\   /###\\   /##\\ /##\\ /##_____\\ /##\\   \\##.",
+	"'---------------<>---------------'",
 ]
 const ITEMS := ["Start Game", "Join Game"]
 ## Same limits as the server's login and join checks.
@@ -245,7 +243,7 @@ func _draw() -> void:
 	var art_col := maxi((cols - art_w) / 2, 0)
 	var head := DefaultStyle.FRAME.lightened(0.35)
 	for i in art.size():
-		var color: Color = head if i == 0 else Color("#f3d48b")
+		var color: Color = head if art[i].begins_with(".") or art[i].begins_with("'") else Color("#f3d48b")
 		draw_string(font, at.call(art_col, top + i), art[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, color)
 
 	var row := top + art.size() + gap

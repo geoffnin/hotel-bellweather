@@ -6,10 +6,6 @@ entities: {
     value: "Hotel Bellweather"
   }
   world: {
-    seats: "driver"
-    seats: "front-passenger"
-    seats: "rear-left"
-    seats: "rear-right"
     start_text: {
       value: "You take the last exit."
     }
@@ -32,54 +28,66 @@ entities: {
       value: "The car stops beneath the awning. You step inside together."
     }
     pace_ms: 3000
-    ride: {
+    waiting: {
       value: "The wipers thump back and forth, steady as a metronome."
     }
-    ride: {
+    waiting: {
       value: "Headlights pick out a mile marker, then lose it again."
     }
-    ride: {
+    waiting: {
       value: "A truck passes the other way. Its spray drums across the windshield."
     }
-    ride: {
+    waiting: {
       value: "The tires hum over a stretch of grooved concrete."
     }
-    ride: {
+    waiting: {
       value: "A reflector post blinks by. Then another. Then a long gap."
     }
-    ride: {
+    waiting: {
       value: "Somewhere off to the left, a single porch light shows through the trees."
     }
-    ride: {
+    waiting: {
       value: "The rain eases for a moment, then comes back harder."
     }
-    ride: {
+    waiting: {
       value: "A deer's eyes catch the headlights at the edge of the road, and it's gone."
     }
-    ride: {
+    waiting: {
       value: "The heater ticks. Warm air smells faintly of dust."
     }
-    ride: {
+    waiting: {
       value: "A gas station sign glows ahead, closed, its pumps wrapped in plastic."
     }
-    ride: {
+    waiting: {
       value: "The road dips and the car floats for half a second."
     }
-    ride: {
+    waiting: {
       value: "Pine branches lean in over the shoulder, heavy with water."
     }
-    ride: {
+    waiting: {
       value: "A green sign drifts past: BELLWEATHER 12."
     }
-    ride: {
+    waiting: {
       value: "The wipers squeak once on a dry patch of glass."
     }
-    ride_ms: 25000
+    waiting_ms: 25000
   }
   spawn: {
     start: "car"
     entry: "foyer"
   }
+}
+entities: {
+  id: "traveller"
+  name: {
+    value: "Traveller"
+  }
+  description: {
+    text: {
+      value: "{name} looks tired from the long drive, coat still damp from the rain."
+    }
+  }
+  player: {}
 }
 entities: {
   id: "car-zone"
@@ -100,6 +108,54 @@ entities: {
   description: {
     text: {
       value: "Rain beads on the windshield and the wipers sweep it away. The glove compartment rattles beneath an old radio. A corner of paper sticks out from the sun visor. The driver can start the journey when everyone is ready."
+    }
+    additions: {
+      when: "started"
+      text: {
+        value: "The car is parked beneath the hotel's awning, engine ticking as it cools. The hotel's front doors are a few steps away."
+      }
+    }
+    summary: {
+      value: "The car, rain ticking on the roof."
+    }
+    details: {
+      names: "windshield wipers"
+      names: "wipers"
+      text: {
+        value: "Two black blades, one streaking a little. They thump at the end of every sweep."
+      }
+    }
+    details: {
+      names: "windshield"
+      text: {
+        value: "Rain runs across it in crooked lines. The headlights make a bright cone of falling water ahead."
+      }
+    }
+    details: {
+      names: "seats"
+      names: "seat"
+      text: {
+        value: "Cloth seats, worn shiny where hands have pushed off them for years."
+      }
+    }
+    details: {
+      names: "registration"
+      text: {
+        value: "The car's registration in a cloudy plastic sleeve. It runs out next spring."
+      }
+    }
+    details: {
+      names: "first aid kit"
+      names: "kit"
+      text: {
+        value: "A small red kit: bandages, a roll of tape, aspirin two years out of date."
+      }
+    }
+    details: {
+      names: "receipts"
+      text: {
+        value: "Gas receipts from towns you passed hours ago, the ink already fading."
+      }
     }
   }
   plot: {}
@@ -202,17 +258,79 @@ entities: {
   zone: {}
 }
 entities: {
+  id: "first-floor"
+  name: {
+    value: "First floor"
+  }
+  floor: {
+    label: "1"
+  }
+  location: {
+    in: "hotel"
+  }
+}
+entities: {
+  id: "ground"
+  name: {
+    value: "Ground floor"
+  }
+  floor: {
+    label: "G"
+    order: 1
+  }
+  location: {
+    in: "hotel"
+  }
+}
+entities: {
+  id: "cellar-floor"
+  name: {
+    value: "Cellar"
+  }
+  floor: {
+    label: "B"
+    order: 2
+  }
+  location: {
+    in: "hotel"
+  }
+}
+entities: {
   id: "foyer"
   name: {
     value: "Foyer"
   }
   room: {}
   location: {
-    in: "hotel"
+    in: "ground"
   }
   description: {
     text: {
-      value: "A grandfather clock stands beside a worn reception desk. A brass bell waits within reach."
+      value: "A grandfather clock stands beside a worn reception desk. A brass bell waits within reach. Through the front doors, the car sits under the awning in the rain."
+    }
+    summary: {
+      value: "The clock ticks beside the reception desk."
+    }
+    details: {
+      names: "front doors"
+      names: "doors"
+      text: {
+        value: "Glass doors with brass push-plates. Through them, the car waits under the awning in the rain."
+      }
+    }
+    details: {
+      names: "awning"
+      text: {
+        value: "Green canvas, sagging with water. HOTEL BELLWEATHER is stitched along its edge in faded gold."
+      }
+    }
+    details: {
+      names: "reception desk"
+      names: "desk"
+      names: "guest book"
+      text: {
+        value: "Dark wood scarred by decades of room keys. A guest book lies open, its last entry long ago."
+      }
     }
   }
   plot: {}
@@ -224,7 +342,7 @@ entities: {
   }
   room: {}
   location: {
-    in: "hotel"
+    in: "ground"
   }
   description: {
     text: {
@@ -234,6 +352,30 @@ entities: {
       when: "door-revealed"
       text: {
         value: "An unnumbered door now stands in the east wall."
+      }
+    }
+    summary: {
+      value: "Faded roses on the walls, doors on either side."
+    }
+    details: {
+      names: "bare stretch"
+      names: "bare wall"
+      names: "wall"
+      text: {
+        value: "A rectangle of brighter wallpaper, as if a door-sized picture once hung here. The seams don't quite meet."
+      }
+    }
+    details: {
+      names: "wallpaper"
+      text: {
+        value: "A pattern of climbing roses, faded to the color of weak tea. It lifts slightly at the seams."
+      }
+    }
+    details: {
+      names: "numbered doors"
+      names: "doors"
+      text: {
+        value: "Brass numbers on every door, each one locked. Behind a few, a radio plays very quietly."
       }
     }
   }
@@ -248,11 +390,42 @@ entities: {
   }
   room: {}
   location: {
-    in: "hotel"
+    in: "ground"
   }
   description: {
     text: {
       value: "Cold tea sits beside a fireplace. Rain taps the windows."
+    }
+    summary: {
+      value: "The fire smoulders; rain taps the glass."
+    }
+    details: {
+      names: "armchairs"
+      names: "armchair"
+      text: {
+        value: "Deep leather armchairs, cracked at the arms. One is still warm."
+      }
+    }
+    details: {
+      names: "cold tea"
+      names: "tea"
+      names: "cup"
+      text: {
+        value: "A cup of tea on a saucer, long gone cold. Someone took one sip."
+      }
+    }
+    details: {
+      names: "fireplace"
+      text: {
+        value: "Embers still glow under the ash, though nobody has fed the fire for hours."
+      }
+    }
+    details: {
+      names: "windows"
+      names: "window"
+      text: {
+        value: "Tall windows streaming with rain. Beyond them, only dark trees."
+      }
     }
   }
   plot: {
@@ -266,11 +439,28 @@ entities: {
   }
   room: {}
   location: {
-    in: "hotel"
+    in: "ground"
   }
   description: {
     text: {
       value: "The heavy vault door shuts out every voice from reception."
+    }
+    summary: {
+      value: "Steel, silence and deposit boxes."
+    }
+    details: {
+      names: "deposit boxes"
+      names: "boxes"
+      text: {
+        value: "Rows of small steel doors, each numbered to match a room. Box 12 hangs open and empty."
+      }
+    }
+    details: {
+      names: "vault door"
+      names: "door"
+      text: {
+        value: "A round steel door as thick as your arm, its wheel polished by use."
+      }
     }
   }
   plot: {
@@ -284,16 +474,219 @@ entities: {
   }
   room: {}
   location: {
-    in: "hotel"
+    in: "ground"
   }
   description: {
     text: {
       value: "A chair faces the wall. Someone has left the light on for you."
     }
+    summary: {
+      value: "The chair still faces the wall."
+    }
+    details: {
+      names: "chair"
+      text: {
+        value: "A plain wooden chair facing the wall, as if someone sat here waiting."
+      }
+    }
+    details: {
+      names: "light"
+      names: "lamp"
+      names: "bulb"
+      text: {
+        value: "A bare bulb on a cord. It hums, and it's warm, as if just switched on."
+      }
+    }
   }
   plot: {
     x: 1
     y: -1
+  }
+}
+entities: {
+  id: "kitchen"
+  name: {
+    value: "Kitchen"
+  }
+  room: {}
+  location: {
+    in: "ground"
+  }
+  description: {
+    text: {
+      value: "A narrow kitchen behind the foyer. A kettle sits on a cold stove, and a door in the floor stands propped open on a stair going down."
+    }
+    summary: {
+      value: "The kettle on the cold stove."
+    }
+    details: {
+      names: "kettle"
+      text: {
+        value: "Dented and cold. Someone filled it, then never lit the stove."
+      }
+    }
+    details: {
+      names: "stove"
+      text: {
+        value: "An old gas range. The pilot light is out."
+      }
+    }
+  }
+  plot: {
+    x: -1
+  }
+}
+entities: {
+  id: "cellar"
+  name: {
+    value: "Cellar"
+  }
+  room: {}
+  location: {
+    in: "cellar-floor"
+  }
+  description: {
+    text: {
+      value: "A low brick cellar that smells of coal and damp. Old luggage is stacked against one wall, each piece tagged and waiting."
+    }
+    summary: {
+      value: "Luggage stacked in the damp."
+    }
+    details: {
+      names: "luggage"
+      names: "suitcases"
+      text: {
+        value: "Cases and trunks from every decade, all tagged, none collected."
+      }
+    }
+  }
+  plot: {}
+}
+entities: {
+  id: "landing"
+  name: {
+    value: "First-floor landing"
+  }
+  room: {}
+  location: {
+    in: "first-floor"
+  }
+  description: {
+    text: {
+      value: "The stairs open onto a long landing. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar."
+    }
+    summary: {
+      value: "The red runner and the door left ajar."
+    }
+    details: {
+      names: "runner"
+      names: "carpet"
+      text: {
+        value: "Worn pale down the middle by years of feet. Lately, by one set going back and forth."
+      }
+    }
+  }
+  plot: {}
+}
+entities: {
+  id: "room-12"
+  name: {
+    value: "Room 12"
+  }
+  room: {}
+  location: {
+    in: "first-floor"
+  }
+  description: {
+    text: {
+      value: "A small room with a made bed and a suitcase open on the rack. The window looks down on the car park, where your car sits under the awning."
+    }
+    summary: {
+      value: "The made bed and the open suitcase."
+    }
+    details: {
+      names: "window"
+      text: {
+        value: "Below, the car sits under the awning, its windshield beaded with rain. From up here it looks very small."
+      }
+    }
+    details: {
+      names: "bed"
+      text: {
+        value: "Made with hospital corners. Nobody has slept in it."
+      }
+    }
+    details: {
+      names: "suitcase"
+      text: {
+        value: "Open, half unpacked: folded shirts, a road map with this hotel circled, and a ticket stub dated tonight."
+      }
+    }
+  }
+  plot: {
+    x: 1
+  }
+}
+entities: {
+  id: "luggage-tag"
+  name: {
+    value: "luggage tag"
+  }
+  location: {
+    in: "cellar"
+  }
+  description: {
+    text: {
+      value: "A brown card tag on a loop of string, torn from a trunk. In careful ink: ROOM 12. ARRIVED IN THE RAIN."
+    }
+  }
+  portable: {}
+}
+entities: {
+  id: "foyer-west"
+  exit: {
+    from: "foyer"
+    direction: "west"
+    to: "kitchen"
+    back: "east"
+  }
+}
+entities: {
+  id: "kitchen-down"
+  exit: {
+    from: "kitchen"
+    direction: "down"
+    to: "cellar"
+    back: "up"
+  }
+}
+entities: {
+  id: "hallway-up"
+  exit: {
+    from: "hallway"
+    direction: "up"
+    to: "landing"
+    back: "down"
+    sound: true
+  }
+}
+entities: {
+  id: "landing-east"
+  exit: {
+    from: "landing"
+    direction: "east"
+    to: "room-12"
+    back: "west"
+    sound: true
+  }
+}
+entities: {
+  id: "car-door"
+  exit: {
+    from: "car"
+    direction: "out"
+    to: "foyer"
+    back: "out"
   }
 }
 entities: {
@@ -389,7 +782,7 @@ entities: {
 entities: {
   id: "clerk"
   name: {
-    value: "The clerk"
+    value: "a clerk"
   }
   location: {
     in: "foyer"
@@ -401,6 +794,16 @@ entities: {
   }
   speech: {
     dialogue: "dialogue/clerk.textproto"
+  }
+  aliases: {
+    words: "clerk"
+    words: "night clerk"
+  }
+  introduction: {
+    name: {
+      value: "Mr. Alder"
+    }
+    when: "clerk-introduced"
   }
 }
 entities: {
@@ -425,229 +828,4 @@ entities: {
     }
     interval_ms: 300000
   }
-}
-entities: {
-  id: "wipers"
-  name: {
-    value: "windshield wipers"
-  }
-  location: {
-    in: "car"
-  }
-  description: {
-    text: {
-      value: "Two black blades, one streaking a little. They thump at the end of every sweep."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "windshield"
-  name: {
-    value: "windshield"
-  }
-  location: {
-    in: "car"
-  }
-  description: {
-    text: {
-      value: "Rain runs across it in crooked lines. The headlights make a bright cone of falling water ahead."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "car-seats"
-  name: {
-    value: "seats"
-  }
-  location: {
-    in: "car"
-  }
-  description: {
-    text: {
-      value: "Cloth seats, worn shiny where hands have pushed off them for years."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "registration"
-  name: {
-    value: "registration"
-  }
-  location: {
-    in: "car"
-  }
-  description: {
-    text: {
-      value: "The car's registration in a cloudy plastic sleeve. It runs out next spring."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "first-aid-kit"
-  name: {
-    value: "first aid kit"
-  }
-  location: {
-    in: "car"
-  }
-  description: {
-    text: {
-      value: "A small red kit: bandages, a roll of tape, aspirin two years out of date."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "receipts"
-  name: {
-    value: "receipts"
-  }
-  location: {
-    in: "car"
-  }
-  description: {
-    text: {
-      value: "Gas receipts from towns you passed hours ago, the ink already fading."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "reception-desk"
-  name: {
-    value: "reception desk"
-  }
-  location: {
-    in: "foyer"
-  }
-  description: {
-    text: {
-      value: "Dark wood scarred by decades of room keys. A guest book lies open, its last entry long ago."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "wallpaper"
-  name: {
-    value: "wallpaper"
-  }
-  location: {
-    in: "hallway"
-  }
-  description: {
-    text: {
-      value: "A pattern of climbing roses, faded to the color of weak tea. It lifts slightly at the seams."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "numbered-doors"
-  name: {
-    value: "numbered doors"
-  }
-  location: {
-    in: "hallway"
-  }
-  description: {
-    text: {
-      value: "Brass numbers on every door, each one locked. Behind a few, a radio plays very quietly."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "cold-tea"
-  name: {
-    value: "cold tea"
-  }
-  location: {
-    in: "lounge"
-  }
-  description: {
-    text: {
-      value: "A cup of tea on a saucer, long gone cold. Someone took one sip."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "fireplace"
-  name: {
-    value: "fireplace"
-  }
-  location: {
-    in: "lounge"
-  }
-  description: {
-    text: {
-      value: "Embers still glow under the ash, though nobody has fed the fire for hours."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "lounge-windows"
-  name: {
-    value: "windows"
-  }
-  location: {
-    in: "lounge"
-  }
-  description: {
-    text: {
-      value: "Tall windows streaming with rain. Beyond them, only dark trees."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "vault-door"
-  name: {
-    value: "vault door"
-  }
-  location: {
-    in: "vault"
-  }
-  description: {
-    text: {
-      value: "A round steel door as thick as your arm, its wheel polished by use."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "chair"
-  name: {
-    value: "chair"
-  }
-  location: {
-    in: "hidden-room"
-  }
-  description: {
-    text: {
-      value: "A plain wooden chair facing the wall, as if someone sat here waiting."
-    }
-  }
-  scenery: {}
-}
-entities: {
-  id: "lamp"
-  name: {
-    value: "light"
-  }
-  location: {
-    in: "hidden-room"
-  }
-  description: {
-    text: {
-      value: "A bare bulb on a cord. It hums, and it's warm, as if just switched on."
-    }
-  }
-  scenery: {}
 }

@@ -64,7 +64,7 @@ RUN mkdir -p build/linux && \
 # Smoke test: the exported build starts and runs the main scene.
 # --no-update keeps it off the network.
 RUN build/linux/hotel-bellweather.x86_64 --headless --quit-after 10 -- --no-update | tee /tmp/run.log && \
-    grep -q "Hotel Bellweather client ready" /tmp/run.log
+    grep -q "Story Engine client ready" /tmp/run.log
 
 FROM scratch AS out
 COPY --from=export /project/build/ /
@@ -86,7 +86,7 @@ RUN mkdir -p /release/linux && \
     godot --headless --export-pack "Update app pack" /release/app.pck && \
     test -s /release/fonts.pck && test -s /release/app.pck && \
     /release/linux/hotel-bellweather.x86_64 --headless --quit-after 10 -- --no-update | tee /tmp/run.log && \
-    grep -q "Hotel Bellweather client ready" /tmp/run.log
+    grep -q "Story Engine client ready" /tmp/run.log
 
 FROM scratch AS release-out
 COPY --from=release /release/ /

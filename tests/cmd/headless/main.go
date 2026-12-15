@@ -52,7 +52,12 @@ func run(url, name, token string) error {
 	if v.Game != nil {
 		fmt.Printf("Restored game %s in %s.\n", v.Game.Code, v.Game.Room.ID)
 	}
-	fmt.Println("Start Game: /create. Join Game: /join CODE. Also /sync and /quit; game commands include help and start.")
+	var worlds []string
+	for _, w := range v.Worlds {
+		worlds = append(worlds, w.ID+" ("+w.Name+")")
+	}
+	fmt.Printf("Worlds: %s.\n", strings.Join(worlds, ", "))
+	fmt.Println("Start Game: /create [WORLD]. Join Game: /join CODE. Also /sync and /quit; game commands include help and start.")
 	var printMu sync.Mutex
 	printEvents := func() {
 		printMu.Lock()
@@ -87,8 +92,8 @@ func run(url, name, token string) error {
 		}
 		rctx, stop := context.WithTimeout(ctx, 5*time.Second)
 		switch {
-		case line == "/create":
-			v, err = c.Create(rctx)
+		case line == "/create" || strings.HasPrefix(line, "/create "):
+			v, err = c.CreateIn(rctx, strings.TrimSpace(strings.TrimPrefix(line, "/create")))
 		case strings.HasPrefix(line, "/join "):
 			v, err = c.Join(rctx, strings.TrimSpace(strings.TrimPrefix(line, "/join ")))
 		case line == "/sync":
@@ -102,7 +107,7 @@ func run(url, name, token string) error {
 			fmt.Printf("[command] %v\n", err)
 			continue
 		}
-		if line == "/create" || strings.HasPrefix(line, "/join ") {
+		if strings.HasPrefix(line, "/create") || strings.HasPrefix(line, "/join ") {
 			fmt.Printf("Invite code: %s\n", v.Game.Code)
 		}
 		if line == "/sync" {

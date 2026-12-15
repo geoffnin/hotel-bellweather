@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,7 +14,9 @@ import (
 )
 
 type dialogueTopic struct {
-	Reply       string
+	Reply string
+	// Sets is a flag the reply sets.
+	Sets        string
 	VariantFlag string
 	Variant     string
 }
@@ -27,14 +30,36 @@ type npcDialogue struct {
 	index    *dialogue.Index
 }
 
-func (w *World) loadDialogue(read func(string, proto.Message) error, flags map[string]bool, embedder dialogue.Embedder) error {
+// readDialogue reads each NPC's dialogue file and adds the flags its
+// replies set to flags, so the rest of the world can use them.
+func (w *World) readDialogue(read func(string, proto.Message) error, flags map[string]bool) (map[string]*worldpb.Dialogue, error) {
+	files := map[string]*worldpb.Dialogue{}
 	for _, id := range Keys(w.NPCs) {
 		npc := w.NPCs[id]
+		if !filepath.IsLocal(npc.Dialogue) {
+			return nil, fmt.Errorf("npc %s: dialogue must be a relative file within the world: %q", id, npc.Dialogue)
+		}
 		file := &worldpb.Dialogue{}
 		if err := read(npc.Dialogue, file); err != nil {
-			return fmt.Errorf("npc %s: %w", id, err)
+			return nil, fmt.Errorf("npc %s: %w", id, err)
 		}
-		bundle, err := compileNPCDialogue(npc.Dialogue, file, flags, embedder)
+		for _, q := range file.GetQuestions() {
+			if f := q.GetSets(); f != "" {
+				if !identifier.MatchString(f) {
+					return nil, fmt.Errorf("npc %s: question %s sets an invalid flag %q", id, q.GetId(), f)
+				}
+				flags[f] = true
+			}
+		}
+		files[id] = file
+	}
+	return files, nil
+}
+
+func (w *World) compileDialogue(files map[string]*worldpb.Dialogue, flags map[string]bool, embedder dialogue.Embedder) error {
+	for _, id := range Keys(w.NPCs) {
+		npc := w.NPCs[id]
+		bundle, err := compileNPCDialogue(npc.Dialogue, files[id], flags, embedder)
 		if err != nil {
 			return fmt.Errorf("npc %s: %w", id, err)
 		}
@@ -89,7 +114,7 @@ func compileNPCDialogue(file string, in *worldpb.Dialogue, flags map[string]bool
 		if l := strings.TrimSpace(text(q.GetLabel())); l != "" {
 			bundle.Labels[id] = l
 		}
-		topic := dialogueTopic{Reply: text(q.GetReply())}
+		topic := dialogueTopic{Reply: text(q.GetReply()), Sets: q.GetSets()}
 		if v := q.GetVariant(); v != nil {
 			if !flags[v.GetWhenFlag()] {
 				return nil, fmt.Errorf("%s: question %s uses unknown flag %q", file, id, v.GetWhenFlag())
@@ -178,6 +203,8 @@ type Turn struct {
 	Candidates []dialogue.Candidate
 	Normalized string
 	Reply      string
+	// Sets is a flag the reply sets, if any.
+	Sets string
 }
 
 // Respond answers a line: an authored phrasing pattern wins when one matches;
@@ -211,7 +238,7 @@ func (n NPC) Respond(line string, flags map[string]bool) Turn {
 		turn.Reply = strings.ReplaceAll(prompt, "{choices}", strings.Join(labels, " or "))
 	case dialogue.Answer:
 		topic := bundle.Topics[turn.Question]
-		turn.Reply = topic.Reply
+		turn.Reply, turn.Sets = topic.Reply, topic.Sets
 		if topic.VariantFlag != "" && flags[topic.VariantFlag] {
 			turn.Reply = topic.Variant
 		}

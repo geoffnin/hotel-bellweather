@@ -1,0 +1,43 @@
+# proto-message: bellweather.world.v2.Dialogue
+
+greeting: {
+  value: "Welcome, welcome. You've ridden far. Ask what you like; I keep this house while His Majesty rests."
+}
+fallback: {
+  value: "I'm sure I couldn't say. Ask me about the king, or about the castle."
+}
+questions: {
+  id: "who"
+  phrasings: { value: "who are you" }
+  phrasings: { value: "what is your name" }
+  reply: { value: "Edric. Lord Edric, steward of Harrow, at your service. My family has kept these keys for three generations." }
+  examples: { value: "who are you" }
+  examples: { value: "what's your name" }
+  examples: { value: "are you the steward" }
+  label: { value: "who I am" }
+  sets: "steward-introduced"
+}
+questions: {
+  id: "king"
+  phrasings: { value: "where is the king" }
+  phrasings: { value: "[can we] (see|meet) the king" }
+  reply: { value: "Resting in the tower. He's been unwell. I wouldn't trouble him, if I were you." }
+  variant: {
+    when_flag: "shaft-open"
+    reply: { value: "The tower, as I said. Why are your boots wet?" }
+  }
+  examples: { value: "where is the king" }
+  examples: { value: "can we see the king" }
+  examples: { value: "is the king here" }
+  label: { value: "the king" }
+}
+questions: {
+  id: "castle"
+  phrasings: { value: "tell me about the castle" }
+  phrasings: { value: "what is this place" }
+  reply: { value: "Harrow has stood four hundred years. The kitchens are west, the throne room east. The dungeon is closed; nothing down there but damp." }
+  examples: { value: "tell me about the castle" }
+  examples: { value: "what is this place" }
+  examples: { value: "where should we go" }
+  label: { value: "the castle" }
+}

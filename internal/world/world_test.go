@@ -229,6 +229,46 @@ func TestEntityTableRules(t *testing.T) {
 		{"old include with a comment before its colon", manifestFile, func(s string) string {
 			return strings.Replace(s, "entities: {", "include # old\n: \"other.textproto\"\nentities: {", 1)
 		}, "include is no longer supported"},
+		{"details on an item", manifestFile, func(s string) string {
+			return strings.Replace(s, `value: "TEST COIN: only one per game."
+    }`, `value: "TEST COIN: only one per game."
+    }
+    details: { names: "edge" text: { value: "Milled." } }`, 1)
+		}, "supported on rooms only"},
+		{"a detail without a name", manifestFile, func(s string) string {
+			return strings.Replace(s, `value: "TEST ATRIUM: a switch and a keeper."
+    }`, `value: "TEST ATRIUM: a switch and a keeper."
+    }
+    details: { text: { value: "Nameless." } }`, 1)
+		}, "a detail needs a name and text"},
+		{"two detail names alike", manifestFile, func(s string) string {
+			return strings.Replace(s, `value: "TEST ATRIUM: a switch and a keeper."
+    }`, `value: "TEST ATRIUM: a switch and a keeper."
+    }
+    details: { names: "floor" text: { value: "A." } }
+    details: { names: "Floor" text: { value: "B." } }`, 1)
+		}, "unique in the room"},
+		{"two player templates", manifestFile, func(s string) string {
+			return strings.Replace(s, "entities: {", "entities: { id: \"p1\" player: {} }\nentities: { id: \"p2\" player: {} }\nentities: {", 1)
+		}, "at most one entity with the player component"},
+		{"old ride field", manifestFile, func(s string) string {
+			return strings.Replace(s, "  intro: {\n", "  intro: {\n    ride: { value: \"Bump.\" }\n", 1)
+		}, "the intro field ride is now waiting"},
+		{"introduction with an unknown flag", manifestFile, func(s string) string {
+			return strings.Replace(s, "  portable: {}\n", "  portable: {}\n  introduction: { name: { value: \"Lucky coin\" } when: \"nope\" }\n", 1)
+		}, "an introduction needs a name and a known flag"},
+		{"an empty alias", manifestFile, func(s string) string {
+			return strings.Replace(s, "  portable: {}\n", "  portable: {}\n  aliases: { words: \" \" }\n", 1)
+		}, "an alias can't be empty"},
+		{"old ride field inline", manifestFile, func(s string) string {
+			return strings.Replace(s, "  intro: {\n", "  intro: { ride_ms: 1000 ride { value: \"Bump.\" }\n", 1)
+		}, "the intro field ride"},
+		{"old ride field after a comment", manifestFile, func(s string) string {
+			return strings.Replace(s, "  intro: {\n", "  intro: {\n    ride # old\n    { value: \"Bump.\" }\n", 1)
+		}, "the intro field ride"},
+		{"old ride field after a brace", manifestFile, func(s string) string {
+			return strings.Replace(s, "  intro: {\n", "  intro: { waiting { value: \"Bump.\" }ride { value: \"Bump.\" }\n", 1)
+		}, "the intro field ride"},
 		{"no world entity", manifestFile, func(s string) string {
 			return strings.Replace(s, "  world: {}\n", "", 1)
 		}, "has intro, which needs world too"},
@@ -421,7 +461,7 @@ func TestFloorsAndPlots(t *testing.T) {
 
 func TestInvalidBehaviorReferences(t *testing.T) {
 	for _, tc := range []struct{ name, from, to, want string }{
-		{"seat", "world: {}", `world: {seats:"guest" seats:"guest"}`, "duplicate seat"},
+		{"seat", "world: {}", `world: {seats:"guest"}`, "the world field seats is gone"},
 		{"shout range", "world: {}", "world: {shout_hops:-1}", "shout_hops must be nonnegative"},
 		{"say range", "world: {}", "world: {say_hops:-1}", "say_hops must be nonnegative"},
 		{"clock range", "clock: {", "clock: { sound_hops:-1", "invalid clock"},
@@ -448,5 +488,55 @@ func TestInvalidBehaviorReferences(t *testing.T) {
 				t.Fatalf("expected %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestNoClockNoEntryAndAPlayerLimitLoad(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
+		i := strings.Index(s, "  clock: {")
+		j := strings.Index(s[i:], "\n  }\n") + i + len("\n  }\n")
+		s = s[:i] + s[j:]
+		return strings.Replace(s, `    entry: "atrium"`, `    max_players: 6`, 1)
+	})
+	w, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w.Clocks) != 0 || w.Entry != "" || w.MaxPlayers != 6 {
+		t.Fatalf("clocks %v, entry %q, max %d", w.Clocks, w.Entry, w.MaxPlayers)
+	}
+}
+
+func TestSummaryDetailsAndPlayerTemplateLoad(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
+		s = strings.Replace(s, `value: "TEST ATRIUM: a switch and a keeper."
+    }`, `value: "TEST ATRIUM: a switch and a keeper."
+    }
+    summary: { value: "TEST ATRIUM again." }
+    details: { names: "Brass  Rail" names: "rail" text: { value: "TEST RAIL." } }`, 1)
+		return strings.Replace(s, "entities: {", "entities: {\n  id: \"traveller\"\n  player: {}\n  description: { text: { value: \"{name} looks road-worn.\" } }\n}\nentities: {", 1)
+	})
+	w, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := w.Rooms["atrium"]
+	if a.Summary != "TEST ATRIUM again." || len(a.Details) != 1 || a.Details[0].Names[0] != "brass rail" || a.Details[0].Text != "TEST RAIL." {
+		t.Fatalf("%+v", a)
+	}
+	if w.PlayerDescription != "{name} looks road-worn." {
+		t.Fatal(w.PlayerDescription)
+	}
+	if _, isItem := w.Items["traveller"]; isItem {
+		t.Fatal("the player template is not placed as an item")
+	}
+}
+
+func TestRideInTextIsFine(t *testing.T) {
+	root := copyWorld(t, "../../tests/worlds/observatory", manifestFile, func(s string) string {
+		return strings.Replace(s, "TEST ROAD: the dome comes into view.", "TEST ROAD: a long ride: { bumpy } # ride: no", 1)
+	})
+	if _, err := Load(root); err != nil {
+		t.Fatal(err)
 	}
 }

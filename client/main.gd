@@ -109,7 +109,7 @@ func _ready() -> void:
 			show_title(o)
 	# The update loaded at start (if any) got this far, so keep it.
 	Updater.confirm()
-	print("Hotel Bellweather client ready")
+	print("Story Engine client ready")
 
 
 ## The source the launch flags ask for: a real server (--server=HOST) or

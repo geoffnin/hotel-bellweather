@@ -104,4 +104,5 @@ EXPOSE 3000
 # connected ones to finish. Give `docker stop` a longer timeout (-t) than -drain.
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/opt/bellweather/hotel-server"]
-CMD ["-world", "/opt/bellweather/worlds/hotel", "-addr", "0.0.0.0:3000"]
+# Every shipped world is offered; the hotel is the default.
+CMD ["-world", "/opt/bellweather/worlds/hotel", "-worlds", "/opt/bellweather/worlds", "-addr", "0.0.0.0:3000"]

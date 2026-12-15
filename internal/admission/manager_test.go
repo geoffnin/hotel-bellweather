@@ -39,7 +39,7 @@ func setup(t *testing.T) (*Manager, *clock) {
 		t.Fatal(err)
 	}
 	c := &clock{}
-	manager := New(w, c)
+	manager := New(c, w)
 	t.Cleanup(manager.Close)
 	return manager, c
 }
@@ -253,5 +253,31 @@ func TestNewConnectionsGetTheirPanes(t *testing.T) {
 	handle(t, m, b, protocol.Request{Op: "resume", Token: login.Token})
 	if got := b.panes(); len(got) != 1 || got[0] != "room" {
 		t.Fatalf("on resume: %v", got)
+	}
+}
+
+func TestPickAWorld(t *testing.T) {
+	observatory, err := world.Load("../../tests/worlds/observatory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hotel, err := world.Load("../../worlds/hotel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(&clock{}, observatory, hotel)
+	t.Cleanup(m.Close)
+	a, b := &testPeer{id: "a"}, &testPeer{id: "b"}
+	v := handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
+	if len(v.Worlds) != 2 || v.Worlds[0].ID != "observatory" || v.Worlds[1] != (protocol.WorldInfo{ID: "hotel", Name: "Hotel Bellweather"}) {
+		t.Fatalf("worlds: %+v", v.Worlds)
+	}
+	fails(t, m, a, protocol.Request{Op: "create", World: "atlantis"}, "NO_WORLD")
+	if v := handle(t, m, a, protocol.Request{Op: "create", World: "hotel"}); v.Game.World.ID != "hotel" || v.Game.Room.ID != "car" {
+		t.Fatalf("the hotel game: %+v", v.Game)
+	}
+	handle(t, m, b, protocol.Request{Op: "login", Name: "Bob"})
+	if v := handle(t, m, b, protocol.Request{Op: "create"}); v.Game.World.ID != "observatory" {
+		t.Fatalf("no world named plays the first: %+v", v.Game.World)
 	}
 }
