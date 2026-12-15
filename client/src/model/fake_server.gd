@@ -233,6 +233,8 @@ const MAYA_LINES := [
 
 func _init() -> void:
 	_rng.seed = 7
+	# One world: the built-in demo, offered on the terminal screen.
+	worlds = [{"id": "hotel", "name": "Hotel Bellweather (offline demo)"}]
 
 
 ## Icons this world defines that a client may not ship: a symbol, and an

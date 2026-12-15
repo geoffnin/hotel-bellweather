@@ -41,7 +41,7 @@ func _initialize() -> void:
 		quit()
 		return
 	if scenario == "worlds":
-		main.use_source(NetServer.new(args[2] if args.size() > 2 else "ws://127.0.0.1:3000/ws", "Geoff", "", true))
+		main.show_title(LaunchOptions.parse(["--server=" + (args[2] if args.size() > 2 else "ws://127.0.0.1:3000/ws"), "--name=Geoff"]))
 		await worlds()
 		quit()
 		return
@@ -188,10 +188,17 @@ func worlds() -> void:
 	settings.effects_enabled = true
 	settings.screen_shader = false
 	settings.changed.emit()
+	await wait(0.3)
+	await press(KEY_ENTER)
 	await wait(1.5)
+	await type_title("ls")
+	await press(KEY_ENTER)
+	await type_title("start kings")
+	await press(KEY_TAB)
+	main.title.blink_on = true
 	await shot("worlds-pick")
-	await type_line("2")
-	await wait(1.0)
+	await press(KEY_ENTER)
+	await wait(1.5)
 	await type_line("look tree")
 	await wait(0.4)
 	await type_line("east")
@@ -432,22 +439,25 @@ func type_title(text: String) -> void:
 		await press(KEY_NONE, ch.unicode_at(0))
 
 
-## The title screen: Start selected, then Join with a half-typed code.
+## The terminal: the login line, then ls, help and a mistyped world.
 func title(_fake: FakeServer) -> void:
 	settings.screen_shader = true
 	settings.changed.emit()
 	main.show_title(LaunchOptions.parse(["--name=Geoff"]))
 	await wait(0.6)
-	await shot("title-start")
-	await press(KEY_DOWN)
+	main.title.blink_on = true
+	await shot("title-login")
 	await press(KEY_ENTER)
-	await type_title("3fa9")
+	main.title.set_worlds([{"id": "hotel", "name": "Hotel Bellweather"}, {"id": "kings-road", "name": "The King's Road"}])
+	for cmd in ["ls", "run castle", "help"]:
+		await type_title(cmd)
+		await press(KEY_ENTER)
+	await type_title("run ki")
+	await press(KEY_TAB)
 	await wait(0.3)
-	await shot("title-join")
+	await shot("title-shell")
 	settings.screen_shader = false
 	settings.changed.emit()
-	await press(KEY_ESCAPE)
-	await press(KEY_UP)
 	await wait(0.3)
 	await shot("title-plain")
 

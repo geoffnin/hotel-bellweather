@@ -25,10 +25,10 @@ var url := ""
 var player_name := "Guest"
 ## An invite code to join once logged in.
 var join_code := ""
-## Create a game once logged in (Start Game on the title screen).
+## Create a game once logged in (the terminal calls create_game_of instead).
 var create_game := false
-## The worlds the server offers, [{id, name}], the default first.
-var worlds: Array = []
+## Logged in from the terminal screen, which says what to type itself.
+var quiet_login := false
 ## Waiting for the player to pick a world before creating a game.
 var picking_world := false
 
@@ -211,6 +211,15 @@ func send_intent(id: int, text: String) -> void:
 	_request("command", {"text": t}, id, _direction(words))
 
 
+func create_game_of(world_id: String) -> void:
+	picking_world = false
+	_request("create", {"world": world_id} if world_id != "" else {})
+
+
+func join_game(code: String) -> void:
+	_request("join", {"code": code})
+
+
 ## The direction a command walks, if it's a move: "n", "north", "go north".
 static func _direction(words: PackedStringArray) -> String:
 	if words.is_empty():
@@ -305,6 +314,7 @@ func _on_result(m: Dictionary) -> void:
 				_token = str(data.token)
 			player_name = str(data.get("name", player_name))
 			worlds = data.get("worlds", []) if data.get("worlds") is Array else []
+			worlds_changed.emit()
 			_set_status("%s · %s" % [host().to_upper(), player_name])
 			if req.op == "login":
 				if join_code != "":
@@ -319,6 +329,8 @@ func _on_result(m: Dictionary) -> void:
 					_system("Connected to %s as %s." % [host(), player_name])
 					_request("create")
 					create_game = false
+				elif quiet_login:
+					_system("Connected to %s as %s." % [host(), player_name])
 				else:
 					_system("Connected to %s as %s. Type create to start a game, or join CODE to join a friend's." % [host(), player_name])
 			else:
@@ -329,6 +341,8 @@ func _on_result(m: Dictionary) -> void:
 			_system("You're waiting to begin %s. Game code %s: share it so friends can join. Type start when everyone's in." % [world_name(_view), _view.get("code", "?")])
 		"join":
 			_system("You joined %s, game %s. The host types start to begin." % [world_name(_view), _view.get("code", "?")])
+	if req.op in ["create", "join"]:
+		game_joined.emit()
 	if intent >= 0:
 		_emit({"re": intent})
 
