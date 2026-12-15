@@ -1,5 +1,9 @@
 class_name NetServer
 extends MessageSource
+
+## Joining the game given at start failed: the server couldn't be reached,
+## or it refused the join. It isn't emitted again once the join succeeds.
+signal join_failed(why: String)
 ## A real server over WebSocket (docs/protocol.md). Logs in, turns typed
 ## lines into requests, and turns the server's results and events into the
 ## messages the router and panes already understand.
@@ -27,8 +31,13 @@ var player_name := "Guest"
 var join_code := ""
 ## Create a game once logged in (the terminal calls create_game_of instead).
 var create_game := false
+## Still joining the game given at start (see join_failed).
+var _joining := false
 ## Logged in from the terminal screen, which says what to type itself.
 var quiet_login := false
+## The game runs on this computer and share puts it online, so friends get
+## the online code instead of the game's own.
+var online_sharing := false
 ## Waiting for the player to pick a world before creating a game.
 var picking_world := false
 
@@ -55,6 +64,7 @@ func _init(server_url: String = "", name: String = "Guest", join: String = "", c
 	url = server_url
 	player_name = name
 	join_code = join
+	_joining = join != ""
 	create_game = create and join == ""
 
 
@@ -140,6 +150,9 @@ func _on_closed(why: String) -> void:
 	# Say so once; later retries only show in the status bar.
 	if was:
 		_system("Lost the connection to %s (%s). Reconnecting…" % [host(), why])
+	elif _joining:
+		_joining = false
+		join_failed.emit(why)
 	elif _retry_s <= 1.0:
 		_system("%s It keeps trying every few seconds." % why)
 	_set_status("%s · offline" % host().to_upper())
@@ -200,6 +213,10 @@ func send_intent(id: int, text: String) -> void:
 			return
 	if verb == "leave" and words.size() == 1 and not _view.is_empty():
 		_request("leave", {}, id)
+		return
+	if verb in ["share", "invite"] and words.size() == 1 and not _view.is_empty():
+		_system("Putting the game online…")
+		_request("share", {}, id)
 		return
 	if verb == "sync" and words.size() == 1:
 		_request("sync", {}, id)
@@ -295,6 +312,10 @@ func _on_result(m: Dictionary) -> void:
 			_system("The server no longer knows you (%s). Logging in again." % msg)
 			_request("login", {"name": player_name})
 			return
+		if req.op == "join" and _joining:
+			_joining = false
+			join_failed.emit(msg)
+			return
 		if intent >= 0:
 			_emit({"re": intent, "stream": "command", "kind": "error", "text": msg})
 		else:
@@ -334,12 +355,20 @@ func _on_result(m: Dictionary) -> void:
 	_apply_view(data.get("game"), req.move)
 	match req.op:
 		"create":
-			_system("You're waiting to begin %s. Game code %s: share it so friends can join. Type start when everyone's in." % [world_name(_view), _view.get("code", "?")])
+			if online_sharing:
+				_system("You're waiting to begin %s. Type share to get a code friends can join with over the internet, and start when everyone's in." % world_name(_view))
+			else:
+				_system("You're waiting to begin %s. Game code %s: share it so friends can join. Type start when everyone's in." % [world_name(_view), _view.get("code", "?")])
+		"share":
+			var online := str(_view.get("online", ""))
+			_system("Friends can join with code %s: they type join %s on their title screen. It works while this game is open on your computer." % [online, online])
 		"leave":
 			_system("You left the game. Type create to start a game, or join CODE to join a friend's.")
 		"join":
-			_system("You joined %s, game %s. The host types start to begin." % [world_name(_view), _view.get("code", "?")])
+			var code := str(_view.get("online", "")) if str(_view.get("online", "")) != "" else str(_view.get("code", "?"))
+			_system("You joined %s, game %s. The host types start to begin." % [world_name(_view), code])
 	if req.op in ["create", "join"]:
+		_joining = false
 		game_joined.emit()
 	if intent >= 0:
 		_emit({"re": intent})

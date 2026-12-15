@@ -186,7 +186,8 @@ func test_paste_goes_through_the_line_rules():
 func test_codes_are_cleaned():
 	assert_eq(TerminalScreen.clean_code("3fa9 c210"), "3FA9C210")
 	assert_eq(TerminalScreen.clean_code("3fa9-c21"), "")
-	assert_eq(TerminalScreen.clean_code("3fa9c21z"), "")
+	assert_eq(TerminalScreen.clean_code("3fa9c21!"), "")
+	assert_eq(TerminalScreen.clean_code("bell-7kq9"), "BELL7KQ9", "online codes use letters")
 
 
 func test_names_keep_letters_digits_spaces_hyphens_apostrophes():

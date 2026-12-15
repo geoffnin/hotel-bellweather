@@ -1,6 +1,8 @@
 import { SELF, env, evictDurableObject, runDurableObjectAlarm } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { MAX_GUESTS, normalizeCode, type Env } from "../src/index";
+import { MAX_GUESTS, normalizeCode } from "../src/codes";
+import * as entry from "../src/index";
+import type { Env } from "../src/index";
 
 const GAMES = (env as unknown as Env).GAMES;
 
@@ -191,5 +193,13 @@ describe("relay", () => {
     expect(normalizeCode("BELL 7KQ9")).toBe("BELL7KQ9");
     expect(normalizeCode("BELL7KQ0")).toBe("");
     expect(normalizeCode("short")).toBe("");
+  });
+});
+
+describe("entry module", () => {
+  it("exports only the Worker and its Durable Object", () => {
+    // workerd refuses to start a Worker whose entry module exports anything
+    // else, though these tests would still pass.
+    expect(Object.keys(entry).sort()).toEqual(["Game", "default"]);
   });
 });

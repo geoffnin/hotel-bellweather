@@ -14,15 +14,23 @@ extends RefCounted
 ## --name=NAME       Fills in the terminal's login name (default: the saved
 ##                   name, else your computer user name).
 ## --join=CODE       Skip the terminal and join this game once logged in.
+##                   With the bundled server, the code is a friend's online
+##                   code, joined through the relay.
+## --relay=URL       The relay (https://…) that joins friends to games hosted
+##                   on their computers (relay/ in the repository). Default
+##                   DEFAULT_RELAY; "none" turns online play off.
 
 const FAKE := "fake"
 const LOCAL := "local"
-const FLAGS := ["--server", "--name", "--join"]
+const FLAGS := ["--server", "--name", "--join", "--relay"]
+## The relay the release uses. Empty until it's deployed.
+const DEFAULT_RELAY := ""
 
 var server := FAKE
 var url := ""
 var name := ""
 var join := ""
+var relay := DEFAULT_RELAY
 ## Whether --name was given (it then wins over the saved name).
 var name_given := false
 ## Whether --server was given (else a bundled server wins over the fake one).
@@ -82,6 +90,7 @@ static func parse(args: PackedStringArray) -> LaunchOptions:
 				o.name = value.strip_edges().left(32)
 				o.name_given = o.name != ""
 			"--join": o.join = value.strip_edges().to_upper()
+			"--relay": o.relay = "" if value.strip_edges() == "none" else value.strip_edges()
 			"--no-update", "--update-url": pass # Read by the updater (docs/client-updates.md).
 			_: o.unknown.append(a)
 		i += 1
@@ -112,6 +121,24 @@ func is_fake() -> bool:
 ## The bundled server: its URL is known only once it has started.
 func is_local() -> bool:
 	return server == LOCAL
+
+
+## Whether games on the bundled server can be shared, and friends' online
+## codes joined, through the relay.
+func is_online() -> bool:
+	return is_local() and relay != ""
+
+
+## The relay address a guest connects to for an online code.
+static func play_url(relay_url: String, code: String) -> String:
+	var base := relay_url.strip_edges().trim_suffix("/")
+	if base.begins_with("https://"):
+		base = "wss://" + base.substr(8)
+	elif base.begins_with("http://"):
+		base = "ws://" + base.substr(7)
+	elif not base.begins_with("ws"):
+		base = "wss://" + base
+	return "%s/v1/play/%s" % [base, code]
 
 
 static func default_name() -> String:

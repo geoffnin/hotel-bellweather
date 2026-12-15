@@ -25,6 +25,16 @@ type Peer interface {
 	Close()
 }
 
+// A remote peer came through the relay from another computer. It may log in,
+// join a shared game, play and leave, but not start or share a game, and it
+// may resume only into a shared game. The host's own computer is trusted.
+type remote interface{ Remote() bool }
+
+func isRemote(p Peer) bool {
+	r, ok := p.(remote)
+	return ok && r.Remote()
+}
+
 // Identity is a temporary player identity, reclaimed with its private reconnect token.
 type Identity struct{ ID, Name, GameCode string }
 
@@ -51,7 +61,13 @@ type Manager struct {
 	// Record, if set, receives every dialogue turn after its command succeeds,
 	// outside the game's lock, with the id of the game's world. Set it
 	// before serving.
-	Record   func(world, game, player, npc, said string, turn world.Turn)
+	Record func(world, game, player, npc, said string, turn world.Turn)
+	// Share, if set, puts a game online (registers it with the relay) and
+	// returns the code friends join it with. Without it, share fails with
+	// NO_RELAY. Set it before serving.
+	Share func(ctx context.Context, game string) (online string, err error)
+	// shared maps each online code to its game's code.
+	shared   map[string]string
 	draining bool
 	deadline time.Time // When a drain gives up and the server stops, ending every game.
 	closed   bool
@@ -76,7 +92,7 @@ func hash(token string) string {
 // New serves the given worlds; the first is the one a game plays when
 // create names none.
 func New(clock game.Clock, worlds ...*world.World) *Manager {
-	m := &Manager{clock: clock, gameWorld: map[string]string{}, games: map[string]*game.Session{}, accounts: map[string]*account{}, connections: map[string]connection{}, online: map[string]Peer{}}
+	m := &Manager{clock: clock, gameWorld: map[string]string{}, games: map[string]*game.Session{}, accounts: map[string]*account{}, connections: map[string]connection{}, online: map[string]Peer{}, shared: map[string]string{}}
 	for _, w := range worlds {
 		m.worlds = append(m.worlds, game.Compile(w))
 	}
@@ -144,11 +160,28 @@ func (m *Manager) sessionView(i Identity, v *protocol.GameView) protocol.Session
 	if v != nil {
 		m.mu.RLock()
 		v.AcceptingPlayers = v.AcceptingPlayers && !m.draining && !m.closed
+		v.Online = m.onlineCode(v.Code)
 		m.mu.RUnlock()
 	}
 	return protocol.SessionView{Version: protocol.Version, PlayerID: i.ID, Name: i.Name, Game: v, Worlds: m.Worlds()}
 }
+
+// onlineCode is a game's online code, or "" if it isn't shared. Call with m.mu held.
+func (m *Manager) onlineCode(game string) string {
+	for online, code := range m.shared {
+		if code == game {
+			return online
+		}
+	}
+	return ""
+}
 func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (protocol.SessionView, error) {
+	if isRemote(peer) && (r.Op == "create" || r.Op == "share") {
+		return protocol.SessionView{}, protocol.Fail("HOST_ONLY", "Only the host's computer can start or share a game.")
+	}
+	if r.Op == "share" {
+		return m.share(ctx, peer)
+	}
 	if r.Op == "login" || r.Op == "resume" {
 		return m.authenticate(ctx, peer, r)
 	}
@@ -222,7 +255,10 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 			m.accounts[hash(token)] = &account{identity, m.clock.Now().UnixMilli()}
 		}
 	} else if a := m.accounts[hash(r.Token)]; a != nil && !m.expired(a, m.clock.Now().UnixMilli()) {
-		identity, found = a.Identity, true
+		// From another computer, only a seat in a shared game (or none) can be resumed.
+		if !isRemote(peer) || a.GameCode == "" || m.onlineCode(a.GameCode) != "" {
+			identity, found = a.Identity, true
+		}
 	}
 	m.mu.Unlock()
 	if closed {
@@ -334,11 +370,16 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		m.publish(arrival)
 	} else {
 		m.mu.RLock()
-		session := m.games[r.Code]
+		code, online := m.shared[r.Code]
+		if !online && !isRemote(peer) {
+			code = r.Code
+		}
+		session := m.games[code]
 		m.mu.RUnlock()
 		if session == nil {
 			return protocol.SessionView{}, protocol.Fail("NO_GAME", "No game has that code.")
 		}
+		r.Code = code
 		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
 			if err := s.Add(c.identity.ID, c.identity.Name); err != nil {
 				return nil, nil, err
@@ -355,6 +396,36 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		m.mu.Unlock()
 	}
 	return m.sessionView(c.identity, view), nil
+}
+
+// share puts the caller's game online, once; sharing it again returns the
+// same code. The relay call happens outside the locks.
+func (m *Manager) share(ctx context.Context, peer Peer) (protocol.SessionView, error) {
+	c, session, err := m.lookup(peer)
+	if err != nil {
+		return protocol.SessionView{}, err
+	}
+	if session == nil {
+		return protocol.SessionView{}, protocol.Fail("NOT_IN_GAME", "Start a game first, then share it.")
+	}
+	if m.Share == nil {
+		return protocol.SessionView{}, protocol.Fail("NO_RELAY", "Online play isn't set up on this server.")
+	}
+	code := c.identity.GameCode
+	m.mu.RLock()
+	online := m.onlineCode(code)
+	m.mu.RUnlock()
+	if online == "" {
+		if online, err = m.Share(ctx, code); err != nil {
+			return protocol.SessionView{}, protocol.Fail("RELAY", "Couldn't put the game online: "+err.Error())
+		}
+		m.mu.Lock()
+		if m.onlineCode(code) == "" { // Two shares raced: keep the first.
+			m.shared[online] = code
+		}
+		m.mu.Unlock()
+	}
+	return m.Handle(ctx, peer, protocol.Request{Op: "sync"})
 }
 
 // leave takes a player out of a finished game and back to the lobby. Their
@@ -446,6 +517,7 @@ func (m *Manager) Tick(ctx context.Context) error {
 			m.mu.Lock()
 			delete(m.games, code)
 			delete(m.gameWorld, code)
+			delete(m.shared, m.onlineCode(code))
 			now := m.clock.Now().UnixMilli()
 			for _, a := range m.accounts {
 				if a.GameCode == code {

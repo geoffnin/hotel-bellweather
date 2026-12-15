@@ -185,3 +185,6 @@ func (c *Client) Logs() (command, world []Entry) {
 	defer c.mu.Unlock()
 	return append([]Entry(nil), c.commandLog...), append([]Entry(nil), c.worldLog...)
 }
+
+// Done is closed once the connection has closed.
+func (c *Client) Done() <-chan struct{} { return c.done }

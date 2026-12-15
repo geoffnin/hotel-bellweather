@@ -128,6 +128,7 @@ func _ready() -> void:
 			# Start it now, so it's ready by the time you've logged in.
 			local_server = LocalServer.new()
 			local_server.name = "LocalServer"
+			local_server.relay = o.relay
 			add_child(local_server)
 			local_server.start()
 		if o.join != "":
@@ -150,9 +151,14 @@ static func source_from_flags(o: LaunchOptions, create := false) -> MessageSourc
 		src = FakeServer.new()
 		src.name = "FakeServer"
 		src.in_car = true
+	elif o.join != "" and o.is_online():
+		# A friend's game, hosted on their computer: through the relay.
+		src = NetServer.new(LaunchOptions.play_url(o.relay, o.join), o.name, o.join, false)
+		src.name = "NetServer"
 	else:
 		src = NetServer.new(o.url, o.name, o.join, create)
 		src.name = "NetServer"
+		src.online_sharing = o.is_online()
 	for a in o.unknown:
 		push_warning("unknown flag %s (try --server=HOST, --name=NAME, --join=CODE)" % a)
 	return src
@@ -230,6 +236,24 @@ func _on_join_game(code: String) -> void:
 	elif _pending:
 		title.print_line("join: the offline demo has no other games. Start the client with --server=HOST to join one.", TerminalScreen.ERR)
 		title.busy = false
+	elif _options and _options.is_online():
+		# Games on this computer are only yours, so a code is a friend's
+		# online one: connect to their game through the relay.
+		var o := LaunchOptions.new()
+		o.server = _options.server
+		o.relay = _options.relay
+		o.name = _options.name
+		o.join = code
+		var src := source_from_flags(o)
+		title.host = "online"
+		src.worlds_changed.connect(func(): title.set_worlds(src.worlds))
+		src.game_joined.connect(_leave_terminal)
+		src.join_failed.connect(func(why: String):
+			# No such game, or its host is offline: back to this computer.
+			title.print_line("join: couldn't join %s (%s). Is your friend's game open, and did they type share?" % [code, why.trim_suffix(".")], TerminalScreen.ERR)
+			title.busy = false
+			_on_logged_in(_options.name))
+		use_source(src)
 	elif source:
 		source.join_game(code)
 

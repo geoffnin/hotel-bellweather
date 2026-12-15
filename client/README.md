@@ -50,7 +50,8 @@ godot --path client -- --server=localhost:3000 --join=AB12CD34
 | --- | --- |
 | `--server=HOST` | Connects to `wss://HOST/ws`. `localhost` and `127.0.0.1` (with a port) use plain `ws://`; a full `ws://` or `wss://` URL is used as is. `local` is the bundled server, the default when there is one; `fake` is the built-in fake server, the default otherwise |
 | `--name=NAME` | Fills in your name on the terminal's login line, up to 32 characters (default: the name you used last, else your computer user name) |
-| `--join=CODE` | Skips the terminal and joins the game with that invite code once logged in |
+| `--join=CODE` | Skips the terminal and joins the game with that invite code once logged in; with the bundled server, it's a friend's online code |
+| `--relay=URL` | The relay that joins friends to games hosted on their computers (default `DEFAULT_RELAY` in `launch_options.gd`; `none` turns online play off) |
 
 Before the game starts you're in the car: the map is that one room, with no
 exits, until the host types `start`. The fake server opens there too.
@@ -64,7 +65,7 @@ directory:
 | --- | --- |
 | `ls` or `list` | Lists the worlds |
 | `run WORLD` or `start WORLD` | Starts a new game of that world (by id, name or number; `./WORLD` or just `WORLD` work too) |
-| `join CODE` | Joins a friend's game with their eight-character invite code |
+| `join CODE` | Joins a friend's game with their eight-character invite code (through the relay, when you play on the bundled server) |
 | `help`, `whoami`, `clear`, `logout` | What they say; `logout` goes back to the login line |
 
 Up and Down walk the history, Tab completes a command or world, Esc clears
@@ -75,6 +76,18 @@ shape differs), so the terminal and panes look the same at any size. The
 name you used is remembered for next time.
 
 ![Terminal](docs/screenshots/title/title-shell.png)
+
+### Playing with friends online
+
+With the bundled server, a game runs on your own computer. To let friends
+in, type `share` in the game: you get an online code, and a friend types
+`join CODE` on their title screen. Their client reaches your game through
+the relay (see [relay/README.md](../relay/README.md)); nobody opens a port.
+The game stays online while it's open on your computer. A code nobody is
+hosting puts the friend back on their own terminal.
+
+![Host shares](docs/screenshots/online/online-host-together.png)
+![Guest joined](docs/screenshots/online/online-guest-joined.png)
 
 You can still type `create` or `join CODE` at the prompt if you're logged in without a game. After logging in, type `create` to start a game (you get an invite code to
 share) or `join CODE` to join one, then the host types `start`. If the server

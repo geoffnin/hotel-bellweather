@@ -148,18 +148,21 @@ type WorldInfo struct {
 	Name string `json:"name"`
 }
 type GameView struct {
-	World            WorldInfo    `json:"world"`
-	AcceptingPlayers bool         `json:"acceptingPlayers"`
-	Code             string       `json:"code"`
-	Phase            string       `json:"phase"`
-	Host             string       `json:"host"`
-	ElapsedMS        int64        `json:"elapsedMs"`
-	Paused           bool         `json:"paused"`
-	Self             PlayerView   `json:"self"`
-	Players          []PlayerView `json:"players"`
-	Room             RoomView     `json:"room"`
-	Items            []ItemView   `json:"items"`
-	Inventory        []ItemView   `json:"inventory"`
+	World            WorldInfo `json:"world"`
+	AcceptingPlayers bool      `json:"acceptingPlayers"`
+	Code             string    `json:"code"`
+	// Online is the code friends use to join over the internet, once the
+	// game is shared (see the share operation).
+	Online    string       `json:"online,omitempty"`
+	Phase     string       `json:"phase"`
+	Host      string       `json:"host"`
+	ElapsedMS int64        `json:"elapsedMs"`
+	Paused    bool         `json:"paused"`
+	Self      PlayerView   `json:"self"`
+	Players   []PlayerView `json:"players"`
+	Room      RoomView     `json:"room"`
+	Items     []ItemView   `json:"items"`
+	Inventory []ItemView   `json:"inventory"`
 }
 type SessionView struct {
 	Version  int       `json:"version"`
@@ -198,9 +201,11 @@ func Decode(data []byte) (Request, error) {
 		if r.World != "" && !validText(r.World, 64) {
 			return r, Fail("BAD_REQUEST", "World must be a world id.")
 		}
-	case "sync", "leave":
+	case "sync", "leave", "share":
 	case "join":
-		if !hexString(r.Code, 8) {
+		// A game's own code is hex; its online code (see GameView.Online)
+		// uses the relay's letters and digits.
+		if !inviteCode(r.Code) {
 			return r, Fail("BAD_REQUEST", "Expected an eight-character invite code.")
 		}
 	case "command":
@@ -218,6 +223,17 @@ func validText(s string, limit int) bool {
 	}
 	for _, r := range s {
 		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+func inviteCode(s string) bool {
+	if len(s) != 8 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'A' || c > 'Z') {
 			return false
 		}
 	}

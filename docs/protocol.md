@@ -11,6 +11,7 @@ Connect to `/ws` using WebSocket text frames. Send one JSON object per frame. Ve
 | `command` | `text` | Runs a typed command within the player's game |
 | `sync` | | Returns the current authorized view |
 | `leave` | | Leaves a finished game for the lobby; fails with `GAME_IN_PROGRESS` before the game ends |
+| `share` | | Puts your game online through the relay (the server's `-relay`) and returns the view with `game.online`, the code friends join with; sharing again returns the same code. Fails with `NO_RELAY` when the server has no relay |
 
 ```json
 {"id":"1","op":"login","version":1,"name":"Driver"}
@@ -23,6 +24,8 @@ After login, `create` and `join` are the only ways into a game. There is no oper
 Successful replies have `type: "result"`, the request `id`, `ok: true`, and a `data` object. Data includes `version`, `playerId`, `name`, `game` (null before joining) and `worlds`, the worlds a new game can play in the server's order (`id`, `name`; the first is the default). `create` with an unknown `world` fails with `NO_WORLD`. Login also returns `token`. A game view includes its `world` (`id`, `name`), the phase, invite code, host ID, current room, visible items, inventory, and the players in join order. Other players' room IDs are provided only when they share your room.
 
 Use `game.acceptingPlayers` to decide whether to offer an invitation. It is true at the time of the view when the game is waiting for its start (or the world permits late joins), the game is below the world's player limit (`max_players`, default 4) and the server is accepting new players. Reservations survive disconnects. A later `join` still checks availability. Refresh with `sync` after a party change and treat a `draining` notice as closing admissions. A player in a game can still use `resume` while the game is live.
+
+A connection that came through the relay from another computer is remote. It can't `create` or `share` (`HOST_ONLY`), `join` accepts only a shared game's online code, and `resume` works only for a seat in a shared game (or none). `join` takes either code: the game's own or its online one.
 
 `phase` is `lobby` before the host starts, `playing` after, and `finished` once an action ends the game. A finished game accepts only `look`, `inventory`, `map`, `say`, `shout` and `help`; other commands, and `join`, fail with `FINISHED`. The lobby is the zone of the world's start room: players can move between its rooms, but no exit leaves it until the start. Use `room.id` for the actual room, which the world author chooses.
 

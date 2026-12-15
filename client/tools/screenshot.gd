@@ -8,6 +8,11 @@ extends SceneTree
 ##   ... -- OUT_DIR live ws://127.0.0.1:3000/ws
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
 ## plays the "worlds" scenario on it.
+## "host" and "guest" play one game on two clients through a relay, each
+## with its own bundled server; run host first, then guest, in two processes:
+##   ... -- OUT_DIR host http://127.0.0.1:8787
+##   ... -- OUT_DIR guest http://127.0.0.1:8787
+## The host writes the online code to OUT_DIR/online-code.txt for the guest.
 
 var main: Control
 var settings: Node
@@ -49,6 +54,17 @@ func _initialize() -> void:
 		main.show_title(LaunchOptions.parse(["--server=local", "--name=Geoff"]))
 		await main.local_server.wait_url()
 		await worlds(true)
+		quit()
+		return
+	if scenario in ["host", "guest"]:
+		var o := LaunchOptions.parse(["--server=local", "--name=" + ("Geoff" if scenario == "host" else "Maya"), "--relay=" + args[2]])
+		main.local_server = LocalServer.new()
+		main.local_server.relay = o.relay
+		main.add_child(main.local_server)
+		main.local_server.start()
+		main.show_title(o)
+		await main.local_server.wait_url()
+		await call(scenario)
 		quit()
 		return
 	if scenario == "worlds":
@@ -443,6 +459,56 @@ func vehicles(fake: FakeServer) -> void:
 		await type_line(cmd)
 		await wait(0.4)
 	await shot("36-mirror-zone")
+
+
+## Starts a game, shares it, and waits for the guest to arrive.
+func host() -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	await press(KEY_ENTER)
+	while main.title.worlds.is_empty():
+		await wait(0.1)
+	await wait(0.5)
+	await type_title("start kings-road")
+	await press(KEY_ENTER)
+	await wait(1.5)
+	await type_line("share")
+	var code := ""
+	while code == "":
+		await wait(0.2)
+		code = str(main.source._view.get("online", ""))
+	var f := FileAccess.open(out_dir.path_join("online-code.txt"), FileAccess.WRITE)
+	f.store_string(code)
+	f.close()
+	await shot("online-host-shared")
+	while main.source._view.get("players", []).size() < 2:
+		await wait(0.2)
+	await wait(1.0)
+	await type_line("say Welcome to the castle, Maya!")
+	await wait(4.0)
+	await shot("online-host-together")
+	await wait(3.0)
+
+
+## Joins the host's game by its online code.
+func guest() -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	var path := out_dir.path_join("online-code.txt")
+	while not FileAccess.file_exists(path):
+		await wait(0.2)
+	var code := FileAccess.get_file_as_string(path).strip_edges()
+	await press(KEY_ENTER)
+	await wait(1.0)
+	await type_title("join " + code.insert(4, "-").to_lower())
+	main.title.blink_on = true
+	await shot("online-guest-join")
+	await press(KEY_ENTER)
+	await wait(3.0)
+	await type_line("look")
+	await wait(3.0)
+	await shot("online-guest-joined")
+	await wait(8.0)  # Stay while the host takes its picture.
 
 
 func press(keycode: Key, unicode := 0) -> void:

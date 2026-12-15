@@ -9,6 +9,7 @@ import (
 	"hotel-bellweather/internal/admission"
 	"hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/game"
+	"hotel-bellweather/internal/relay"
 	"hotel-bellweather/internal/telemetry"
 	"hotel-bellweather/internal/telemetry/telemetrypb"
 	"hotel-bellweather/internal/transport/websocket"
@@ -19,6 +20,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	ws "github.com/gorilla/websocket"
 )
 
 type Config struct {
@@ -35,6 +38,9 @@ type Config struct {
 	Embedder dialogue.Embedder
 	// TelemetryDir, if set, is where the event log is written.
 	TelemetryDir string
+	// Relay, if set, is the relay's base URL (https://…); the share
+	// operation puts a game online through it.
+	Relay string
 }
 type Server struct {
 	URL string
@@ -48,6 +54,9 @@ type Server struct {
 	wg        sync.WaitGroup
 	once      sync.Once
 	events    *telemetry.Writer
+	hostedMu  sync.Mutex
+	offline   bool // Close has taken every hosted game offline.
+	hosted    []*relay.Hosted
 }
 
 func Start(config Config) (*Server, error) {
@@ -101,6 +110,24 @@ func Start(config Config) (*Server, error) {
 	transport := websocket.New(manager)
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel, events: events}
+	if config.Relay != "" {
+		client := &relay.Client{URL: config.Relay, Serve: func(ctx context.Context, conn *ws.Conn) {
+			transport.ServeConn(ctx, conn, true)
+		}}
+		manager.Share = func(ctx context.Context, _ string) (string, error) {
+			s.hostedMu.Lock()
+			defer s.hostedMu.Unlock()
+			if s.offline {
+				return "", fmt.Errorf("the server is closing")
+			}
+			h, err := client.Host(ctx)
+			if err != nil {
+				return "", err
+			}
+			s.hosted = append(s.hosted, h)
+			return h.Code, nil
+		}
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/ws", transport)
 	mux.HandleFunc("GET /health", func(wr http.ResponseWriter, r *http.Request) {
@@ -181,6 +208,12 @@ func (s *Server) Tick(ctx context.Context) error { return s.manager.Tick(ctx) }
 func (s *Server) Close() {
 	s.once.Do(func() {
 		s.cancel()
+		s.hostedMu.Lock()
+		for _, h := range s.hosted {
+			h.Close()
+		}
+		s.hosted, s.offline = nil, true
+		s.hostedMu.Unlock()
 		_ = s.http.Close()
 		s.transport.Close()
 		s.wg.Wait()

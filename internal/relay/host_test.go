@@ -1,0 +1,119 @@
+package relay
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	ws "github.com/gorilla/websocket"
+)
+
+// fakeRelay speaks the relay's host side: it registers one game, announces
+// a guest on the control socket, and records the pipe and the close.
+type fakeRelay struct {
+	mu      sync.Mutex
+	auth    []string
+	deleted bool
+	pipe    chan *ws.Conn
+}
+
+func (f *fakeRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.auth = append(f.auth, r.Header.Get("Authorization"))
+	f.mu.Unlock()
+	up := ws.Upgrader{}
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/games":
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"code":"BELL7KQ9","token":"secret"}`))
+	case r.Method == http.MethodDelete && r.URL.Path == "/v1/games/BELL7KQ9":
+		f.mu.Lock()
+		f.deleted = true
+		f.mu.Unlock()
+	case r.URL.Path == "/v1/host/BELL7KQ9":
+		c, err := up.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		_ = c.WriteMessage(ws.TextMessage, []byte(`{"type":"open","id":"guest-1"}`))
+		for {
+			_, data, err := c.ReadMessage()
+			if err != nil {
+				return
+			}
+			if string(data) == "ping" {
+				_ = c.WriteMessage(ws.TextMessage, []byte("pong"))
+			}
+		}
+	case r.URL.Path == "/v1/host/BELL7KQ9/pipe/guest-1":
+		c, err := up.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		f.pipe <- c
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func TestHostServesGuestsAndCloses(t *testing.T) {
+	Ping = 50 * time.Millisecond
+	relay := &fakeRelay{pipe: make(chan *ws.Conn, 1)}
+	server := httptest.NewServer(relay)
+	defer server.Close()
+	served := make(chan string, 1)
+	c := &Client{URL: server.URL, Serve: func(ctx context.Context, conn *ws.Conn) {
+		_, data, err := conn.ReadMessage()
+		if err == nil {
+			served <- string(data)
+		}
+		<-ctx.Done()
+	}}
+	h, err := c.Host(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Code != "BELL7KQ9" {
+		t.Fatalf("code %q", h.Code)
+	}
+	guest := <-relay.pipe
+	if err := guest.WriteMessage(ws.TextMessage, []byte(`{"op":"login"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-served; got != `{"op":"login"}` {
+		t.Fatalf("served %q", got)
+	}
+	time.Sleep(3 * Ping) // a few pings and pongs on the control socket
+	h.Close()
+	relay.mu.Lock()
+	defer relay.mu.Unlock()
+	if !relay.deleted {
+		t.Fatal("Close didn't take the game off the relay")
+	}
+	for _, a := range relay.auth[1:] {
+		if a != "Bearer secret" {
+			t.Fatalf("a host request went without the token: %q", a)
+		}
+	}
+	if _, _, err := guest.ReadMessage(); err == nil {
+		t.Fatal("the guest's pipe stayed open after Close")
+	}
+}
+
+func TestEndpoint(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://relay.example.com/": "wss://relay.example.com/v1/host/X",
+		"http://127.0.0.1:8787":      "ws://127.0.0.1:8787/v1/host/X",
+	} {
+		if got := (&Client{URL: base}).endpoint("ws", "/v1/host/X"); got != want {
+			t.Errorf("%s: %s, want %s", base, got, want)
+		}
+	}
+	if got := (&Client{URL: "https://r.example.com"}).endpoint("http", "/v1/games"); !strings.HasPrefix(got, "https://") {
+		t.Errorf("http endpoint %s", got)
+	}
+}

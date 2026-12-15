@@ -325,3 +325,54 @@ func TestLeaveAFinishedGame(t *testing.T) {
 		t.Fatal("couldn't start another game")
 	}
 }
+
+type remotePeer struct{ testPeer }
+
+func (p *remotePeer) Remote() bool { return true }
+
+func TestSharedGamesAndRemotePlayers(t *testing.T) {
+	m, _ := setup(t)
+	host := &testPeer{id: "host"}
+	handle(t, m, host, protocol.Request{Op: "login", Name: "Host"})
+	code := handle(t, m, host, protocol.Request{Op: "create"}).Game.Code
+	fails(t, m, host, protocol.Request{Op: "share"}, "NO_RELAY")
+	shares := 0
+	m.Share = func(_ context.Context, game string) (string, error) {
+		if game != code {
+			t.Errorf("shared %s, want %s", game, code)
+		}
+		shares++
+		return "BELL7KQ9", nil
+	}
+	if v := handle(t, m, host, protocol.Request{Op: "share"}); v.Game.Online != "BELL7KQ9" {
+		t.Fatalf("share: %+v", v.Game)
+	}
+	handle(t, m, host, protocol.Request{Op: "share"})
+	if shares != 1 {
+		t.Fatalf("shared %d times; a game is shared once", shares)
+	}
+	// A friend over the relay joins by the online code, and only that game.
+	guest := &remotePeer{testPeer{id: "guest"}}
+	guestLogin := handle(t, m, guest, protocol.Request{Op: "login", Name: "Guest"})
+	fails(t, m, guest, protocol.Request{Op: "create"}, "HOST_ONLY")
+	fails(t, m, guest, protocol.Request{Op: "share"}, "HOST_ONLY")
+	fails(t, m, guest, protocol.Request{Op: "join", Code: code}, "NO_GAME")
+	if v := handle(t, m, guest, protocol.Request{Op: "join", Code: "BELL7KQ9"}); v.Game.Code != code || v.Game.Online != "BELL7KQ9" {
+		t.Fatalf("join: %+v", v.Game)
+	}
+	// The relay can resume a seat in a shared game, but not take over the
+	// host's computer's identity for anything else.
+	if v := handle(t, m, &remotePeer{testPeer{id: "guest2"}}, protocol.Request{Op: "resume", Token: guestLogin.Token}); v.Game == nil {
+		t.Fatal("a guest lost their seat on resume")
+	}
+	other := &testPeer{id: "other"}
+	otherLogin := handle(t, m, other, protocol.Request{Op: "login", Name: "Other"})
+	handle(t, m, other, protocol.Request{Op: "create"})
+	fails(t, m, &remotePeer{testPeer{id: "thief"}}, protocol.Request{Op: "resume", Token: otherLogin.Token}, "INVALID_TOKEN")
+	// The host's computer joins by either code.
+	local := &testPeer{id: "local"}
+	handle(t, m, local, protocol.Request{Op: "login", Name: "Local"})
+	if v := handle(t, m, local, protocol.Request{Op: "join", Code: "BELL7KQ9"}); v.Game.Code != code {
+		t.Fatalf("local join by online code: %+v", v.Game)
+	}
+}

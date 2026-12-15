@@ -19,7 +19,7 @@ risks, is in the owner's planning doc.
    zip per platform with the server and worlds; the client runs the
    downloaded copy for its build instead of the bundled one, so everyone
    plays the same version (see [client-updates.md](client-updates.md)).
-3. **The relay, hosting and joining by code.** A Cloudflare Worker with one
+3. **The relay, hosting and joining by code** (done). A Cloudflare Worker with one
    Durable Object per hosted game, named by its invite code:
     - The host's server registers the game (getting the code and a secret
       host token) and keeps a control WebSocket open to the object.
@@ -31,6 +31,16 @@ risks, is in the owner's planning doc.
       and resume; the server enforces this, not the client.
     - Free plan: past its daily limits new joins fail until the next UTC
       day; nothing is billed.
+    - The server's `-relay URL` turns it on (the client passes its
+      `--relay`, default `LaunchOptions.DEFAULT_RELAY`). The host types
+      `share` in a game and gets the online code; `internal/relay` registers
+      the game and keeps the control socket. A friend types `join CODE` on
+      their title screen, and their client connects to the relay instead of
+      their own server. A code the relay doesn't know, or a host who is
+      offline, puts them back on their own server.
+    - Test it end to end with `cd relay && npx wrangler dev`, then
+      `HOTEL_RELAY_URL=http://127.0.0.1:8787 go test ./tests/e2e -run TestRelay`,
+      or the client's `host` and `guest` screenshot scenarios.
 4. **Switch off the VMs.** The `deploy/` scripts, the Deploy workflow and the
    drain reconnect path (only the blue/green proxy used it) are removed.
 

@@ -62,3 +62,21 @@ func test_local_means_the_bundled_server():
 	assert_eq(o.url, "")
 	assert_true(o.server_given)
 	assert_false(LaunchOptions.parse(PackedStringArray()).server_given)
+
+
+func test_relay_flag_and_play_url():
+	var o := LaunchOptions.parse(PackedStringArray(["--relay=https://relay.example.com/"]))
+	assert_eq(o.relay, "https://relay.example.com/")
+	assert_false(o.is_online(), "only the bundled server shares games")
+	o.server = LaunchOptions.LOCAL
+	assert_true(o.is_online())
+	assert_eq(LaunchOptions.play_url(o.relay, "BELL7KQ9"), "wss://relay.example.com/v1/play/BELL7KQ9")
+	assert_eq(LaunchOptions.play_url("http://127.0.0.1:8787", "BELL7KQ9"), "ws://127.0.0.1:8787/v1/play/BELL7KQ9")
+	assert_eq(LaunchOptions.parse(PackedStringArray(["--relay=none"])).relay, "")
+
+
+func test_local_server_passes_the_relay_on():
+	var args := LocalServer.arguments("/x/bellweather-server", "https://relay.example.com")
+	var i := args.find("-relay")
+	assert_true(i >= 0 and args[i + 1] == "https://relay.example.com")
+	assert_eq(LocalServer.arguments("/x/bellweather-server").find("-relay"), -1)

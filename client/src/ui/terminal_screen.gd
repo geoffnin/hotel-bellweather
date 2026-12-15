@@ -26,7 +26,8 @@ const COMMANDS := ["clear", "help", "join", "list", "logout", "ls", "run", "star
 ## Same limits as the server's login and join checks.
 const NAME_MAX := 32
 const CODE_LEN := 8
-const HEX := "0123456789ABCDEF"
+## A game's own code is hex; an online code (from the relay) uses letters too.
+const CODE_CHARS := "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 ## Unicode combining-mark blocks.
 const COMBINING := [[0x0300, 0x036F], [0x1AB0, 0x1AFF], [0x1DC0, 0x1DFF], [0x20D0, 0x20FF], [0xFE20, 0xFE2F]]
 const MAX_LINES := 500
@@ -152,13 +153,13 @@ static func allowed_in_name(ch: String) -> bool:
 
 
 ## An invite code as typed ("ab12-cd34") made plain ("AB12CD34"); "" if it
-## isn't CODE_LEN hex digits once dashes and spaces are gone.
+## isn't CODE_LEN letters and digits once dashes and spaces are gone.
 static func clean_code(s: String) -> String:
 	var c := s.to_upper().replace("-", "").replace(" ", "")
 	if c.length() != CODE_LEN:
 		return ""
 	for ch in c:
-		if not ch in HEX:
+		if not ch in CODE_CHARS:
 			return ""
 	return c
 

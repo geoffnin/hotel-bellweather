@@ -24,6 +24,9 @@ const START_TIMEOUT_S := 20.0
 
 ## ws://127.0.0.1:PORT/ws once the server is ready, else "".
 var url := ""
+## The relay's base URL (https://…) the server shares games through, or ""
+## for none. Set before start.
+var relay := ""
 ## Why the server didn't start, or "" while starting or once ready.
 var error := ""
 var _pid := -1
@@ -55,7 +58,7 @@ static func bundled_dir() -> String:
 
 
 ## The arguments the server runs with, given its executable.
-static func arguments(binary: String) -> PackedStringArray:
+static func arguments(binary: String, relay_url := "") -> PackedStringArray:
 	var dir := binary.get_base_dir()
 	var args := PackedStringArray(["-worlds", dir.path_join("worlds"), "-addr", "127.0.0.1:0", "-exit-with-stdin"])
 	var model := "none"
@@ -64,6 +67,8 @@ static func arguments(binary: String) -> PackedStringArray:
 			model = d.path_join(MODEL)
 			break
 	args.append_array(["-model", model])
+	if relay_url != "":
+		args.append_array(["-relay", relay_url])
 	return args
 
 
@@ -74,7 +79,7 @@ func start() -> void:
 	if binary == "":
 		_fail("The game server isn't bundled with this client.")
 		return
-	var info := OS.execute_with_pipe(binary, arguments(binary))
+	var info := OS.execute_with_pipe(binary, arguments(binary, relay))
 	if info.is_empty() or int(info.get("pid", -1)) <= 0:
 		_fail("Couldn't start the game server at %s." % binary)
 		return

@@ -249,3 +249,36 @@ func test_help_shows_titles_and_commands_in_their_own_styles():
 		{"text": "Move", "style": "panel.heading"}, {"text": "\n"},
 		{"text": "  "}, {"text": "go <exit>", "style": "verb"}, {"text": "  Take an exit\n"},
 		{"text": "\n"}, {"text": "Say comes back once."}])
+
+
+func test_share_puts_the_game_online_and_says_the_code():
+	_login()
+	_reply(0, _game("lobby", "A lobby."))
+	net.send_intent(3, "share")
+	assert_eq(net.sent[-1].op, "share")
+	var g := _game("lobby", "A lobby.")
+	g.game.online = "BELL7KQ9"
+	_reply(net.sent.size() - 1, g)
+	assert_true(got.any(func(m): return str(m.get("text", "")).contains("join BELL7KQ9")))
+
+
+func test_a_refused_join_is_reported_once():
+	var n: Wire = autofree(Wire.new("wss://relay.example.com/v1/play/BELL7KQ9", "Geoff", "BELL7KQ9"))
+	var why := []
+	n.join_failed.connect(func(w): why.append(w))
+	n._on_open()
+	n.receive_text(JSON.stringify({"type": "result", "id": n.sent[0].id, "ok": true,
+		"data": {"name": "Geoff", "token": "ab".repeat(32), "game": null}}))
+	assert_eq(n.sent[1].op, "join")
+	n.receive_text(JSON.stringify({"type": "result", "id": n.sent[1].id,
+		"error": {"code": "NO_GAME", "message": "No game has that code."}}))
+	assert_eq(why, ["No game has that code."])
+
+
+func test_an_unreachable_game_to_join_fails_the_join():
+	var n: Wire = autofree(Wire.new("wss://relay.example.com/v1/play/BELL7KQ9", "Geoff", "BELL7KQ9"))
+	var why := []
+	n.join_failed.connect(func(w): why.append(w))
+	n._on_closed("Can't reach it.")
+	n._on_closed("Can't reach it.")
+	assert_eq(why, ["Can't reach it."], "once, not on every retry")
