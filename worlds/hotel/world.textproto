@@ -308,8 +308,44 @@ entities: {
     text: {
       value: "A grandfather clock stands beside a worn reception desk. A brass bell waits within reach. Through the front doors, the car sits under the awning in the rain."
     }
+    additions: {
+      text: {
+        value: "The clerk slips you a scrap of paper. “If you’d like to see how it ends, look at the lining of box 12 in the vault.”"
+      }
+      conditions: {
+        entity: "phone"
+        state: "answered"
+      }
+    }
+    additions: {
+      text: {
+        value: "Across the guest book a hand has scrawled: PLEASE WAKE MY SISTER IN ROOM 12. She’s been asleep since the flood. Try LOOK DESK. — Nell"
+      }
+      conditions: {
+        entity: "phone"
+        state: "answered"
+        unset: true
+      }
+    }
+    additions: {
+      text: {
+        value: "A wet footprint crosses the guest book. Under it, in fresh ink, someone has finally signed out of Room 12."
+      }
+      conditions: {
+        entity: "phone"
+        state: "answered"
+      }
+    }
     summary: {
       value: "The clock ticks beside the reception desk."
+    }
+    details: {
+      names: "ink"
+      names: "writing"
+      names: "footprint"
+      text: {
+        value: "The ink smells of pond water. A little crescent of duckweed sticks to your thumb."
+      }
     }
     details: {
       names: "front doors"
@@ -329,7 +365,7 @@ entities: {
       names: "desk"
       names: "guest book"
       text: {
-        value: "Dark wood scarred by decades of room keys. A guest book lies open, its last entry long ago."
+        value: "Dark wood scarred by decades of room keys. The night clerk’s instructions fill the margin of the guest book. Register the sleeper’s tag in the basement laundry via the kitchen. Take the staff key from the lounge to the elevator west of the hallway. Route the wake-up call downstairs. Use the bell here to find the answering room off the hall."
       }
     }
   }
@@ -346,7 +382,16 @@ entities: {
   }
   description: {
     text: {
-      value: "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare."
+      value: "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare. A porcelain button beside the west grille reads USE BUTTON FOR ELEVATOR."
+    }
+    additions: {
+      text: {
+        value: "The elevator is open to the west."
+      }
+      conditions: {
+        entity: "button"
+        state: "called"
+      }
     }
     additions: {
       when: "door-revealed"
@@ -449,10 +494,19 @@ entities: {
       value: "Steel, silence and deposit boxes."
     }
     details: {
+      names: "box"
+      names: "box 12"
+      names: "lining"
+      names: "symbols"
+      text: {
+        value: "A switchboard diagram! From left to right: moon, pine, trout, crown. A pencilled note says: Twins always book the two outside lines. See the suitcase upstairs for which twin got which pair. Under the lining, in smaller letters: KNOCK for the picture show."
+      }
+    }
+    details: {
       names: "deposit boxes"
       names: "boxes"
       text: {
-        value: "Rows of small steel doors, each numbered to match a room. Box 12 hangs open and empty."
+        value: "Rows of small steel doors, each numbered to match a room. Box 12 hangs open. Four small symbols are scratched into its lining."
       }
     }
     details: {
@@ -461,6 +515,21 @@ entities: {
       text: {
         value: "A round steel door as thick as your arm, its wheel polished by use."
       }
+    }
+  }
+  usable: {
+    actions: {
+      result: {
+        value: "Two knocks answer yours. A bank of deposit boxes swings south on a hidden hinge."
+      }
+      observation: {
+        value: "knocks on box 12. A passage opens south."
+      }
+      repeat: {
+        value: "A small voice whispers, “Shh! It’s started.”"
+      }
+      command: "knock"
+      state: "matinee"
     }
   }
   plot: {
@@ -478,15 +547,41 @@ entities: {
   }
   description: {
     text: {
-      value: "A chair faces the wall. Someone has left the light on for you."
+      value: "A chair faces the wall beneath a bare bulb. A telephone hangs at a child’s height."
+    }
+    additions: {
+      text: {
+        value: "The bulb goes out. Daylight comes through the keyhole."
+      }
+      conditions: {
+        entity: "phone"
+        state: "answered"
+      }
+    }
+    additions: {
+      text: {
+        value: "A little paper strip extends from the phone: CALL ROUTED TO KIT. USE PHONE."
+      }
+      conditions: {
+        entity: "board"
+        state: "live"
+      }
     }
     summary: {
       value: "The chair still faces the wall."
     }
     details: {
+      names: "initials"
+      names: "seat"
+      names: "cord"
+      text: {
+        value: "N + K. Beneath, in a child’s uneven capitals: IF I FALL ASLEEP YOU HAVE TO TELL ME HOW IT ENDS."
+      }
+    }
+    details: {
       names: "chair"
       text: {
-        value: "A plain wooden chair facing the wall, as if someone sat here waiting."
+        value: "A plain wooden chair facing the wall, with a telephone cord wound around one leg. Two sets of initials are cut into the seat."
       }
     }
     details: {
@@ -547,7 +642,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A low brick cellar that smells of coal and damp. Old luggage is stacked against one wall, each piece tagged and waiting."
+      value: "A low brick cellar that smells of coal and damp. Old luggage is stacked against one wall, each piece tagged and waiting. Steam curls out of the laundry to the east."
     }
     summary: {
       value: "Luggage stacked in the damp."
@@ -605,6 +700,21 @@ entities: {
       value: "The made bed and the open suitcase."
     }
     details: {
+      names: "shirts"
+      names: "collar"
+      text: {
+        value: "One collar has a second name underneath, picked out stitch by stitch. Nell has been passing down her shirts for years."
+      }
+    }
+    details: {
+      names: "ticket"
+      names: "stub"
+      names: "ticket stub"
+      text: {
+        value: "Two half fares on the midnight coach, Nell and Kit. The conductor has clipped a tiny moon and a crown through Kit’s half. On the back: WAKE ME AT THE LAST EXIT."
+      }
+    }
+    details: {
       names: "window"
       text: {
         value: "Below, the car sits under the awning, its windshield beaded with rain. From up here it looks very small."
@@ -619,7 +729,7 @@ entities: {
     details: {
       names: "suitcase"
       text: {
-        value: "Open, half unpacked: folded shirts, a road map with this hotel circled, and a ticket stub dated tonight."
+        value: "Open, half unpacked: folded shirts, a road map with this hotel circled, and a ticket stub clipped in two places. A name stitched into the collar of each shirt: KIT."
       }
     }
   }
@@ -637,7 +747,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A brown card tag on a loop of string, torn from a trunk. In careful ink: ROOM 12. ARRIVED IN THE RAIN."
+      value: "A brown card tag on a loop of string, torn from a trunk. In careful ink: ROOM 12. ARRIVED IN THE RAIN. Return to laundry for registration."
     }
   }
   portable: {}
@@ -827,5 +937,674 @@ entities: {
       value: "A faint chime carries through the walls."
     }
     interval_ms: 300000
+  }
+}
+entities: {
+  id: "laundry"
+  name: {
+    value: "Steam laundry"
+  }
+  room: {}
+  location: {
+    in: "cellar-floor"
+  }
+  description: {
+    text: {
+      value: "Bed sheets turn on an endless line. A cast-iron press stamps a number on each one as it passes. A sock clings to the ceiling."
+    }
+    additions: {
+      text: {
+        value: "Kit’s receipt flutters on the press. It mentions a ticket in Room 12."
+      }
+      conditions: {
+        entity: "press"
+        state: "registered"
+      }
+    }
+    details: {
+      names: "sheets"
+      names: "line"
+      text: {
+        value: "Every twelfth sheet has two eyeholes and a smile cut into it."
+      }
+    }
+    details: {
+      names: "sock"
+      names: "ceiling"
+      text: {
+        value: "A striped child’s sock, pinned there with a medal for perfect attendance."
+      }
+    }
+  }
+  plot: {
+    x: 1
+  }
+}
+entities: {
+  id: "cellar-east"
+  exit: {
+    from: "cellar"
+    direction: "east"
+    to: "laundry"
+    back: "west"
+    sound: true
+  }
+}
+entities: {
+  id: "press"
+  name: {
+    value: "registration press"
+  }
+  location: {
+    in: "laundry"
+  }
+  description: {
+    text: {
+      value: "Carry the luggage tag from the cellar and USE PRESS."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "The press bites down on the tag. A tube whistles overhead. A receipt drops out: KIT / 12 / REGISTERED. Find her line symbols on the ticket in Room 12."
+      }
+      observation: {
+        value: "registers Kit’s tag with a sharp clack."
+      }
+      repeat: {
+        value: "Kit is already on the register."
+      }
+      effect: {
+        room: "exchange"
+        text: {
+          value: "A slip shoots out of a tube. KIT / 12 / REGISTERED."
+        }
+      }
+      state: "registered"
+      requires_item: "luggage-tag"
+      blocked: {
+        value: "The slot takes a luggage tag. Check the cellar to the west or ask who took it."
+      }
+    }
+  }
+}
+entities: {
+  id: "elevator"
+  name: {
+    value: "Service elevator"
+  }
+  room: {}
+  location: {
+    in: "ground"
+  }
+  description: {
+    text: {
+      value: "A folding grille closes behind you. E for exit to the hallway, DOWN for the basement exchange. A keyhole sits below the buttons. Someone has stuck a photograph to the mirror."
+    }
+    additions: {
+      text: {
+        value: "USE PANEL with the lounge key to enable the basement ride."
+      }
+      conditions: {
+        entity: "panel"
+        state: "powered"
+        unset: true
+      }
+    }
+    additions: {
+      text: {
+        value: "The motor hums. DOWN is lit."
+      }
+      conditions: {
+        entity: "panel"
+        state: "powered"
+      }
+    }
+    details: {
+      names: "buttons"
+      names: "keyhole"
+      names: "grille"
+      text: {
+        value: "The basement button has a brass collar. The staff key turns it on for everyone."
+      }
+    }
+    details: {
+      names: "photo"
+      names: "photograph"
+      names: "mirror"
+      text: {
+        value: "Two girls in matching shirts, knee deep in the hotel fountain. The reflection shows a third figure taking the picture. It’s Mr. Alder, with hair."
+      }
+    }
+  }
+  plot: {
+    x: -1
+    y: -1
+  }
+}
+entities: {
+  id: "hallway-west"
+  exit: {
+    from: "hallway"
+    direction: "west"
+    to: "elevator"
+    back: "east"
+    conditions: {
+      entity: "button"
+      state: "called"
+    }
+  }
+}
+entities: {
+  id: "panel"
+  name: {
+    value: "lift panel"
+  }
+  location: {
+    in: "elevator"
+  }
+  description: {
+    text: {
+      value: "USE PANEL with the brass staff key."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "You turn the key. The cage shudders and the DOWN button lights up."
+      }
+      observation: {
+        value: "turns on the elevator."
+      }
+      repeat: {
+        value: "The motor is already humming. Take DOWN to the exchange."
+      }
+      state: "powered"
+      requires_item: "key"
+      blocked: {
+        value: "Staff key required. Try the lounge, north of the hallway."
+      }
+    }
+  }
+}
+entities: {
+  id: "lift-down"
+  exit: {
+    from: "elevator"
+    direction: "down"
+    to: "exchange"
+    back: "up"
+    traverse_if: {
+      entity: "panel"
+      state: "powered"
+    }
+  }
+}
+entities: {
+  id: "exchange"
+  name: {
+    value: "Basement telephone exchange"
+  }
+  room: {}
+  location: {
+    in: "cellar-floor"
+  }
+  description: {
+    text: {
+      value: "The cage jolts to a stop above black water. A duckboard leads to a switchboard with four ivory switches. USE a symbol to toggle its line, then USE BOARD with just Kit’s two lines lit. Check the ticket in Room 12 or the lining of box 12 in the vault."
+    }
+    additions: {
+      text: {
+        value: "CALL ROUTED. Use the bell in reception, then the phone east of the hallway."
+      }
+      conditions: {
+        entity: "board"
+        state: "live"
+      }
+    }
+    additions: {
+      text: {
+        value: "Crown is lit."
+      }
+      conditions: {
+        entity: "crown"
+        state: "lit"
+      }
+    }
+    additions: {
+      text: {
+        value: "Trout is lit."
+      }
+      conditions: {
+        entity: "trout"
+        state: "lit"
+      }
+    }
+    additions: {
+      text: {
+        value: "Pine is lit."
+      }
+      conditions: {
+        entity: "pine"
+        state: "lit"
+      }
+    }
+    additions: {
+      text: {
+        value: "Moon is lit."
+      }
+      conditions: {
+        entity: "moon"
+        state: "lit"
+      }
+    }
+    additions: {
+      text: {
+        value: "REGISTER EMPTY. Take the cellar tag to the laundry east of the cellar, down from the kitchen."
+      }
+      conditions: {
+        entity: "press"
+        state: "registered"
+        unset: true
+      }
+    }
+    additions: {
+      text: {
+        value: "The register reads KIT / 12."
+      }
+      conditions: {
+        entity: "press"
+        state: "registered"
+      }
+    }
+    details: {
+      names: "water"
+      names: "duckboard"
+      text: {
+        value: "Something bumps against the boards. A rubber duck in a tiny burgundy vest floats past, beak full of pins."
+      }
+    }
+  }
+  plot: {
+    y: -1
+  }
+}
+entities: {
+  id: "moon"
+  name: {
+    value: "moon switch"
+  }
+  location: {
+    in: "exchange"
+  }
+  description: {
+    text: {
+      value: "A worn ivory toggle. USE MOON to change its setting."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "The moon lights up."
+      }
+      observation: {
+        value: "lights the moon."
+      }
+      undo: {
+        value: "The moon goes dark."
+      }
+      undo_observation: {
+        value: "switches off the moon."
+      }
+      state: "lit"
+      conditions: {
+        entity: "board"
+        state: "live"
+        unset: true
+      }
+      blocked: {
+        value: "The switches are locked for the call."
+      }
+    }
+  }
+}
+entities: {
+  id: "pine"
+  name: {
+    value: "pine switch"
+  }
+  location: {
+    in: "exchange"
+  }
+  description: {
+    text: {
+      value: "A worn ivory toggle. USE PINE to change its setting."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "The pine lights up."
+      }
+      observation: {
+        value: "lights the pine."
+      }
+      undo: {
+        value: "The pine goes dark."
+      }
+      undo_observation: {
+        value: "switches off the pine."
+      }
+      state: "lit"
+      conditions: {
+        entity: "board"
+        state: "live"
+        unset: true
+      }
+      blocked: {
+        value: "The switches are locked for the call."
+      }
+    }
+  }
+}
+entities: {
+  id: "trout"
+  name: {
+    value: "trout switch"
+  }
+  location: {
+    in: "exchange"
+  }
+  description: {
+    text: {
+      value: "A worn ivory toggle. USE TROUT to change its setting."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "The trout lights up."
+      }
+      observation: {
+        value: "lights the trout."
+      }
+      undo: {
+        value: "The trout goes dark."
+      }
+      undo_observation: {
+        value: "switches off the trout."
+      }
+      state: "lit"
+      conditions: {
+        entity: "board"
+        state: "live"
+        unset: true
+      }
+      blocked: {
+        value: "The switches are locked for the call."
+      }
+    }
+  }
+}
+entities: {
+  id: "crown"
+  name: {
+    value: "crown switch"
+  }
+  location: {
+    in: "exchange"
+  }
+  description: {
+    text: {
+      value: "A worn ivory toggle. USE CROWN to change its setting."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "The crown lights up."
+      }
+      observation: {
+        value: "lights the crown."
+      }
+      undo: {
+        value: "The crown goes dark."
+      }
+      undo_observation: {
+        value: "switches off the crown."
+      }
+      state: "lit"
+      conditions: {
+        entity: "board"
+        state: "live"
+        unset: true
+      }
+      blocked: {
+        value: "The switches are locked for the call."
+      }
+    }
+  }
+}
+entities: {
+  id: "board"
+  name: {
+    value: "switchboard"
+  }
+  location: {
+    in: "exchange"
+  }
+  description: {
+    text: {
+      value: "Two lines per guest. Only lit symbols show when you LOOK."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "The switches snap into place. A girl whispers, “Nell?” Use the reception bell, then go east from the hallway and USE PHONE."
+      }
+      observation: {
+        value: "connects Kit’s lines. A phone rings upstairs."
+      }
+      repeat: {
+        value: "Call routed. Use the phone east of the hallway."
+      }
+      effect: {
+        room: "hidden-room"
+        text: {
+          value: "The telephone rings. USE PHONE to answer!"
+        }
+      }
+      state: "live"
+      conditions: {
+        entity: "press"
+        state: "registered"
+      }
+      conditions: {
+        entity: "moon"
+        state: "lit"
+      }
+      conditions: {
+        entity: "pine"
+        state: "lit"
+        unset: true
+      }
+      conditions: {
+        entity: "trout"
+        state: "lit"
+        unset: true
+      }
+      conditions: {
+        entity: "crown"
+        state: "lit"
+      }
+      blocked: {
+        value: "No connection. LOOK to check the register and lit symbols. Only the two shapes punched in Kit’s ticket should be lit."
+      }
+    }
+  }
+}
+entities: {
+  id: "phone"
+  name: {
+    value: "wall telephone"
+  }
+  location: {
+    in: "hidden-room"
+  }
+  description: {
+    text: {
+      value: "A black receiver at just the right height for a child in the chair. USE PHONE to answer Kit’s call."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "“Did we miss our stop?” you hear. You tell Kit to look out the window. Across the car park, two girls in matching shirts wave from the midnight coach. Its tail lights round the bend. For the first time tonight, you hear birds. You’ve won — Room 12 has checked out."
+      }
+      observation: {
+        value: "answers the call. Two girls wave from a departing coach. You’ve won — Room 12 has checked out."
+      }
+      repeat: {
+        value: "A recorded voice says, “Thank you for waking me.”"
+      }
+      effect: {
+        room: "foyer"
+        text: {
+          value: "The clock strikes dawn. Mr. Alder rules a line through Room 12. You’ve won!"
+        }
+      }
+      state: "answered"
+      conditions: {
+        entity: "board"
+        state: "live"
+      }
+      blocked: {
+        value: "Only a dial tone. Route Kit’s call at the exchange. Take the elevator west of the hall."
+      }
+    }
+  }
+}
+entities: {
+  id: "button"
+  name: {
+    value: "elevator button"
+  }
+  location: {
+    in: "hallway"
+  }
+  description: {
+    text: {
+      value: "A little arrow points west."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "Chains clatter behind the plaster. The elevator opens to the west."
+      }
+      observation: {
+        value: "calls the elevator to the west grille."
+      }
+      repeat: {
+        value: "The elevator waits to the west."
+      }
+      state: "called"
+    }
+  }
+}
+entities: {
+  id: "cinema"
+  name: {
+    value: "The Penny Cinema"
+  }
+  room: {}
+  location: {
+    in: "ground"
+  }
+  description: {
+    text: {
+      value: "Two velvet seats face a bedsheet. A projector made from a biscuit tin throws a square of light onto the cotton. The air smells of burnt sugar."
+    }
+    additions: {
+      text: {
+        value: "A new frame has slipped into the gate. Mr. Alder is asleep in the back of the coach, a daughter tucked under each arm."
+      }
+      conditions: {
+        entity: "phone"
+        state: "answered"
+      }
+    }
+    details: {
+      names: "sheet"
+      names: "bedsheet"
+      names: "cotton"
+      text: {
+        value: "Property of the Bellweather. Two eyeholes sewn shut with red thread."
+      }
+    }
+    details: {
+      names: "seats"
+      names: "seat"
+      names: "velvet"
+      text: {
+        value: "A paper bag between the cushions holds a single sugar mouse. Someone has bitten off its ears."
+      }
+    }
+  }
+  plot: {
+    x: 1
+    y: 1
+  }
+}
+entities: {
+  id: "vault-south"
+  exit: {
+    from: "vault"
+    direction: "south"
+    to: "cinema"
+    back: "north"
+    conditions: {
+      entity: "vault"
+      state: "matinee"
+    }
+  }
+}
+entities: {
+  id: "projector"
+  name: {
+    value: "tin projector"
+  }
+  location: {
+    in: "cinema"
+  }
+  description: {
+    text: {
+      value: "A strip of film labelled THE LAST EXIT loops through the lid."
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "On the sheet two girls race a toy coach along the banister. Just before it falls, a hand in a burgundy sleeve catches it. The girls bow. A title card reads: FOR DAD, WHO ALWAYS WAITS UP."
+      }
+      observation: {
+        value: "starts a home movie. A young Mr. Alder catches his daughters’ toy coach."
+      }
+      repeat: {
+        value: "The last frame holds on the three of them laughing."
+      }
+      state: "shown"
+    }
   }
 }
