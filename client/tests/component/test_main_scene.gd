@@ -300,3 +300,38 @@ func test_keys_on_the_title_never_reach_the_prompt():
 	main.title.run_command("run hotel")
 	await wait_process_frames(2)
 	assert_eq(main.input.text, "")
+
+
+func test_final_report():
+	for won in [true, false]:
+		StreamRouter.receive({"type": "report", "won": won, "world": "Castle",
+			"summary": "The seal breaks.", "elapsed_ms": 65000, "rooms": 4})
+		assert_true(main.report.visible)
+		assert_false(main.input.editable)
+		var text: String = main.report.get_parsed_text()
+		assert_string_contains(text, "VICTORY" if won else "DEFEAT")
+		assert_string_contains(text, "The seal breaks.")
+		assert_string_contains(text, "01:05")
+		assert_string_contains(text, "Rooms on your map   4")
+
+
+func test_tab_switches_to_the_transcript_and_leaving_closes_the_report():
+	StreamRouter.receive({"type": "report", "won": true, "world": "Castle", "summary": "Done."})
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	main.get_viewport().push_input(tab)
+	await wait_process_frames(1)
+	assert_false(main.report.visible)
+	assert_true(main.root_box.visible)
+	assert_true(main.input.editable, "a finished game still takes look, say and leave")
+	main.get_viewport().push_input(tab)
+	await wait_process_frames(1)
+	assert_true(main.report.visible)
+	assert_false(main.input.editable)
+	# Leaving the game sends an empty report.
+	StreamRouter.receive({"type": "report"})
+	assert_false(main.finished)
+	assert_false(main.report.visible)
+	assert_true(main.root_box.visible)
+	assert_true(main.input.editable)

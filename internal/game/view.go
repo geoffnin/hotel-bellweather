@@ -61,6 +61,9 @@ func (s *State) View(id string) *protocol.GameView {
 	if s.started {
 		phase = "playing"
 	}
+	if s.ending != "" {
+		phase = "finished"
+	}
 	v := &protocol.GameView{
 		World:            s.world,
 		AcceptingPlayers: s.joinError() == nil,

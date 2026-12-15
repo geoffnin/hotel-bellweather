@@ -281,3 +281,48 @@ func TestPickAWorld(t *testing.T) {
 		t.Fatalf("no world named plays the first: %+v", v.Game.World)
 	}
 }
+
+func TestLeaveAFinishedGame(t *testing.T) {
+	w, err := world.Load("../../worlds/kings-road")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{}
+	m := New(c, w)
+	t.Cleanup(m.Close)
+	a, b := &testPeer{id: "a"}, &testPeer{id: "b"}
+	handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
+	bob := handle(t, m, b, protocol.Request{Op: "login", Name: "Bob"})
+	v := handle(t, m, a, protocol.Request{Op: "create"})
+	handle(t, m, b, protocol.Request{Op: "join", Code: v.Game.Code})
+	fails(t, m, a, protocol.Request{Op: "leave"}, "GAME_IN_PROGRESS")
+	handle(t, m, a, protocol.Request{Op: "command", Text: "start"})
+	c.ms.Add(60_000) // the opening plays out
+	for _, step := range []string{"east", "north", "north", "down", "take ring", "up", "east", "use pardon"} {
+		handle(t, m, a, protocol.Request{Op: "command", Text: step})
+	}
+	if v := handle(t, m, b, protocol.Request{Op: "sync"}); v.Game.Phase != "finished" {
+		t.Fatalf("phase: %s", v.Game.Phase)
+	}
+	handle(t, m, b, protocol.Request{Op: "command", Text: "look"})
+	handle(t, m, b, protocol.Request{Op: "command", Text: "say well done"})
+	fails(t, m, b, protocol.Request{Op: "command", Text: "north"}, "FINISHED")
+	if v := handle(t, m, a, protocol.Request{Op: "leave"}); v.Game != nil {
+		t.Fatalf("still in the game: %+v", v.Game)
+	}
+	fails(t, m, a, protocol.Request{Op: "command", Text: "look"}, "NOT_IN_GAME")
+	// Alice is still online, but only Bob's absence keeps the game around.
+	if err := m.Disconnect(b); err != nil {
+		t.Fatal(err)
+	}
+	c.ms.Add(game.RetentionMS)
+	if err := m.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if v := handle(t, m, &testPeer{id: "b2"}, protocol.Request{Op: "resume", Token: bob.Token}); v.Game != nil {
+		t.Fatal("finished game kept after everyone left")
+	}
+	if v := handle(t, m, a, protocol.Request{Op: "create"}); v.Game == nil {
+		t.Fatal("couldn't start another game")
+	}
+}

@@ -55,6 +55,18 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 	verb, arg := Parse(input)
 	target := strings.ToLower(arg)
 	var err error
+	if s.ending != "" {
+		// After the end the party can still look around and talk it over,
+		// but nothing in the world changes.
+		switch verb {
+		case "help":
+			c.direct("help", "This game is over. look [thing or person]; inventory; map; say <text>; shout <text>; leave to go back to the lobby.", nil)
+			return c.out, nil
+		case "look", "map", "inventory", "say", "shout":
+		default:
+			return nil, protocol.Fail("FINISHED", "This game is over. Type leave to go back to the lobby.")
+		}
+	}
 	switch verb {
 	case "help":
 		c.direct("help", c.helpText(), nil)

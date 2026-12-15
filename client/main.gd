@@ -38,6 +38,9 @@ var source: MessageSource
 @onready var input: LineEdit = $InputCapture
 
 var prompt: PromptLine
+var report := RichTextLabel.new()
+## The game is over and its report has arrived; Tab switches views.
+var finished := false
 ## The pretend terminal you log in on and start or join a game from.
 var title := TerminalScreen.new()
 var _options: LaunchOptions
@@ -104,6 +107,12 @@ func _ready() -> void:
 	title.join_game.connect(_on_join_game)
 	title.logged_out.connect(_on_logged_out)
 	viewport.add_child(title)
+	report.hide()
+	viewport.add_child(report)
+	report.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	report.offset_left = 24
+	report.offset_right = -24
+	StreamRouter.report_received.connect(_on_report)
 	if autostart:
 		var o := LaunchOptions.from_os()
 		if o.join != "":
@@ -209,6 +218,7 @@ func _leave_terminal() -> void:
 func use_source(src: MessageSource) -> void:
 	if not is_node_ready():
 		await ready
+	_close_report()
 	if source:
 		source.queue_free()
 	# A new server sends its own icons; drop the old one's.
@@ -283,6 +293,11 @@ func _set_line(t: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if finished and event is InputEventKey and event.keycode == KEY_TAB:
+		if event.pressed and not event.echo:
+			_show_report(not report.visible)
+		get_viewport().set_input_as_handled()
+		return
 	if title.visible and event is InputEventKey:
 		var k := event as InputEventKey
 		if title.handle_key(k):
@@ -433,6 +448,7 @@ func _apply_settings() -> void:
 	var t := _build_theme()
 	theme = t
 	root_box.theme = t
+	report.theme = t
 	for frame in [world_pane, command_pane, map_pane, room_pane]:
 		frame.set_metrics(Cell.font, Cell.font_size, Cell.size)
 		frame.color = DefaultStyle.FRAME
@@ -500,3 +516,48 @@ func _layout() -> void:
 	map_pane.rule_bottom = true
 	room_pane.rule_bottom = true
 	room_pane.rule_bleed = floorf(cell.x / 2.0) + 0.5  # meets the column divider
+
+
+## Shows the final report, or the transcript, where the prompt still takes
+## the few commands a finished game allows (look, say, leave…).
+func _show_report(on: bool) -> void:
+	report.visible = on
+	root_box.visible = not on
+	input.editable = not on
+	if not on:
+		_refocus()
+
+
+func _close_report() -> void:
+	finished = false
+	report.clear()
+	report.hide()
+	root_box.visible = not title.visible
+	input.editable = true
+
+
+## A report without an outcome means the player left the game.
+func _on_report(data: Dictionary) -> void:
+	if not data.has("won"):
+		_close_report()
+		return
+	finished = true
+	_show_report(true)
+	report.clear()
+	var won := bool(data.get("won", false))
+	var seconds := int(float(data.get("elapsed_ms", 0)) / 1000.0)
+	report.push_paragraph(HORIZONTAL_ALIGNMENT_CENTER)
+	report.add_text("\n\n%s   /   FINAL REPORT\n\n" % data.get("world", ""))
+	report.push_color(Color("#9ff0b2") if won else Color("#ff988a"))
+	report.push_font_size(Cell.font_size * 2)
+	report.add_text("VICTORY" if won else "DEFEAT")
+	report.pop()
+	report.pop()
+	report.add_text("\n\n%s\n\n" % data.get("summary", ""))
+	report.add_text("Party size   %d     •     Time   %02d:%02d\n" % [
+		data.get("party_size", 0), floori(seconds / 60.0), seconds % 60])
+	report.add_text("Rooms on your map   %d     •     Items carried   %d\n\n" % [
+		data.get("rooms", 0), data.get("carried", 0)])
+	report.add_text("[Tab]  Switch between report and transcript\n")
+	report.add_text("Type leave there to go back to the lobby")
+	report.pop()

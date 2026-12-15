@@ -197,6 +197,13 @@ const DefaultMaxPlayers = 4
 // StartedFlag is set by the engine when the host starts the game.
 const StartedFlag = "started"
 
+// WonFlag and LostFlag, set by a successful action, end the whole party's
+// game with that outcome.
+const (
+	WonFlag  = "game-won"
+	LostFlag = "game-lost"
+)
+
 type World struct {
 	// ID names the world on the server: its directory's name. Empty for a
 	// world loaded from files alone.
