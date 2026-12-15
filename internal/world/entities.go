@@ -48,21 +48,22 @@ type Rule struct {
 // rules covers every component. Pairs not listed in With are not supported
 // yet, so an author never sets a component the engine would ignore.
 var rules = map[string]Rule{
+	"container":   {With: []string{"speech", "location", "portable", "description", "usable", "clock", "scenery"}},
 	"world":       {With: []string{"intro", "spawn"}},
 	"intro":       {With: []string{"world", "spawn"}, Requires: []string{"world"}},
 	"spawn":       {With: []string{"world", "intro"}, Requires: []string{"world"}},
 	"zone":        {},
 	"floor":       {With: []string{"location"}, Requires: []string{"location"}},
-	"exit":        {},
-	"room":        {With: []string{"location", "description", "clock", "plot"}, Requires: []string{"location"}},
-	"plot":        {With: []string{"room", "location", "description", "clock"}, Requires: []string{"room"}},
-	"location":    {With: []string{"scenery", "floor", "room", "plot", "description", "clock", "portable", "usable", "speech"}},
-	"description": {With: []string{"scenery", "room", "plot", "location", "clock", "portable", "usable", "speech"}},
-	"clock":       {With: []string{"scenery", "room", "plot", "location", "description", "usable"}, Requires: []string{"location"}},
-	"portable":    {With: []string{"location", "description", "usable"}},
-	"scenery":     {With: []string{"location", "description", "usable", "clock"}, Requires: []string{"location", "description"}},
-	"usable":      {With: []string{"scenery", "location", "description", "clock", "portable"}},
-	"speech":      {With: []string{"location", "description"}},
+	"exit":        {With: []string{"usable", "description"}},
+	"room":        {With: []string{"usable", "location", "description", "clock", "plot"}, Requires: []string{"location"}},
+	"plot":        {With: []string{"usable", "room", "location", "description", "clock"}, Requires: []string{"room"}},
+	"location":    {With: []string{"container", "scenery", "floor", "room", "plot", "description", "clock", "portable", "usable", "speech"}},
+	"description": {With: []string{"container", "exit", "scenery", "room", "plot", "location", "clock", "portable", "usable", "speech"}},
+	"clock":       {With: []string{"container", "speech", "portable", "scenery", "room", "plot", "location", "description", "usable"}},
+	"portable":    {With: []string{"container", "speech", "clock", "location", "description", "usable"}},
+	"scenery":     {With: []string{"container", "location", "description", "usable", "clock"}, Requires: []string{"location", "description"}},
+	"usable":      {With: []string{"container", "speech", "plot", "room", "exit", "scenery", "location", "description", "clock", "portable"}},
+	"speech":      {With: []string{"container", "clock", "portable", "usable", "location", "description"}},
 }
 
 var color = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -150,7 +151,11 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 
 	is := func(id string, r role) bool { e, ok := table[id]; return ok && e.role == r }
 	w := &World{Area: Area{Zones: map[string]string{}, Floors: map[string]Floor{}, Rooms: map[string]Room{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}}
-	var worlds, clocks []string
+	w.Actions = map[string]map[string]Action{}
+	w.Containers = map[string]bool{}
+	w.Doors = map[string]Door{}
+	w.Clocks = map[string]Clock{}
+	var worlds []string
 	// A zone with floors is several maps, so each of its rooms must be on
 	// one of them.
 	floored := map[string]bool{}
@@ -169,6 +174,16 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 		case roleWorld:
 			worlds = append(worlds, id)
 			w.Name = text(e.GetName())
+			settings := e.GetWorld()
+			w.Seats = slices.Clone(settings.GetSeats())
+			w.AnyoneCanStart = settings.GetAnyoneCanStart()
+			w.StartText = text(settings.GetStartText())
+			w.JoinText = text(settings.GetJoinText())
+			w.FullDescriptions = settings.GetFullDescriptions()
+			w.AllowLateJoin = settings.GetAllowLateJoin()
+			w.ShoutHops = int(settings.GetShoutHops())
+			w.SayHops = int(settings.GetSayHops())
+			w.KeepPositions = e.GetSpawn().GetKeepPositions()
 			w.Entry = e.GetSpawn().GetEntry()
 			w.StartingRoom = e.GetSpawn().GetStart()
 			for _, line := range e.GetIntro().GetLines() {
@@ -210,7 +225,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			case floored[zone]:
 				return nil, fmt.Errorf("%s: zone %s has floors, so the room's location must name one of them", where, zone)
 			}
-			room := Room{Zone: zone, Floor: floor, Name: text(e.GetName()), Description: text(e.GetDescription().GetText()), Exits: map[string]Exit{}}
+			room := Room{ForgetOnExit: e.GetRoom().GetForgetOnExit(), Zone: zone, Floor: floor, Name: text(e.GetName()), Description: text(e.GetDescription().GetText()), Exits: map[string]Exit{}}
 			if p := e.GetPlot(); p != nil {
 				for _, c := range []string{p.GetIconColor(), p.GetFill()} {
 					if c != "" && !color.MatchString(c) {
@@ -230,67 +245,56 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 				room.Plot = &Plot{X: int(p.GetX()), Y: int(p.GetY()), Icons: slices.Clone(p.GetIcons()), IconColor: p.GetIconColor(), Fill: p.GetFill()}
 			}
 			for _, a := range e.GetDescription().GetAdditions() {
-				room.Additions = append(room.Additions, Addition{When: a.GetWhen(), Text: text(a.GetText())})
+				room.Additions = append(room.Additions, Addition{When: a.GetWhen(), Text: text(a.GetText()), Conditions: conditions(a.GetConditions())})
 			}
 			w.Rooms[id] = room
 		case roleItem, roleNPC:
 			// A thing with no location starts offstage, until something
 			// places it.
-			if in := e.GetLocation().GetIn(); e.GetLocation() != nil && !is(in, roleRoom) {
+			if e.GetContainer() != nil {
+				w.Containers[id] = true
+			}
+			in := e.GetLocation().GetIn()
+			inside := e.GetPortable() != nil && table[in].entity.GetContainer() != nil
+			if e.GetLocation() != nil && !is(in, roleRoom) && !inside {
 				return nil, fmt.Errorf("%s: location must name a room, not %q", where, in)
 			}
 		}
+		if l.role != roleRoom && len(e.GetDescription().GetAdditions()) > 0 {
+			return nil, fmt.Errorf("%s: description additions are supported on rooms only", where)
+		}
+		name, desc := text(e.GetName()), text(e.GetDescription().GetText())
 		switch l.role {
 		case roleItem:
-			if e.GetDescription().GetAdditions() != nil {
-				return nil, fmt.Errorf("%s: description additions are supported on rooms only", where)
-			}
-			item := Item{Name: text(e.GetName()), Room: e.GetLocation().GetIn(), Description: text(e.GetDescription().GetText()), Takeable: e.GetPortable() != nil, Scenery: e.GetScenery() != nil}
-			for _, a := range e.GetUsable().GetActions() {
-				verb := Verbs[a.GetVerb()]
-				if verb == "" {
-					return nil, fmt.Errorf("%s has an action without a verb", where)
-				}
-				if item.Actions == nil {
-					item.Actions = map[string]Action{}
-				}
-				if _, dup := item.Actions[verb]; dup {
-					return nil, fmt.Errorf("%s has two %s actions", where, verb)
-				}
-				action := Action{Result: text(a.GetResult()), Observation: text(a.GetObservation()), Flag: a.GetFlag(), Repeat: text(a.GetRepeat()),
-					Undo: text(a.GetUndo()), UndoObservation: text(a.GetUndoObservation())}
-				if ef := a.GetEffect(); ef != nil {
-					action.Effect = &Effect{Room: ef.GetRoom(), Text: text(ef.GetText())}
-				}
-				item.Actions[verb] = action
-			}
-			w.Items[id] = item
+			w.Items[id] = Item{Name: name, Parent: e.GetLocation().GetIn(), Description: desc, Takeable: e.GetPortable() != nil, Scenery: e.GetScenery() != nil}
 		case roleNPC:
-			if e.GetDescription().GetAdditions() != nil {
-				return nil, fmt.Errorf("%s: description additions are supported on rooms only", where)
+			speech := e.GetSpeech()
+			w.NPCs[id] = NPC{
+				Name: name, Parent: e.GetLocation().GetIn(), Description: desc, Takeable: e.GetPortable() != nil,
+				Dialogue: speech.GetDialogue(), PublicReplies: speech.GetPublicReplies(), Clarification: text(speech.GetClarification()),
 			}
-			w.NPCs[id] = NPC{Name: text(e.GetName()), Room: e.GetLocation().GetIn(), Dialogue: e.GetSpeech().GetDialogue(), Description: text(e.GetDescription().GetText())}
+		case roleExit:
+			w.Doors[id] = Door{Name: name, Description: desc}
 		}
-		if e.GetClock() != nil {
-			if e.GetPortable() != nil || (l.role != roleRoom && e.GetLocation() == nil) {
-				return nil, fmt.Errorf("%s: a clock must stay in one room for now, so it can't be portable or offstage", where)
+		if usable := e.GetUsable(); usable != nil {
+			actions, err := loadActions(usable)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", where, err)
 			}
-			clocks = append(clocks, id)
-			room := id
-			if l.role != roleRoom {
-				room = e.GetLocation().GetIn()
+			w.Actions[id] = actions
+		}
+		if clock := e.GetClock(); clock != nil {
+			w.Clocks[id] = Clock{
+				Near: text(clock.GetNear()), Far: text(clock.GetFar()), IntervalMS: int64(clock.GetIntervalMs()),
+				SoundHops: int(clock.GetSoundHops()), Conditions: conditions(clock.GetConditions()),
 			}
-			w.Clock = Clock{Room: room, Near: text(e.GetClock().GetNear()), Far: text(e.GetClock().GetFar())}
 		}
 	}
 	if len(worlds) != 1 {
 		return nil, fmt.Errorf("a world needs exactly one entity with the world component, found %d", len(worlds))
 	}
-	if len(clocks) != 1 {
-		return nil, fmt.Errorf("a world needs exactly one entity with a clock, found %d", len(clocks))
-	}
 
-	// Exits are entities; the engine reads them per room and direction.
+	// Both directions keep the same ID for actions and mutable state.
 	for _, id := range order {
 		l := table[id]
 		if l.role != roleExit {
@@ -304,6 +308,10 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 		if x.GetFrom() == x.GetTo() {
 			return nil, fmt.Errorf("%s leads back into its own room", where)
 		}
+		edge := Exit{
+			ID: id, Sound: x.GetSound(), Requires: x.GetRequires(), BeforeStart: x.GetBeforeStart(),
+			Conditions: conditions(x.GetConditions()), TraverseIf: conditions(x.GetTraverseIf()),
+		}
 		link := func(room, direction, to string) error {
 			if !identifier.MatchString(direction) {
 				return fmt.Errorf("%s: invalid direction %q", where, direction)
@@ -311,7 +319,8 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			if _, dup := w.Rooms[room].Exits[direction]; dup {
 				return fmt.Errorf("%s: room %s has two %s exits", where, room, direction)
 			}
-			w.Rooms[room].Exits[direction] = Exit{To: to, Sound: x.GetSound(), Requires: x.GetRequires()}
+			edge.To = to
+			w.Rooms[room].Exits[direction] = edge
 			return nil
 		}
 		if err := link(x.GetFrom(), x.GetDirection(), x.GetTo()); err != nil {

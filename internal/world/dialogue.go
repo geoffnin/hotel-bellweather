@@ -204,7 +204,11 @@ func (n NPC) Respond(line string, flags map[string]bool) Turn {
 		for i, q := range turn.Choices {
 			labels[i] = bundle.Labels[q]
 		}
-		turn.Reply = "Which did you want to ask about, " + strings.Join(labels, " or ") + "?"
+		prompt := n.Clarification
+		if prompt == "" {
+			prompt = "Which did you want to ask about, {choices}?"
+		}
+		turn.Reply = strings.ReplaceAll(prompt, "{choices}", strings.Join(labels, " or "))
 	case dialogue.Answer:
 		topic := bundle.Topics[turn.Question]
 		turn.Reply = topic.Reply

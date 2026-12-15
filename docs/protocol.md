@@ -21,7 +21,7 @@ After login, `create` and `join` are the only ways into a game. There is no oper
 
 Successful replies have `type: "result"`, the request `id`, `ok: true`, and a `data` object. Data includes `version`, `playerId`, `name`, and `game` (null before joining). Login also returns `token`. A game view includes the phase, invite code, host ID, current room, visible items, inventory, and seat roster. Other players' room IDs are provided only when they share your room.
 
-Use `game.acceptingPlayers` to decide whether to offer an invitation. It is true at the time of the view if the host has yet to start, at least one seat is free and the server is accepting new players. Reservations survive disconnects. A later `join` still checks availability. Refresh with `sync` after a party change and treat a `draining` notice as closing admissions. A seated player can still use `resume` while the game is live.
+Use `game.acceptingPlayers` to decide whether to offer an invitation. It is true at the time of the view when a seat is free, the server accepts players and the game is waiting or permits late joins. The world sets the number and names of seats. Reservations survive disconnects. A later `join` still checks availability. Refresh with `sync` after a party change and treat a `draining` notice as closing admissions. A seated player can still use `resume` while the game is live.
 
 Protocol v1 retains `phase` values `car` (waiting) and `hotel` (started). Use `room.id` for the actual room, which the world author chooses.
 
@@ -32,6 +32,8 @@ On failure, `ok` is absent and `error` contains `code` and `message`. Render com
 ```
 
 Moving puts the room you enter in the command stream as a `moved` event (`arrived` when the host's start brings the party in), with `data.room` and `data.first`: the whole room on a first visit, and on a return only its name, what changed since you were last there, who is there and the exits. The world stream gets a short `room` note with `data.short`: the room's name and who is there. `look` (also `examine`, `describe`, `x`, `l`) with no target shows the whole room; with a target it describes an item, scenery, an NPC or a player in reach. While the party waits for the host, the world may narrate the ride as `travel` events at uneven intervals, and the arrival after `start` may play out line by line before the party reaches the entry room.
+
+A world may enable guest starts, full descriptions on return, public NPC replies and custom command words. A closed exit can remain visible and return `BLOCKED` on attempted traversal. A `chime` event includes the clock entity ID in `data.clock` alongside `number` and `elapsedMs`. Different clocks can chime at the same time.
 
 Route events by `stream` (`command` or `world`). `kind` identifies the event, `text` is ready to display, and optional `data` carries structured details for some events. Display an unfamiliar event's text using its stream. Ignore unknown fields. Additive optional fields belong in version 1. Changes that alter existing meanings require a new version.
 

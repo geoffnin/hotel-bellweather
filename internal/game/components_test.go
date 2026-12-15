@@ -104,7 +104,7 @@ func TestOffstageItem(t *testing.T) {
 	w := testWorld(t)
 	w.StartingRoom = w.Entry
 	coinDef := w.Items["coin"]
-	coinDef.Room = ""
+	coinDef.Parent = ""
 	w.Items["coin"] = coinDef
 	s := newGame(t, Compile(w), "a")
 	coin := itemID("coin")

@@ -2,29 +2,53 @@ package game
 
 import (
 	"hotel-bellweather/internal/protocol"
+	"hotel-bellweather/internal/world"
 	"strings"
 )
 
-// Resolve exact IDs before display names, preserving authored ID order on ties.
-func (c *command) resolveItem(target string) (entity, bool) {
+func (c *command) inReach(e entity) bool {
+	parent := c.parent(e)
+	return parent == c.actor || parent == c.parent(c.actor)
+}
+
+// Only visible exits are addressable, including by ID. A door's direction
+// is a local alias for the same entity on either side.
+func (c *command) resolve(target string) (entity, bool) {
 	room := c.parent(c.actor)
-	visible := func(e entity) bool {
-		parent := c.parent(e)
-		return parent == room || parent == c.actor
-	}
-	target = bare(target)
-	exact := itemID(target)
-	if _, ok := c.items[exact]; ok && visible(exact) {
-		return exact, true
-	}
-	for _, e := range c.itemOrder {
-		if visible(e) && bare(strings.ToLower(c.items[e].name)) == target {
-			return e, true
+	t := bare(target)
+	var exact, name, short entity
+	match := func(e entity, label string) {
+		label = bare(strings.ToLower(label))
+		switch {
+		case e.id == t && exact == (entity{}):
+			exact = e
+		case label == t && name == (entity{}):
+			name = e
+		case strings.HasSuffix(label, " "+t) && short == (entity{}):
+			short = e
 		}
 	}
-	// A short name works too: "kit" for "first aid kit".
 	for _, e := range c.itemOrder {
-		if visible(e) && strings.HasSuffix(strings.ToLower(c.items[e].name), " "+target) {
+		if c.inReach(e) {
+			match(e, c.items[e].name)
+		}
+	}
+	for _, e := range c.npcOrder {
+		if c.inReach(e) {
+			match(e, c.npcs[e].name)
+		}
+	}
+	match(room, c.rooms[room].Name)
+	exits := c.exits(room)
+	for _, dir := range world.Keys(exits) {
+		e := exitID(exits[dir].ID)
+		match(e, c.doors[e].Name)
+		if name == (entity{}) && t == dir {
+			name = e
+		}
+	}
+	for _, e := range []entity{exact, name, short} {
+		if e != (entity{}) {
 			return e, true
 		}
 	}
@@ -33,34 +57,53 @@ func (c *command) resolveItem(target string) (entity, bool) {
 
 func (c *command) interact(verb, target string) error {
 	if target == "" {
-		return protocol.Fail("MISSING_ARGUMENT", "Name an item.")
+		return protocol.Fail("MISSING_ARGUMENT", "Name a target.")
 	}
-	e, ok := c.resolveItem(target)
+	e, ok := c.resolve(target)
 	if !ok {
-		return protocol.Fail("NO_ITEM", "You cannot see that item here.")
+		return protocol.Fail("NO_ITEM", "You cannot see that here.")
 	}
-	switch verb {
-	case "take", "drop":
+	if verb == "take" || verb == "drop" {
 		return c.transfer(verb, e)
 	}
 	action, ok := c.actions[e][verb]
 	if !ok {
 		return protocol.Fail("NO_ACTION", "You cannot "+verb+" that.")
 	}
-	if action.Undo != "" && c.Flags[action.Flag] {
-		delete(c.Flags, action.Flag)
+	if !c.matches(action.Conditions) || (action.RequiresItem != "" && c.parent(c.authored[action.RequiresItem]) != c.actor) {
+		if action.Blocked != "" {
+			c.direct("interaction", action.Blocked, nil)
+			return nil
+		}
+		return protocol.Fail("BLOCKED", "You cannot do that yet.")
+	}
+	key := property{e, action.State}
+	active := action.Flag != "" && c.Flags[action.Flag] || action.State != "" && c.states[key]
+	if active {
+		if action.Undo == "" {
+			c.direct("interaction", action.Repeat, nil)
+			return nil
+		}
+		if action.Flag != "" {
+			delete(c.Flags, action.Flag)
+		}
+		if action.State != "" {
+			delete(c.states, key)
+		}
 		c.direct("interaction", action.Undo, nil)
 		c.observe(c.parent(c.actor), "interaction", c.players[c.actor].name+" "+action.UndoObservation)
-		return nil
-	}
-	if action.Flag != "" && c.Flags[action.Flag] {
-		c.direct("interaction", action.Repeat, nil)
-		return nil
+		return c.change(action.UndoChanges)
 	}
 	c.direct("interaction", action.Result, nil)
 	c.observe(c.parent(c.actor), "interaction", c.players[c.actor].name+" "+action.Observation)
 	if action.Flag != "" {
 		c.Flags[action.Flag] = true
+	}
+	if action.State != "" {
+		c.states[key] = true
+	}
+	if err := c.change(action.Changes); err != nil {
+		return err
 	}
 	if effect := action.Effect; effect != nil {
 		recipients := c.audience(roomID(effect.Room), entity{})
@@ -87,6 +130,9 @@ func (c *command) transfer(verb string, e entity) error {
 		return err
 	}
 	name := c.items[e].name
+	if n, ok := c.npcs[e]; ok {
+		name = n.name
+	}
 	c.direct("item", "You "+verb+" "+name+".", nil)
 	c.observe(room, "interaction", c.players[c.actor].name+" "+verb+"s "+name+".")
 	return nil
@@ -112,21 +158,29 @@ func (c *command) look(target string) error {
 		c.see(c.actor, room)
 		return nil
 	}
-	if e, ok := c.resolveItem(target); ok {
-		c.direct("examine", c.items[e].description, nil)
-		return nil
-	}
 	t := bare(target)
-	for e := range c.at(room, c.npcOrder) {
-		n := c.npcs[e]
-		if e.id == t || bare(strings.ToLower(n.name)) == t {
+	if e, ok := c.resolve(target); ok {
+		switch e {
+		case room:
+			c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.id})
+			c.see(c.actor, room)
+		case exitID(e.id):
+			text := c.doors[e].Description
+			if text == "" {
+				return protocol.Fail("NO_ITEM", "You cannot see that here.")
+			}
+			c.direct("examine", text, nil)
+		case npcID(e.id):
+			n := c.npcs[e]
 			text := n.description
 			if text == "" {
 				text = capitalize(n.name) + " is here."
 			}
 			c.direct("examine", text, map[string]string{"npc": e.id})
-			return nil
+		default:
+			c.direct("examine", c.items[e].description, nil)
 		}
+		return nil
 	}
 	for e := range c.at(room, c.seatOrder) {
 		if name := strings.ToLower(c.players[e].name); name == strings.ToLower(target) || bare(name) == t {
