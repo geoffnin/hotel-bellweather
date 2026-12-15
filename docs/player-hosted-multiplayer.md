@@ -15,9 +15,10 @@ risks, is in the owner's planning doc.
    its `ready` line and connects as to any server. The server exits when its
    standard input closes, so it never outlives the client, even after a
    crash. `--server=local` is the default when the server is bundled.
-2. **Updates carry the server.** The update manifest gains a signed server
-   binary per OS; the client runs the downloaded copy instead of the bundled
-   one, so everyone plays the same version.
+2. **Updates carry the server** (done). The signed update manifest lists a
+   zip per platform with the server and worlds; the client runs the
+   downloaded copy for its build instead of the bundled one, so everyone
+   plays the same version (see [client-updates.md](client-updates.md)).
 3. **The relay, hosting and joining by code.** A Cloudflare Worker with one
    Durable Object per hosted game, named by its invite code:
     - The host's server registers the game (getting the code and a secret

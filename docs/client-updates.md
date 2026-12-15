@@ -36,6 +36,16 @@ is read if a save stopped half way), so
 a crash mid-save keeps the old state; if the save fails, the update isn't
 installed and no old packs are removed.
 
+The manifest also lists the **game server** the client runs on the
+player's computer (`LocalServer`), one zip per platform with the server and
+`worlds/` inside. The update screen downloads the zip for its platform with
+the packs, checks its SHA-256, and unpacks it under `user://updates/servers/`;
+`installed.textproto` there records which build runs which server, so a
+client that falls back to its previous build also runs that build's server.
+A client with no downloaded server for its build runs the one in its
+download. The dialogue model isn't in the zip: it rarely changes, so it stays
+in the download.
+
 Pack names carry their content hash (`app-c61b429cfb0e.pck`), so a pack that
 didn't change between releases is never downloaded twice. The files are
 described by `proto/bellweather/client/v1/updates.proto`.

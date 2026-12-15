@@ -63,6 +63,30 @@ func Publish(build, engine string, notes, packs []string, outDir string) (*updat
 	return m, nil
 }
 
+var platformPattern = regexp.MustCompile(`^[a-z0-9]+-[a-z0-9_]+$`)
+
+// AddServer copies a platform's game server zip into outDir under its hashed
+// name and lists it in m.
+func AddServer(m *updatepb.Manifest, platform, zip, outDir string) error {
+	if !platformPattern.MatchString(platform) {
+		return fmt.Errorf("platform %q is not os-cpu, such as linux-x86_64", platform)
+	}
+	for _, s := range m.Servers {
+		if s.Platform == platform {
+			return fmt.Errorf("two servers for %s", platform)
+		}
+	}
+	if strings.HasPrefix(filepath.Base(zip), ".") {
+		return fmt.Errorf("server %q starts with a dot, which clients refuse", zip)
+	}
+	sum, size, err := copyHashed(zip, outDir)
+	if err != nil {
+		return err
+	}
+	m.Servers = append(m.Servers, &updatepb.ServerBundle{Platform: platform, File: HashedName(filepath.Base(zip), sum), Sha256: sum, Size: size})
+	return nil
+}
+
 func copyHashed(src, outDir string) (string, int64, error) {
 	data, err := os.ReadFile(src)
 	if err != nil {

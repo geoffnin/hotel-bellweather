@@ -39,11 +39,7 @@ func after_all():
 
 
 func _clear() -> void:
-	for d in [DIR.path_join("packs"), DIR]:
-		if DirAccess.dir_exists_absolute(d):
-			for f in DirAccess.get_files_at(d):
-				DirAccess.remove_absolute(d.path_join(f))
-			DirAccess.remove_absolute(d)
+	ServerBundle._remove_tree(DIR)
 
 
 func _sha(data: PackedByteArray) -> String:
@@ -54,12 +50,18 @@ func _sha(data: PackedByteArray) -> String:
 
 
 ## Serves a release: `packs` maps file name -> contents.
-func _publish(build: String, packs: Dictionary, engine := "", sign := true, frozen := UpdaterScript.FROZEN_VERSION) -> void:
+## `servers` maps platform -> [file name, zip bytes].
+func _publish(build: String, packs: Dictionary, engine := "", sign := true, frozen := UpdaterScript.FROZEN_VERSION, servers := {}) -> void:
 	var text := 'build: "%s"\nengine: "%s"\nfrozen_version: %d\nnotes: "Inventory panel"\n' % [build, engine if engine != "" else UpdaterScript.engine_version(), frozen]
 	for name in packs:
 		var data: PackedByteArray = packs[name].to_utf8_buffer()
 		server.files["/rel/" + name] = data
 		text += 'packs {\n  file: "%s"\n  sha256: "%s"\n  size: %d\n}\n' % [name, _sha(data), data.size()]
+	for platform in servers:
+		var file: String = servers[platform][0]
+		var data: PackedByteArray = servers[platform][1]
+		server.files["/rel/" + file] = data
+		text += 'servers {\n  platform: "%s"\n  file: "%s"\n  sha256: "%s"\n  size: %d\n}\n' % [platform, file, _sha(data), data.size()]
 	var bytes := text.to_utf8_buffer()
 	server.files["/rel/manifest.textproto"] = bytes
 	var h := HashingContext.new()
@@ -161,3 +163,44 @@ func test_unreachable_server():
 func test_manifest_with_unsafe_file_name_is_refused():
 	var r := UpdateClient.parse_manifest('build: "1" engine: "4.7.2" packs { file: "../x.pck" sha256: "%s" }' % "a".repeat(64))
 	assert_true(r.has("error"))
+
+
+## A zip holding `files` (name -> text).
+func _zip(files: Dictionary) -> PackedByteArray:
+	var path := DIR + "-zip.zip"
+	var z := ZIPPacker.new()
+	z.open(path)
+	for name in files:
+		z.start_file(name)
+		z.write_file(files[name].to_utf8_buffer())
+		z.close_file()
+	z.close()
+	var data := FileAccess.get_file_as_bytes(path)
+	DirAccess.remove_absolute(path)
+	return data
+
+
+func test_installs_the_game_server_for_this_platform():
+	var bin := ServerBundle.binary_name()
+	var zip := _zip({bin: "#!/bin/sh\n", "worlds/hotel/world.textproto": "name: \"Hotel\""})
+	_publish("0.4.2", {"app-bbb.pck": "app v2"}, "", true, UpdaterScript.FROZEN_VERSION,
+		{ServerBundle.platform(): ["server-ccc.zip", zip], "plan9-mips": ["server-ddd.zip", PackedByteArray([1])]})
+	assert_eq(await screen.run(), "restarting")
+	assert_eq(server.hits.get("/rel/server-ccc.zip", 0), 1)
+	assert_eq(server.hits.get("/rel/server-ddd.zip", 0), 0, "only this platform's server")
+	var path := ServerBundle.binary_for(DIR, "0.4.2")
+	assert_ne(path, "")
+	assert_true(FileAccess.file_exists(DIR.path_join("servers/server-ccc/worlds/hotel/world.textproto")))
+	assert_false(FileAccess.file_exists(DIR.path_join("servers/server-ccc.zip")), "the zip is removed once unpacked")
+	if OS.get_name() != "Windows":
+		assert_true(FileAccess.get_unix_permissions(path) & 64 != 0, "executable")
+	assert_eq(ServerBundle.binary_for(DIR, "0.4.0"), "", "other builds keep their own server")
+
+
+func test_a_server_zip_with_an_unsafe_path_is_refused():
+	var zip := _zip({ServerBundle.binary_name(): "x", "../evil": "x"})
+	_publish("0.4.2", {"app-bbb.pck": "app v2"}, "", true, UpdaterScript.FROZEN_VERSION,
+		{ServerBundle.platform(): ["server-ccc.zip", zip]})
+	assert_eq(await screen.run(), "failed")
+	assert_eq(ServerBundle.binary_for(DIR, "0.4.2"), "")
+	assert_false(FileAccess.file_exists(DIR.path_join("evil")))

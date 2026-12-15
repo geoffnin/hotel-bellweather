@@ -117,3 +117,28 @@ func TestReadNotes(t *testing.T) {
 		t.Fatalf("notes = %q", notes)
 	}
 }
+
+func TestAddServer(t *testing.T) {
+	src, out := t.TempDir(), t.TempDir()
+	zip := filepath.Join(src, "server.zip")
+	if err := os.WriteFile(zip, []byte("zip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := &updatepb.Manifest{}
+	if err := AddServer(m, "linux-x86_64", zip, out); err != nil {
+		t.Fatal(err)
+	}
+	s := m.Servers[0]
+	if s.Platform != "linux-x86_64" || !strings.HasPrefix(s.File, "server-") || s.Size != 3 || s.Sha256 != fmt.Sprintf("%x", sha256.Sum256([]byte("zip"))) {
+		t.Fatalf("server = %v", s)
+	}
+	if _, err := os.Stat(filepath.Join(out, s.File)); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddServer(m, "linux-x86_64", zip, out); err == nil {
+		t.Fatal("a second server for one platform was accepted")
+	}
+	if err := AddServer(m, "Linux x86", zip, out); err == nil {
+		t.Fatal("a bad platform name was accepted")
+	}
+}
