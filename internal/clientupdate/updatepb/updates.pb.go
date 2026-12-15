@@ -45,6 +45,10 @@ type Manifest struct {
 	// FROZEN_VERSION in client/boot/updater.gd for the executable these packs
 	// fit. A client built with another number needs a new download.
 	FrozenVersion int32 `protobuf:"varint,5,opt,name=frozen_version,json=frozenVersion,proto3" json:"frozen_version,omitempty"`
+	// The game server the client runs on the player's computer, one zip per
+	// platform: the server executable at its root and worlds/ beside it. The
+	// client downloads the one for its platform with the packs.
+	Servers       []*ServerBundle `protobuf:"bytes,6,rep,name=servers,proto3" json:"servers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -114,6 +118,88 @@ func (x *Manifest) GetFrozenVersion() int32 {
 	return 0
 }
 
+func (x *Manifest) GetServers() []*ServerBundle {
+	if x != nil {
+		return x.Servers
+	}
+	return nil
+}
+
+// A zip of the game server for one platform (see client/src/model/local_server.gd).
+type ServerBundle struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OS and CPU as the client names them: "linux-x86_64", "windows-x86_64",
+	// "macos-arm64".
+	Platform string `protobuf:"bytes,1,opt,name=platform,proto3" json:"platform,omitempty"`
+	// The file name, resolved against the manifest's own URL, with the
+	// content hash in it as for packs.
+	File string `protobuf:"bytes,2,opt,name=file,proto3" json:"file,omitempty"`
+	// Lowercase hex SHA-256 of the file.
+	Sha256 string `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	// Size in bytes.
+	Size          int64 `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServerBundle) Reset() {
+	*x = ServerBundle{}
+	mi := &file_bellweather_client_v1_updates_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServerBundle) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServerBundle) ProtoMessage() {}
+
+func (x *ServerBundle) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_client_v1_updates_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServerBundle.ProtoReflect.Descriptor instead.
+func (*ServerBundle) Descriptor() ([]byte, []int) {
+	return file_bellweather_client_v1_updates_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ServerBundle) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+func (x *ServerBundle) GetFile() string {
+	if x != nil {
+		return x.File
+	}
+	return ""
+}
+
+func (x *ServerBundle) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *ServerBundle) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
 type Pack struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The file name, resolved against the manifest's own URL. Names carry the
@@ -129,7 +215,7 @@ type Pack struct {
 
 func (x *Pack) Reset() {
 	*x = Pack{}
-	mi := &file_bellweather_client_v1_updates_proto_msgTypes[1]
+	mi := &file_bellweather_client_v1_updates_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -141,7 +227,7 @@ func (x *Pack) String() string {
 func (*Pack) ProtoMessage() {}
 
 func (x *Pack) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_client_v1_updates_proto_msgTypes[1]
+	mi := &file_bellweather_client_v1_updates_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -154,7 +240,7 @@ func (x *Pack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pack.ProtoReflect.Descriptor instead.
 func (*Pack) Descriptor() ([]byte, []int) {
-	return file_bellweather_client_v1_updates_proto_rawDescGZIP(), []int{1}
+	return file_bellweather_client_v1_updates_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Pack) GetFile() string {
@@ -200,7 +286,7 @@ type InstallState struct {
 
 func (x *InstallState) Reset() {
 	*x = InstallState{}
-	mi := &file_bellweather_client_v1_updates_proto_msgTypes[2]
+	mi := &file_bellweather_client_v1_updates_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -212,7 +298,7 @@ func (x *InstallState) String() string {
 func (*InstallState) ProtoMessage() {}
 
 func (x *InstallState) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_client_v1_updates_proto_msgTypes[2]
+	mi := &file_bellweather_client_v1_updates_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -225,7 +311,7 @@ func (x *InstallState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallState.ProtoReflect.Descriptor instead.
 func (*InstallState) Descriptor() ([]byte, []int) {
-	return file_bellweather_client_v1_updates_proto_rawDescGZIP(), []int{2}
+	return file_bellweather_client_v1_updates_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *InstallState) GetCurrent() *Install {
@@ -276,7 +362,7 @@ type Install struct {
 
 func (x *Install) Reset() {
 	*x = Install{}
-	mi := &file_bellweather_client_v1_updates_proto_msgTypes[3]
+	mi := &file_bellweather_client_v1_updates_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -288,7 +374,7 @@ func (x *Install) String() string {
 func (*Install) ProtoMessage() {}
 
 func (x *Install) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_client_v1_updates_proto_msgTypes[3]
+	mi := &file_bellweather_client_v1_updates_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -301,7 +387,7 @@ func (x *Install) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Install.ProtoReflect.Descriptor instead.
 func (*Install) Descriptor() ([]byte, []int) {
-	return file_bellweather_client_v1_updates_proto_rawDescGZIP(), []int{3}
+	return file_bellweather_client_v1_updates_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Install) GetBuild() string {
@@ -336,13 +422,19 @@ var File_bellweather_client_v1_updates_proto protoreflect.FileDescriptor
 
 const file_bellweather_client_v1_updates_proto_rawDesc = "" +
 	"\n" +
-	"#bellweather/client/v1/updates.proto\x12\x15bellweather.client.v1\"\xa8\x01\n" +
+	"#bellweather/client/v1/updates.proto\x12\x15bellweather.client.v1\"\xe7\x01\n" +
 	"\bManifest\x12\x14\n" +
 	"\x05build\x18\x01 \x01(\tR\x05build\x12\x16\n" +
 	"\x06engine\x18\x02 \x01(\tR\x06engine\x12\x14\n" +
 	"\x05notes\x18\x03 \x03(\tR\x05notes\x121\n" +
 	"\x05packs\x18\x04 \x03(\v2\x1b.bellweather.client.v1.PackR\x05packs\x12%\n" +
-	"\x0efrozen_version\x18\x05 \x01(\x05R\rfrozenVersion\"F\n" +
+	"\x0efrozen_version\x18\x05 \x01(\x05R\rfrozenVersion\x12=\n" +
+	"\aservers\x18\x06 \x03(\v2#.bellweather.client.v1.ServerBundleR\aservers\"j\n" +
+	"\fServerBundle\x12\x1a\n" +
+	"\bplatform\x18\x01 \x01(\tR\bplatform\x12\x12\n" +
+	"\x04file\x18\x02 \x01(\tR\x04file\x12\x16\n" +
+	"\x06sha256\x18\x03 \x01(\tR\x06sha256\x12\x12\n" +
+	"\x04size\x18\x04 \x01(\x03R\x04size\"F\n" +
 	"\x04Pack\x12\x12\n" +
 	"\x04file\x18\x01 \x01(\tR\x04file\x12\x16\n" +
 	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x12\n" +
@@ -371,23 +463,25 @@ func file_bellweather_client_v1_updates_proto_rawDescGZIP() []byte {
 	return file_bellweather_client_v1_updates_proto_rawDescData
 }
 
-var file_bellweather_client_v1_updates_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_bellweather_client_v1_updates_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_bellweather_client_v1_updates_proto_goTypes = []any{
 	(*Manifest)(nil),     // 0: bellweather.client.v1.Manifest
-	(*Pack)(nil),         // 1: bellweather.client.v1.Pack
-	(*InstallState)(nil), // 2: bellweather.client.v1.InstallState
-	(*Install)(nil),      // 3: bellweather.client.v1.Install
+	(*ServerBundle)(nil), // 1: bellweather.client.v1.ServerBundle
+	(*Pack)(nil),         // 2: bellweather.client.v1.Pack
+	(*InstallState)(nil), // 3: bellweather.client.v1.InstallState
+	(*Install)(nil),      // 4: bellweather.client.v1.Install
 }
 var file_bellweather_client_v1_updates_proto_depIdxs = []int32{
-	1, // 0: bellweather.client.v1.Manifest.packs:type_name -> bellweather.client.v1.Pack
-	3, // 1: bellweather.client.v1.InstallState.current:type_name -> bellweather.client.v1.Install
-	3, // 2: bellweather.client.v1.InstallState.previous:type_name -> bellweather.client.v1.Install
-	1, // 3: bellweather.client.v1.Install.packs:type_name -> bellweather.client.v1.Pack
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	2, // 0: bellweather.client.v1.Manifest.packs:type_name -> bellweather.client.v1.Pack
+	1, // 1: bellweather.client.v1.Manifest.servers:type_name -> bellweather.client.v1.ServerBundle
+	4, // 2: bellweather.client.v1.InstallState.current:type_name -> bellweather.client.v1.Install
+	4, // 3: bellweather.client.v1.InstallState.previous:type_name -> bellweather.client.v1.Install
+	2, // 4: bellweather.client.v1.Install.packs:type_name -> bellweather.client.v1.Pack
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_client_v1_updates_proto_init() }
@@ -401,7 +495,7 @@ func file_bellweather_client_v1_updates_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_client_v1_updates_proto_rawDesc), len(file_bellweather_client_v1_updates_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

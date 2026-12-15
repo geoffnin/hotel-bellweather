@@ -3,7 +3,10 @@
 // manifest.textproto naming them, and signs the manifest when
 // CLIENT_UPDATE_SIGNING_KEY holds an RSA private key in PEM.
 //
-//	client-release -build 0.4.2 -engine 4.7.2 -frozen 1 -notes notes.txt -out dist fonts.pck app.pck
+// With -server, it also publishes the game server zip for a platform.
+//
+//	client-release -build 0.4.2 -engine 4.7.2 -frozen 1 -notes notes.txt -out dist \
+//	  -server linux-x86_64=server-linux-x86_64.zip fonts.pck app.pck
 package main
 
 import (
@@ -12,6 +15,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"hotel-bellweather/internal/clientupdate"
 )
@@ -22,6 +26,14 @@ func main() {
 	notesPath := flag.String("notes", "", "File of release notes, one per line")
 	out := flag.String("out", "dist", "Directory to write the packs, manifest and signature to")
 	frozen := flag.Int("frozen", 0, "FROZEN_VERSION of client/boot/updater.gd the packs need (required, 1 or more)")
+	var servers []string
+	flag.Func("server", "PLATFORM=ZIP: the game server zip for a platform, such as linux-x86_64=server.zip (repeatable)", func(v string) error {
+		if !strings.Contains(v, "=") {
+			return fmt.Errorf("want PLATFORM=ZIP, got %q", v)
+		}
+		servers = append(servers, v)
+		return nil
+	})
 	unsigned := flag.Bool("unsigned", false, "Write no signature, even if a key is set (for local tests)")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: client-release -build B -engine E -frozen N [flags] <pack>... (in load order)")
@@ -56,6 +68,12 @@ func main() {
 		log.Fatal(err)
 	}
 	m.FrozenVersion = int32(*frozen)
+	for _, v := range servers {
+		platform, zip, _ := strings.Cut(v, "=")
+		if err := clientupdate.AddServer(m, platform, zip, *out); err != nil {
+			log.Fatal(err)
+		}
+	}
 	data, err := clientupdate.Marshal(m)
 	if err != nil {
 		log.Fatal(err)

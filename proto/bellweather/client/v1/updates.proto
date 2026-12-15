@@ -26,6 +26,24 @@ message Manifest {
   // FROZEN_VERSION in client/boot/updater.gd for the executable these packs
   // fit. A client built with another number needs a new download.
   int32 frozen_version = 5;
+  // The game server the client runs on the player's computer, one zip per
+  // platform: the server executable at its root and worlds/ beside it. The
+  // client downloads the one for its platform with the packs.
+  repeated ServerBundle servers = 6;
+}
+
+// A zip of the game server for one platform (see client/src/model/local_server.gd).
+message ServerBundle {
+  // OS and CPU as the client names them: "linux-x86_64", "windows-x86_64",
+  // "macos-arm64".
+  string platform = 1;
+  // The file name, resolved against the manifest's own URL, with the
+  // content hash in it as for packs.
+  string file = 2;
+  // Lowercase hex SHA-256 of the file.
+  string sha256 = 3;
+  // Size in bytes.
+  int64 size = 4;
 }
 
 message Pack {
