@@ -48,6 +48,8 @@ var title := TerminalScreen.new()
 var _options: LaunchOptions
 ## The fake server picked on the terminal, started only once a world runs.
 var _pending: MessageSource
+## The game server bundled with the client, when it plays on this computer.
+var local_server: LocalServer
 var _blink := Timer.new()
 var _last_text := ""
 var _last_caret := -1
@@ -119,9 +121,16 @@ func _ready() -> void:
 	menu.chosen.connect(_on_menu)
 	if autostart:
 		var o := LaunchOptions.from_os()
+		if o.is_local():
+			# Start it now, so it's ready by the time you've logged in.
+			local_server = LocalServer.new()
+			local_server.name = "LocalServer"
+			add_child(local_server)
+			local_server.start()
 		if o.join != "":
 			if not o.name_given and Settings.player_name != "":
 				o.name = Settings.player_name
+			await _resolve_local(o)
 			use_source(source_from_flags(o))  # --join skips the title
 		else:
 			show_title(o)
@@ -165,10 +174,13 @@ func _on_logged_in(player_name: String) -> void:
 		Settings.save_to_disk()
 	_options.name = player_name
 	_options.join = ""
+	if not await _resolve_local(_options):
+		var why := local_server.error if local_server else "The game server isn't running."
+		title.print_line("%s Playing the offline demo instead." % why, TerminalScreen.ERR)
 	var src := source_from_flags(_options)
 	if src is NetServer:
 		var h := (src as NetServer).host().get_slice(":", 0)
-		title.host = h if h.is_valid_ip_address() else h.get_slice(".", 0)
+		title.host = "local" if _options.server == LaunchOptions.LOCAL else (h if h.is_valid_ip_address() else h.get_slice(".", 0))
 		(src as NetServer).quiet_login = true
 		src.worlds_changed.connect(func(): title.set_worlds(src.worlds))
 		src.game_joined.connect(_leave_terminal)
@@ -178,6 +190,19 @@ func _on_logged_in(player_name: String) -> void:
 		(src as FakeServer).in_car = true
 		_pending = src
 		title.set_worlds(src.worlds)
+
+
+## Fills in the bundled server's URL once it's ready. If it couldn't start,
+## falls back to the fake server and returns false.
+func _resolve_local(o: LaunchOptions) -> bool:
+	if not o.is_local() or o.url != "":
+		return true
+	var url := await local_server.wait_url() if local_server else ""
+	if url == "":
+		o.server = LaunchOptions.FAKE
+		return false
+	o.url = url
+	return true
 
 
 func _on_run_world(world_id: String) -> void:

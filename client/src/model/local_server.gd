@@ -1,0 +1,151 @@
+class_name LocalServer
+extends Node
+## The game server bundled with the desktop client, run on this computer so
+## the real game plays with no internet and no hosting (see
+## docs/player-hosted-multiplayer.md). It listens on 127.0.0.1 only, on a
+## port the system picks, and closes when the client does: it exits when its
+## standard input closes, which happens even if the client crashes.
+##
+## Where the server is: $BELLWEATHER_SERVER if set (for development), else
+## server/bellweather-server next to the client's executable. Its worlds are
+## in worlds/ beside it, and the dialogue model, when bundled, in
+## models/potion-base-8M/.
+
+signal started(url: String)
+signal failed(why: String)
+
+const DIR := "server"
+const MODEL := "models/potion-base-8M"
+## How long the server has to say it's ready.
+const START_TIMEOUT_S := 20.0
+
+## ws://127.0.0.1:PORT/ws once the server is ready, else "".
+var url := ""
+## Why the server didn't start, or "" while starting or once ready.
+var error := ""
+var _pid := -1
+var _stdio: FileAccess
+var _stderr: FileAccess
+var _readers: Array[Thread] = []
+var _log := PackedStringArray()
+var _deadline := 0.0
+
+
+## The bundled server's executable, or "" when there is none (a development
+## run from the editor, or a build without it).
+static func find_binary() -> String:
+	var env := OS.get_environment("BELLWEATHER_SERVER")
+	if env != "":
+		return env if FileAccess.file_exists(env) else ""
+	var exe := "bellweather-server" + (".exe" if OS.get_name() == "Windows" else "")
+	var path := OS.get_executable_path().get_base_dir().path_join(DIR).path_join(exe)
+	return path if FileAccess.file_exists(path) else ""
+
+
+## The arguments the server runs with, given its executable.
+static func arguments(binary: String) -> PackedStringArray:
+	var dir := binary.get_base_dir()
+	var args := PackedStringArray(["-worlds", dir.path_join("worlds"), "-addr", "127.0.0.1:0", "-exit-with-stdin"])
+	var model := dir.path_join(MODEL)
+	args.append_array(["-model", model if FileAccess.file_exists(model.path_join("model.safetensors")) else "none"])
+	return args
+
+
+func start() -> void:
+	if _pid > 0 or url != "":
+		return
+	var binary := find_binary()
+	if binary == "":
+		_fail("The game server isn't bundled with this client.")
+		return
+	var info := OS.execute_with_pipe(binary, arguments(binary))
+	if info.is_empty() or int(info.get("pid", -1)) <= 0:
+		_fail("Couldn't start the game server at %s." % binary)
+		return
+	_pid = int(info.pid)
+	_stdio = info.stdio
+	_stderr = info.stderr
+	_deadline = Time.get_ticks_msec() / 1000.0 + START_TIMEOUT_S
+	# Blocking reads, one thread a pipe: the server's log must be drained or
+	# it stalls once the pipe fills.
+	for pipe in [_stdio, _stderr]:
+		var t := Thread.new()
+		t.start(_read.bind(pipe))
+		_readers.append(t)
+
+
+## The server's URL once it's ready, or "" if it couldn't start.
+func wait_url() -> String:
+	if url == "" and error == "":
+		if _pid <= 0:
+			start()
+		if url == "" and error == "":
+			await _settled()
+	return url
+
+
+func _settled() -> void:
+	var done := [false]
+	var finish := func(_x): done[0] = true
+	started.connect(finish, CONNECT_ONE_SHOT)
+	failed.connect(finish, CONNECT_ONE_SHOT)
+	while not done[0]:
+		await get_tree().process_frame
+
+
+func _read(pipe: FileAccess) -> void:
+	while pipe.is_open() and pipe.get_error() == OK:
+		var line := pipe.get_line()
+		if pipe.get_error() != OK and line == "":
+			break
+		_line.call_deferred(line)
+
+
+func _line(line: String) -> void:
+	if line.strip_edges() == "":
+		return
+	_log.append(line)
+	if _log.size() > 50:
+		_log.remove_at(0)
+	if url == "" and line.begins_with("{"):
+		var m: Variant = JSON.parse_string(line)
+		if m is Dictionary and m.get("type") == "ready" and str(m.get("url", "")) != "":
+			url = str(m.url)
+			started.emit(url)
+
+
+func _process(_delta: float) -> void:
+	if _pid <= 0 or url != "" or error != "":
+		return
+	if not OS.is_process_running(_pid):
+		_fail("The game server stopped: %s" % last_log())
+	elif Time.get_ticks_msec() / 1000.0 > _deadline:
+		_fail("The game server didn't start within %d seconds: %s" % [START_TIMEOUT_S, last_log()])
+
+
+## The server's last few log lines, for error messages.
+func last_log() -> String:
+	return " / ".join(_log.slice(maxi(0, _log.size() - 3)))
+
+
+func _fail(why: String) -> void:
+	error = why
+	push_warning(why)
+	stop()
+	failed.emit(why)
+
+
+## Stops the server; its games end with it.
+func stop() -> void:
+	if _pid > 0 and OS.is_process_running(_pid):
+		OS.kill(_pid)
+	_pid = -1
+	for t in _readers:
+		t.wait_to_finish()
+	_readers.clear()
+	_stdio = null
+	_stderr = null
+
+
+func _exit_tree() -> void:
+	stop()

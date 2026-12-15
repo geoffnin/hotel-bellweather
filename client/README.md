@@ -15,8 +15,25 @@ short note: its name, the first sentence of its description and who's there.
 implements the "MUD terminal client — Godot development plan" (milestones
 0–7).
 
-By default it runs against `FakeServer`, a local stand-in set in the hotel's
-foyer that needs no network. Flags point it at a real server instead.
+A release build carries the real game server under `server/` and runs it on
+your computer (`LocalServer`): the real game, with no internet and nothing
+hosted. It listens on 127.0.0.1 only and closes with the client, even if the
+client crashes. Without a bundled server (running from the editor, say) the
+client uses `FakeServer`, a stand-in set in the hotel's foyer. Flags point it
+at another server instead.
+
+To run the bundled server from the editor, build it and point
+`BELLWEATHER_SERVER` at it, with the worlds beside it:
+
+```sh
+mkdir -p /tmp/bells/server && go build -o /tmp/bells/server/bellweather-server ./cmd/server
+cp -r worlds /tmp/bells/server/
+BELLWEATHER_SERVER=/tmp/bells/server/bellweather-server godot --path client
+```
+
+The dialogue model is used when it's in `server/models/potion-base-8M/`
+(`scripts/fetch-model.sh /tmp/bells/server/models/potion-base-8M`); without
+it NPCs match authored phrasings only.
 
 ## Connect to a server
 
@@ -32,7 +49,7 @@ godot --path client -- --server=localhost:3000 --join=AB12CD34
 
 | Flag | Does |
 | --- | --- |
-| `--server=HOST` | Connects to `wss://HOST/ws`. `localhost` and `127.0.0.1` (with a port) use plain `ws://`; a full `ws://` or `wss://` URL is used as is. `fake` (the default) is the built-in fake server |
+| `--server=HOST` | Connects to `wss://HOST/ws`. `localhost` and `127.0.0.1` (with a port) use plain `ws://`; a full `ws://` or `wss://` URL is used as is. `local` is the bundled server, the default when there is one; `fake` is the built-in fake server, the default otherwise |
 | `--name=NAME` | Fills in your name on the terminal's login line, up to 32 characters (default: the name you used last, else your computer user name) |
 | `--join=CODE` | Skips the terminal and joins the game with that invite code once logged in |
 

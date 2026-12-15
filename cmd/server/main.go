@@ -7,6 +7,7 @@ import (
 	"hotel-bellweather/internal/app"
 	"hotel-bellweather/internal/embed"
 	"hotel-bellweather/internal/world"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -24,6 +25,7 @@ func main() {
 	model := flag.String("model", "", "Embedding model directory for matching NPC dialogue by meaning; default finds one (see internal/embed.Locate), \"none\" matches authored phrasings only")
 	events := flag.String("telemetry-dir", "", "Write the event log (dialogue turns) to this directory; default off")
 	reconnect := flag.String("reconnect-path", "", "Path on the same host where players who drop during a drain should reconnect (sent in the draining event); default is the usual /ws")
+	withStdin := flag.Bool("exit-with-stdin", false, "Close at once when standard input closes, so a server started by the desktop client never outlives it")
 	flag.Parse()
 	more, err := worldDirs(*worlds, *world)
 	if err != nil {
@@ -54,6 +56,17 @@ func main() {
 		log.Fatal(err)
 	}
 	_ = json.NewEncoder(os.Stdout).Encode(map[string]string{"type": "ready", "url": server.URL, "world": server.WorldName})
+	if *withStdin {
+		go func() {
+			// The client holds the other end of the pipe; it closes when the client
+			// exits, even if it crashes. A game hosted on a player's computer ends
+			// with its client, so there is nothing to drain.
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			log.Printf("standard input closed: closing")
+			server.Close()
+			os.Exit(0)
+		}()
+	}
 	<-signals
 	// Games live only in memory, so stopping ends them. Refuse new players and games, and
 	// give the connected ones until the drain time or a second signal to wrap up.

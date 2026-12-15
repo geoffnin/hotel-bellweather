@@ -6,6 +6,8 @@ extends SceneTree
 ##     --script res://tools/screenshot.gd -- OUT_DIR [scenario]
 ## The "live" scenario plays against a real server instead:
 ##   ... -- OUT_DIR live ws://127.0.0.1:3000/ws
+## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
+## plays the "worlds" scenario on it.
 
 var main: Control
 var settings: Node
@@ -38,6 +40,14 @@ func _initialize() -> void:
 	if scenario == "live":
 		main.use_source(NetServer.new(args[2] if args.size() > 2 else "ws://127.0.0.1:3000/ws", "Geoff"))
 		await live()
+		quit()
+		return
+	if scenario == "local":
+		main.local_server = LocalServer.new()
+		main.add_child(main.local_server)
+		main.local_server.start()
+		main.show_title(LaunchOptions.parse(["--server=local", "--name=Geoff"]))
+		await worlds()
 		quit()
 		return
 	if scenario == "worlds":
