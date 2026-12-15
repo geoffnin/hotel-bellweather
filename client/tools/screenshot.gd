@@ -47,7 +47,8 @@ func _initialize() -> void:
 		main.add_child(main.local_server)
 		main.local_server.start()
 		main.show_title(LaunchOptions.parse(["--server=local", "--name=Geoff"]))
-		await worlds()
+		await main.local_server.wait_url()
+		await worlds(true)
 		quit()
 		return
 	if scenario == "worlds":
@@ -194,13 +195,17 @@ func live() -> void:
 
 ## Against a server offering several worlds: Start Game asks which, then
 ## The King's Road's lobby opens onto the castle at the start.
-func worlds() -> void:
+## wait_for_worlds: wait for the server's world list rather than a fixed time.
+func worlds(wait_for_worlds := false) -> void:
 	settings.effects_enabled = true
 	settings.screen_shader = false
 	settings.changed.emit()
 	await wait(0.3)
 	await press(KEY_ENTER)
 	await wait(1.5)
+	var deadline := Time.get_ticks_msec() + 10000
+	while wait_for_worlds and main.title.worlds.is_empty() and Time.get_ticks_msec() < deadline:
+		await wait(0.1)
 	await type_title("ls")
 	await press(KEY_ENTER)
 	await type_title("start kings")

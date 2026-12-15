@@ -13,6 +13,8 @@ extends Node
 
 signal started(url: String)
 signal failed(why: String)
+## After started or failed, for wait_url.
+signal settled
 
 const DIR := "server"
 const MODEL := "models/potion-base-8M"
@@ -80,17 +82,8 @@ func wait_url() -> String:
 		if _pid <= 0:
 			start()
 		if url == "" and error == "":
-			await _settled()
+			await settled
 	return url
-
-
-func _settled() -> void:
-	var done := [false]
-	var finish := func(_x): done[0] = true
-	started.connect(finish, CONNECT_ONE_SHOT)
-	failed.connect(finish, CONNECT_ONE_SHOT)
-	while not done[0]:
-		await get_tree().process_frame
 
 
 func _read(pipe: FileAccess) -> void:
@@ -107,11 +100,13 @@ func _line(line: String) -> void:
 	_log.append(line)
 	if _log.size() > 50:
 		_log.remove_at(0)
-	if url == "" and line.begins_with("{"):
+	# A ready line read before a failure or stop is handled late: ignore it.
+	if url == "" and error == "" and _pid > 0 and line.begins_with("{"):
 		var m: Variant = JSON.parse_string(line)
 		if m is Dictionary and m.get("type") == "ready" and str(m.get("url", "")) != "":
 			url = str(m.url)
 			started.emit(url)
+			settled.emit()
 
 
 func _process(_delta: float) -> void:
@@ -133,6 +128,7 @@ func _fail(why: String) -> void:
 	push_warning(why)
 	stop()
 	failed.emit(why)
+	settled.emit()
 
 
 ## Stops the server; its games end with it.

@@ -50,6 +50,9 @@ var _options: LaunchOptions
 var _pending: MessageSource
 ## The game server bundled with the client, when it plays on this computer.
 var local_server: LocalServer
+## Counts logins and logouts, so a login still waiting for the bundled
+## server is dropped if you log out meanwhile.
+var _login_count := 0
 var _blink := Timer.new()
 var _last_text := ""
 var _last_caret := -1
@@ -174,7 +177,12 @@ func _on_logged_in(player_name: String) -> void:
 		Settings.save_to_disk()
 	_options.name = player_name
 	_options.join = ""
-	if not await _resolve_local(_options):
+	_login_count += 1
+	var login := _login_count
+	var resolved := await _resolve_local(_options)
+	if login != _login_count:
+		return  # Logged out (or in again) while the server was starting.
+	if not resolved:
 		var why := local_server.error if local_server else "The game server isn't running."
 		title.print_line("%s Playing the offline demo instead." % why, TerminalScreen.ERR)
 	var src := source_from_flags(_options)
@@ -216,7 +224,10 @@ func _on_run_world(world_id: String) -> void:
 
 
 func _on_join_game(code: String) -> void:
-	if _pending:
+	if not _pending and not source:
+		title.print_line("join: still starting the game server; try again in a moment.", TerminalScreen.ERR)
+		title.busy = false
+	elif _pending:
 		title.print_line("join: the offline demo has no other games. Start the client with --server=HOST to join one.", TerminalScreen.ERR)
 		title.busy = false
 	elif source:
@@ -225,6 +236,7 @@ func _on_join_game(code: String) -> void:
 
 ## logout on the terminal: drop the connection so the next login is fresh.
 func _on_logged_out() -> void:
+	_login_count += 1
 	if _pending:
 		_pending.free()
 		_pending = null
