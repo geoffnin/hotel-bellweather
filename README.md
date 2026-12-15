@@ -20,7 +20,7 @@ make client NAME=Passenger
 4. Have one player move `north` into the hallway. The player in the foyer can `shout Can you hear me?` and `use bell`. The player in the hallway can now go `east` through the revealed door.
 5. Stay connected for five minutes after arrival to hear the first chime. For a quick automated check, run the end-to-end suite.
 
-The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with the private token printed at login: `docker compose run --rm client -token TOKEN`. To connect to another endpoint without starting the local server, run `docker compose run --rm --no-deps client -url wss://YOUR_DOMAIN/ws`, and add `-token TOKEN` to reclaim a seat there. Outside Docker, the server defaults to `127.0.0.1:3000` and accepts `-addr`, `-world` (the default world), `-worlds` (a directory of worlds, one per subdirectory, that players pick from when they start a game; the headless client takes `/create WORLD`), `-drain`, `-check` (validate the world, print JSON and exit), and `-reconnect-path` (where players who drop during a drain should reconnect, for a proxy that routes a separate path to each server). Reconnect tokens last until the server restarts, except that a token without a seat in a game expires after a day, counted from login or from when its game expired.
+The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with the private token printed at login: `docker compose run --rm client -token TOKEN`. To connect to another endpoint without starting the local server, run `docker compose run --rm --no-deps client -url wss://YOUR_DOMAIN/ws`, and add `-token TOKEN` to reclaim a seat there. Outside Docker, the server defaults to `127.0.0.1:3000` and accepts `-addr`, `-world` (the default world), `-worlds` (a directory of worlds, one per subdirectory, that players pick from when they start a game; the headless client takes `/create WORLD`), `-drain`, and `-check` (validate the world, print JSON and exit). Reconnect tokens last until the server restarts, except that a token without a seat in a game expires after a day, counted from login or from when its game expired.
 
 ## Architecture
 
@@ -64,4 +64,4 @@ LLM-driven playtests run with `make playtest`; see [LLM playtests](docs/playtest
 
 To edit a world in the browser, run `make editor WORLD=path/to/world` and open <http://localhost:4000>; see [World editor](docs/world-editor.md).
 
-See the [wire protocol](docs/protocol.md), [world authoring guide](docs/authoring-worlds.md), [decision log](docs/decisions.md), and [hosting guide](deploy/README.md).
+See the [wire protocol](docs/protocol.md), [world authoring guide](docs/authoring-worlds.md), and [decision log](docs/decisions.md).

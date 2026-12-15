@@ -43,9 +43,6 @@ type Message struct {
 	Game   string `json:"game,omitempty"`
 	// Deadline is when a draining server stops, in Unix milliseconds (draining events only).
 	Deadline int64 `json:"deadline,omitempty"`
-	// Reconnect is the path on the same host to use for a new connection after a drop
-	// while draining (draining events only; absent means the usual /ws).
-	Reconnect string `json:"reconnect,omitempty"`
 	// Pane, when set, is the whole message instead of the fields above: a
 	// MapPane or RoomPane, which carry their own type.
 	Pane any `json:"-"`

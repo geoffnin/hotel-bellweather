@@ -173,3 +173,4 @@ Confirmed by the owner before implementation:
 - **Approved:** Friends reach a hosted game through a small Cloudflare Worker with one Durable Object per game, on the Workers Free plan. Chosen over Tailscale (each friend would install and sign up for a VPN), `cloudflared` Quick Tunnels (meant for testing), and a gateway on a VM (keeps the bill).
 - **Approved:** Over-the-air updates also deliver the server binary, so friends stay on matching versions; GitHub Releases stays the update host.
 - **Selected:** `relay/wrangler.jsonc` is an exception to the textproto rule for on-disk config: Cloudflare's `wrangler` reads only its own format.
+- **Approved:** The VM hosting is removed: the `deploy/` scripts, the Deploy workflow and its GitHub environments, and the drain `reconnect` path that only the blue/green proxy used. The server's drain on shutdown stays. Supersedes the 2026-12-13 and 2026-12-14 hosting entries.

@@ -175,7 +175,6 @@ func TestIdentitiesWithoutSeatsExpireAfterADay(t *testing.T) {
 }
 func TestDrainRefusesNewPlayersAndGames(t *testing.T) {
 	m, _ := setup(t)
-	m.ReconnectPath = "/slot/a/ws"
 	host, guest, idle := &testPeer{id: "host"}, &testPeer{id: "guest"}, &testPeer{id: "idle"}
 	handle(t, m, host, protocol.Request{Op: "login", Name: "Host"})
 	code := handle(t, m, host, protocol.Request{Op: "create"}).Game.Code
@@ -212,7 +211,7 @@ func TestDrainRefusesNewPlayersAndGames(t *testing.T) {
 				notices++
 				// The notice gives the real deadline, not an assumed default, and says
 				// the game won't survive.
-				if msg.Deadline != deadline.UnixMilli() || msg.Reconnect != "/slot/a/ws" || !strings.Contains(msg.Text, "up to 2 minutes") || !strings.Contains(msg.Text, "progress is lost") {
+				if msg.Deadline != deadline.UnixMilli() || !strings.Contains(msg.Text, "up to 2 minutes") || !strings.Contains(msg.Text, "progress is lost") {
 					t.Fatalf("draining notice: %+v", msg)
 				}
 			}

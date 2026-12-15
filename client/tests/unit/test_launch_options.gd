@@ -8,15 +8,15 @@ func test_defaults_to_the_fake_server():
 
 
 func test_a_host_becomes_a_secure_websocket_url():
-	var o := LaunchOptions.parse(PackedStringArray(["--server=play.hotelbellweather.com", "--name=Geoff"]))
-	assert_eq(o.url, "wss://play.hotelbellweather.com/ws")
+	var o := LaunchOptions.parse(PackedStringArray(["--server=example.com", "--name=Geoff"]))
+	assert_eq(o.url, "wss://example.com/ws")
 	assert_eq(o.name, "Geoff")
 	assert_false(o.is_fake())
 
 
 func test_separate_values_and_join_code():
-	var o := LaunchOptions.parse(PackedStringArray(["--server", "dev.hotelbellweather.com", "--join", "ab12cd34"]))
-	assert_eq(o.url, "wss://dev.hotelbellweather.com/ws")
+	var o := LaunchOptions.parse(PackedStringArray(["--server", "example.com", "--join", "ab12cd34"]))
+	assert_eq(o.url, "wss://example.com/ws")
 	assert_eq(o.join, "AB12CD34")
 
 
