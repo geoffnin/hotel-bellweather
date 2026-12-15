@@ -223,3 +223,35 @@ func TestDrainRefusesNewPlayersAndGames(t *testing.T) {
 		t.Fatalf("%d draining notices, want one per seated player and one on resume", notices)
 	}
 }
+
+func (p *testPeer) panes() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var kinds []string
+	for _, m := range p.messages {
+		if m.Pane != nil {
+			kinds = append(kinds, m.Type)
+		}
+	}
+	return kinds
+}
+
+func TestNewConnectionsGetTheirPanes(t *testing.T) {
+	m, _ := setup(t)
+	a := &testPeer{id: "a"}
+	login := handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
+	handle(t, m, a, protocol.Request{Op: "create"})
+	// The observatory has no plots, so there's a room pane and no map.
+	if got := a.panes(); len(got) != 1 || got[0] != "room" {
+		t.Fatalf("on create: %v", got)
+	}
+	handle(t, m, a, protocol.Request{Op: "sync"})
+	if got := a.panes(); len(got) != 1 {
+		t.Fatalf("an unchanged room was sent again: %v", got)
+	}
+	b := &testPeer{id: "b"}
+	handle(t, m, b, protocol.Request{Op: "resume", Token: login.Token})
+	if got := b.panes(); len(got) != 1 || got[0] != "room" {
+		t.Fatalf("on resume: %v", got)
+	}
+}

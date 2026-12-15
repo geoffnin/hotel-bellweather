@@ -21,6 +21,8 @@ type State struct {
 	seatOrder []entity
 	locations map[entity]location
 	visited   map[entity][]entity
+	// sent is the JSON of the last map and room pane each player was sent.
+	sent map[entity]map[string]string
 
 	Code       string
 	host       entity
@@ -42,7 +44,7 @@ func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
 	s := &State{
 		Definitions: d, Code: code, host: playerID(id), LastTime: now,
 		players: map[entity]player{}, locations: maps.Clone(d.spawn),
-		visited: map[entity][]entity{}, Flags: map[string]bool{},
+		visited: map[entity][]entity{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{},
 	}
 	if err := s.Add(id, name); err != nil {
 		return nil, err
@@ -58,6 +60,10 @@ func (s *State) Clone() *State {
 	n.visited = maps.Clone(s.visited)
 	for e, rooms := range n.visited {
 		n.visited[e] = slices.Clone(rooms)
+	}
+	n.sent = maps.Clone(s.sent)
+	for e, panes := range n.sent {
+		n.sent[e] = maps.Clone(panes)
 	}
 	n.Flags = maps.Clone(s.Flags)
 	if s.EmptySince != nil {

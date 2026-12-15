@@ -4,10 +4,11 @@ extends MessageSource
 ## lines into requests, and turns the server's results and events into the
 ## messages the router and panes already understand.
 ##
-## The server doesn't send map, room or vocab messages yet, so this builds
-## them from the game view each result carries: the room pane from the room,
-## players and items, and a map of where you've walked (WalkedMap). If the
-## server starts sending its own map or room messages, those win.
+## The server sends map and room messages (a map only for worlds whose rooms
+## are plotted); once one arrives it wins. Until then, and for older servers,
+## this builds them from the game view each result carries: the room pane
+## from the room, players and items, and a map of where you've walked
+## (WalkedMap). Vocab is always built here.
 
 const VERSION := 1
 const MAX_RETRY_S := 10.0

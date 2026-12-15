@@ -237,6 +237,15 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 	if old != nil {
 		old.Close()
 	}
+	if session != nil {
+		// The new connection starts with empty panes: send them again.
+		if _, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
+			s.Forget(identity.ID)
+			return nil, nil, nil
+		}); err != nil {
+			return protocol.SessionView{}, err
+		}
+	}
 	if draining {
 		// A player reclaiming their seat mid-drain hears the deadline again.
 		peer.Send(m.drainNotice())
@@ -277,6 +286,7 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		if err != nil {
 			return protocol.SessionView{}, err
 		}
+		arrival := append(s.Arrival(c.identity.ID, false), s.Refresh()...)
 		session := game.NewSession(s, m.clock, m.publish)
 		c.identity.GameCode = code
 		m.mu.Lock()
@@ -284,7 +294,7 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		m.setGame(c.identity.ID, code)
 		m.mu.Unlock()
 		view = s.View(c.identity.ID)
-		m.publish(s.Arrival(c.identity.ID, false))
+		m.publish(arrival)
 	} else {
 		m.mu.RLock()
 		session := m.games[r.Code]

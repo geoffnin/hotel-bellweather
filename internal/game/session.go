@@ -54,7 +54,7 @@ func NewSession(initial *State, clock Clock, publish func([]Delivery)) *Session 
 				value, events, err := j.op(candidate, now)
 				if err == nil {
 					state = candidate
-					publish(append(out, events...))
+					publish(append(append(out, events...), state.Refresh()...))
 				}
 				j.reply <- result{value, err}
 			}

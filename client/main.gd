@@ -352,7 +352,7 @@ func _update_map_title() -> void:
 	var m := map_view.data
 	var parts := []
 	if m.has("floor"):
-		parts.append(str(m.floor))
+		parts.append(str(m.floor).to_upper())
 	var here: Variant = m.get("here")
 	if here != null and m.get("nodes", {}).has(here):
 		parts.append(str(m.nodes[here].get("name", "")))

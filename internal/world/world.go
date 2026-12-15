@@ -94,6 +94,8 @@ type NPC struct {
 	dialogue *npcDialogue
 }
 type Area struct {
+	// Zones maps each zone's id to its name.
+	Zones  map[string]string
 	Floors map[string]Floor
 	Rooms  map[string]Room
 	Items  map[string]Item

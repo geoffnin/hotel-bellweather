@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"fmt"
 	"hotel-bellweather/internal/world"
 	"iter"
@@ -47,7 +48,14 @@ type Definitions struct {
 	actions   map[entity]map[string]world.Action
 	npcs      map[entity]npc
 	itemOrder []entity
+	npcOrder  []entity
 	spawn     map[entity]location
+	// Map data: zone names, floors, each zone's floors in order, and whether
+	// any room is plotted (if none is, the server sends no map at all).
+	zones      map[string]string
+	floors     map[string]world.Floor
+	zoneFloors map[string][]string
+	plotted    bool
 }
 
 // Compile translates validated authoring data once, before admission starts.
@@ -56,9 +64,18 @@ func Compile(w *world.World) *Definitions {
 		manifest: w.Manifest, rooms: map[entity]world.Room{}, items: map[entity]item{},
 		portable: map[entity]bool{}, actions: map[entity]map[string]world.Action{},
 		npcs: map[entity]npc{}, spawn: map[entity]location{},
+		zones: w.Zones, floors: w.Floors, zoneFloors: map[string][]string{},
 	}
 	for id, r := range w.Rooms {
 		d.rooms[roomID(id)] = r
+		d.plotted = d.plotted || r.Plot != nil
+	}
+	for _, id := range world.Keys(w.Floors) {
+		f := w.Floors[id]
+		d.zoneFloors[f.Zone] = append(d.zoneFloors[f.Zone], id)
+	}
+	for _, floors := range d.zoneFloors {
+		slices.SortStableFunc(floors, func(a, b string) int { return cmp.Compare(w.Floors[a].Order, w.Floors[b].Order) })
 	}
 	for _, id := range world.Keys(w.Items) {
 		e, def := itemID(id), w.Items[id]
@@ -74,8 +91,10 @@ func Compile(w *world.World) *Definitions {
 			d.spawn[e] = location{roomID(def.Room)}
 		}
 	}
-	for id, def := range w.NPCs {
+	for _, id := range world.Keys(w.NPCs) {
+		def := w.NPCs[id]
 		e := npcID(id)
+		d.npcOrder = append(d.npcOrder, e)
 		d.npcs[e] = npc{def.Name, def}
 		if def.Room != "" {
 			d.spawn[e] = location{roomID(def.Room)}

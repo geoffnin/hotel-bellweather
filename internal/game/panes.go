@@ -1,0 +1,186 @@
+package game
+
+import (
+	"cmp"
+	"encoding/json"
+	"hotel-bellweather/internal/protocol"
+	"hotel-bellweather/internal/world"
+	"slices"
+)
+
+// mapOf is the map a room is drawn on: its floor, or its zone when the zone
+// has no floors.
+func (s *State) mapOf(room entity) string {
+	r := s.rooms[room]
+	return cmp.Or(r.Floor, r.Zone)
+}
+
+// MapPane is what the player knows of the map they are on. The map is only a
+// drawing: exits go wherever the author says, and an exit between rooms that
+// aren't side by side is drawn as a dotted line. Only visible exits count, so
+// a hidden exit, and a room only it leads to, never reach the client.
+func (s *State) MapPane(id string) *protocol.MapPane {
+	self := playerID(id)
+	here := s.parent(self)
+	if !s.plotted || s.rooms[here].Name == "" {
+		return nil
+	}
+	current := s.mapOf(here)
+	visited := s.visited[self]
+	pane := &protocol.MapPane{Type: "map", Map: current, Here: here.id, Nodes: map[string]protocol.MapNode{}, Edges: [][]string{}}
+	r := s.rooms[here]
+	pane.Floor = s.zones[r.Zone]
+	if f, ok := s.floors[r.Floor]; ok {
+		pane.Floor = f.Name
+	}
+	pane.Zone = &protocol.MapZone{ID: r.Zone, Name: s.zones[r.Zone]}
+	for _, f := range s.zoneFloors[r.Zone] {
+		state := "known"
+		if f == r.Floor {
+			state = "here"
+		} else if slices.ContainsFunc(visited, func(v entity) bool { return s.rooms[v].Floor == f }) {
+			state = "visited"
+		}
+		pane.Zone.Floors = append(pane.Zone.Floors, protocol.MapFloor{ID: f, Map: f, Name: s.floors[f].Label, State: state})
+	}
+	onMap := func(room entity) bool { return s.rooms[room].Plot != nil && s.mapOf(room) == current }
+	node := func(room entity) protocol.MapNode {
+		p := s.rooms[room].Plot
+		n, ok := pane.Nodes[room.id]
+		if !ok {
+			n = protocol.MapNode{At: [2]int{p.X, p.Y}, State: "remembered"}
+		}
+		if slices.Contains(visited, room) {
+			n.State, n.Name, n.Fill, n.Icon, n.IconColor = "visited", s.rooms[room].Name, p.Fill, p.Icons, p.IconColor
+		}
+		return n
+	}
+	edges := map[[2]string]string{}
+	for _, v := range visited {
+		if !onMap(v) {
+			continue
+		}
+		pane.Nodes[v.id] = node(v)
+		exits := s.exits(v)
+		for _, dir := range world.Keys(exits) {
+			to := roomID(exits[dir].To)
+			if !onMap(to) {
+				n := pane.Nodes[v.id]
+				n.Links = append(n.Links, protocol.MapLink{Kind: linkKind(dir)})
+				pane.Nodes[v.id] = n
+				continue
+			}
+			pane.Nodes[to.id] = node(to)
+			a, b := min(v.id, to.id), max(v.id, to.id)
+			kind := ""
+			if !adjacent(s.rooms[v].Plot, s.rooms[to].Plot) {
+				kind = "named"
+			} else if !slices.Contains(visited, to) {
+				kind = "fade"
+			}
+			if old, seen := edges[[2]string{a, b}]; !seen || old == "fade" {
+				edges[[2]string{a, b}] = kind
+			}
+		}
+	}
+	keys := make([][2]string, 0, len(edges))
+	for k := range edges {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(x, y [2]string) int { return cmp.Or(cmp.Compare(x[0], y[0]), cmp.Compare(x[1], y[1])) })
+	for _, k := range keys {
+		e := []string{k[0], k[1]}
+		if edges[k] != "" {
+			e = append(e, edges[k])
+		}
+		pane.Edges = append(pane.Edges, e)
+	}
+	return pane
+}
+
+func linkKind(dir string) string {
+	if dir == "up" || dir == "down" {
+		return dir
+	}
+	return "named"
+}
+
+func adjacent(a, b *world.Plot) bool {
+	dx, dy := a.X-b.X, a.Y-b.Y
+	return dx*dx+dy*dy == 1
+}
+
+// RoomPane lists the player's room: its visible exits, who and what is there,
+// and where the rest of the party is when they share the room.
+func (s *State) RoomPane(id string) *protocol.RoomPane {
+	self := playerID(id)
+	here := s.parent(self)
+	r, ok := s.rooms[here]
+	if !ok {
+		return nil
+	}
+	pane := &protocol.RoomPane{Type: "room", Name: r.Name, Exits: []protocol.RoomExit{}, People: []protocol.RoomThing{}, Things: []protocol.RoomThing{}, Party: []protocol.RoomMate{}}
+	exits := s.exits(here)
+	for _, dir := range world.Keys(exits) {
+		e := protocol.RoomExit{Dir: dir}
+		if to := roomID(exits[dir].To); slices.Contains(s.visited[self], to) {
+			e.To = s.rooms[to].Name
+		}
+		pane.Exits = append(pane.Exits, e)
+	}
+	for e := range s.at(here, s.seatOrder) {
+		if e != self {
+			pane.People = append(pane.People, protocol.RoomThing{Name: s.players[e].name})
+		}
+	}
+	for e := range s.at(here, s.npcOrder) {
+		pane.People = append(pane.People, protocol.RoomThing{Name: s.npcs[e].name})
+	}
+	for e := range s.at(here, s.itemOrder) {
+		pane.Things = append(pane.Things, protocol.RoomThing{Name: s.items[e].name, Usable: len(s.actions[e]) > 0})
+	}
+	for _, e := range s.seatOrder {
+		p := s.players[e]
+		mate := protocol.RoomMate{Name: p.name, Online: p.connected, Self: e == self}
+		if s.parent(e) == here {
+			mate.Where = r.Name
+		}
+		pane.Party = append(pane.Party, mate)
+	}
+	return pane
+}
+
+// Refresh returns the map and room panes that changed since each player was
+// last sent them. The session calls it after every change it publishes.
+func (s *State) Refresh() []Delivery {
+	var out []Delivery
+	for _, e := range s.seatOrder {
+		panes := map[string]any{}
+		if p := s.MapPane(e.id); p != nil {
+			panes["map"] = p
+		}
+		if p := s.RoomPane(e.id); p != nil {
+			panes["room"] = p
+		}
+		for _, kind := range []string{"map", "room"} {
+			pane, ok := panes[kind]
+			if !ok {
+				continue
+			}
+			raw, err := json.Marshal(pane)
+			if err != nil || string(raw) == s.sent[e][kind] {
+				continue
+			}
+			if s.sent[e] == nil {
+				s.sent[e] = map[string]string{}
+			}
+			s.sent[e][kind] = string(raw)
+			out = append(out, Delivery{[]string{e.id}, protocol.Message{Type: kind, Game: s.Code, Pane: pane}})
+		}
+	}
+	return out
+}
+
+// Forget makes the next Refresh send the player both panes again, as for a
+// new connection.
+func (s *State) Forget(id string) { delete(s.sent, playerID(id)) }
