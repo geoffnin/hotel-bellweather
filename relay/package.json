@@ -1,0 +1,21 @@
+{
+  "name": "bellweather-relay",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Connects friends to a game hosted on a player's computer: a Cloudflare Worker with one Durable Object per hosted game. See docs/player-hosted-multiplayer.md.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/workers-types": "5.20261214.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.173.1"
+  }
+}
