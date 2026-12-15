@@ -143,3 +143,36 @@ func TestSceneryCanBeLookedAtButIsNotListed(t *testing.T) {
 		t.Fatalf("scenery is in the room's list of things: %q", text)
 	}
 }
+
+func TestCapitalizeKeepsWholeRunes(t *testing.T) {
+	for in, want := range map[string]string{"": "", "the clerk": "The clerk", "éloïse": "Éloïse"} {
+		if got := capitalize(in); got != want {
+			t.Errorf("%q: got %q", in, got)
+		}
+	}
+}
+
+func TestLookAtAPlayerWithAnArticle(t *testing.T) {
+	s := party(t)
+	p := s.players[playerID("b")]
+	p.name = "The Doctor"
+	s.players[playerID("b")] = p
+	for _, input := range []string{"look the doctor", "look doctor"} {
+		if text, _ := find(apply(t, s, "a", input, 0), "a", "command", "examine"); text != "The Doctor is here with you." {
+			t.Errorf("%s: %q", input, text)
+		}
+	}
+}
+
+func TestAReturnAfterSomethingStoppedShowsTheRoomAgain(t *testing.T) {
+	s := party(t)
+	apply(t, s, "a", "start", 0)
+	s.Flags["annex-open"] = true
+	apply(t, s, "a", "north", 0)
+	apply(t, s, "a", "south", 0)
+	delete(s.Flags, "annex-open")
+	brief, _ := find(apply(t, s, "a", "north", 0), "a", "command", "moved")
+	if !strings.Contains(brief, "TEST GALLERY") || strings.Contains(brief, "TEST REVEALED") {
+		t.Fatalf("got %q", brief)
+	}
+}

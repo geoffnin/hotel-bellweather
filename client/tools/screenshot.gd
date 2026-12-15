@@ -154,8 +154,9 @@ func live() -> void:
 	await wait(3.0)
 	await shot("live-car")
 	await type_line("start")
-	# The arrival plays out line by line before the foyer.
-	await wait(6.0)
+	# The arrival plays out line by line before the foyer (about 12 s in
+	# the shipped hotel world).
+	await wait(13.0)
 	await type_line("look clerk")
 	await wait(0.4)
 	await type_line("ask clerk where is the lounge")

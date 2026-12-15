@@ -129,7 +129,7 @@ func (c *command) look(target string) error {
 		}
 	}
 	for e := range c.at(room, c.seatOrder) {
-		if strings.ToLower(c.players[e].name) == t {
+		if name := strings.ToLower(c.players[e].name); name == strings.ToLower(target) || bare(name) == t {
 			text := c.players[e].name + " is here with you."
 			if e == c.actor {
 				text = "You look yourself over. Still in one piece."

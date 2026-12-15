@@ -4,6 +4,8 @@ import (
 	"hotel-bellweather/internal/world"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // roomMemory is what a player saw of a room when they were last in it.
@@ -86,9 +88,17 @@ func (s *State) lookText(viewer, room entity) string {
 // you were last there, who is there, and the exits.
 func (s *State) briefText(viewer, room entity, was roomMemory) string {
 	lines := []string{s.rooms[room].Name}
-	for _, a := range s.additions(room) {
-		if !slices.Contains(was.additions, a) {
-			lines = append(lines, a)
+	current := s.additions(room)
+	if slices.ContainsFunc(was.additions, func(a string) bool { return !slices.Contains(current, a) }) {
+		// Something you saw here has stopped being true: describe the room
+		// as it is now, since there is no line that takes an addition back.
+		lines = append(lines, s.rooms[room].Description)
+		lines = append(lines, current...)
+	} else {
+		for _, a := range current {
+			if !slices.Contains(was.additions, a) {
+				lines = append(lines, a)
+			}
 		}
 	}
 	now := s.remember(room)
@@ -151,8 +161,9 @@ func (s *State) see(e, room entity) {
 }
 
 func capitalize(name string) string {
-	if name == "" {
+	r, size := utf8.DecodeRuneInString(name)
+	if size == 0 {
 		return name
 	}
-	return strings.ToUpper(name[:1]) + name[1:]
+	return string(unicode.ToUpper(r)) + name[size:]
 }
