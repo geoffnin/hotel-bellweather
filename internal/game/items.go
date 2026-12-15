@@ -47,8 +47,10 @@ func (c *command) interact(verb, target string) error {
 	if !ok {
 		return protocol.Fail("NO_ACTION", "You cannot "+verb+" that.")
 	}
-	if action.Needs != "" && !c.Flags[action.Needs] {
-		c.direct("interaction", action.Unready, nil)
+	if action.Undo != "" && c.Flags[action.Flag] {
+		delete(c.Flags, action.Flag)
+		c.direct("interaction", action.Undo, nil)
+		c.observe(c.parent(c.actor), "interaction", c.players[c.actor].name+" "+action.UndoObservation)
 		return nil
 	}
 	if action.Flag != "" && c.Flags[action.Flag] {
@@ -59,9 +61,6 @@ func (c *command) interact(verb, target string) error {
 	c.observe(c.parent(c.actor), "interaction", c.players[c.actor].name+" "+action.Observation)
 	if action.Flag != "" {
 		c.Flags[action.Flag] = true
-	}
-	if action.Clears != "" {
-		delete(c.Flags, action.Clears)
 	}
 	if effect := action.Effect; effect != nil {
 		recipients := c.audience(roomID(effect.Room), entity{})

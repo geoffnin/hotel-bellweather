@@ -79,9 +79,9 @@ type Action struct {
 	Flag        string
 	Repeat      string
 	Effect      *Effect
-	// Clears is a flag the action unsets. Needs is a flag that must be set
-	// for the action to work; without it the player sees Unready.
-	Clears, Needs, Unready string
+	// Undo makes the action a switch: while Flag is set, a use clears it
+	// and shows Undo (and UndoObservation to others) instead of Repeat.
+	Undo, UndoObservation string
 }
 type Item struct {
 	Name string
@@ -360,13 +360,13 @@ func (w *World) validate(flags map[string]bool) error {
 				return fmt.Errorf("invalid action %s/%s", id, verb)
 			}
 			if a.Flag != "" {
-				if !identifier.MatchString(a.Flag) || a.Repeat == "" {
+				if !identifier.MatchString(a.Flag) || (a.Repeat == "" && a.Undo == "") {
 					return fmt.Errorf("flagged action needs a valid flag and repeat text")
 				}
 				flags[a.Flag] = true
 			}
-			if a.Needs != "" && a.Unready == "" {
-				return fmt.Errorf("action %s/%s needs %s, so it needs unready text too", id, verb, a.Needs)
+			if (a.Undo != "") != (a.UndoObservation != "") || (a.Undo != "" && (a.Flag == "" || a.Effect != nil)) {
+				return fmt.Errorf("action %s/%s: a switch needs a flag, undo and undo_observation, and no effect", id, verb)
 			}
 			if a.Effect != nil && (a.Flag == "" || w.Rooms[a.Effect.Room].Name == "" || a.Effect.Text == "") {
 				return fmt.Errorf("invalid effect on %s", id)
@@ -391,15 +391,7 @@ func (w *World) validate(flags map[string]bool) error {
 			}
 		}
 	}
-	for id, item := range w.Items {
-		for verb, a := range item.Actions {
-			for _, f := range []string{a.Clears, a.Needs} {
-				if f != "" && !flags[f] {
-					return fmt.Errorf("action %s/%s names flag %q, which no action sets", id, verb, f)
-				}
-			}
-		}
-	}
+
 	for id, npc := range w.NPCs {
 		if !identifier.MatchString(id) || (npc.Room != "" && w.Rooms[npc.Room].Name == "") || strings.TrimSpace(npc.Name) == "" {
 			return fmt.Errorf("invalid npc %s", id)

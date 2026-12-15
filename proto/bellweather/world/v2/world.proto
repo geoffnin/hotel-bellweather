@@ -227,11 +227,6 @@ enum Verb {
   VERB_UNSPECIFIED = 0;
   VERB_OPEN = 1;
   VERB_USE = 2;
-  // `turn on` or `switch on`.
-  VERB_TURN_ON = 3;
-  // `turn off` or `switch off`.
-  VERB_TURN_OFF = 4;
-  VERB_TUNE = 5;
 }
 
 message Action {
@@ -245,12 +240,11 @@ message Action {
   Text repeat = 5;
   // Text sent to another room on the first use.
   Effect effect = 6;
-  // A flag the action clears, such as `radio-on` for turning it off.
-  string clears = 8 [(ref) = "flag"];
-  // A flag that must be set for the action to work. Without it the player
-  // sees `unready` instead, and nothing happens.
-  string needs = 9 [(ref) = "flag"];
-  Text unready = 10;
+  // Makes the action a switch, like a radio: while `flag` is set, the
+  // next use clears it and shows `undo` instead of `repeat`, and others
+  // see `undo_observation`.
+  Text undo = 8;
+  Text undo_observation = 9;
 }
 
 message Effect {

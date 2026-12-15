@@ -23,16 +23,6 @@ func Parse(input string) (verb, argument string) {
 	if slices.Contains([]string{"north", "south", "east", "west", "up", "down"}, verb) {
 		return "go", verb
 	}
-	// "turn on the radio", "switch off radio", "turn the radio off".
-	if verb == "turn" || verb == "switch" {
-		rest := parts[1:]
-		if len(rest) > 1 && (strings.EqualFold(rest[0], "on") || strings.EqualFold(rest[0], "off")) {
-			return "turn " + strings.ToLower(rest[0]), strings.Join(rest[1:], " ")
-		}
-		if n := len(rest); n > 1 && (strings.EqualFold(rest[n-1], "on") || strings.EqualFold(rest[n-1], "off")) {
-			return "turn " + strings.ToLower(rest[n-1]), strings.Join(rest[:n-1], " ")
-		}
-	}
 	return
 }
 
@@ -66,7 +56,7 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 	var err error
 	switch verb {
 	case "help":
-		c.direct("help", "start; look [thing or person] (also examine, describe); go <exit> (north/south/east/west); open/use/tune/turn on/turn off <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Your own words come back once here, not in the world stream.", nil)
+		c.direct("help", "start; look [thing or person] (also examine, describe); go <exit> (north/south/east/west); open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Your own words come back once here, not in the world stream.", nil)
 	case "start":
 		err = c.start(now)
 	case "look":
@@ -89,7 +79,7 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 		c.direct("inventory", text, nil)
 	case "talk", "ask":
 		err = c.converse(verb, target, input, hook)
-	case "open", "use", "turn on", "turn off", "tune", "take", "drop":
+	case "open", "use", "take", "drop":
 		err = c.interact(verb, target)
 	default:
 		err = protocol.Fail("UNKNOWN_COMMAND", "Unknown command. Type help.")

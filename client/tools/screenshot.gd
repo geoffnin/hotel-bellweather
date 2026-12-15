@@ -148,7 +148,7 @@ func live() -> void:
 	await wait(4.0)
 	await type_line("look radio")
 	await wait(0.4)
-	await type_line("turn on the radio")
+	await type_line("use radio")
 	await wait(0.4)
 	await type_line("open glove compartment")
 	await wait(3.0)

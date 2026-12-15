@@ -110,22 +110,18 @@ func TestRideAndPacedArrival(t *testing.T) {
 
 func must(out []Delivery, _ bool) []Delivery { return out }
 
-func TestTurnOnTuneAndTurnOff(t *testing.T) {
+func TestASwitchTurnsOnAndOff(t *testing.T) {
 	s := party(t)
 	apply(t, s, "a", "start", 0)
-	actions := s.actions[itemID("switch")]
-	actions["turn on"] = world.Action{Result: "ON", Observation: "turns it on.", Flag: "on", Repeat: "ALREADY ON"}
-	actions["tune"] = world.Action{Result: "TUNED", Observation: "tunes it.", Needs: "on", Unready: "IT IS OFF"}
-	actions["turn off"] = world.Action{Result: "OFF", Observation: "turns it off.", Needs: "on", Clears: "on", Unready: "ALREADY OFF"}
-	for _, step := range []struct{ input, want string }{
-		{"tune test switch", "IT IS OFF"}, {"turn off test switch", "ALREADY OFF"},
-		{"turn on the test switch", "ON"}, {"switch test switch on", "ALREADY ON"},
-		{"tune test switch", "TUNED"}, {"switch off test switch", "OFF"}, {"tune test switch", "IT IS OFF"},
-		{"turn test switch on", "ON"},
-	} {
-		out := apply(t, s, "a", step.input, 0)
-		if text, _ := find(out, "a", "command", "interaction"); text != step.want {
-			t.Fatalf("%s: got %q, want %q", step.input, text, step.want)
+	s.actions[itemID("switch")]["use"] = world.Action{Result: "ON", Observation: "turns it on.", Flag: "on", Repeat: "ALREADY ON",
+		Undo: "OFF", UndoObservation: "turns it off."}
+	for _, want := range []string{"ON", "OFF", "ON"} {
+		out := apply(t, s, "a", "use test switch", 0)
+		if text, _ := find(out, "a", "command", "interaction"); text != want {
+			t.Fatalf("got %q, want %q", text, want)
+		}
+		if s.Flags["on"] != (want == "ON") {
+			t.Fatal("the flag follows the switch")
 		}
 	}
 }

@@ -257,7 +257,8 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 				if _, dup := item.Actions[verb]; dup {
 					return nil, fmt.Errorf("%s has two %s actions", where, verb)
 				}
-				action := Action{Result: text(a.GetResult()), Observation: text(a.GetObservation()), Flag: a.GetFlag(), Repeat: text(a.GetRepeat()), Clears: a.GetClears(), Needs: a.GetNeeds(), Unready: text(a.GetUnready())}
+				action := Action{Result: text(a.GetResult()), Observation: text(a.GetObservation()), Flag: a.GetFlag(), Repeat: text(a.GetRepeat()),
+					Undo: text(a.GetUndo()), UndoObservation: text(a.GetUndoObservation())}
 				if ef := a.GetEffect(); ef != nil {
 					action.Effect = &Effect{Room: ef.GetRoom(), Text: text(ef.GetText())}
 				}
@@ -326,10 +327,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 }
 
 // Verbs are the words players type for each action verb.
-var Verbs = map[worldpb.Verb]string{
-	worldpb.Verb_VERB_OPEN: "open", worldpb.Verb_VERB_USE: "use", worldpb.Verb_VERB_TURN_ON: "turn on",
-	worldpb.Verb_VERB_TURN_OFF: "turn off", worldpb.Verb_VERB_TUNE: "tune",
-}
+var Verbs = map[worldpb.Verb]string{worldpb.Verb_VERB_OPEN: "open", worldpb.Verb_VERB_USE: "use"}
 
 // Components names the components set on an entity, in schema order.
 func Components(e *worldpb.Entity) []string { return components(e) }

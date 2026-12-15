@@ -136,56 +136,19 @@ entities: {
   }
   usable: {
     actions: {
-      verb: VERB_TURN_ON
-      result: {
-        value: "You turn the radio on. A late-night voice murmurs about the weather, then fades into a slow song."
-      }
-      observation: {
-        value: "turns the radio on. A slow song comes up under the rain."
-      }
-      flag: "radio-on"
-      repeat: {
-        value: "The radio is already on."
-      }
-    }
-    actions: {
-      verb: VERB_TUNE
-      result: {
-        value: "You turn the dial. Static, a preacher, static, a ballgame from somewhere far away, and back to the slow song."
-      }
-      observation: {
-        value: "fiddles with the radio dial. Stations swim past and settle."
-      }
-      needs: "radio-on"
-      unready: {
-        value: "The radio is off. Turn it on first."
-      }
-    }
-    actions: {
       verb: VERB_USE
       result: {
-        value: "You turn the dial. Static, a preacher, static, a ballgame from somewhere far away, and back to the slow song."
+        value: "You switch the radio on. A late-night voice murmurs about the weather, then fades into a slow song."
       }
       observation: {
-        value: "fiddles with the radio dial. Stations swim past and settle."
+        value: "switches the radio on. A slow song comes up under the rain."
       }
-      needs: "radio-on"
-      unready: {
-        value: "The radio is off. Turn it on first."
+      flag: "radio-on"
+      undo: {
+        value: "You switch the radio off. Just the rain and the wipers again."
       }
-    }
-    actions: {
-      verb: VERB_TURN_OFF
-      result: {
-        value: "You turn the radio off. Just the rain and the wipers again."
-      }
-      observation: {
-        value: "turns the radio off."
-      }
-      clears: "radio-on"
-      needs: "radio-on"
-      unready: {
-        value: "The radio is already off."
+      undo_observation: {
+        value: "switches the radio off."
       }
     }
   }
