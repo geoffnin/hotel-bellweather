@@ -1,9 +1,12 @@
 package world
 
 import (
+	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -24,6 +27,7 @@ type role string
 const (
 	roleWorld role = "world"
 	roleZone  role = "zone"
+	roleFloor role = "floor"
 	roleRoom  role = "room"
 	roleExit  role = "exit"
 	roleItem  role = "item"
@@ -48,15 +52,19 @@ var rules = map[string]Rule{
 	"intro":       {With: []string{"world", "spawn"}, Requires: []string{"world"}},
 	"spawn":       {With: []string{"world", "intro"}, Requires: []string{"world"}},
 	"zone":        {},
+	"floor":       {With: []string{"location"}, Requires: []string{"location"}},
 	"exit":        {},
-	"room":        {With: []string{"location", "description", "clock"}, Requires: []string{"location"}},
-	"location":    {With: []string{"room", "description", "clock", "portable", "usable", "speech"}},
-	"description": {With: []string{"room", "location", "clock", "portable", "usable"}},
-	"clock":       {With: []string{"room", "location", "description", "usable"}, Requires: []string{"location"}},
+	"room":        {With: []string{"location", "description", "clock", "plot"}, Requires: []string{"location"}},
+	"plot":        {With: []string{"room", "location", "description", "clock"}, Requires: []string{"room"}},
+	"location":    {With: []string{"floor", "room", "plot", "description", "clock", "portable", "usable", "speech"}},
+	"description": {With: []string{"room", "plot", "location", "clock", "portable", "usable"}},
+	"clock":       {With: []string{"room", "plot", "location", "description", "usable"}, Requires: []string{"location"}},
 	"portable":    {With: []string{"location", "description", "usable"}},
 	"usable":      {With: []string{"location", "description", "clock", "portable"}},
 	"speech":      {With: []string{"location"}},
 }
+
+var color = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 type located struct {
 	entity *worldpb.Entity
@@ -90,7 +98,7 @@ func roleOf(names []string) role {
 	if len(names) == 0 {
 		return roleNone
 	}
-	for _, r := range []role{roleWorld, roleZone, roleRoom, roleExit} {
+	for _, r := range []role{roleWorld, roleZone, roleFloor, roleRoom, roleExit} {
 		if slices.Contains(names, string(r)) {
 			return r
 		}
@@ -140,8 +148,19 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	}
 
 	is := func(id string, r role) bool { e, ok := table[id]; return ok && e.role == r }
-	w := &World{Area: Area{Rooms: map[string]Room{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}}
+	w := &World{Area: Area{Floors: map[string]Floor{}, Rooms: map[string]Room{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}}
 	var worlds, clocks []string
+	// A zone with floors is several maps, so each of its rooms must be on
+	// one of them.
+	floored := map[string]bool{}
+	for _, id := range order {
+		if l := table[id]; l.role == roleFloor {
+			floored[l.entity.GetLocation().GetIn()] = true
+		}
+	}
+	// labels finds two floors of a zone with the same label, cells two
+	// rooms on the same cell of a map.
+	labels, cells := map[[2]string]string{}, map[string]string{}
 	for _, id := range order {
 		l := table[id]
 		e, where := l.entity, fmt.Sprintf("%s: entity %s", manifestFile, id)
@@ -158,12 +177,48 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			if strings.TrimSpace(text(e.GetName())) == "" {
 				return nil, fmt.Errorf("%s needs a name", where)
 			}
-		case roleRoom:
-			zone := e.GetLocation().GetIn()
+		case roleFloor:
+			zone, label := e.GetLocation().GetIn(), e.GetFloor().GetLabel()
 			if !is(zone, roleZone) {
-				return nil, fmt.Errorf("%s: location must name a zone, not %q", where, zone)
+				return nil, fmt.Errorf("%s: a floor's location must name a zone, not %q", where, zone)
 			}
-			room := Room{Zone: zone, Name: text(e.GetName()), Description: text(e.GetDescription().GetText()), Exits: map[string]Exit{}}
+			if strings.TrimSpace(text(e.GetName())) == "" || strings.TrimSpace(label) == "" {
+				return nil, fmt.Errorf("%s needs a name and a label", where)
+			}
+			if other, dup := labels[[2]string{zone, label}]; dup {
+				return nil, fmt.Errorf("%s has the label %q, like floor %s", where, label, other)
+			}
+			labels[[2]string{zone, label}] = id
+			w.Floors[id] = Floor{Zone: zone, Name: text(e.GetName()), Label: label, Order: int(e.GetFloor().GetOrder())}
+		case roleRoom:
+			zone, floor := e.GetLocation().GetIn(), ""
+			switch {
+			case is(zone, roleFloor):
+				floor, zone = zone, table[zone].entity.GetLocation().GetIn()
+			case !is(zone, roleZone):
+				return nil, fmt.Errorf("%s: location must name a zone or a floor, not %q", where, zone)
+			case floored[zone]:
+				return nil, fmt.Errorf("%s: zone %s has floors, so the room's location must name one of them", where, zone)
+			}
+			room := Room{Zone: zone, Floor: floor, Name: text(e.GetName()), Description: text(e.GetDescription().GetText()), Exits: map[string]Exit{}}
+			if p := e.GetPlot(); p != nil {
+				for _, c := range []string{p.GetIconColor(), p.GetFill()} {
+					if c != "" && !color.MatchString(c) {
+						return nil, fmt.Errorf("%s: plot color %q must be #rrggbb", where, c)
+					}
+				}
+				for _, icon := range p.GetIcons() {
+					if strings.TrimSpace(icon) == "" || utf8.RuneCountInString(icon) > 32 {
+						return nil, fmt.Errorf("%s: plot icon %q must be a name or symbol of 1 to 32 characters", where, icon)
+					}
+				}
+				cell := fmt.Sprintf("%s %d,%d", cmp.Or(floor, zone), p.GetX(), p.GetY())
+				if other, dup := cells[cell]; dup {
+					return nil, fmt.Errorf("%s is plotted on the same cell as room %s (%d, %d)", where, other, p.GetX(), p.GetY())
+				}
+				cells[cell] = id
+				room.Plot = &Plot{X: int(p.GetX()), Y: int(p.GetY()), Icons: slices.Clone(p.GetIcons()), IconColor: p.GetIconColor(), Fill: p.GetFill()}
+			}
 			for _, a := range e.GetDescription().GetAdditions() {
 				room.Additions = append(room.Additions, Addition{When: a.GetWhen(), Text: text(a.GetText())})
 			}

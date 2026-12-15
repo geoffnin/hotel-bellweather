@@ -347,3 +347,32 @@ func TestMarshalRefusesOversizedWorld(t *testing.T) {
 		t.Fatalf("Marshal = %v, want a size error", err)
 	}
 }
+
+func TestPlacePlotsEveryRoomOnce(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("../../tests/worlds/observatory")); err != nil {
+		t.Fatal(err)
+	}
+	files, placed, err := Place(dir)
+	if err != nil || len(files) != 1 || len(placed) == 0 {
+		t.Fatalf("files %d, placed %v, err %v", len(files), placed, err)
+	}
+	if err := Write(dir, files); err != nil {
+		t.Fatal(err)
+	}
+	w, err := world.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, r := range w.Rooms {
+		if r.Plot == nil {
+			t.Errorf("room %s has no plot", id)
+		}
+	}
+	if files, placed, err := Place(dir); err != nil || files != nil || placed != nil {
+		t.Fatalf("second run: files %d, placed %v, err %v", len(files), placed, err)
+	}
+	if _, _, err := Place(v1Copy(t)); err == nil || !strings.Contains(err.Error(), "not a v2 world") {
+		t.Fatalf("v1 world: %v", err)
+	}
+}

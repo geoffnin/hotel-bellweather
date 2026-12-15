@@ -1,0 +1,145 @@
+package world
+
+import (
+	"cmp"
+
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
+)
+
+// Steps maps compass directions to grid steps on a map: east is +x, south
+// is +y. Exits in other directions (up, down, named ones) don't say where
+// the next room sits.
+var Steps = map[string][2]int{
+	"north": {0, -1}, "south": {0, 1}, "east": {1, 0}, "west": {-1, 0},
+	"northeast": {1, -1}, "northwest": {-1, -1}, "southeast": {1, 1}, "southwest": {-1, 1},
+}
+
+// Place gives every unplotted room a plot, from the compass directions of
+// its exits: a room north of a placed room goes on the cell above it, or the
+// nearest free cell when that one is taken. Rooms that no compass exit
+// reaches start a new group to the east of the rest of their map. Rooms that
+// already have a plot never move. It returns the ids of the rooms it placed,
+// in file order.
+func Place(c *worldpb.Collection) []string {
+	byID := map[string]*worldpb.Entity{}
+	for _, e := range c.GetEntities() {
+		byID[e.GetId()] = e
+	}
+	// The map a room is on: its floor, or its zone when it has no floor.
+	mapOf := func(e *worldpb.Entity) string { return e.GetLocation().GetIn() }
+
+	type link struct {
+		to   string
+		step [2]int
+	}
+	links := map[string][]link{}
+	for _, e := range c.GetEntities() {
+		x := e.GetExit()
+		if x == nil {
+			continue
+		}
+		if s, ok := Steps[x.GetDirection()]; ok {
+			links[x.GetFrom()] = append(links[x.GetFrom()], link{x.GetTo(), s})
+		}
+		if s, ok := Steps[x.GetBack()]; ok {
+			links[x.GetTo()] = append(links[x.GetTo()], link{x.GetFrom(), s})
+		}
+	}
+
+	taken := map[string]map[[2]int]bool{}
+	cell := func(m string) map[[2]int]bool {
+		if taken[m] == nil {
+			taken[m] = map[[2]int]bool{}
+		}
+		return taken[m]
+	}
+	var queue []string
+	before := map[string]bool{}
+	for _, e := range c.GetEntities() {
+		if p := e.GetPlot(); e.GetRoom() != nil && p != nil {
+			cell(mapOf(e))[[2]int{int(p.GetX()), int(p.GetY())}] = true
+			queue = append(queue, e.GetId())
+			before[e.GetId()] = true
+		}
+	}
+	set := func(e *worldpb.Entity, at [2]int) {
+		cell(mapOf(e))[at] = true
+		e.Plot = &worldpb.Plot{X: int32(at[0]), Y: int32(at[1])}
+	}
+	// spread walks out from the queue, placing each unplotted neighbour on
+	// the same map.
+	spread := func() {
+		for len(queue) > 0 {
+			id := queue[0]
+			queue = queue[1:]
+			from := byID[id]
+			for _, l := range links[id] {
+				to := byID[l.to]
+				if to == nil || to.GetRoom() == nil || to.GetPlot() != nil || mapOf(to) != mapOf(from) {
+					continue
+				}
+				want := [2]int{int(from.GetPlot().GetX()) + l.step[0], int(from.GetPlot().GetY()) + l.step[1]}
+				set(to, nearestFree(cell(mapOf(to)), want))
+				queue = append(queue, l.to)
+			}
+		}
+	}
+	spread()
+	for _, e := range c.GetEntities() {
+		if e.GetRoom() != nil && e.GetPlot() == nil {
+			// A new group starts two cells east of everything on its map.
+			at, cells := [2]int{0, 0}, cell(mapOf(e))
+			if len(cells) > 0 {
+				right := -1 << 31
+				for c := range cells {
+					right = max(right, c[0])
+				}
+				at = [2]int{right + 2, 0}
+			}
+			set(e, at)
+			queue = append(queue, e.GetId())
+			spread()
+		}
+	}
+	var placed []string
+	for _, e := range c.GetEntities() {
+		if e.GetRoom() != nil && !before[e.GetId()] {
+			placed = append(placed, e.GetId())
+		}
+	}
+	return placed
+}
+
+// nearestFree is want if it is free, else the free cell closest to it,
+// searching rings outward and taking the first in reading order on a tie.
+func nearestFree(taken map[[2]int]bool, want [2]int) [2]int {
+	for r := 0; ; r++ {
+		best, found := [2]int{}, false
+		for dy := -r; dy <= r; dy++ {
+			for dx := -r; dx <= r; dx++ {
+				if max(abs(dx), abs(dy)) != r {
+					continue
+				}
+				c := [2]int{want[0] + dx, want[1] + dy}
+				if taken[c] {
+					continue
+				}
+				if !found || closer(c, best, want) {
+					best, found = c, true
+				}
+			}
+		}
+		if found {
+			return best
+		}
+	}
+}
+
+// closer prefers the smaller straight-line distance, then reading order.
+func closer(a, b, want [2]int) bool {
+	da := (a[0]-want[0])*(a[0]-want[0]) + (a[1]-want[1])*(a[1]-want[1])
+	db := (b[0]-want[0])*(b[0]-want[0]) + (b[1]-want[1])*(b[1]-want[1])
+	return cmp.Or(cmp.Compare(da, db), cmp.Compare(a[1], b[1]), cmp.Compare(a[0], b[0])) < 0
+}
+
+func abs(n int) int { return max(n, -n) }

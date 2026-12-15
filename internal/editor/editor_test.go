@@ -726,3 +726,22 @@ func TestRestoreKeepsEntityExactly(t *testing.T) {
 		t.Fatalf("restore changed the entity:\n got %v\nwant %v", got, key)
 	}
 }
+
+func TestNewFloorsGetTheNextLabel(t *testing.T) {
+	w := open(t, hotel(t))
+	first, err := w.Create(NewEntity{Template: "floor", ID: "ground", Name: "Ground floor", In: "hotel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := w.Create(NewEntity{Template: "floor", ID: "upstairs", Name: "Upstairs", In: "hotel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, s := first.GetFloor(), second.GetFloor(); f.GetLabel() != "1" || s.GetLabel() != "2" || s.GetOrder() <= f.GetOrder() {
+		t.Fatalf("floors %v and %v", f, s)
+	}
+	// The hotel's rooms aren't on either floor yet.
+	if !strings.Contains(w.problem, "zone hotel has floors") {
+		t.Fatalf("problem = %q", w.problem)
+	}
+}

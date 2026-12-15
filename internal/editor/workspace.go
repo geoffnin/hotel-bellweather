@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -291,6 +292,9 @@ func (w *Workspace) Create(n NewEntity) (*worldpb.Entity, error) {
 	}
 	e := t.build(n.In, w.dialogues())
 	e.Id = n.ID
+	if f := e.GetFloor(); f != nil && f.GetLabel() == "" {
+		f.Label, f.Order = w.nextFloor(n.In)
+	}
 	if n.Name != "" {
 		e.Name = &worldpb.Text{Value: n.Name, Provenance: w.provenance()}
 	}
@@ -304,6 +308,23 @@ func (w *Workspace) Create(n NewEntity) (*worldpb.Entity, error) {
 	w.dirty = true
 	w.check()
 	return e, nil
+}
+
+// nextFloor gives a new floor in a zone the first unused number as its
+// label, and an order after the zone's other floors, so it is listed last.
+func (w *Workspace) nextFloor(zone string) (string, int32) {
+	labels, order := map[string]bool{}, int32(-1)
+	for _, e := range w.table.GetEntities() {
+		if f := e.GetFloor(); f != nil && e.GetLocation().GetIn() == zone {
+			labels[f.GetLabel()] = true
+			order = max(order, f.GetOrder())
+		}
+	}
+	n := 1
+	for labels[strconv.Itoa(n)] {
+		n++
+	}
+	return strconv.Itoa(n), order + 1
 }
 
 // Save writes world.textproto, but only when the whole world loads and the

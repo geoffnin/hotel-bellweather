@@ -339,3 +339,82 @@ func TestClocksStayPut(t *testing.T) {
 		t.Fatalf("offstage clock: got %v", err)
 	}
 }
+
+// floored puts every observatory room on a ground floor, adds an empty upper
+// floor and plots the atrium and the gallery.
+func floored(s string) string {
+	s = strings.ReplaceAll(s, `in: "observatory"`, `in: "ground"`)
+	s = strings.Replace(s, `id: "atrium"`, `id: "atrium"`+"\n  plot: { x: 0 y: 0 icons: \"bed\" fill: \"#a9d6f2\" }", 1)
+	s = strings.Replace(s, `id: "gallery"`, `id: "gallery"`+"\n  plot: { x: 0 y: -1 }", 1)
+	return s + `entities: {
+  id: "ground"
+  name: { value: "Ground floor" }
+  floor: { label: "G" }
+  location: { in: "observatory" }
+}
+entities: {
+  id: "upper"
+  name: { value: "Upper floor" }
+  floor: { label: "1" order: -1 }
+  location: { in: "observatory" }
+}
+`
+}
+
+func TestFloorsAndPlots(t *testing.T) {
+	const obs = "../../tests/worlds/observatory"
+	w, err := Load(copyWorld(t, obs, manifestFile, floored))
+	if err != nil {
+		t.Fatal(err)
+	}
+	atrium := w.Rooms["atrium"]
+	if atrium.Zone != "observatory" || atrium.Floor != "ground" {
+		t.Fatalf("atrium zone %q floor %q", atrium.Zone, atrium.Floor)
+	}
+	if p := atrium.Plot; p == nil || p.X != 0 || p.Y != 0 || !slices.Equal(p.Icons, []string{"bed"}) || p.Fill != "#a9d6f2" {
+		t.Fatalf("atrium plot %+v", atrium.Plot)
+	}
+	if w.Rooms["tower"].Plot != nil {
+		t.Fatalf("tower should be unplaced, got %+v", w.Rooms["tower"].Plot)
+	}
+	if f := w.Floors["upper"]; f != (Floor{Zone: "observatory", Name: "Upper floor", Label: "1", Order: -1}) {
+		t.Fatalf("upper floor %+v", f)
+	}
+
+	for _, tc := range []struct {
+		name string
+		edit func(string) string
+		want string
+	}{
+		{"same cell", func(s string) string {
+			return strings.Replace(floored(s), "x: 0 y: -1", "x: 0 y: 0", 1)
+		}, "entity gallery is plotted on the same cell as room atrium (0, 0)"},
+		{"room left off the floors", func(s string) string {
+			return strings.Replace(floored(s), `in: "ground"`, `in: "observatory"`, 1)
+		}, "zone observatory has floors, so the room's location must name one of them"},
+		{"floor outside a zone", func(s string) string {
+			return strings.Replace(floored(s), "floor: { label: \"1\" order: -1 }\n  location: { in: \"observatory\" }", "floor: { label: \"1\" }\n  location: { in: \"atrium\" }", 1)
+		}, `entity upper: a floor's location must name a zone, not "atrium"`},
+		{"floor without a label", func(s string) string {
+			return strings.Replace(floored(s), `label: "1" `, "", 1)
+		}, "entity upper needs a name and a label"},
+		{"two floors with one label", func(s string) string {
+			return strings.Replace(floored(s), `label: "1"`, `label: "G"`, 1)
+		}, `entity upper has the label "G", like floor ground`},
+		{"bad fill", func(s string) string {
+			return strings.Replace(floored(s), `"#a9d6f2"`, `"blue"`, 1)
+		}, `plot color "blue" must be #rrggbb`},
+		{"empty icon", func(s string) string {
+			return strings.Replace(floored(s), `icons: "bed"`, `icons: " "`, 1)
+		}, "must be a name or symbol"},
+		{"plot on a thing", func(s string) string {
+			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  plot: {}", 1)
+		}, "entity coin has plot, which needs room too"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Load(copyWorld(t, obs, manifestFile, tc.edit)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+}

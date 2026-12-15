@@ -79,6 +79,7 @@ message Entity {
   Zone zone = 11;
   Room room = 12;
   Exit exit = 13;
+  Floor floor = 14;
 
   Location location = 20;
   Description description = 21;
@@ -88,6 +89,7 @@ message Entity {
   Usable usable = 25;
   Speech speech = 26;
   Clock clock = 27;
+  Plot plot = 28;
 }
 
 // World marks the one entity that stands for the world itself. Its settings
@@ -99,8 +101,35 @@ message World {}
 message Zone {}
 
 // Room is a place players can be. A room needs a description and a location
-// naming its zone.
+// naming its zone, or a floor in its zone.
 message Room {}
+
+// Floor is one map inside a zone: a storey, a cellar, a mirror world. Its
+// location is its zone, and rooms on it name the floor as their location. A
+// zone with no floors is a single map.
+message Floor {
+  // Short label for the floor list on the player's map, such as `G` or `B1`.
+  string label = 1;
+  // Where the floor sits in that list: lower numbers are drawn higher up.
+  int32 order = 2;
+}
+
+// Plot places a room on its map, one room per grid cell. A room without a
+// plot is unplaced: the editor lists it so the author can place it.
+message Plot {
+  // Grid column; east is larger.
+  int32 x = 1;
+  // Grid row; south is larger.
+  int32 y = 2;
+  // Icons drawn in the room on the player's map: names from the client's
+  // icon set, such as `bed`, or any symbol typed as is.
+  repeated string icons = 3;
+  // Color for the icons, as `#rrggbb`. Empty uses the map's own color.
+  string icon_color = 4;
+  // Color for the room's center, as `#rrggbb`, to set a room apart. Empty
+  // leaves it unfilled.
+  string fill = 5;
+}
 
 // Exit connects two rooms. One entity serves both directions, so a door has
 // one state whichever side players see it from.
@@ -121,13 +150,13 @@ message Exit {
   string requires = 6 [(ref) = "flag"];
 }
 
-// Location says where an entity is: a room's zone, or the room a thing
-// starts in. In play a thing's location changes: a carried item is in the
+// Location says where an entity is: a floor's zone, a room's zone or floor,
+// or the room a thing starts in. In play a thing's location changes: a carried item is in the
 // player carrying it. A thing with no location starts offstage, defined but
 // nowhere, until something places it.
 message Location {
   // The id of the containing entity.
-  string in = 1 [(ref) = "zone,room"];
+  string in = 1 [(ref) = "zone,floor,room"];
 }
 
 // Description is what players see when they look at the entity.
