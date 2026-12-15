@@ -254,18 +254,29 @@ func test_a_new_source_drops_the_old_servers_icons():
 	assert_ne(MapView.resolve("bed"), "B")
 
 
-func test_title_hides_the_game_until_a_choice():
+func test_terminal_hides_the_game_until_a_world_runs():
 	main.show_title(LaunchOptions.parse(["--name=Zoe"]))
 	await wait_process_frames(1)
 	assert_true(main.title.visible)
 	assert_false(main.root_box.visible)
-	assert_eq(main.title.player_name, "Zoe")
-	main.title.activate()
+	assert_eq(main.title.line, "Zoe")
+	main.title.enter()
+	assert_eq(Settings.player_name, "Zoe")
+	assert_eq(main.title.worlds.size(), 1)
+	main.title.run_command("run hotel")
 	await wait_process_frames(2)
 	assert_false(main.title.visible)
 	assert_true(main.root_box.visible)
 	assert_true(main.source is FakeServer)
-	assert_eq(Settings.player_name, "Zoe")
+
+
+func test_join_on_the_offline_demo_stays_on_the_terminal():
+	main.show_title(LaunchOptions.parse(["--name=Zoe"]))
+	await wait_process_frames(1)
+	main.title.enter()
+	main.title.run_command("join 3fa9c210")
+	assert_true(main.title.visible)
+	assert_false(main.title.busy)
 
 
 func test_keys_on_the_title_never_reach_the_prompt():
@@ -285,7 +296,8 @@ func test_keys_on_the_title_never_reach_the_prompt():
 		get_viewport().push_input(k)
 	await wait_process_frames(1)
 	assert_eq(main.input.text, "leftover words")
-	main.title.activate()
+	main.title.enter()
+	main.title.run_command("run hotel")
 	await wait_process_frames(2)
 	assert_eq(main.input.text, "")
 

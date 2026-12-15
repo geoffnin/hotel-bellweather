@@ -33,21 +33,32 @@ godot --path client -- --server=localhost:3000 --join=AB12CD34
 | Flag | Does |
 | --- | --- |
 | `--server=HOST` | Connects to `wss://HOST/ws`. `localhost` and `127.0.0.1` (with a port) use plain `ws://`; a full `ws://` or `wss://` URL is used as is. `fake` (the default) is the built-in fake server |
-| `--name=NAME` | Fills in your name on the title screen, up to 32 characters (default: the name you used last, else your computer user name) |
-| `--join=CODE` | Skips the title screen and joins the game with that invite code once logged in |
+| `--name=NAME` | Fills in your name on the terminal's login line, up to 32 characters (default: the name you used last, else your computer user name) |
+| `--join=CODE` | Skips the terminal and joins the game with that invite code once logged in |
 
 Before the game starts you're in the car: the map is that one room, with no
 exits, until the host types `start`. The fake server opens there too.
 
-The client opens on a title screen: type your name (letters, digits,
-spaces, `-` and `'`), pick **Start Game** or **Join Game** with ↑↓ or Tab,
-and press Enter. Join asks for the eight-character invite code; Esc goes
-back. The window keeps a 16:10 shape: resizing scales the whole screen
-(with bars at the sides or top if the window's shape differs), so the
-title and panes look the same at any size. The name you used
-is remembered for next time.
+The client opens on a pretend terminal. Log in with your name (letters,
+digits, spaces, `-` and `'`; Enter accepts the one filled in), and the
+client connects. The server's worlds are then programs in your home
+directory:
 
-![Title screen](docs/screenshots/title/title-start.png)
+| Type | Does |
+| --- | --- |
+| `ls` or `list` | Lists the worlds |
+| `run WORLD` or `start WORLD` | Starts a new game of that world (by id, name or number; `./WORLD` or just `WORLD` work too) |
+| `join CODE` | Joins a friend's game with their eight-character invite code |
+| `help`, `whoami`, `clear`, `logout` | What they say; `logout` goes back to the login line |
+
+Up and Down walk the history, Tab completes a command or world, Esc clears
+the line. With the built-in fake server there is one world, the offline
+hotel demo, and nothing to join. The window keeps a 16:10 shape: resizing
+scales the whole screen (with bars at the sides or top if the window's
+shape differs), so the terminal and panes look the same at any size. The
+name you used is remembered for next time.
+
+![Terminal](docs/screenshots/title/title-shell.png)
 
 You can still type `create` or `join CODE` at the prompt if you're logged in without a game. After logging in, type `create` to start a game (you get an invite code to
 share) or `join CODE` to join one, then the host types `start`. If the server

@@ -293,3 +293,45 @@ func TestStartingInPlaceAndForgettingVisits(t *testing.T) {
 		t.Fatal(text)
 	}
 }
+
+func TestHelpListsCommandsInColumns(t *testing.T) {
+	s := stationGame(t)
+	s.verbs["ring"] = true
+	out := apply(t, s, "a", "help", 0)
+	if len(out) != 1 || out[0].Message.Kind != "help" {
+		t.Fatal("help not delivered", out)
+	}
+	text := out[0].Message.Text
+	lines := strings.Split(text, "\n")
+	if lines[0] != "Look around" {
+		t.Fatalf("first line %q is not a section title", lines[0])
+	}
+	// Every description starts in the same column.
+	column := -1
+	for _, line := range lines {
+		if !strings.HasPrefix(line, "  ") {
+			continue
+		}
+		at := strings.Index(line[2:], "  ") + 2
+		for at < len(line) && line[at] == ' ' {
+			at++
+		}
+		if column < 0 {
+			column = at
+		}
+		if at != column {
+			t.Fatalf("description out of line in %q", line)
+		}
+		if len(line) > 48 {
+			t.Fatalf("%q is too wide for the command pane", line)
+		}
+	}
+	if !strings.Contains(text, "  ask <npc> <words>  Ask them something") {
+		t.Fatal("longest usage not aligned", text)
+	}
+	_, verbs, _ := strings.Cut(text, "This world also understands: ")
+	verbs, _, _ = strings.Cut(verbs, "\n")
+	if !strings.Contains(verbs, "ring") || strings.Contains(verbs, "open") || strings.Contains(verbs, "use") {
+		t.Fatal("world verbs not listed once", text)
+	}
+}

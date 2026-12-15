@@ -245,3 +245,13 @@ func test_the_room_you_walk_into_is_in_the_command_stream_with_a_title():
 	assert_eq(got[-1].stream, "command")
 	assert_eq(got[-1].runs, [{"text": "Hallway", "style": "room.title"}, {"text": "\nFaded wallpaper.\nExits: south."}])
 
+
+
+func test_help_shows_titles_and_commands_in_their_own_styles():
+	_login()
+	net.receive_text(JSON.stringify({"type": "event", "stream": "command", "kind": "help",
+		"text": "Move\n  go <exit>  Take an exit\n\nSay comes back once."}))
+	assert_eq(got[-1].runs, [
+		{"text": "Move", "style": "panel.heading"}, {"text": "\n"},
+		{"text": "  "}, {"text": "go <exit>", "style": "verb"}, {"text": "  Take an exit\n"},
+		{"text": "\n"}, {"text": "Say comes back once."}])
