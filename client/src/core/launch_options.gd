@@ -6,13 +6,17 @@ extends RefCounted
 ##
 ## --server=HOST     wss://HOST/ws. A full ws:// or wss:// URL is used as is,
 ##                   and localhost or 127.0.0.1 (with an optional port) uses
-##                   plain ws://. "fake" (the default) is the built-in
-##                   FakeServer, which needs no network.
-## --name=NAME       Fills in the title screen's name (default: the saved
+##                   plain ws://. "local" is the game server bundled with
+##                   the client (LocalServer), run on this computer: the
+##                   default when there is one. "fake" is the built-in
+##                   FakeServer, which needs no network: the default
+##                   otherwise.
+## --name=NAME       Fills in the terminal's login name (default: the saved
 ##                   name, else your computer user name).
-## --join=CODE       Skip the title and join this game once logged in.
+## --join=CODE       Skip the terminal and join this game once logged in.
 
 const FAKE := "fake"
+const LOCAL := "local"
 const FLAGS := ["--server", "--name", "--join"]
 
 var server := FAKE
@@ -21,6 +25,8 @@ var name := ""
 var join := ""
 ## Whether --name was given (it then wins over the saved name).
 var name_given := false
+## Whether --server was given (else a bundled server wins over the fake one).
+var server_given := false
 ## Flags that weren't understood, to report them in the client.
 var unknown: Array[String] = []
 
@@ -42,6 +48,8 @@ static func from_os() -> LaunchOptions:
 	args.append_array(OS.get_cmdline_user_args())
 	var o := parse(args)
 	o.name_given = o.name != ""
+	if not o.server_given and LocalServer.find_binary() != "":
+		o.server = LOCAL
 	if o.name == "":
 		o.name = default_name()
 	return o
@@ -67,7 +75,9 @@ static func parse(args: PackedStringArray) -> LaunchOptions:
 			i += 1
 			value = args[i]
 		match key:
-			"--server": o.server = value.strip_edges()
+			"--server":
+				o.server = value.strip_edges()
+				o.server_given = o.server != ""
 			"--name":
 				o.name = value.strip_edges().left(32)
 				o.name_given = o.name != ""
@@ -84,7 +94,7 @@ static func parse(args: PackedStringArray) -> LaunchOptions:
 ## The WebSocket URL for a --server value, or "" for the fake server.
 static func to_url(server_flag: String) -> String:
 	var s := server_flag.strip_edges()
-	if s == "" or s == FAKE:
+	if s == "" or s == FAKE or s == LOCAL:
 		return ""
 	if s.begins_with("ws://") or s.begins_with("wss://"):
 		return s
@@ -96,7 +106,12 @@ static func to_url(server_flag: String) -> String:
 
 
 func is_fake() -> bool:
-	return url == ""
+	return server == FAKE
+
+
+## The bundled server: its URL is known only once it has started.
+func is_local() -> bool:
+	return server == LOCAL
 
 
 static func default_name() -> String:

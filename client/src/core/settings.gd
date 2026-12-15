@@ -15,7 +15,7 @@ var screen_shader := true
 ## 0 to 1. Pending decision: default strength of the screen shader.
 var screen_intensity := 0.6
 var text_size := 17
-## The name typed on the title screen last time.
+## The name you logged in with on the terminal last time.
 var player_name := ""
 
 

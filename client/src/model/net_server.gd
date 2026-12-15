@@ -25,10 +25,10 @@ var url := ""
 var player_name := "Guest"
 ## An invite code to join once logged in.
 var join_code := ""
-## Create a game once logged in (Start Game on the title screen).
+## Create a game once logged in (the terminal calls create_game_of instead).
 var create_game := false
-## The worlds the server offers, [{id, name}], the default first.
-var worlds: Array = []
+## Logged in from the terminal screen, which says what to type itself.
+var quiet_login := false
 ## Waiting for the player to pick a world before creating a game.
 var picking_world := false
 
@@ -205,10 +205,22 @@ func send_intent(id: int, text: String) -> void:
 		if verb == "join" and words.size() == 2:
 			_request("join", {"code": words[1]}, id)
 			return
+	if verb == "leave" and words.size() == 1 and not _view.is_empty():
+		_request("leave", {}, id)
+		return
 	if verb == "sync" and words.size() == 1:
 		_request("sync", {}, id)
 		return
 	_request("command", {"text": t}, id, _direction(words))
+
+
+func create_game_of(world_id: String) -> void:
+	picking_world = false
+	_request("create", {"world": world_id} if world_id != "" else {})
+
+
+func join_game(code: String) -> void:
+	_request("join", {"code": code})
 
 
 ## The direction a command walks, if it's a move: "n", "north", "go north".
@@ -305,6 +317,7 @@ func _on_result(m: Dictionary) -> void:
 				_token = str(data.token)
 			player_name = str(data.get("name", player_name))
 			worlds = data.get("worlds", []) if data.get("worlds") is Array else []
+			worlds_changed.emit()
 			_set_status("%s · %s" % [host().to_upper(), player_name])
 			if req.op == "login":
 				if join_code != "":
@@ -319,6 +332,8 @@ func _on_result(m: Dictionary) -> void:
 					_system("Connected to %s as %s." % [host(), player_name])
 					_request("create")
 					create_game = false
+				elif quiet_login:
+					_system("Connected to %s as %s." % [host(), player_name])
 				else:
 					_system("Connected to %s as %s. Type create to start a game, or join CODE to join a friend's." % [host(), player_name])
 			else:
@@ -327,8 +342,12 @@ func _on_result(m: Dictionary) -> void:
 	match req.op:
 		"create":
 			_system("You're waiting to begin %s. Game code %s: share it so friends can join. Type start when everyone's in." % [world_name(_view), _view.get("code", "?")])
+		"leave":
+			_system("You left the game. Type create to start a game, or join CODE to join a friend's.")
 		"join":
 			_system("You joined %s, game %s. The host types start to begin." % [world_name(_view), _view.get("code", "?")])
+	if req.op in ["create", "join"]:
+		game_joined.emit()
 	if intent >= 0:
 		_emit({"re": intent})
 
@@ -355,6 +374,8 @@ func _on_event(m: Dictionary) -> void:
 				out = note
 			else:
 				out.runs = room_block(out.text)
+		"help":
+			out.runs = help_block(out.text)
 		"moved", "arrived", "examine":
 			# The room you walked into, or looked around: its name as a title.
 			if data.has("room"):
@@ -377,6 +398,27 @@ static func room_block(text: String) -> Array:
 	if nl < 0:
 		return [{"text": text, "style": "room.title"}]
 	return [{"text": text.substr(0, nl), "style": "room.title"}, {"text": text.substr(nl)}]
+
+
+## The help's section titles as headings and each command's usage as a
+## verb; the descriptions and notes keep the help's own colour.
+static func help_block(text: String) -> Array:
+	var runs: Array = []
+	var lines := text.split("\n")
+	for i in lines.size():
+		var line := lines[i]
+		var nl := "\n" if i < lines.size() - 1 else ""
+		var usage_end := line.find("  ", 2)
+		if line.begins_with("  ") and usage_end > 2:
+			runs.append({"text": "  "})
+			runs.append({"text": line.substr(2, usage_end - 2), "style": "verb"})
+			runs.append({"text": line.substr(usage_end) + nl})
+		elif line != "" and i + 1 < lines.size() and lines[i + 1].begins_with("  "):
+			runs.append({"text": line, "style": "panel.heading"})
+			runs.append({"text": nl})
+		else:
+			runs.append({"text": line + nl})
+	return runs
 
 
 ## The world stream's short note for a room: its name and the first
@@ -424,6 +466,7 @@ func _apply_view(game: Variant, move: String) -> void:
 			if not _server_room:
 				_emit({"type": "room"})
 			_emit({"type": "vocab", "targets": {}})
+			_emit({"type": "report"})
 		_view = {}
 		return
 	var prev := _view

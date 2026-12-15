@@ -13,6 +13,7 @@ signal icons_received(icons: Dictionary)
 ## The floor map ({type: "map", ...}) and the current room's details
 ## ({type: "room", ...}). Shown in their own panes, never in a stream.
 signal map_received(map: Dictionary)
+signal report_received(report: Dictionary)
 signal room_received(room: Dictionary)
 
 const STREAMS := ["world", "command"]
@@ -83,6 +84,9 @@ func receive(msg: Dictionary) -> void:
 			return
 		"map":
 			map_received.emit(msg)
+			return
+		"report":
+			report_received.emit(msg)
 			return
 		"room":
 			room_received.emit(msg)

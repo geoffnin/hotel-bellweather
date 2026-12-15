@@ -6,6 +6,8 @@ extends SceneTree
 ##     --script res://tools/screenshot.gd -- OUT_DIR [scenario]
 ## The "live" scenario plays against a real server instead:
 ##   ... -- OUT_DIR live ws://127.0.0.1:3000/ws
+## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
+## plays the "worlds" scenario on it.
 
 var main: Control
 var settings: Node
@@ -40,8 +42,17 @@ func _initialize() -> void:
 		await live()
 		quit()
 		return
+	if scenario == "local":
+		main.local_server = LocalServer.new()
+		main.add_child(main.local_server)
+		main.local_server.start()
+		main.show_title(LaunchOptions.parse(["--server=local", "--name=Geoff"]))
+		await main.local_server.wait_url()
+		await worlds(true)
+		quit()
+		return
 	if scenario == "worlds":
-		main.use_source(NetServer.new(args[2] if args.size() > 2 else "ws://127.0.0.1:3000/ws", "Geoff", "", true))
+		main.show_title(LaunchOptions.parse(["--server=" + (args[2] if args.size() > 2 else "ws://127.0.0.1:3000/ws"), "--name=Geoff"]))
 		await worlds()
 		quit()
 		return
@@ -184,14 +195,30 @@ func live() -> void:
 
 ## Against a server offering several worlds: Start Game asks which, then
 ## The King's Road's lobby opens onto the castle at the start.
-func worlds() -> void:
+## wait_for_worlds: wait for the server's world list rather than a fixed time.
+func worlds(wait_for_worlds := false) -> void:
 	settings.effects_enabled = true
 	settings.screen_shader = false
 	settings.changed.emit()
+	await wait(0.3)
+	await press(KEY_ENTER)
 	await wait(1.5)
+	var deadline := Time.get_ticks_msec() + 10000
+	while wait_for_worlds and main.title.worlds.is_empty() and Time.get_ticks_msec() < deadline:
+		await wait(0.1)
+	if wait_for_worlds and main.title.worlds.is_empty():
+		push_error("no world list from the server after 10 s; stopping")
+		quit(1)
+		await process_frame
+		return
+	await type_title("ls")
+	await press(KEY_ENTER)
+	await type_title("start kings")
+	await press(KEY_TAB)
+	main.title.blink_on = true
 	await shot("worlds-pick")
-	await type_line("2")
-	await wait(1.0)
+	await press(KEY_ENTER)
+	await wait(1.5)
 	await type_line("look tree")
 	await wait(0.4)
 	await type_line("east")
@@ -432,22 +459,25 @@ func type_title(text: String) -> void:
 		await press(KEY_NONE, ch.unicode_at(0))
 
 
-## The title screen: Start selected, then Join with a half-typed code.
+## The terminal: the login line, then ls, help and a mistyped world.
 func title(_fake: FakeServer) -> void:
 	settings.screen_shader = true
 	settings.changed.emit()
 	main.show_title(LaunchOptions.parse(["--name=Geoff"]))
 	await wait(0.6)
-	await shot("title-start")
-	await press(KEY_DOWN)
+	main.title.blink_on = true
+	await shot("title-login")
 	await press(KEY_ENTER)
-	await type_title("3fa9")
+	main.title.set_worlds([{"id": "hotel", "name": "Hotel Bellweather"}, {"id": "kings-road", "name": "The King's Road"}])
+	for cmd in ["ls", "run castle", "help"]:
+		await type_title(cmd)
+		await press(KEY_ENTER)
+	await type_title("run ki")
+	await press(KEY_TAB)
 	await wait(0.3)
-	await shot("title-join")
+	await shot("title-shell")
 	settings.screen_shader = false
 	settings.changed.emit()
-	await press(KEY_ESCAPE)
-	await press(KEY_UP)
 	await wait(0.3)
 	await shot("title-plain")
 
@@ -459,3 +489,28 @@ func title_small(_fake: FakeServer) -> void:
 	main.show_title(LaunchOptions.parse(["--name=Geoff"]))
 	await wait(0.6)
 	await shot("title-small")
+
+
+## Esc's game menu over a game, then with leave offered after the end.
+func menu(fake: FakeServer) -> void:
+	settings.screen_shader = false
+	settings.changed.emit()
+	await wait(0.5)
+	await type_line("look")
+	await wait(0.6)
+	await type_line("talk clerk")
+	await wait(0.8)
+	main.menu.finished = false
+	main.menu.open()
+	await wait(0.2)
+	await shot("menu-playing")
+	main.menu.close()
+	root.get_node("StreamRouter").receive({"type": "report", "won": true, "world": "Hotel Bellweather",
+		"summary": "Geoff rings the bell. Room 12 answers at last.", "elapsed_ms": 754000,
+		"party_size": 2, "rooms": 9, "carried": 3})
+	main.menu.finished = true
+	main.menu.open()
+	main.menu.selected = 4
+	main.menu.queue_redraw()
+	await wait(0.2)
+	await shot("menu-finished")

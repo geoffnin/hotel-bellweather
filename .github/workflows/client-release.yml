@@ -5,8 +5,8 @@ name: Client release
 #   - Call the lift from any floor"
 #   git push origin desktop/v0.4.2
 # The tag message becomes the release notes and the "What's new" lines on the
-# client's update screen. The release carries the full Linux build and the
-# update files: the packs, manifest.textproto and its signature. Clients fetch
+# client's update screen. The release carries the full Linux build (with the
+# game server, worlds and dialogue model under server/) and the update files: the packs, manifest.textproto and its signature. Clients fetch
 # releases/latest/download/manifest.textproto, so this release is marked
 # latest; any other release in this repository must not be.
 # Needs client/boot/update_key.pub and the CLIENT_UPDATE_SIGNING_KEY secret
@@ -80,6 +80,23 @@ jobs:
           build-args: CLIENT_VERSION=${{ steps.tag.outputs.version }}
           outputs: type=local,dest=${{ runner.temp }}/release
           cache-from: type=gha,scope=godot
+
+      - name: Bundle the game server
+        # The client runs this server on the player's computer (LocalServer):
+        # solo games need no internet, and hosting needs no VM.
+        run: |
+          go_version=$(sed -n 's/^ARG GO_VERSION=//p' Dockerfile)
+          dest="$RUNNER_TEMP/release/linux/server"
+          mkdir -p "$dest"
+          docker run --rm -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 \
+            -v "$PWD:/src" -v "$dest:/out" -w /src "golang:${go_version}-bookworm" \
+            go build -trimpath -ldflags=-s -o /out/bellweather-server ./cmd/server
+          cp -r worlds "$dest/worlds"
+          scripts/fetch-model.sh "$dest/models/potion-base-8M"
+          "$dest/bellweather-server" -worlds "$dest/worlds" -check
+          # It starts, says it's ready, and exits when its input closes.
+          "$dest/bellweather-server" -worlds "$dest/worlds" -addr 127.0.0.1:0 -exit-with-stdin \
+            -model "$dest/models/potion-base-8M" < /dev/null | grep -q '"type":"ready"'
 
       - name: Write and sign the manifest
         env:

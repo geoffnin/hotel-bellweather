@@ -254,18 +254,29 @@ func test_a_new_source_drops_the_old_servers_icons():
 	assert_ne(MapView.resolve("bed"), "B")
 
 
-func test_title_hides_the_game_until_a_choice():
+func test_terminal_hides_the_game_until_a_world_runs():
 	main.show_title(LaunchOptions.parse(["--name=Zoe"]))
 	await wait_process_frames(1)
 	assert_true(main.title.visible)
 	assert_false(main.root_box.visible)
-	assert_eq(main.title.player_name, "Zoe")
-	main.title.activate()
+	assert_eq(main.title.line, "Zoe")
+	main.title.enter()
+	assert_eq(Settings.player_name, "Zoe")
+	assert_eq(main.title.worlds.size(), 1)
+	main.title.run_command("run hotel")
 	await wait_process_frames(2)
 	assert_false(main.title.visible)
 	assert_true(main.root_box.visible)
 	assert_true(main.source is FakeServer)
-	assert_eq(Settings.player_name, "Zoe")
+
+
+func test_join_on_the_offline_demo_stays_on_the_terminal():
+	main.show_title(LaunchOptions.parse(["--name=Zoe"]))
+	await wait_process_frames(1)
+	main.title.enter()
+	main.title.run_command("join 3fa9c210")
+	assert_true(main.title.visible)
+	assert_false(main.title.busy)
 
 
 func test_keys_on_the_title_never_reach_the_prompt():
@@ -285,6 +296,108 @@ func test_keys_on_the_title_never_reach_the_prompt():
 		get_viewport().push_input(k)
 	await wait_process_frames(1)
 	assert_eq(main.input.text, "leftover words")
-	main.title.activate()
+	main.title.enter()
+	main.title.run_command("run hotel")
 	await wait_process_frames(2)
 	assert_eq(main.input.text, "")
+
+
+func test_final_report():
+	for won in [true, false]:
+		StreamRouter.receive({"type": "report", "won": won, "world": "Castle",
+			"summary": "The seal breaks.", "elapsed_ms": 65000, "rooms": 4})
+		assert_true(main.report.visible)
+		assert_false(main.input.editable)
+		var text: String = main.report.get_parsed_text()
+		assert_string_contains(text, "VICTORY" if won else "DEFEAT")
+		assert_string_contains(text, "The seal breaks.")
+		assert_string_contains(text, "01:05")
+		assert_string_contains(text, "Rooms on your map   4")
+
+
+func test_tab_switches_to_the_transcript_and_leaving_closes_the_report():
+	StreamRouter.receive({"type": "report", "won": true, "world": "Castle", "summary": "Done."})
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	main.get_viewport().push_input(tab)
+	await wait_process_frames(1)
+	assert_false(main.report.visible)
+	assert_true(main.root_box.visible)
+	assert_true(main.input.editable, "a finished game still takes look, say and leave")
+	main.get_viewport().push_input(tab)
+	await wait_process_frames(1)
+	assert_true(main.report.visible)
+	assert_false(main.input.editable)
+	# Leaving the game sends an empty report.
+	StreamRouter.receive({"type": "report"})
+	assert_false(main.finished)
+	assert_false(main.report.visible)
+	assert_true(main.root_box.visible)
+	assert_true(main.input.editable)
+
+
+func _key(code: Key) -> void:
+	var k := InputEventKey.new()
+	k.keycode = code
+	k.pressed = true
+	main.get_viewport().push_input(k)
+	await wait_process_frames(1)
+
+
+func _menu_text() -> String:
+	var lines := []
+	for row in main.menu.rows():
+		lines.append("".join(row.map(func(s): return s[0])))
+	return "\n".join(lines)
+
+
+func test_escape_opens_the_game_menu_over_the_game():
+	await _key(KEY_ESCAPE)
+	assert_true(main.menu.visible)
+	assert_true(main.root_box.visible, "the game stays drawn under the menu")
+	var text := _menu_text()
+	assert_string_contains(text, "GAME MENU")
+	assert_string_contains(text, "Leave game")
+	assert_string_contains(text, "when the game ends")
+	# Keys go to the menu, not the prompt.
+	await _key(KEY_S)
+	assert_eq(main.input.text, "")
+	assert_eq(main.menu.selected, 1)
+	await _key(KEY_ESCAPE)
+	assert_false(main.menu.visible)
+
+
+func test_menu_changes_settings_in_place():
+	var effects: bool = Settings.effects_enabled
+	var size: int = Settings.text_size
+	await _key(KEY_ESCAPE)
+	await _key(KEY_DOWN)
+	await _key(KEY_ENTER)
+	assert_eq(Settings.effects_enabled, not effects)
+	assert_string_contains(_menu_text(), "Text effects")
+	await _key(KEY_DOWN)
+	await _key(KEY_DOWN)
+	await _key(KEY_RIGHT)
+	assert_eq(Settings.text_size, size + 1)
+	await _key(KEY_LEFT)
+	assert_eq(Settings.text_size, size)
+	Settings.set_value("effects_enabled", effects)
+	await _key(KEY_ESCAPE)
+
+
+func test_leave_is_only_offered_once_the_game_is_over():
+	await _key(KEY_ESCAPE)
+	for i in 6:
+		await _key(KEY_DOWN)
+	assert_ne(main.menu.items[main.menu.selected].id, "leave", "skipped while disabled")
+	await _key(KEY_ESCAPE)
+	StreamRouter.receive({"type": "report", "won": true, "world": "Castle", "summary": "Done."})
+	await _key(KEY_ESCAPE)
+	assert_true(main.menu.visible)
+	assert_false(_menu_text().contains("when the game ends"))
+	main.menu.selected = 4
+	await _key(KEY_ENTER)
+	assert_false(main.menu.visible)
+	var echoes := StreamRouter.messages("command").filter(func(m): return m.get("kind") == "echo")
+	assert_string_contains(str(echoes[-1]), "leave", "the menu sends leave")

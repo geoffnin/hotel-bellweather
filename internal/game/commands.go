@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -54,9 +55,21 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 	verb, arg := Parse(input)
 	target := strings.ToLower(arg)
 	var err error
+	if s.ending != "" {
+		// After the end the party can still look around and talk it over,
+		// but nothing in the world changes.
+		switch verb {
+		case "help":
+			c.direct("help", "This game is over. look [thing or person]; inventory; map; say <text>; shout <text>; leave to go back to the lobby.", nil)
+			return c.out, nil
+		case "look", "map", "inventory", "say", "shout":
+		default:
+			return nil, protocol.Fail("FINISHED", "This game is over. Type leave to go back to the lobby.")
+		}
+	}
 	switch verb {
 	case "help":
-		c.direct("help", "start; look [thing or person] (also examine, describe); go <exit>, or just the exit (north, out); open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say and shout use this world’s sound ranges. Your own words come back once here, not in the world stream.", nil)
+		c.direct("help", c.helpText(), nil)
 	case "start":
 		err = c.start(now)
 	case "look":
@@ -97,6 +110,80 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 		return nil, err
 	}
 	return c.out, nil
+}
+
+// helpSections lists the commands by what they are for. Each entry is a
+// usage and what it does; help lays them out in two aligned columns.
+// Keep each line under about 48 characters: the client's command pane is
+// narrow, and a wrapped line breaks the columns.
+var helpSections = []struct {
+	title    string
+	commands [][2]string
+}{
+	{"Look around", [][2]string{
+		{"look", "Describe this room"},
+		{"look <thing>", "Look closer (also: x)"},
+		{"map", "Places you know"},
+		{"inventory", "What you carry (also: i)"},
+	}},
+	{"Move", [][2]string{
+		{"go <exit>", "Walk that way"},
+		{"<exit>", "Same: north, n, out"},
+	}},
+	{"Things", [][2]string{
+		{"take <thing>", "Pick it up"},
+		{"drop <thing>", "Put it down"},
+		{"open <thing>", "Open a door or box"},
+		{"use <thing>", "Use or switch it"},
+	}},
+	{"People", [][2]string{
+		{"talk <npc>", "Start a conversation"},
+		{"ask <npc> <words>", "Ask them something"},
+		{"say <words>", "Speak to the room"},
+		{"shout <words>", "Heard further away"},
+	}},
+	{"Game", [][2]string{
+		{"start", "Begin once all have joined"},
+		{"help", "This list"},
+	}},
+}
+
+// helpText is the help, one command per line under section titles, with
+// the descriptions lined up for a monospaced font.
+func (c *command) helpText() string {
+	width := 0
+	for _, section := range helpSections {
+		for _, cmd := range section.commands {
+			width = max(width, len(cmd[0]))
+		}
+	}
+	var b strings.Builder
+	for i, section := range helpSections {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(section.title + "\n")
+		for _, cmd := range section.commands {
+			fmt.Fprintf(&b, "  %-*s  %s\n", width, cmd[0], cmd[1])
+		}
+	}
+	listed := map[string]bool{}
+	for _, section := range helpSections {
+		for _, cmd := range section.commands {
+			listed[strings.Fields(cmd[0])[0]] = true
+		}
+	}
+	extra := []string{}
+	for _, verb := range slices.Sorted(maps.Keys(c.verbs)) {
+		if !listed[verb] {
+			extra = append(extra, verb)
+		}
+	}
+	if len(extra) > 0 {
+		b.WriteString("\nThis world also understands: " + strings.Join(extra, ", ") + ".\n")
+	}
+	b.WriteString("\nYour own words show here, not in the world stream.")
+	return b.String()
 }
 
 func (c *command) start(now int64) error {

@@ -151,6 +151,9 @@ func TestInvalidDialogueFailsAtLoad(t *testing.T) {
 		{"unknown flag", func(s string) string {
 			return strings.ReplaceAll(s, "door-revealed", "missing")
 		}, "unknown flag"},
+		{"ending the game", func(s string) string {
+			return strings.Replace(s, "  variant: {\n    when_flag: \"door-revealed\"", "  sets: \""+WonFlag+"\"\n  variant: {\n    when_flag: \"door-revealed\"", 1)
+		}, "only an action can end the game"},
 		{"escape", nil, "escapes directory"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
