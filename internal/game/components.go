@@ -84,9 +84,6 @@ func Compile(w *world.World) *Definitions {
 	if len(d.manifest.Seats) == 0 {
 		d.manifest.Seats = slices.Clone(Seats)
 	}
-	if d.manifest.ShoutHops == 0 {
-		d.manifest.ShoutHops = 1
-	}
 	if d.manifest.StartText == "" {
 		d.manifest.StartText = "You take the last exit."
 	}

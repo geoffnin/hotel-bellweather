@@ -55,6 +55,7 @@ export interface Field {
   name: string;
   type: "string" | "bool" | "int" | "float" | "enum" | "message";
   repeated?: boolean;
+  optional?: boolean;
   message?: string;
   enum?: string;
   ref?: string;

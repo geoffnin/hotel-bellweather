@@ -568,13 +568,13 @@ type World struct {
 	StartText      *Text    `protobuf:"bytes,3,opt,name=start_text,json=startText,proto3" json:"start_text,omitempty"`
 	// Appended to the joining player's name with a space.
 	JoinText *Text `protobuf:"bytes,4,opt,name=join_text,json=joinText,proto3" json:"join_text,omitempty"`
-	// Sound-carrying connections. Zero keeps the default of one, -1 is local.
-	ShoutHops int32 `protobuf:"varint,5,opt,name=shout_hops,json=shoutHops,proto3" json:"shout_hops,omitempty"`
+	// Sound-carrying connections. Omit for one hop, set zero for local only.
+	ShoutHops *int32 `protobuf:"varint,5,opt,name=shout_hops,json=shoutHops,proto3,oneof" json:"shout_hops,omitempty"`
 	// Show the whole description on every visit.
 	FullDescriptions bool `protobuf:"varint,6,opt,name=full_descriptions,json=fullDescriptions,proto3" json:"full_descriptions,omitempty"`
 	AllowLateJoin    bool `protobuf:"varint,7,opt,name=allow_late_join,json=allowLateJoin,proto3" json:"allow_late_join,omitempty"`
 	// Ordinary speech is local unless given a positive range.
-	SayHops       int32 `protobuf:"varint,8,opt,name=say_hops,json=sayHops,proto3" json:"say_hops,omitempty"`
+	SayHops       *int32 `protobuf:"varint,8,opt,name=say_hops,json=sayHops,proto3,oneof" json:"say_hops,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -638,8 +638,8 @@ func (x *World) GetJoinText() *Text {
 }
 
 func (x *World) GetShoutHops() int32 {
-	if x != nil {
-		return x.ShoutHops
+	if x != nil && x.ShoutHops != nil {
+		return *x.ShoutHops
 	}
 	return 0
 }
@@ -659,8 +659,8 @@ func (x *World) GetAllowLateJoin() bool {
 }
 
 func (x *World) GetSayHops() int32 {
-	if x != nil {
-		return x.SayHops
+	if x != nil && x.SayHops != nil {
+		return *x.SayHops
 	}
 	return 0
 }
@@ -1486,8 +1486,8 @@ type Clock struct {
 	Far   *Text                  `protobuf:"bytes,2,opt,name=far,proto3" json:"far,omitempty"`
 	// Zero keeps the original five-minute interval.
 	IntervalMs int32 `protobuf:"varint,3,opt,name=interval_ms,json=intervalMs,proto3" json:"interval_ms,omitempty"`
-	// Zero broadcasts everywhere, -1 is local, positive follows sound exits.
-	SoundHops     int32        `protobuf:"varint,4,opt,name=sound_hops,json=soundHops,proto3" json:"sound_hops,omitempty"`
+	// Omit to broadcast everywhere. Zero is local. Positive values follow sound exits.
+	SoundHops     *int32       `protobuf:"varint,4,opt,name=sound_hops,json=soundHops,proto3,oneof" json:"sound_hops,omitempty"`
 	Conditions    []*Condition `protobuf:"bytes,5,rep,name=conditions,proto3" json:"conditions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1545,8 +1545,8 @@ func (x *Clock) GetIntervalMs() int32 {
 }
 
 func (x *Clock) GetSoundHops() int32 {
-	if x != nil {
-		return x.SoundHops
+	if x != nil && x.SoundHops != nil {
+		return *x.SoundHops
 	}
 	return 0
 }
@@ -2475,18 +2475,20 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x05clock\x18\x1b \x01(\v2\x1b.bellweather.world.v2.ClockR\x05clock\x12.\n" +
 	"\x04plot\x18\x1c \x01(\v2\x1a.bellweather.world.v2.PlotR\x04plot\x127\n" +
 	"\ascenery\x18\x1d \x01(\v2\x1d.bellweather.world.v2.SceneryR\ascenery\x12=\n" +
-	"\tcontainer\x18\x1e \x01(\v2\x1f.bellweather.world.v2.ContainerR\tcontainer\"\xca\x02\n" +
+	"\tcontainer\x18\x1e \x01(\v2\x1f.bellweather.world.v2.ContainerR\tcontainer\"\xf0\x02\n" +
 	"\x05World\x12\x14\n" +
 	"\x05seats\x18\x01 \x03(\tR\x05seats\x12(\n" +
 	"\x10anyone_can_start\x18\x02 \x01(\bR\x0eanyoneCanStart\x129\n" +
 	"\n" +
 	"start_text\x18\x03 \x01(\v2\x1a.bellweather.world.v2.TextR\tstartText\x127\n" +
-	"\tjoin_text\x18\x04 \x01(\v2\x1a.bellweather.world.v2.TextR\bjoinText\x12\x1d\n" +
+	"\tjoin_text\x18\x04 \x01(\v2\x1a.bellweather.world.v2.TextR\bjoinText\x12\"\n" +
 	"\n" +
-	"shout_hops\x18\x05 \x01(\x05R\tshoutHops\x12+\n" +
+	"shout_hops\x18\x05 \x01(\x05H\x00R\tshoutHops\x88\x01\x01\x12+\n" +
 	"\x11full_descriptions\x18\x06 \x01(\bR\x10fullDescriptions\x12&\n" +
-	"\x0fallow_late_join\x18\a \x01(\bR\rallowLateJoin\x12\x19\n" +
-	"\bsay_hops\x18\b \x01(\x05R\asayHops\"\x06\n" +
+	"\x0fallow_late_join\x18\a \x01(\bR\rallowLateJoin\x12\x1e\n" +
+	"\bsay_hops\x18\b \x01(\x05H\x01R\asayHops\x88\x01\x01B\r\n" +
+	"\v_shout_hopsB\v\n" +
+	"\t_say_hops\"\x06\n" +
 	"\x04Zone\",\n" +
 	"\x04Room\x12$\n" +
 	"\x0eforget_on_exit\x18\x01 \x01(\bR\fforgetOnExit\"3\n" +
@@ -2536,17 +2538,18 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x06Speech\x12(\n" +
 	"\bdialogue\x18\x01 \x01(\tB\f\x8a\xb5\x18\bdialogueR\bdialogue\x12%\n" +
 	"\x0epublic_replies\x18\x02 \x01(\bR\rpublicReplies\x12@\n" +
-	"\rclarification\x18\x03 \x01(\v2\x1a.bellweather.world.v2.TextR\rclarification\"\xe6\x01\n" +
+	"\rclarification\x18\x03 \x01(\v2\x1a.bellweather.world.v2.TextR\rclarification\"\xfa\x01\n" +
 	"\x05Clock\x12.\n" +
 	"\x04near\x18\x01 \x01(\v2\x1a.bellweather.world.v2.TextR\x04near\x12,\n" +
 	"\x03far\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x03far\x12\x1f\n" +
 	"\vinterval_ms\x18\x03 \x01(\x05R\n" +
-	"intervalMs\x12\x1d\n" +
+	"intervalMs\x12\"\n" +
 	"\n" +
-	"sound_hops\x18\x04 \x01(\x05R\tsoundHops\x12?\n" +
+	"sound_hops\x18\x04 \x01(\x05H\x00R\tsoundHops\x88\x01\x01\x12?\n" +
 	"\n" +
 	"conditions\x18\x05 \x03(\v2\x1f.bellweather.world.v2.ConditionR\n" +
-	"conditions\"\x99\x01\n" +
+	"conditionsB\r\n" +
+	"\v_sound_hops\"\x99\x01\n" +
 	"\bAddition\x12\x1c\n" +
 	"\x04when\x18\x01 \x01(\tB\b\x8a\xb5\x18\x04flagR\x04when\x12.\n" +
 	"\x04text\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04text\x12?\n" +
@@ -2760,6 +2763,8 @@ func file_bellweather_world_v2_world_proto_init() {
 	if File_bellweather_world_v2_world_proto != nil {
 		return
 	}
+	file_bellweather_world_v2_world_proto_msgTypes[4].OneofWrappers = []any{}
+	file_bellweather_world_v2_world_proto_msgTypes[19].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

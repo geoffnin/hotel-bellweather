@@ -39,16 +39,21 @@ entities: {id:"guide" name:{value:"Guide"} portable:{} container:{}
    result:{value:"Ticket."} observation:{value:"asks."} changes:{entity:"ticket" give_to_actor:true}}}}
 entities: {id:"ticket" name:{value:"ticket"} portable:{} location:{in:"guide"} description:{text:{value:"One ride."}}}
 entities: {id:"watch" name:{value:"watch"} portable:{} location:{in:"platform"} description:{text:{value:"A watch."}}
- clock:{near:{value:"Tick."} sound_hops:-1 interval_ms:100 conditions:{entity:"watch" state:"on"}}
+ clock:{near:{value:"Tick."} sound_hops:0 interval_ms:100 conditions:{entity:"watch" state:"on"}}
  usable:{actions:{verb:VERB_USE state:"on" result:{value:"On."} observation:{value:"winds it."}
    undo:{value:"Off."} undo_observation:{value:"stops it."} undo_changes:{entity:"office" clear:"visible"}}}}
 `
 
 func stationGame(t *testing.T) *State {
 	t.Helper()
+	return stationWith(t, station)
+}
+
+func stationWith(t *testing.T, source string) *State {
+	t.Helper()
 	w, err := world.LoadFrom(func(path string) ([]byte, error) {
 		if path == world.ManifestFile {
-			return []byte(station), nil
+			return []byte(source), nil
 		}
 		return []byte(`# proto-message: bellweather.world.v2.Dialogue
 greeting:{value:"Hello."} fallback:{value:"Sorry."}
@@ -86,7 +91,11 @@ func TestAuthoredInteractions(t *testing.T) {
 	if _, err := s.Apply("a", "request guide", 0, nil); err == nil {
 		t.Fatal("offstage guide in reach")
 	}
-	apply(t, s, "a", "summon platform", 0)
+	_, err = s.Apply("a", "summon missing", 0, nil)
+	hasCode(t, err, "NO_ITEM")
+	_, err = s.Apply("a", "request", 0, nil)
+	hasCode(t, err, "MISSING_ARGUMENT")
+	apply(t, s, "a", "summon", 0)
 	apply(t, s, "a", "take guide", 0)
 	if _, err := s.Apply("b", "talk guide", 0, nil); err == nil {
 		t.Fatal("carried guide visible to others")
@@ -158,6 +167,45 @@ func TestAuthoredPartyAndSound(t *testing.T) {
 	}
 }
 
+func TestLocalSpeechRanges(t *testing.T) {
+	s := stationWith(t, strings.Replace(station, "shout_hops:2", "shout_hops:0 say_hops:0", 1))
+	apply(t, s, "a", "start", 0)
+	apply(t, s, "a", "summon", 0)
+	apply(t, s, "a", "request guide", 0)
+	apply(t, s, "a", "unlock gate", 0)
+	apply(t, s, "b", "north", 0)
+	for _, shout := range []bool{false, true} {
+		if got := s.speechRecipients(playerID("a"), shout); !slices.Equal(got, []string{"a"}) {
+			t.Errorf("shout=%v recipients = %v", shout, got)
+		}
+	}
+}
+
+func TestKeepPositionsLateJoin(t *testing.T) {
+	s := stationWith(t, strings.Replace(station, `entry:"platform"`, `entry:"hall" keep_positions:true`, 1))
+	apply(t, s, "b", "start", 0)
+	if err := s.Add("c", "Cal"); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"a": "platform", "b": "platform", "c": "hall"} {
+		if got := s.parent(playerID(id)); got != roomID(want) {
+			t.Errorf("%s is in %v, want %s", id, got, want)
+		}
+	}
+}
+
+func TestSwitchRequiresItemOnUndo(t *testing.T) {
+	s := stationWith(t, strings.Replace(station, `verb:VERB_USE`, `verb:VERB_USE requires_item:"ticket"`, 1))
+	apply(t, s, "a", "summon", 0)
+	apply(t, s, "a", "request guide", 0)
+	apply(t, s, "a", "use watch", 0)
+	_, err := s.Apply("b", "use watch", 0, nil)
+	hasCode(t, err, "BLOCKED")
+	if text, _ := find(apply(t, s, "a", "use watch", 0), "a", "command", "interaction"); text != "Off." {
+		t.Fatal(text)
+	}
+}
+
 func TestHotelLocalState(t *testing.T) {
 	s := newGame(t, Compile(hotel(t)), "a")
 	for _, target := range []string{"visor", "glove-compartment"} {
@@ -209,6 +257,10 @@ func TestStartingInPlaceAndForgettingVisits(t *testing.T) {
 	w.SayHops = 1
 	r := w.Rooms["atrium"]
 	r.ForgetOnExit = true
+	r.Plot = &world.Plot{}
+	gallery := w.Rooms["gallery"]
+	gallery.Plot = &world.Plot{Y: -1}
+	w.Rooms["gallery"] = gallery
 	x := r.Exits["north"]
 	x.BeforeStart = true
 	r.Exits["north"] = x
@@ -228,6 +280,14 @@ func TestStartingInPlaceAndForgettingVisits(t *testing.T) {
 	}
 	if slices.Contains(s.visited[playerID("a")], roomID("atrium")) {
 		t.Fatal("remembered atrium")
+	}
+	if node := s.MapPane("a").Nodes["atrium"]; node.State != "remembered" || node.Name != "" {
+		t.Fatalf("forgotten room on map = %+v", node)
+	}
+	for _, exit := range s.RoomPane("a").Exits {
+		if exit.Dir == "south" && exit.To != "" {
+			t.Fatalf("forgotten destination = %q", exit.To)
+		}
 	}
 	if text, _ := find(apply(t, s, "a", "south", 0), "a", "command", "moved"); !strings.Contains(text, w.Rooms["atrium"].Description) {
 		t.Fatal(text)

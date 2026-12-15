@@ -422,6 +422,9 @@ func TestFloorsAndPlots(t *testing.T) {
 func TestInvalidBehaviorReferences(t *testing.T) {
 	for _, tc := range []struct{ name, from, to, want string }{
 		{"seat", "world: {}", `world: {seats:"guest" seats:"guest"}`, "duplicate seat"},
+		{"shout range", "world: {}", "world: {shout_hops:-1}", "shout_hops must be nonnegative"},
+		{"say range", "world: {}", "world: {say_hops:-1}", "say_hops must be nonnegative"},
+		{"clock range", "clock: {", "clock: { sound_hops:-1", "invalid clock"},
 		{"clock", "clock: {", "clock: { interval_ms:-1", "invalid clock"},
 		{"command", "verb: VERB_USE", `command: "look"`, "reserved action command"},
 		{"duplicate verb", "verb: VERB_USE", `command: "unlock" verb: VERB_USE`, "reserved action command"},

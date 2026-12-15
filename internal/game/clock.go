@@ -96,7 +96,7 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 			continue
 		}
 		var heard map[entity]bool
-		if clock.SoundHops != 0 {
+		if !clock.Broadcast {
 			heard = s.audible(room, clock.SoundHops)
 		}
 		changed = true

@@ -131,6 +131,7 @@ type Field struct {
 	// Type is string, bool, int, float, enum or message.
 	Type     string `json:"type"`
 	Repeated bool   `json:"repeated,omitempty"`
+	Optional bool   `json:"optional,omitempty"`
 	Message  string `json:"message,omitempty"`
 	Enum     string `json:"enum,omitempty"`
 	// Ref is the schema's (ref) option: components, "flag" or "dialogue".
@@ -160,7 +161,7 @@ func BuildSchema() Schema {
 		fields := md.Fields()
 		for i := range fields.Len() {
 			f := fields.Get(i)
-			out := Field{Name: string(f.Name()), Repeated: f.IsList()}
+			out := Field{Name: string(f.Name()), Repeated: f.IsList(), Optional: f.HasOptionalKeyword()}
 			if opts := f.Options(); opts != nil {
 				out.Ref, _ = proto.GetExtension(opts, worldpb.E_Ref).(string)
 			}

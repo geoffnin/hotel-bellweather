@@ -129,6 +129,7 @@ type Area struct {
 type Clock struct {
 	IntervalMS int64
 	SoundHops  int
+	Broadcast  bool // An omitted clock range reaches every room.
 	Conditions []Condition
 	Near       string
 	Far        string

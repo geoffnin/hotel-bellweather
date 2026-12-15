@@ -181,7 +181,10 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			w.JoinText = text(settings.GetJoinText())
 			w.FullDescriptions = settings.GetFullDescriptions()
 			w.AllowLateJoin = settings.GetAllowLateJoin()
-			w.ShoutHops = int(settings.GetShoutHops())
+			w.ShoutHops = 1
+			if settings.ShoutHops != nil {
+				w.ShoutHops = int(settings.GetShoutHops())
+			}
 			w.SayHops = int(settings.GetSayHops())
 			w.KeepPositions = e.GetSpawn().GetKeepPositions()
 			w.Entry = e.GetSpawn().GetEntry()
@@ -286,7 +289,8 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 		if clock := e.GetClock(); clock != nil {
 			w.Clocks[id] = Clock{
 				Near: text(clock.GetNear()), Far: text(clock.GetFar()), IntervalMS: int64(clock.GetIntervalMs()),
-				SoundHops: int(clock.GetSoundHops()), Conditions: conditions(clock.GetConditions()),
+				SoundHops: int(clock.GetSoundHops()), Broadcast: clock.SoundHops == nil,
+				Conditions: conditions(clock.GetConditions()),
 			}
 		}
 	}

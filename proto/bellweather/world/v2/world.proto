@@ -102,13 +102,13 @@ message World {
   Text start_text = 3;
   // Appended to the joining player's name with a space.
   Text join_text = 4;
-  // Sound-carrying connections. Zero keeps the default of one, -1 is local.
-  int32 shout_hops = 5;
+  // Sound-carrying connections. Omit for one hop, set zero for local only.
+  optional int32 shout_hops = 5;
   // Show the whole description on every visit.
   bool full_descriptions = 6;
   bool allow_late_join = 7;
   // Ordinary speech is local unless given a positive range.
-  int32 say_hops = 8;
+  optional int32 say_hops = 8;
 }
 
 // Zone groups rooms into a place, such as the hotel or the car. Rooms name
@@ -248,8 +248,8 @@ message Clock {
   Text far = 2;
   // Zero keeps the original five-minute interval.
   int32 interval_ms = 3;
-  // Zero broadcasts everywhere, -1 is local, positive follows sound exits.
-  int32 sound_hops = 4;
+  // Omit to broadcast everywhere. Zero is local. Positive values follow sound exits.
+  optional int32 sound_hops = 4;
   repeated Condition conditions = 5;
 }
 

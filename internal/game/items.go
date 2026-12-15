@@ -56,12 +56,17 @@ func (c *command) resolve(target string) (entity, bool) {
 }
 
 func (c *command) interact(verb, target string) error {
+	e := c.parent(c.actor)
 	if target == "" {
-		return protocol.Fail("MISSING_ARGUMENT", "Name a target.")
-	}
-	e, ok := c.resolve(target)
-	if !ok {
-		return protocol.Fail("NO_ITEM", "You cannot see that here.")
+		if _, ok := c.actions[e][verb]; !ok {
+			return protocol.Fail("MISSING_ARGUMENT", "Name a target.")
+		}
+	} else {
+		var ok bool
+		e, ok = c.resolve(target)
+		if !ok {
+			return protocol.Fail("NO_ITEM", "You cannot see that here.")
+		}
 	}
 	if verb == "take" || verb == "drop" {
 		return c.transfer(verb, e)

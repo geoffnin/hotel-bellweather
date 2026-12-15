@@ -96,8 +96,8 @@ func (w *World) validateBehaviors(flags map[string]bool) error {
 	if w.SayHops < 0 {
 		return fmt.Errorf("say_hops must be nonnegative")
 	}
-	if w.ShoutHops < -1 {
-		return fmt.Errorf("shout_hops must be at least -1")
+	if w.ShoutHops < 0 {
+		return fmt.Errorf("shout_hops must be nonnegative")
 	}
 	for id, n := range w.NPCs {
 		if n.Clarification != "" && !strings.Contains(n.Clarification, "{choices}") {
@@ -187,7 +187,8 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 		}
 	}
 	for id, c := range w.Clocks {
-		if c.IntervalMS < 0 || c.SoundHops < -1 || c.Near == "" || (c.SoundHops != -1 && c.Far == "") {
+		needsFar := c.Broadcast || c.SoundHops > 0
+		if c.IntervalMS < 0 || c.SoundHops < 0 || c.Near == "" || (needsFar && c.Far == "") {
 			return fmt.Errorf("invalid clock %s: check interval_ms, sound_hops and chime text", id)
 		}
 		if err := w.checkConditions(states, id, c.Conditions); err != nil {
