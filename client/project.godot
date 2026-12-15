@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="Story Engine"
+config/name="Bells"
 config/version="0.0.0"
 config/description="Desktop client for multiplayer text story games."
 run/main_scene="res://scenes/update_screen.tscn"
