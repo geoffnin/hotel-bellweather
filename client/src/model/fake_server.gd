@@ -367,10 +367,20 @@ func _handle(text: String) -> Array:
 		"talk", "ask":
 			return [_talk(rest)]
 		"help":
-			return [{"stream": "command", "kind": "help", "text":
-				"Commands: look, examine <thing>, open <thing>, take <thing>, use <thing>,\n" +
-				"north/south/east/west/up/down, talk <someone>, say <words>, shout <words>.\n" +
-				"Fake server only: chime, restyle. Client settings: type /help."}]
+			return [{"stream": "command", "kind": "help", "runs": NetServer.help_block(
+				"Look around\n" +
+				"  look            Describe the room, or look at something (also: examine)\n" +
+				"\nMove\n" +
+				"  north, south    Take an exit (also east, west, up, down)\n" +
+				"\nThings\n" +
+				"  take <thing>    Pick something up\n" +
+				"  open <thing>    Open a door, box or the like\n" +
+				"  use <thing>     Use something you carry or can reach\n" +
+				"\nPeople\n" +
+				"  talk <someone>  Start talking to someone\n" +
+				"  say <words>     Speak to whoever can hear you\n" +
+				"  shout <words>   Speak loudly enough to carry further\n" +
+				"\nFake server only: chime, restyle. Client settings: type /help.")}]
 		"chime":
 			_chime()
 			return [_result("You nudge the pendulum.")]

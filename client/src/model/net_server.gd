@@ -355,6 +355,8 @@ func _on_event(m: Dictionary) -> void:
 				out = note
 			else:
 				out.runs = room_block(out.text)
+		"help":
+			out.runs = help_block(out.text)
 		"moved", "arrived", "examine":
 			# The room you walked into, or looked around: its name as a title.
 			if data.has("room"):
@@ -377,6 +379,27 @@ static func room_block(text: String) -> Array:
 	if nl < 0:
 		return [{"text": text, "style": "room.title"}]
 	return [{"text": text.substr(0, nl), "style": "room.title"}, {"text": text.substr(nl)}]
+
+
+## The help's section titles as headings and each command's usage as a
+## verb; the descriptions and notes keep the help's own colour.
+static func help_block(text: String) -> Array:
+	var runs: Array = []
+	var lines := text.split("\n")
+	for i in lines.size():
+		var line := lines[i]
+		var nl := "\n" if i < lines.size() - 1 else ""
+		var usage_end := line.find("  ", 2)
+		if line.begins_with("  ") and usage_end > 2:
+			runs.append({"text": "  "})
+			runs.append({"text": line.substr(2, usage_end - 2), "style": "verb"})
+			runs.append({"text": line.substr(usage_end) + nl})
+		elif line != "" and i + 1 < lines.size() and lines[i + 1].begins_with("  "):
+			runs.append({"text": line, "style": "panel.heading"})
+			runs.append({"text": nl})
+		else:
+			runs.append({"text": line + nl})
+	return runs
 
 
 ## The world stream's short note for a room: its name and the first
