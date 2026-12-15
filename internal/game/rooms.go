@@ -23,7 +23,7 @@ func (s *State) remember(room entity) roomMemory {
 func (s *State) additions(room entity) []string {
 	var out []string
 	for _, a := range s.rooms[room].Additions {
-		if s.Flags[a.When] {
+		if (a.When == "" || s.Flags[a.When]) && s.matches(a.Conditions) {
 			out = append(out, a.Text)
 		}
 	}
@@ -142,7 +142,7 @@ func (s *State) enter(e, room entity, kind string) []Delivery {
 		return nil
 	}
 	text := s.lookText(e, room)
-	if been {
+	if been && !s.manifest.FullDescriptions {
 		text = s.briefText(e, room, was)
 	}
 	out := []Delivery{s.Event([]string{e.id}, "command", kind, text, map[string]any{"room": room.id, "first": !been})}

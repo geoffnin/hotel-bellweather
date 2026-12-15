@@ -3,18 +3,13 @@ package game
 import (
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
-	"slices"
 	"strings"
 )
 
 func (s *State) exits(room entity) map[string]world.Exit {
 	exits := map[string]world.Exit{}
-	// The host starts the adventure even if the waiting room has authored exits.
-	if !s.started {
-		return exits
-	}
 	for dir, e := range s.rooms[room].Exits {
-		if e.Requires == "" || s.Flags[e.Requires] {
+		if (s.started || e.BeforeStart) && (e.Requires == "" || s.Flags[e.Requires]) && s.matches(e.Conditions) {
 			exits[dir] = e
 		}
 	}
@@ -24,11 +19,7 @@ func (s *State) exits(room entity) map[string]world.Exit {
 func (s *State) describe(room entity) string {
 	r := s.rooms[room]
 	lines := []string{r.Name, r.Description}
-	for _, a := range r.Additions {
-		if s.Flags[a.When] {
-			lines = append(lines, a.Text)
-		}
-	}
+	lines = append(lines, s.additions(room)...)
 	dirs := world.Keys(s.exits(room))
 	exits := "none"
 	if len(dirs) > 0 {
@@ -41,6 +32,11 @@ func (s *State) itemViews(parent entity) []protocol.ItemView {
 	items := []protocol.ItemView{}
 	for e := range s.at(parent, s.itemOrder) {
 		items = append(items, protocol.ItemView{ID: e.id, Name: s.items[e].name})
+	}
+	if _, inventory := s.players[parent]; inventory {
+		for e := range s.at(parent, s.npcOrder) {
+			items = append(items, protocol.ItemView{ID: e.id, Name: s.npcs[e].name})
+		}
 	}
 	return items
 }
@@ -83,7 +79,7 @@ func (s *State) Arrival(id string, announce bool) []Delivery {
 	room := s.parent(e)
 	var out []Delivery
 	if announce {
-		out = append(out, s.Event(s.audience(room, e), "world", "joined", s.players[e].name+" takes a seat.", nil))
+		out = append(out, s.Event(s.audience(room, e), "world", "joined", s.players[e].name+" "+s.manifest.JoinText, nil))
 	}
 	s.see(e, room)
 	return append(out, s.Event([]string{id}, "command", "room", s.lookText(e, room), map[string]string{"room": room.id}))
@@ -101,19 +97,38 @@ func (s *State) audience(room, exclude entity) []string {
 
 func (s *State) speechRecipients(speaker entity, shout bool) []string {
 	room := s.parent(speaker)
-	rooms := []entity{room}
+	hops := s.manifest.SayHops
 	if shout {
-		for _, e := range s.exits(room) {
-			if e.Sound {
-				rooms = append(rooms, roomID(e.To))
-			}
-		}
+		hops = s.manifest.ShoutHops
 	}
+	rooms := s.audible(room, hops)
 	ids := []string{}
 	for _, other := range s.seatOrder {
-		if slices.Contains(rooms, s.parent(other)) {
+		if rooms[s.parent(other)] {
 			ids = append(ids, other.id)
 		}
 	}
 	return ids
+}
+
+// audible follows visible sound links breadth first. Each room is visited
+// at most once, even with cycles and several paths to a listener.
+func (s *State) audible(room entity, hops int) map[entity]bool {
+	heard := map[entity]bool{room: true}
+	frontier := []entity{room}
+	for hops > 0 && len(frontier) > 0 {
+		var next []entity
+		for _, from := range frontier {
+			for _, x := range s.exits(from) {
+				to := roomID(x.To)
+				if x.Sound && !heard[to] && s.matches(x.TraverseIf) {
+					heard[to] = true
+					next = append(next, to)
+				}
+			}
+		}
+		frontier = next
+		hops--
+	}
+	return heard
 }

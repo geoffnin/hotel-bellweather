@@ -91,6 +91,8 @@ describe("places and summaries", () => {
   it("summarises components for cells", () => {
     expect(summary(rows.get("foyer-north")!.entity, "exit", rows)).toBe("Foyer north → Hallway");
     expect(summary(rows.get("key")!.entity, "location", rows)).toBe("Hallway");
+    const gate = row("gate", "exit", { usable: { actions: [{ command: "unlock" }, { verb: "VERB_OPEN" }] } });
+    expect(summary(gate.entity, "usable")).toBe("unlock, open");
   });
 });
 

@@ -56,7 +56,7 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 	var err error
 	switch verb {
 	case "help":
-		c.direct("help", "start; look [thing or person] (also examine, describe); go <exit> (north/south/east/west); open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say stays in this room. Shout reaches this room and one sound-carrying connection, never two. Your own words come back once here, not in the world stream.", nil)
+		c.direct("help", "start; look [thing or person] (also examine, describe); go <exit> (north/south/east/west); open/use <item>; take/drop <item>; inventory; map; talk <npc>; ask <npc> <question>; say <text>; shout <text>. Say and shout use this world’s sound ranges. Your own words come back once here, not in the world stream.", nil)
 	case "start":
 		err = c.start(now)
 	case "look":
@@ -69,8 +69,8 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 		c.showMap()
 	case "inventory":
 		names := []string{}
-		for e := range s.at(actor, s.itemOrder) {
-			names = append(names, s.items[e].name)
+		for _, v := range s.itemViews(actor) {
+			names = append(names, v.Name)
 		}
 		text := strings.Join(names, ", ")
 		if text == "" {
@@ -82,7 +82,11 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 	case "open", "use", "take", "drop":
 		err = c.interact(verb, target)
 	default:
-		err = protocol.Fail("UNKNOWN_COMMAND", "Unknown command. Type help.")
+		if s.verbs[verb] {
+			err = c.interact(verb, target)
+		} else {
+			err = protocol.Fail("UNKNOWN_COMMAND", "Unknown command. Type help.")
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -91,7 +95,7 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 }
 
 func (c *command) start(now int64) error {
-	if c.actor != c.host {
+	if !c.manifest.AnyoneCanStart && c.actor != c.host {
 		return protocol.Fail("HOST_ONLY", "Only the original host may start.")
 	}
 	if c.started {
@@ -99,9 +103,8 @@ func (c *command) start(now int64) error {
 	}
 	c.started = true
 	c.ElapsedMS = 0
-	c.Chimes = 0
 	c.LastTime = now
-	c.direct("started", "You take the last exit.", nil)
+	c.direct("started", c.manifest.StartText, nil)
 	// The arrival plays out over time when the world paces it, and the
 	// party reaches the entry room after its last line.
 	c.arrivalNext, c.arrivalAt = 0, now
@@ -120,6 +123,9 @@ func (c *command) walk(direction string) error {
 	exit, ok := c.exits(from)[direction]
 	if !ok {
 		return protocol.Fail("NO_EXIT", "There is no visible exit that way.")
+	}
+	if !c.matches(exit.TraverseIf) {
+		return protocol.Fail("BLOCKED", "That way is closed.")
 	}
 	name := c.players[c.actor].name
 	dest := roomID(exit.To)
@@ -166,7 +172,7 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 	}
 	e := npcID(parts[0])
 	n, ok := c.npcs[e]
-	if !ok || c.parent(e) != c.parent(c.actor) {
+	if !ok || !c.inReach(e) {
 		return protocol.Fail("NO_NPC", "That person is not here.")
 	}
 	var text string
@@ -186,6 +192,9 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 		data["topics"] = topics
 	}
 	c.direct("dialogue", n.name+": "+text, data)
+	if n.publicReplies {
+		c.observe(c.parent(c.actor), "dialogue", n.name+": "+text)
+	}
 	return nil
 }
 

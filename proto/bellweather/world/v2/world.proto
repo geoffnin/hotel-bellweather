@@ -91,11 +91,25 @@ message Entity {
   Clock clock = 27;
   Plot plot = 28;
   Scenery scenery = 29;
+  Container container = 30;
 }
 
-// World marks the one entity that stands for the world itself. Its settings
-// are its other components: intro and spawn.
-message World {}
+// World holds party rules. Intro and spawn control the opening sequence.
+message World {
+  // Seat names in assignment order. Empty keeps the four original seats.
+  repeated string seats = 1;
+  bool anyone_can_start = 2;
+  Text start_text = 3;
+  // Appended to the joining player's name with a space.
+  Text join_text = 4;
+  // Sound-carrying connections. Omit for one hop, set zero for local only.
+  optional int32 shout_hops = 5;
+  // Show the whole description on every visit.
+  bool full_descriptions = 6;
+  bool allow_late_join = 7;
+  // Ordinary speech is local unless given a positive range.
+  optional int32 say_hops = 8;
+}
 
 // Zone groups rooms into a place, such as the hotel or the car. Rooms name
 // their zone with a location.
@@ -103,7 +117,10 @@ message Zone {}
 
 // Room is a place players can be. A room needs a description and a location
 // naming its zone, or a floor in its zone.
-message Room {}
+message Room {
+  // Forget the visit and description when a player moves away.
+  bool forget_on_exit = 1;
+}
 
 // Floor is one map inside a zone: a storey, a cellar, a mirror world. Its
 // location is its zone, and rooms on it name the floor as their location. A
@@ -151,15 +168,20 @@ message Exit {
   // A flag that must be set before the exit is visible or usable, from
   // either side.
   string requires = 6 [(ref) = "flag"];
+  repeated Condition conditions = 7;
+  // Also allow this exit while waiting for start.
+  bool before_start = 8;
+  // Unlike visibility conditions, keep the door in reach while locked.
+  repeated Condition traverse_if = 9;
 }
 
 // Location says where an entity is: a floor's zone, a room's zone or floor,
-// or the room a thing starts in. In play a thing's location changes: a carried item is in the
+// or the room or container a thing starts in. In play a thing's location changes: a carried item is in the
 // player carrying it. A thing with no location starts offstage, defined but
 // nowhere, until something places it.
 message Location {
   // The id of the containing entity.
-  string in = 1 [(ref) = "zone,floor,room"];
+  string in = 1 [(ref) = "zone,floor,room,container"];
 }
 
 // Description is what players see when they look at the entity.
@@ -189,6 +211,8 @@ message Spawn {
   string start = 1 [(ref) = "room"];
   // Room players enter when the host starts the adventure.
   string entry = 2 [(ref) = "room"];
+  // Leave players in their current rooms after the intro.
+  bool keep_positions = 3;
 }
 
 // Scenery is part of its room: players can look at it, and use it if it is
@@ -199,6 +223,9 @@ message Scenery {}
 // Portable things can be picked up and carried.
 message Portable {}
 
+// Holds portable entities. Contents are reachable through authored actions.
+message Container {}
+
 // Usable things respond to verbs.
 message Usable {
   repeated Action actions = 1;
@@ -208,19 +235,47 @@ message Usable {
 message Speech {
   // Dialogue file, relative to the world directory.
   string dialogue = 1 [(ref) = "dialogue"];
+  bool public_replies = 2;
+  // Include {choices} where the question labels should appear.
+  Text clarification = 3;
 }
 
 // Clock chimes on a schedule. Players in its room hear `near`, everyone else
 // `far`. On a room, its room is itself; on a thing, the room it is in. A
-// world needs exactly one clock for now.
+// carried clock follows its owner. Offstage clocks are silent.
 message Clock {
   Text near = 1;
   Text far = 2;
+  // Zero keeps the original five-minute interval.
+  int32 interval_ms = 3;
+  // Omit to broadcast everywhere. Zero is local. Positive values follow sound exits.
+  optional int32 sound_hops = 4;
+  repeated Condition conditions = 5;
 }
 
 message Addition {
   string when = 1 [(ref) = "flag"];
   Text text = 2;
+  repeated Condition conditions = 3;
+}
+
+// All conditions must match. State is local to an entity in this party.
+message Condition {
+  string entity = 1 [(ref) = "room,exit,description,speech"];
+  string state = 2;
+  bool unset = 3;
+  // Test the direct parent instead of a state key.
+  string in = 4 [(ref) = "room,container"];
+}
+
+// Apply one operation to the named entity.
+message Change {
+  string entity = 1 [(ref) = "room,exit,description,speech"];
+  string set = 2;
+  string clear = 3;
+  string move_to = 4 [(ref) = "room,container"];
+  bool remove = 5;
+  bool give_to_actor = 6;
 }
 
 enum Verb {
@@ -245,6 +300,15 @@ message Action {
   // see `undo_observation`.
   Text undo = 8;
   Text undo_observation = 9;
+  // A new command word instead of an enum verb.
+  string command = 10;
+  // Like flag, but scoped to this entity.
+  string state = 11;
+  repeated Condition conditions = 12;
+  string requires_item = 13 [(ref) = "portable"];
+  Text blocked = 14;
+  repeated Change changes = 15;
+  repeated Change undo_changes = 16;
 }
 
 message Effect {

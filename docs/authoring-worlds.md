@@ -20,14 +20,13 @@ The engine still treats a few components very differently, so the loader checks 
 | `intro`, `spawn` | `world` and each other | `world` |
 | `zone` | nothing else yet | |
 | `floor` | `location` (its zone) | `location` |
-| `exit` | nothing else yet | |
-| `room` | `location` (its zone or floor), `description`, `clock`, `plot` | `location` |
-| `plot` | `room`, `location`, `description`, `clock` | `room` |
-| `location`, `description`, `portable`, `usable` | each other | |
-| `clock` | `room`, `plot`, `location`, `description`, `usable` (a clock stays in one room, so not `portable`) | `location` |
-| `speech` | `location` | |
+| `exit` | `description`, `usable` | |
+| `room` | `location`, `description`, `clock`, `plot`, `usable` | `location` |
+| `plot` | `room`, `location`, `description`, `clock`, `usable` | `room` |
+| Items and characters | Combine `location`, `description`, `portable`, `usable`, `speech`, `clock` and `container` | Items need a description. Characters need a dialogue file. |
+| `scenery` | `location`, `description`, `usable`, `clock`, `container` | `location`, `description` |
 
-The engine reads an entity with `world`, `zone`, `room` or `exit` as that, one with `speech` as a character, and any other as an item. An entity with no components is allowed: it loads and the engine ignores it until it has some. The rule list is `rules` in [internal/world/entities.go](../internal/world/entities.go); the loader rejects a combination outside it rather than ignoring part of it.
+The loader classifies an entity with `speech` as a character. Actions and clocks work independently of that classification. An entity with no components loads but stays out of play. The [component rules](../internal/world/entities.go) also drive the editor.
 
 The world editor offers templates, such as Room or Item, that start a new entity with a useful set of components. They are only starting points.
 
@@ -54,7 +53,15 @@ entities: {
 }
 ```
 
-The host and each joining player appear in `spawn.start`. Both rooms can be the same. Only the host can type `start`. This closes new seats, plays the `intro` lines, places the party in `spawn.entry`, enables exits and starts the clock. Returning to the starting room leaves admission closed. Disconnected players keep their seats and can resume in place.
+Players gather in `spawn.start`. By default only the host can type `start`. It closes admission, starts elapsed time and plays the `intro` lines. Everyone moves to `spawn.entry` after the last line. Both rooms can be the same. Set `spawn.keep_positions: true` to leave everyone where they are when the intro finishes. Disconnected players keep their seats.
+
+Set options inside `world` to change these defaults.
+
+- Repeat `seats` once per place in assignment order. Names must be nonblank and unique. Omitting the list keeps the four car seats.
+- `anyone_can_start: true` lets a guest start. `allow_late_join: true` lets new players fill free seats after start. Players joining during the introduction appear at `spawn.start`. Those joining after it finishes appear at `spawn.entry`, even with `keep_positions` enabled. Only players already present have positions to keep.
+- `start_text` is the private confirmation. `join_text` follows the new player's name in the room announcement. Both are Text messages.
+- `shout_hops` and `say_hops` limit how many visible, traversable sound links a voice follows. Shouts default to one link and ordinary speech defaults to the current room. Each player hears the message once. For both settings and a clock’s `sound_hops`, zero means the current room only. Omit a setting or leave it blank in the editor to use its default.
+- `full_descriptions: true` repeats the whole description on return visits. Map discovery still records rooms visited. Set `forget_on_exit: true` inside a particular `room` to clear its visited status on departure. The room pane hides its destination name and the map can still show it as an unnamed neighbor through a visible exit. The next visit shows the full description.
 
 ## Zones, rooms, exits, items and NPCs
 
@@ -63,9 +70,53 @@ The host and each joining player appear in `spawn.start`. Both rooms can be the 
 - A room's `plot` (`plot: { x: 2 y: -1 }`) places it on its map's grid: `x` grows east and `y` grows south, and two rooms of one map can't share a cell. `icons` (names from the client's icon set, such as `bed`, or any symbol), `icon_color` and `fill` (`#rrggbb`) change how the room is drawn. A room without a plot is unplaced and still plays. The map is only a drawing: exits are the truth, an exit may join any two rooms whatever their plots, and nothing checks its direction against them. `go run ./cmd/world-migrate -place -world path/to/world` plots every unplaced room from its exits' compass directions (`-n` prints the result instead).
 - A room (`room: {}`) has a `name` and a `description`. The description's `additions` add text once a flag (`when`) is set.
 - An exit is its own entity. Its `exit` component names the room it leads `from`, the `direction` typed there, the room it leads `to`, and the `back` direction typed there to return. Leave `back` empty for a one-way exit. Set `sound` if voices carry through it. An optional `requires` flag hides the exit, from both sides, until the flag is set. One entity serves both sides, so a door has one state.
-- An item has a `name`, a `location` naming its starting room, and a `description`. In play its location changes: a carried item is in the player carrying it. An item or NPC with no `location` starts offstage, defined but nowhere, until something places it. Add `portable: {}` for items players can carry. `usable` gives `actions`: a `verb` (`VERB_OPEN` or `VERB_USE`), a private `result` and a room `observation`. To make an action happen once per game, give it a `flag` and `repeat` text. It can also send an `effect` (a `room` and `text`) on first use.
-- An NPC has a `name`, a `location` and a `speech` component naming its dialogue file. Players greet it with `talk <id>` and ask with `ask <id> <question>`.
-- One entity has a `clock` with `near` and `far` chime text. Players in its room hear `near`, everyone else `far`. On a room the clock's room is the room itself; on an item it is the item's room.
+- Items and characters start in their `location` or offstage if omitted. Add `portable: {}` to allow taking and dropping. A `container: {}` can hold portable entities, including other containers. Locations cannot form a cycle. Contents are hidden from ordinary room and inventory commands. Use an action to hand them out.
+- A character's `speech` names a dialogue file. Players can `talk` or `ask` by ID in the room or while carrying the character. Set `public_replies: true` to share replies with others in the room. The optional `clarification` text must include `{choices}` for the list of topics.
+- Any number of rooms, items and characters can have a `clock`. Set `interval_ms` for its period, defaulting to 300000. Players in the same room hear `near`. Omit `sound_hops` to play `far` everywhere else. A positive value limits it to that many sound links. Set `sound_hops: 0` for local sound only. You can then omit `far`. A carried clock follows its owner. Offstage clocks are silent. Each clock uses elapsed game time and skips missed chimes after a stall.
+
+## Actions and entity state
+
+Add `usable` to an item, character, room or exit. Each action chooses one `verb` (`VERB_OPEN` or `VERB_USE`) or a new lowercase `command` word. Built-in commands and aliases are reserved. Target an entity by ID or name, or a visible exit by direction. If the current room defines the action, the verb alone targets that room. For example, `summon` and `summon platform` work alike on a platform with a `summon` action. The actor gets `result` and others in the room see the actor's name followed by `observation`.
+
+For example, this door stays visible while locked. A player holding the key can type `unlock gate` from either side. Both directions then open for the whole party.
+
+```textproto
+entities: {
+  id: "gate"
+  name: { value: "iron gate" }
+  exit: {
+    from: "platform" direction: "north" to: "hall" back: "south"
+    traverse_if: { entity: "gate" state: "open" }
+  }
+  usable: {
+    actions: {
+      command: "unlock"
+      requires_item: "key"
+      blocked: { value: "You need the key." }
+      state: "open"
+      result: { value: "The lock clicks." }
+      observation: { value: "unlocks the gate." }
+      repeat: { value: "It is already open." }
+    }
+  }
+}
+```
+
+Each party starts with all states false. A successful action with `state` sets a key on its target. The visor and glove compartment can both use `open` independently. Alternatively `flag` sets a party-wide key shared with older puzzles and dialogue. Subsequent uses show `repeat`. For a switch, supply `undo` and `undo_observation` instead. This clears the key on the next use. A one-time action can send an `effect` with `room` and `text`.
+
+Repeat `conditions` on actions, exits, room description additions or clocks. All must match. Each checks an entity's `state` or its direct location (`in`). Add `unset: true` to invert the test. A state must have a writer somewhere in the world. An action can also require a directly carried `requires_item`. Requirements are checked before repeats and undo. A switch that requires a key needs the actor to hold it both to turn the switch on and to turn it off. Failure shows the optional `blocked` text privately and changes nothing.
+
+Exit `conditions` hide a route entirely. Use `traverse_if` to keep a closed exit visible and usable while blocking movement and sound. `before_start: true` makes an exit available during the wait. Existing `requires` and `when` flag checks apply alongside conditions.
+
+Use ordered `changes` on success or `undo_changes` when switching off. Each change names an `entity` and one operation. All changes commit together. For example, an action could consume a ticket, bring an offstage guide into the hall and turn on a signal.
+
+```textproto
+changes: { entity: "ticket" remove: true }
+changes: { entity: "guide" move_to: "hall" }
+changes: { entity: "signal" set: "lit" }
+```
+
+Use `clear` to reset a state. `remove` moves an entity offstage. `move_to` accepts a room or, for portable entities, a container. `give_to_actor: true` moves a portable entity directly into the player's inventory. Changes can target distant entities. To hand out a ticket only while the guide holds it, combine `conditions: { entity: "ticket" in: "guide" }` with `changes: { entity: "ticket" give_to_actor: true }`.
 
 ## Dialogue
 

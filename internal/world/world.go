@@ -8,11 +8,9 @@ import (
 	"fmt"
 	"hotel-bellweather/internal/dialogue"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -31,16 +29,23 @@ import (
 // The types below are the engine's view of a world. Load builds them from the
 // entity table in the typed textproto files described by
 // proto/bellweather/world/v2/world.proto (see entities.go).
+type Door struct{ Name, Description string }
 type Exit struct {
-	To       string
-	Sound    bool
-	Requires string
+	ID          string
+	Conditions  []Condition
+	BeforeStart bool
+	TraverseIf  []Condition
+	To          string
+	Sound       bool
+	Requires    string
 }
 type Addition struct {
-	When string
-	Text string
+	Conditions []Condition
+	When       string
+	Text       string
 }
 type Room struct {
+	ForgetOnExit bool
 	// Zone is the id of the zone entity the room belongs to.
 	Zone string
 	// Floor is the id of the floor entity the room is on, or empty in a
@@ -73,30 +78,42 @@ type Effect struct {
 	Room string
 	Text string
 }
+type Condition struct {
+	Entity, State, In string
+	Unset             bool
+}
+type Change struct {
+	Entity, Set, Clear, MoveTo string
+	Remove, GiveToActor        bool
+}
 type Action struct {
-	Result      string
-	Observation string
-	Flag        string
-	Repeat      string
-	Effect      *Effect
-	// Undo makes the action a switch: while Flag is set, a use clears it
+	State, RequiresItem, Blocked string
+	Conditions                   []Condition
+	Changes, UndoChanges         []Change
+	Result                       string
+	Observation                  string
+	Flag                         string
+	Repeat                       string
+	Effect                       *Effect
+	// Undo makes the action a switch: while the flag or local state is set, a use clears it
 	// and shows Undo (and UndoObservation to others) instead of Repeat.
 	Undo, UndoObservation string
 }
 type Item struct {
 	Name string
-	// Room is where the item starts; empty means offstage.
-	Room        string
+	// Parent is where the item starts; empty means offstage.
+	Parent      string
 	Description string
 	Takeable    bool
 	// Scenery is part of the room: it can be looked at but isn't listed.
 	Scenery bool
-	Actions map[string]Action
 }
 type NPC struct {
-	Name string
-	// Room is where the NPC starts; empty means offstage.
-	Room        string
+	PublicReplies, Takeable bool
+	Clarification           string
+	Name                    string
+	// Parent is where the NPC starts; empty means offstage.
+	Parent      string
 	Dialogue    string
 	Description string
 	dialogue    *npcDialogue
@@ -110,23 +127,37 @@ type Area struct {
 	NPCs   map[string]NPC
 }
 type Clock struct {
-	Room string
-	Near string
-	Far  string
+	IntervalMS int64
+	SoundHops  int
+	Broadcast  bool // An omitted clock range reaches every room.
+	Conditions []Condition
+	Near       string
+	Far        string
 }
 type Manifest struct {
-	Name         string
-	Entry        string
-	StartingRoom string
-	Arrival      []string
+	KeepPositions bool
+	SayHops       int
+	Name          string
+	Entry         string
+	StartingRoom  string
+	Arrival       []string
 	// ArrivalPaceMS is the time between arrival lines; 0 shows them at once.
 	ArrivalPaceMS int64
 	// Ride is narrated while players wait to start, one line every RideMS.
-	Ride   []string
-	RideMS int64
-	Clock  Clock
+	Ride                []string
+	RideMS              int64
+	Seats               []string
+	AnyoneCanStart      bool
+	FullDescriptions    bool
+	AllowLateJoin       bool
+	StartText, JoinText string
+	ShoutHops           int
 }
 type World struct {
+	Containers map[string]bool
+	Clocks     map[string]Clock
+	Doors      map[string]Door
+	Actions    map[string]map[string]Action
 	Manifest
 	Area
 	Fingerprint string
@@ -343,8 +374,8 @@ func (w *World) validate(flags map[string]bool) error {
 	if _, ok := w.Rooms[w.StartingRoom]; !ok {
 		return fmt.Errorf("unknown spawn start room %q", w.StartingRoom)
 	}
-	if strings.TrimSpace(w.Name) == "" || len(w.Arrival) == 0 || w.Rooms[w.Entry].Name == "" || w.Rooms[w.Clock.Room].Name == "" || w.Clock.Near == "" || w.Clock.Far == "" {
-		return fmt.Errorf("invalid world name, arrival, entry, or clock")
+	if strings.TrimSpace(w.Name) == "" || len(w.Arrival) == 0 || w.Rooms[w.Entry].Name == "" {
+		return fmt.Errorf("invalid world name, arrival or entry")
 	}
 	for _, line := range w.Arrival {
 		if strings.TrimSpace(line) == "" {
@@ -352,26 +383,12 @@ func (w *World) validate(flags map[string]bool) error {
 		}
 	}
 	for id, item := range w.Items {
-		if !identifier.MatchString(id) || item.Name == "" || item.Description == "" || (item.Room != "" && w.Rooms[item.Room].Name == "") {
+		if !identifier.MatchString(id) || item.Name == "" || item.Description == "" {
 			return fmt.Errorf("invalid item %s", id)
 		}
-		for verb, a := range item.Actions {
-			if !slices.Contains(slices.Collect(maps.Values(Verbs)), verb) || a.Result == "" || a.Observation == "" {
-				return fmt.Errorf("invalid action %s/%s", id, verb)
-			}
-			if a.Flag != "" {
-				if !identifier.MatchString(a.Flag) || (a.Repeat == "" && a.Undo == "") {
-					return fmt.Errorf("flagged action needs a valid flag and repeat text")
-				}
-				flags[a.Flag] = true
-			}
-			if (a.Undo != "") != (a.UndoObservation != "") || (a.Undo != "" && (a.Flag == "" || a.Effect != nil)) {
-				return fmt.Errorf("action %s/%s: a switch needs a flag, undo and undo_observation, and no effect", id, verb)
-			}
-			if a.Effect != nil && (a.Flag == "" || w.Rooms[a.Effect.Room].Name == "" || a.Effect.Text == "") {
-				return fmt.Errorf("invalid effect on %s", id)
-			}
-		}
+	}
+	if err := w.validateBehaviors(flags); err != nil {
+		return err
 	}
 	for id, room := range w.Rooms {
 		if !identifier.MatchString(id) || room.Name == "" || room.Description == "" {
@@ -386,14 +403,14 @@ func (w *World) validate(flags map[string]bool) error {
 			}
 		}
 		for _, a := range room.Additions {
-			if !flags[a.When] || a.Text == "" {
+			if (a.When == "" && len(a.Conditions) == 0) || (a.When != "" && !flags[a.When]) || a.Text == "" {
 				return fmt.Errorf("invalid room addition %s", id)
 			}
 		}
 	}
 
 	for id, npc := range w.NPCs {
-		if !identifier.MatchString(id) || (npc.Room != "" && w.Rooms[npc.Room].Name == "") || strings.TrimSpace(npc.Name) == "" {
+		if !identifier.MatchString(id) || strings.TrimSpace(npc.Name) == "" {
 			return fmt.Errorf("invalid npc %s", id)
 		}
 		if !filepath.IsLocal(npc.Dialogue) {
