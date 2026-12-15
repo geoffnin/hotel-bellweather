@@ -1,6 +1,7 @@
 package world
 
 import (
+	"math"
 	"slices"
 	"testing"
 
@@ -64,6 +65,31 @@ func TestPlaceFollowsExits(t *testing.T) {
 func TestPlaceTakesNearestFreeCell(t *testing.T) {
 	taken := map[[2]int]bool{{0, 0}: true, {0, -1}: true}
 	if got := nearestFree(taken, [2]int{0, -1}); got != [2]int{0, -2} {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// A free cell in a later ring can be closer than the corners of an earlier
+// one.
+func TestPlaceLooksPastTheFirstFreeRing(t *testing.T) {
+	taken := map[[2]int]bool{}
+	for y := -3; y <= 3; y++ {
+		for x := -3; x <= 3; x++ {
+			taken[[2]int{x, y}] = true
+		}
+	}
+	delete(taken, [2]int{3, 3})
+	if got := nearestFree(taken, [2]int{0, 0}); got != [2]int{0, -4} {
+		t.Fatalf("got %v, want [0 -4]", got)
+	}
+}
+
+// Plots are int32, so a neighbour past the edge must not wrap around.
+func TestPlaceStaysInPlotRange(t *testing.T) {
+	edge := [2]int{math.MaxInt32, 0}
+	taken := map[[2]int]bool{edge: true, {math.MinInt32, 0}: true}
+	got := nearestFree(taken, [2]int{math.MaxInt32 + 1, 0})
+	if got[0] != math.MaxInt32 || taken[got] {
 		t.Fatalf("got %v", got)
 	}
 }

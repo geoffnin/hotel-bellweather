@@ -2,6 +2,7 @@ package world
 
 import (
 	"cmp"
+	"math"
 
 	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
@@ -94,9 +95,9 @@ func Place(c *worldpb.Collection) []string {
 				for c := range cells {
 					right = max(right, c[0])
 				}
-				at = [2]int{right + 2, 0}
+				at = [2]int{min(right+2, math.MaxInt32), 0}
 			}
-			set(e, at)
+			set(e, nearestFree(cells, at))
 			queue = append(queue, e.GetId())
 			spread()
 		}
@@ -110,18 +111,21 @@ func Place(c *worldpb.Collection) []string {
 	return placed
 }
 
-// nearestFree is want if it is free, else the free cell closest to it,
-// searching rings outward and taking the first in reading order on a tie.
+// nearestFree is want if it is free, else the free cell closest to it
+// (straight-line distance, then reading order). Cells outside the int32
+// range a plot can hold are never chosen.
 func nearestFree(taken map[[2]int]bool, want [2]int) [2]int {
-	for r := 0; ; r++ {
-		best, found := [2]int{}, false
+	best, found := [2]int{}, false
+	// Every cell of square ring r is at least r away, so once r*r passes the
+	// best distance so far no later ring can do better.
+	for r := 0; !found || r*r <= dist(best, want); r++ {
 		for dy := -r; dy <= r; dy++ {
 			for dx := -r; dx <= r; dx++ {
 				if max(abs(dx), abs(dy)) != r {
 					continue
 				}
 				c := [2]int{want[0] + dx, want[1] + dy}
-				if taken[c] {
+				if taken[c] || !plottable(c) {
 					continue
 				}
 				if !found || closer(c, best, want) {
@@ -129,17 +133,19 @@ func nearestFree(taken map[[2]int]bool, want [2]int) [2]int {
 				}
 			}
 		}
-		if found {
-			return best
-		}
 	}
+	return best
 }
+
+func plottable(c [2]int) bool {
+	return c[0] >= math.MinInt32 && c[0] <= math.MaxInt32 && c[1] >= math.MinInt32 && c[1] <= math.MaxInt32
+}
+
+func dist(a, b [2]int) int { return (a[0]-b[0])*(a[0]-b[0]) + (a[1]-b[1])*(a[1]-b[1]) }
 
 // closer prefers the smaller straight-line distance, then reading order.
 func closer(a, b, want [2]int) bool {
-	da := (a[0]-want[0])*(a[0]-want[0]) + (a[1]-want[1])*(a[1]-want[1])
-	db := (b[0]-want[0])*(b[0]-want[0]) + (b[1]-want[1])*(b[1]-want[1])
-	return cmp.Or(cmp.Compare(da, db), cmp.Compare(a[1], b[1]), cmp.Compare(a[0], b[0])) < 0
+	return cmp.Or(cmp.Compare(dist(a, want), dist(b, want)), cmp.Compare(a[1], b[1]), cmp.Compare(a[0], b[0])) < 0
 }
 
 func abs(n int) int { return max(n, -n) }
