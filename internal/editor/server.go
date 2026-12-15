@@ -146,6 +146,10 @@ func Handler(w *Workspace) http.Handler {
 		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = rw.Write(text)
 	})
+	// GET /api/placement suggests plots for unplaced rooms; it changes nothing.
+	mux.HandleFunc("GET /api/placement", func(rw http.ResponseWriter, _ *http.Request) {
+		writeJSON(rw, http.StatusOK, map[string]any{"plots": w.Placement()})
+	})
 	mux.HandleFunc("POST /api/save", func(rw http.ResponseWriter, _ *http.Request) { respond(rw, w, w.Save()) })
 	mux.HandleFunc("POST /api/revert", func(rw http.ResponseWriter, _ *http.Request) { respond(rw, w, w.Revert()) })
 	ui, _ := fs.Sub(dist, "dist")

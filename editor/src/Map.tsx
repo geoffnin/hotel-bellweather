@@ -1,0 +1,326 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Entity, EntityRow, State } from "./api";
+import { Icon } from "./icons";
+import { get, label } from "./model";
+import { adjacent, chip, key, links, mapOf, maps, moveCells, plotOf, withPlot, type Cell, type Link } from "./mapmodel";
+
+// Grid pitch and room box size, in map units (pixels at zoom 1).
+const W = 220;
+const H = 124;
+const BW = 136;
+const BH = 64;
+
+interface View {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+interface Drag {
+  ids: string[];
+  start: { x: number; y: number };
+  dx: number;
+  dy: number;
+  moved: boolean;
+}
+
+export interface MapProps {
+  state: State;
+  selected: string[];
+  onSelect: (id: string, how?: "only" | "toggle") => void;
+  onClear: () => void;
+  onChangeMany: (ids: string[], mutate: (e: Entity) => Entity) => void;
+  onArrange: () => void;
+  onError: (text: string) => void;
+}
+
+const center = (c: Cell) => ({ x: c.x * W, y: c.y * H });
+
+export function MapView({ state, selected, onSelect, onClear, onChangeMany, onArrange, onError }: MapProps) {
+  const all = useMemo(() => maps(state), [state]);
+  const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
+  // Open the map of the selected room, else the first.
+  const [mapId, setMapId] = useState(() => {
+    const r = rows.get(selected[0] ?? "");
+    const m = r?.components.includes("room") ? mapOf(r) : "";
+    return all.some((d) => d.id === m) ? m : (all[0]?.id ?? "");
+  });
+  const current = all.find((m) => m.id === mapId) ?? all[0];
+  const rooms = state.entities.filter((r) => r.components.includes("room") && current && mapOf(r) === current.id);
+  const placed = rooms.filter((r) => plotOf(r));
+  const unplaced = rooms.filter((r) => !plotOf(r));
+  const allLinks = useMemo(() => links(state), [state]);
+  const world = state.entities.find((r) => r.components.includes("world"));
+  const start = get(world?.entity, "spawn", "start");
+  const entry = get(world?.entity, "spawn", "entry");
+
+  const box = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 });
+  const [drag, setDrag] = useState<Drag>();
+  const pan = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean }>(undefined);
+
+  const fit = () => {
+    const el = box.current;
+    if (!el) return;
+    const cells = placed.map((r) => plotOf(r)!);
+    if (!cells.length) return setView({ x: el.clientWidth / 2, y: el.clientHeight / 2, zoom: 1 });
+    const xs = cells.map((c) => c.x * W);
+    const ys = cells.map((c) => c.y * H);
+    const [x0, x1, y0, y1] = [Math.min(...xs) - W / 2, Math.max(...xs) + W / 2, Math.min(...ys) - H / 2, Math.max(...ys) + H];
+    const zoom = Math.max(0.3, Math.min(1.25, (el.clientWidth - 80) / (x1 - x0), (el.clientHeight - 80) / (y1 - y0)));
+    setView({ zoom, x: el.clientWidth / 2 - ((x0 + x1) / 2) * zoom, y: el.clientHeight / 2 - ((y0 + y1) / 2) * zoom });
+  };
+  // Fit when the map changes; later edits keep the view where it is.
+  useEffect(() => fit(), [current?.id]);
+
+  // Follow a room selected elsewhere onto its map.
+  const firstSel = selected[0];
+  useEffect(() => {
+    const r = rows.get(firstSel ?? "");
+    if (r?.components.includes("room") && all.some((m) => m.id === mapOf(r))) setMapId(mapOf(r));
+  }, [firstSel, rows, all]);
+
+  const toMap = (e: { clientX: number; clientY: number }) => {
+    const r = box.current!.getBoundingClientRect();
+    return { x: (e.clientX - r.left - view.x) / view.zoom, y: (e.clientY - r.top - view.y) / view.zoom };
+  };
+
+  const onWheel = (e: React.WheelEvent) => {
+    const r = box.current!.getBoundingClientRect();
+    const px = e.clientX - r.left;
+    const py = e.clientY - r.top;
+    const zoom = Math.max(0.3, Math.min(2, view.zoom * Math.exp(-e.deltaY * 0.0015)));
+    setView({ zoom, x: px - ((px - view.x) * zoom) / view.zoom, y: py - ((py - view.y) * zoom) / view.zoom });
+  };
+
+  const downBackground = (e: React.PointerEvent) => {
+    if (e.button !== 0 && e.button !== 1) return;
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    pan.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+  };
+  const downRoom = (e: React.PointerEvent, id: string) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    const toggle = e.shiftKey || e.ctrlKey || e.metaKey;
+    // Dragging a selected room moves every selected room on this map.
+    const ids = selected.includes(id) && !toggle ? selected.filter((s) => placed.some((r) => r.id === s)) : [id];
+    setDrag({ ids, start: { x: e.clientX, y: e.clientY }, dx: 0, dy: 0, moved: false });
+  };
+  const move = (e: React.PointerEvent) => {
+    if (pan.current) {
+      const p = pan.current;
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) p.moved = true;
+      setView((v) => ({ ...v, x: p.vx + dx, y: p.vy + dy }));
+    } else if (drag) {
+      const px = (e.clientX - drag.start.x) / view.zoom;
+      const py = (e.clientY - drag.start.y) / view.zoom;
+      const moved = drag.moved || Math.abs(px) + Math.abs(py) > 4;
+      setDrag({ ...drag, moved, dx: Math.round(px / W), dy: Math.round(py / H) });
+    }
+  };
+  const up = (e: React.PointerEvent) => {
+    if (pan.current) {
+      if (!pan.current.moved) onClear();
+      pan.current = undefined;
+      return;
+    }
+    if (!drag) return;
+    setDrag(undefined);
+    const id = drag.ids[0];
+    if (!drag.moved) {
+      onSelect(id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
+      return;
+    }
+    if (!selected.includes(id)) onSelect(id);
+    if (!drag.dx && !drag.dy) return;
+    const { cells, blocked } = moveCells(state, current.id, drag.ids, drag.dx, drag.dy);
+    if (blocked) return onError(`${label(rows.get(blocked))} is already on that cell.`);
+    onChangeMany([...cells.keys()], (en) => withPlot(en, cells.get(en.id)!));
+  };
+
+  // Rooms dragged in from the unplaced list.
+  const drop = (e: React.DragEvent) => {
+    const id = e.dataTransfer.getData("text/x-room");
+    if (!id) return;
+    e.preventDefault();
+    const p = toMap(e);
+    const c = { x: Math.round(p.x / W), y: Math.round(p.y / H) };
+    const other = placed.find((r) => key(plotOf(r)!) === key(c));
+    if (other) return onError(`${label(other)} is already on that cell.`);
+    onSelect(id);
+    onChangeMany([id], (en) => withPlot(en, c));
+  };
+
+  const cellOf = (r: EntityRow): Cell => {
+    const p = plotOf(r)!;
+    return drag?.moved && drag.ids.includes(r.id) ? { x: p.x + drag.dx, y: p.y + drag.dy } : p;
+  };
+  const blocked = drag?.moved && (drag.dx || drag.dy) ? moveCells(state, current?.id ?? "", drag.ids, drag.dx, drag.dy).blocked : undefined;
+  const here = new Set(placed.map((r) => r.id));
+  const things = (id: string) => state.entities.filter((r) => !r.components.includes("room") && !r.components.includes("floor") && get(r.entity, "location", "in") === id).length;
+  const exitsOf = (id: string) => allLinks.filter((l) => l.from === id || (l.to === id && l.back)).length;
+
+  // Ways that leave this map, or reach a room not drawn here, show as marks.
+  const marks = new Map<string, { l: Link; other: string; dir: string }[]>();
+  for (const l of allLinks) {
+    for (const [a, b, dir] of [[l.from, l.to, l.direction], [l.to, l.from, l.back]] as const) {
+      if (!dir || !here.has(a) || here.has(b)) continue;
+      marks.set(a, [...(marks.get(a) ?? []), { l, other: b, dir }]);
+    }
+  }
+  const goTo = (id: string) => {
+    const r = rows.get(id);
+    if (r && all.some((m) => m.id === mapOf(r))) setMapId(mapOf(r));
+    onSelect(id);
+  };
+
+  if (!current) return <div className="empty">This world has no zones yet. Add one in the Data workspace.</div>;
+
+  return (
+    <div className="area mapws">
+      <div className="ahead">
+        <div className="mapchips">
+          {all.map((m) => (
+            <button key={m.id} className={`chip ${m.id === current.id ? "on" : ""}`} onClick={() => setMapId(m.id)}>{m.label}</button>
+          ))}
+        </div>
+        <span className="r">
+          <span className="muted hint">Drag rooms to move · drag the background to pan · wheel to zoom</span>
+          <button className="btn sm" onClick={fit} title="Fit the map in view"><Icon name="expand" />Fit</button>
+        </span>
+      </div>
+      <div className="abody" ref={box} onWheel={onWheel} onDragOver={(e) => e.preventDefault()} onDrop={drop}>
+        <svg className="mapsvg" onPointerDown={downBackground} onPointerMove={move} onPointerUp={up}>
+          <defs>
+            <pattern id="grid" width={W * view.zoom} height={H * view.zoom} patternUnits="userSpaceOnUse" x={view.x - (W / 2) * view.zoom} y={view.y - (H / 2) * view.zoom}>
+              <circle cx={(W / 2) * view.zoom} cy={(H / 2) * view.zoom} r={1.3} className="griddot" />
+            </pattern>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0 10 5 0 10z" className="arrowhead" />
+            </marker>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#grid)" />
+          <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
+            {allLinks.filter((l) => here.has(l.from) && here.has(l.to)).map((l) => (
+              <ExitLine key={l.exit.id} l={l} a={cellOf(rows.get(l.from)!)} b={cellOf(rows.get(l.to)!)} others={placed.filter((r) => r.id !== l.from && r.id !== l.to).map(cellOf)} selected={selected.includes(l.exit.id)} onSelect={(how) => onSelect(l.exit.id, how)} />
+            ))}
+            {placed.map((r) => {
+              const c = center(cellOf(r));
+              const sel = selected.includes(r.id);
+              const moving = drag?.moved && drag.ids.includes(r.id);
+              const fill = get(r.entity, "plot", "fill") as string | undefined;
+              const icons = (get(r.entity, "plot", "icons") as string[] | undefined) ?? [];
+              const n = things(r.id);
+              const ex = exitsOf(r.id);
+              return (
+                <g key={r.id} className={`mroom ${sel ? "sel" : ""} ${moving ? "moving" : ""} ${moving && blocked ? "blocked" : ""}`} transform={`translate(${c.x - BW / 2} ${c.y - BH / 2})`} onPointerDown={(e) => downRoom(e, r.id)} data-id={r.id}>
+                  <rect width={BW} height={BH} rx={9} className="mbox" />
+                  {fill && <rect x={9} y={10} width={9} height={9} rx={2} fill={fill} />}
+                  <text x={BW / 2} y={28} className="mname">{clip(label(r), 17)}</text>
+                  <text x={BW / 2} y={46} className="msub">{ex} exit{ex === 1 ? "" : "s"}{n ? ` · ${n} thing${n === 1 ? "" : "s"}` : ""}</text>
+                  {icons.length > 0 && <text x={BW - 9} y={20} className="micons">{icons.slice(0, 3).join(" ")}</text>}
+                  {(r.id === start || r.id === entry) && (
+                    <text x={BW / 2} y={BH + 16} className="mspawn">{[r.id === start && "⚑ Start", r.id === entry && "◎ Entry"].filter(Boolean).join("  ")}</text>
+                  )}
+                  {(marks.get(r.id) ?? []).map((m, i) => (
+                    <g key={m.l.exit.id + m.dir} className="mmark" transform={`translate(0 ${-14 - i * 20})`} onPointerDown={(e) => { e.stopPropagation(); }} onClick={() => goTo(m.other)}>
+                      <title>{`${m.dir} to ${label(rows.get(m.other))}${m.l.requires ? ` (needs ${m.l.requires})` : ""}: click to go there`}</title>
+                      <rect x={0} y={-9} width={markText(m.dir, rows.get(m.other)).length * 6.2 + 14} height={17} rx={8.5} className={m.l.requires ? "locked" : ""} />
+                      <text x={7} y={4}>{markText(m.dir, rows.get(m.other))}</text>
+                    </g>
+                  ))}
+                </g>
+              );
+            })}
+          </g>
+        </svg>
+        {placed.length === 0 && unplaced.length === 0 && <div className="mapempty">No rooms on this map yet. Make one in the Data workspace with its location set to {current.label}.</div>}
+        {unplaced.length > 0 && (
+          <div className="tray">
+            <div className="trayhead">
+              Unplaced · {unplaced.length}
+              <button className="btn sm" onClick={onArrange} title="Place unplaced rooms from their exits, as one undo step">Arrange</button>
+            </div>
+            {unplaced.map((r) => (
+              <div key={r.id} className={`trow ${selected.includes(r.id) ? "sel" : ""}`} draggable onDragStart={(e) => e.dataTransfer.setData("text/x-room", r.id)} onClick={() => onSelect(r.id)} title="Drag onto the map to place it">
+                <Icon name="room" />{label(r)}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ExitLine({ l, a, b, others, selected, onSelect }: { l: Link; a: Cell; b: Cell; others: Cell[]; selected: boolean; onSelect: (how: "only" | "toggle") => void }) {
+  const p = center(a);
+  const q = center(b);
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  const len = Math.hypot(dx, dy) || 1;
+  // Start and end on the boxes' edges, not their centers.
+  const t = Math.min((BW / 2) / Math.abs(dx || 1e-9), (BH / 2) / Math.abs(dy || 1e-9));
+  const s = { x: p.x + dx * t, y: p.y + dy * t };
+  const e = { x: q.x - dx * t, y: q.y - dy * t };
+  let d: string;
+  let mid: { x: number; y: number };
+  if (adjacent(a, b) || (a.x === b.x && a.y === b.y)) {
+    d = `M${s.x} ${s.y}L${e.x} ${e.y}`;
+    mid = { x: (s.x + e.x) / 2, y: (s.y + e.y) / 2 };
+  } else {
+    // Rooms that aren't neighbours, like a secret passage: a curve that
+    // bows away from the rooms in between.
+    // It bows whichever way and however far keeps it off other rooms, and
+    // its label sits where it is farthest from any room.
+    const at = (c: { x: number; y: number }, t: number) => ({
+      x: (1 - t) * (1 - t) * s.x + 2 * (1 - t) * t * c.x + t * t * e.x,
+      y: (1 - t) * (1 - t) * s.y + 2 * (1 - t) * t * c.y + t * t * e.y,
+    });
+    const clear = (pt: { x: number; y: number }) =>
+      Math.min(...others.map((o) => { const q = center(o); return Math.max(Math.abs(pt.x - q.x) / (BW / 2 + 34), Math.abs(pt.y - q.y) / (BH / 2 + 12)); }), 9);
+    const ts = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8];
+    const path = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+    const options = [0.28, 0.5, 0.8].flatMap((f) => [1, -1].map((k) => {
+      const bow = Math.min(240, len * f) * k;
+      return { x: (s.x + e.x) / 2 - (dy / len) * bow, y: (s.y + e.y) / 2 + (dx / len) * bow };
+    }));
+    // Fewest rooms crossed first, then the gentlest bow.
+    const crossing = (c: { x: number; y: number }) => Math.min(1, ...path.map((t) => clear(at(c, t))));
+    const c = options.reduce((b, o) => (crossing(o) > crossing(b) + 0.05 ? o : b), options[0]);
+    d = `M${s.x} ${s.y}Q${c.x} ${c.y} ${e.x} ${e.y}`;
+    const best = ts.reduce((b, t) => (clear(at(c, t)) > clear(at(c, b)) + 0.05 ? t : b), 0.5);
+    mid = at(c, best);
+  }
+  const far = !adjacent(a, b);
+  const text = chip(l);
+  const tw = text.length * 6.4 + 14;
+  const pick = (ev: React.PointerEvent) => {
+    ev.stopPropagation();
+    onSelect(ev.shiftKey || ev.ctrlKey || ev.metaKey ? "toggle" : "only");
+  };
+  return (
+    <g className={`mexit ${selected ? "sel" : ""} ${l.requires ? "locked" : ""} ${far ? "far" : ""} ${l.sound ? "sound" : ""}`} onPointerDown={pick} data-id={l.exit.id}>
+      <title>{`${label(l.exit)}${l.requires ? ` · hidden until ${l.requires}` : ""}${l.sound ? " · voices carry" : ""}${l.back ? "" : " · one way"}`}</title>
+      <path d={d} className="hit" />
+      <path d={d} className="line" markerEnd={l.back ? undefined : "url(#arrow)"} />
+      <g transform={`translate(${mid.x} ${mid.y})`}>
+        <rect x={-tw / 2} y={-9} width={tw} height={18} rx={5} />
+        <text y={4}>{l.requires ? `🔒 ${text}` : text}</text>
+      </g>
+    </g>
+  );
+}
+
+function clip(s: string, n: number) {
+  return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+
+/** A way off the map: `↑ Upstairs`, `N → Lounge`. */
+function markText(dir: string, to: EntityRow | undefined) {
+  const d = chip({ direction: dir, back: "" }).replace(" →", "");
+  return `${d}${d === "↑" || d === "↓" ? "" : " →"} ${clip(label(to), 14)}`;
+}

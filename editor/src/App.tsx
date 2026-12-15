@@ -10,6 +10,8 @@ import { NewEntity } from "./NewEntity";
 import { Placeholder, planned } from "./Placeholder";
 import { Sheet } from "./Sheet";
 import { Left } from "./Tree";
+import { MapView } from "./Map";
+import { withPlot } from "./mapmodel";
 
 const workspaces: [string, string][] = [["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Playtest", "play"]];
 
@@ -374,6 +376,43 @@ export function App() {
     return c;
   }, [state]);
 
+  /** Places every unplaced room from its exits, as one undo step. */
+  const arrange = () =>
+    enqueue(async () => {
+      const { plots } = await api.placement();
+      const ids = Object.keys(plots);
+      if (!ids.length) return setToast({ text: "Every room already has a place." });
+      changeMany(ids, (e) => withPlot(e, plots[e.id]));
+      setToast({ text: ids.length === 1 ? "Placed 1 room from its exits." : `Placed ${ids.length} rooms from their exits.` });
+    });
+
+  // The inspector beside the Data table and the Map.
+  const inspectorArea = state && schema && (
+    <div className="area insp">
+      <div className="ahead">
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={panel === "inspector"} className={panel === "inspector" ? "on" : ""} onClick={() => setPanel("inspector")}><Icon name="sliders" />Inspector</button>
+          <button role="tab" aria-selected={panel === "text"} className={panel === "text" ? "on" : ""} onClick={() => setPanel("text")}><Icon name="copy" />Textproto</button>
+        </div>
+        <span className="r">
+          <button className="btn sm" onClick={() => setCreating(true)} title="New entity (N)"><Icon name="plus" />New</button>
+          <button className="iconbtn" disabled={!chosen.length} title="Delete selected (Del)" onClick={remove}><Icon name="trash" /></button>
+        </span>
+      </div>
+      <div className="abody">
+        {panel === "text" ? (
+          <TextView ids={chosen.map((c) => c.id)} revision={state.revision} />
+        ) : row ? (
+          <Inspector key={row.id} row={row} state={state} schema={schema} onChange={change} onSelect={showOne} />
+        ) : chosen.length > 1 ? (
+          <Batch rows={chosen} state={state} schema={schema} onChange={changeMany} onSelect={showOne} />
+        ) : (
+          <div className="empty">Select a row. Shift or Ctrl click selects several to edit at once.</div>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="app">
       <div className="top">
@@ -383,7 +422,7 @@ export function App() {
             <button key={name} className={name === ws ? "on" : ""} onClick={() => setWs(name)}>
               <Icon name={icon} />
               {name}
-              {name !== "Data" && <span className="soon">soon</span>}
+              {name !== "Data" && name !== "Map" && <span className="soon">soon</span>}
             </button>
           ))}
         </nav>
@@ -400,29 +439,12 @@ export function App() {
         <div className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>
           <Left state={state} schema={schema} query={query} broken={broken} selected={selected} onQuery={setQuery} onSelect={select} onChangeMany={changeMany} onNew={() => setCreating(true)} renaming={renaming} onRename={setRenaming} orderRef={treeOrder} />
           <Sheet state={state} schema={schema} rows={visible} query={query} selected={selected} broken={broken} onQuery={setQuery} onSelect={select} onChange={change} />
-          <div className="area insp">
-            <div className="ahead">
-              <div className="tabs" role="tablist">
-                <button role="tab" aria-selected={panel === "inspector"} className={panel === "inspector" ? "on" : ""} onClick={() => setPanel("inspector")}><Icon name="sliders" />Inspector</button>
-                <button role="tab" aria-selected={panel === "text"} className={panel === "text" ? "on" : ""} onClick={() => setPanel("text")}><Icon name="copy" />Textproto</button>
-              </div>
-              <span className="r">
-                <button className="btn sm" onClick={() => setCreating(true)} title="New entity (N)"><Icon name="plus" />New</button>
-                <button className="iconbtn" disabled={!chosen.length} title="Delete selected (Del)" onClick={remove}><Icon name="trash" /></button>
-              </span>
-            </div>
-            <div className="abody">
-              {panel === "text" ? (
-                <TextView ids={chosen.map((c) => c.id)} revision={state.revision} />
-              ) : row ? (
-                <Inspector key={row.id} row={row} state={state} schema={schema} onChange={change} onSelect={showOne} />
-              ) : chosen.length > 1 ? (
-                <Batch rows={chosen} state={state} schema={schema} onChange={changeMany} onSelect={showOne} />
-              ) : (
-                <div className="empty">Select a row. Shift or Ctrl click selects several to edit at once.</div>
-              )}
-            </div>
-          </div>
+          {inspectorArea}
+        </div>
+      ) : ws === "Map" ? (
+        <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
+          <MapView state={state} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChangeMany={changeMany} onArrange={arrange} onError={(text) => setToast({ text, error: true })} />
+          {inspectorArea}
         </div>
       ) : (
         <div className="main"><Placeholder view={planned[ws]} /></div>

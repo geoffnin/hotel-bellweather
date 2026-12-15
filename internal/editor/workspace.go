@@ -437,6 +437,31 @@ func (w *Workspace) Text(ids ...string) ([]byte, error) {
 	return body, nil
 }
 
+// Cell is a plot position.
+type Cell struct {
+	X int32 `json:"x"`
+	Y int32 `json:"y"`
+}
+
+// Placement suggests a plot for every unplotted room, from its exits (see
+// world.Place), without changing anything, so the editor can apply it as
+// one undoable edit.
+func (w *Workspace) Placement() map[string]Cell {
+	w.mu.Lock()
+	table := proto.Clone(w.table).(*worldpb.Collection)
+	w.mu.Unlock()
+	byID := map[string]*worldpb.Entity{}
+	for _, e := range table.GetEntities() {
+		byID[e.GetId()] = e
+	}
+	out := map[string]Cell{}
+	for _, id := range world.Place(table) {
+		p := byID[id].GetPlot()
+		out[id] = Cell{X: p.GetX(), Y: p.GetY()}
+	}
+	return out
+}
+
 // dialogues lists every dialogue file in the world: any .textproto whose
 // header names the Dialogue message, which is what the loader accepts for a
 // speech component, wherever it sits.
