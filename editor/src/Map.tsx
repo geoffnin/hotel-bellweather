@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Entity, EntityRow, State } from "./api";
+import type { Entity, EntityRow, NewEntityRequest, State } from "./api";
 import { Icon } from "./icons";
-import { get, label } from "./model";
-import { adjacent, chip, key, links, mapOf, maps, moveCells, plotOf, withPlot, type Cell, type Link } from "./mapmodel";
+import { get, label, slug } from "./model";
+import { adjacent, chip, heading, key, links, mapOf, maps, moveCells, plotOf, withPlot, wordsUsed, type Cell, type Link } from "./mapmodel";
 
 // Grid pitch and room box size, in map units (pixels at zoom 1).
 const W = 220;
@@ -31,12 +31,21 @@ export interface MapProps {
   onClear: () => void;
   onChangeMany: (ids: string[], mutate: (e: Entity) => Entity) => void;
   onArrange: () => void;
+  onCreate: (req: NewEntityRequest) => void;
   onError: (text: string) => void;
+}
+
+/** An exit being drawn from a room, or a thing being carried to another. */
+interface Pull {
+  kind: "exit" | "thing";
+  id: string;
+  at: { x: number; y: number };
+  moved: boolean;
 }
 
 const center = (c: Cell) => ({ x: c.x * W, y: c.y * H });
 
-export function MapView({ state, selected, onSelect, onClear, onChangeMany, onArrange, onError }: MapProps) {
+export function MapView({ state, selected, onSelect, onClear, onChangeMany, onArrange, onCreate, onError }: MapProps) {
   const all = useMemo(() => maps(state), [state]);
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
   // Open the map of the selected room, else the first.
@@ -57,6 +66,7 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 });
   const [drag, setDrag] = useState<Drag>();
+  const [pull, setPull] = useState<Pull>();
   const pan = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean }>(undefined);
 
   const fit = () => {
@@ -107,7 +117,44 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
     const ids = selected.includes(id) && !toggle ? selected.filter((s) => placed.some((r) => r.id === s)) : [id];
     setDrag({ ids, start: { x: e.clientX, y: e.clientY }, dx: 0, dy: 0, moved: false });
   };
+  /** The placed room under a point of the map, if any. */
+  const roomAt = (p: { x: number; y: number }) =>
+    placed.find((r) => {
+      const c = center(plotOf(r)!);
+      return Math.abs(p.x - c.x) <= BW / 2 && Math.abs(p.y - c.y) <= BH / 2;
+    });
+  const downPull = (e: React.PointerEvent, kind: Pull["kind"], id: string) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    setPull({ kind, id, at: toMap(e), moved: false });
+  };
+  const endPull = (e: React.PointerEvent) => {
+    const p = pull!;
+    setPull(undefined);
+    if (!p.moved) return onSelect(p.id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
+    const target = roomAt(toMap(e));
+    if (p.kind === "thing") {
+      const from = get(rows.get(p.id)?.entity, "location", "in");
+      if (!target || target.id === from) return;
+      onSelect(p.id);
+      onChangeMany([p.id], (en) => ({ ...en, location: { ...((en.location as object) ?? {}), in: target.id } }));
+      return;
+    }
+    const from = rows.get(p.id)!;
+    if (!target || target.id === from.id) return;
+    const { direction, back } = heading(plotOf(from)!, plotOf(target)!);
+    if (wordsUsed(state, from.id).has(direction)) return onError(`${label(from)} already has a way ${direction}. Draw from another side, or add the exit in the Data workspace.`);
+    if (wordsUsed(state, target.id).has(back)) return onError(`${label(target)} already has a way ${back}, which would be the way back.`);
+    const id = slug(`${from.id}-${direction}`, new Set(state.entities.map((r) => r.id)));
+    onCreate({ template: "exit", id, name: "", in: from.id, exit: { to: target.id, direction, back } });
+  };
   const move = (e: React.PointerEvent) => {
+    if (pull) {
+      const at = toMap(e);
+      setPull({ ...pull, at, moved: pull.moved || Math.hypot(at.x - pull.at.x, at.y - pull.at.y) > 4 / view.zoom });
+      return;
+    }
     if (pan.current) {
       const p = pan.current;
       const dx = e.clientX - p.x;
@@ -122,6 +169,7 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
     }
   };
   const up = (e: React.PointerEvent) => {
+    if (pull) return endPull(e);
     if (pan.current) {
       if (!pan.current.moved) onClear();
       pan.current = undefined;
@@ -139,6 +187,16 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
     const { cells, blocked } = moveCells(state, current.id, drag.ids, drag.dx, drag.dy);
     if (blocked) return onError(`${label(rows.get(blocked))} is already on that cell.`);
     onChangeMany([...cells.keys()], (en) => withPlot(en, cells.get(en.id)!));
+  };
+
+  // Double-click an empty cell for a new room there.
+  const newRoom = (e: React.MouseEvent) => {
+    const p = toMap(e);
+    if (roomAt(p)) return;
+    const c = { x: Math.round(p.x / W), y: Math.round(p.y / H) };
+    if (placed.some((r) => key(plotOf(r)!) === key(c))) return;
+    const id = slug("room", new Set(state.entities.map((r) => r.id)));
+    onCreate({ template: "room", id, name: "New room", in: current.id, plot: c });
   };
 
   // Rooms dragged in from the unplaced list.
@@ -160,7 +218,8 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
   };
   const blocked = drag?.moved && (drag.dx || drag.dy) ? moveCells(state, current?.id ?? "", drag.ids, drag.dx, drag.dy).blocked : undefined;
   const here = new Set(placed.map((r) => r.id));
-  const things = (id: string) => state.entities.filter((r) => !r.components.includes("room") && !r.components.includes("floor") && get(r.entity, "location", "in") === id).length;
+  const contents = (id: string) => state.entities.filter((r) => !r.components.includes("room") && !r.components.includes("floor") && get(r.entity, "location", "in") === id);
+  const things = (id: string) => contents(id).length;
   const exitsOf = (id: string) => allLinks.filter((l) => l.from === id || (l.to === id && l.back)).length;
 
   // Ways that leave this map, or reach a room not drawn here, show as marks.
@@ -188,12 +247,12 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
           ))}
         </div>
         <span className="r">
-          <span className="muted hint">Drag rooms to move · drag the background to pan · wheel to zoom</span>
+          <span className="muted hint">Double-click for a room · drag a room's + to another for an exit · drag dots to move things</span>
           <button className="btn sm" onClick={fit} title="Fit the map in view"><Icon name="expand" />Fit</button>
         </span>
       </div>
       <div className="abody" ref={box} onWheel={onWheel} onDragOver={(e) => e.preventDefault()} onDrop={drop}>
-        <svg className="mapsvg" onPointerDown={downBackground} onPointerMove={move} onPointerUp={up}>
+        <svg className={`mapsvg ${pull?.moved ? "pulling" : ""}`} onPointerDown={downBackground} onPointerMove={move} onPointerUp={up} onDoubleClick={newRoom}>
           <defs>
             <pattern id="grid" width={W * view.zoom} height={H * view.zoom} patternUnits="userSpaceOnUse" x={view.x - (W / 2) * view.zoom} y={view.y - (H / 2) * view.zoom}>
               <circle cx={(W / 2) * view.zoom} cy={(H / 2) * view.zoom} r={1.3} className="griddot" />
@@ -220,8 +279,21 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
                   <rect width={BW} height={BH} rx={9} className="mbox" />
                   {fill && <rect x={9} y={10} width={9} height={9} rx={2} fill={fill} />}
                   <text x={BW / 2} y={28} className="mname">{clip(label(r), 17)}</text>
-                  <text x={BW / 2} y={46} className="msub">{ex} exit{ex === 1 ? "" : "s"}{n ? ` · ${n} thing${n === 1 ? "" : "s"}` : ""}</text>
+                  <text x={BW / 2} y={44} className="msub">{ex} exit{ex === 1 ? "" : "s"}{n ? ` · ${n} thing${n === 1 ? "" : "s"}` : ""}</text>
                   {icons.length > 0 && <text x={BW - 9} y={20} className="micons">{icons.slice(0, 3).join(" ")}</text>}
+                  {contents(r.id).slice(0, 7).map((t, i) => (
+                    <circle key={t.id} cx={BW / 2 - (Math.min(7, contents(r.id).length) - 1) * 7 + i * 14} cy={BH - 9} r={4.5}
+                      className={`mthing t-${t.template} ${selected.includes(t.id) ? "sel" : ""} ${pull?.id === t.id && pull.moved ? "carried" : ""}`}
+                      onPointerDown={(e) => downPull(e, "thing", t.id)}>
+                      <title>{`${label(t)}: drag to another room to move it`}</title>
+                    </circle>
+                  ))}
+                  <g className="handle" onPointerDown={(e) => downPull(e, "exit", r.id)}>
+                    <title>Drag to another room to add an exit</title>
+                    <circle cx={BW} cy={BH / 2} r={9} className="hhit" />
+                    <circle cx={BW} cy={BH / 2} r={5.5} />
+                    <path d={`M${BW - 3} ${BH / 2}h6M${BW} ${BH / 2 - 3}v6`} />
+                  </g>
                   {(r.id === start || r.id === entry) && (
                     <text x={BW / 2} y={BH + 16} className="mspawn">{[r.id === start && "⚑ Start", r.id === entry && "◎ Entry"].filter(Boolean).join("  ")}</text>
                   )}
@@ -235,6 +307,20 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
                 </g>
               );
             })}
+            {pull?.moved && (() => {
+              const r = rows.get(pull.id);
+              const home = pull.kind === "exit" ? r : rows.get(get(r?.entity, "location", "in") as string);
+              const p = home && plotOf(home);
+              if (!p) return null;
+              const c = center(p);
+              const over = roomAt(pull.at);
+              return (
+                <g className={`rubber ${pull.kind}`}>
+                  {over && over.id !== home!.id && <rect x={center(plotOf(over)!).x - BW / 2 - 4} y={center(plotOf(over)!).y - BH / 2 - 4} width={BW + 8} height={BH + 8} rx={12} className="target" />}
+                  {pull.kind === "exit" ? <line x1={c.x + BW / 2} y1={c.y} x2={pull.at.x} y2={pull.at.y} /> : <circle cx={pull.at.x} cy={pull.at.y} r={6} className={`mthing t-${r?.template}`} />}
+                </g>
+              );
+            })()}
           </g>
         </svg>
         {placed.length === 0 && unplaced.length === 0 && <div className="mapempty">No rooms on this map yet. Make one in the Data workspace with its location set to {current.label}.</div>}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, State } from "./api";
-import { adjacent, chip, links, maps, moveCells, plotOf, withPlot } from "./mapmodel";
+import { adjacent, chip, heading, links, maps, moveCells, plotOf, withPlot, wordsUsed } from "./mapmodel";
 
 const row = (id: string, entity: Record<string, unknown>): EntityRow => ({
   id,
@@ -58,5 +58,17 @@ describe("links", () => {
     expect(l.map((x) => [x.exit.id, chip(x)])).toEqual([["a-east", "E ⇄ W"], ["secret", "passage →"]]);
     expect(adjacent({ x: 0, y: 0 }, { x: 3, y: 0 })).toBe(false);
     expect(l[1].requires).toBe("found");
+  });
+});
+
+describe("drawing exits", () => {
+  it("heads to the nearest eighth of a turn", () => {
+    expect(heading({ x: 0, y: 0 }, { x: 0, y: -2 })).toEqual({ direction: "north", back: "south" });
+    expect(heading({ x: 0, y: 0 }, { x: 3, y: 1 })).toEqual({ direction: "east", back: "west" });
+    expect(heading({ x: 0, y: 0 }, { x: -1, y: 1 })).toEqual({ direction: "southwest", back: "northeast" });
+  });
+  it("knows which words a room's exits use, ways back included", () => {
+    expect([...wordsUsed(state, "a")].sort()).toEqual(["east", "passage"]);
+    expect([...wordsUsed(state, "b")]).toEqual(["west"]);
   });
 });

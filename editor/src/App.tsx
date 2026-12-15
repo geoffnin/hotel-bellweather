@@ -178,7 +178,8 @@ export function App() {
       record({ type: "create", id: req.id, req });
       setSelectedIds([req.id]);
       anchor.current = cursor.current = req.id;
-      if (req.template !== "exit") setRenaming(req.id);
+      // Name it in place in the hierarchy; on the Map, the Inspector shows it.
+      if (req.template !== "exit" && ws === "Data") setRenaming(req.id);
     });
   };
 
@@ -443,7 +444,7 @@ export function App() {
         </div>
       ) : ws === "Map" ? (
         <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
-          <MapView state={state} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChangeMany={changeMany} onArrange={arrange} onError={(text) => setToast({ text, error: true })} />
+          <MapView state={state} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChangeMany={changeMany} onArrange={arrange} onCreate={create} onError={(text) => setToast({ text, error: true })} />
           {inspectorArea}
         </div>
       ) : (

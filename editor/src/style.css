@@ -253,3 +253,16 @@ pre.text{margin:0;padding:14px 16px;font:12px/1.6 "JetBrains Mono","DejaVu Sans 
 .tray .trow:hover{background:var(--panel2)}
 .tray .trow.sel{background:var(--accbg);color:#ddd6fe}
 .mapempty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);pointer-events:none;padding:40px;text-align:center}
+.mroom .handle{opacity:0;cursor:crosshair}
+.mroom:hover .handle,.mroom.sel .handle{opacity:1}
+.handle .hhit{fill:transparent}
+.handle circle:not(.hhit){fill:var(--panel);stroke:var(--teal);stroke-width:1.5}
+.handle path{stroke:var(--teal);stroke-width:1.5}
+.mthing{stroke:var(--panel2);stroke-width:1.5;cursor:grab;fill:var(--dim)}
+ .mthing.t-item{fill:var(--amber)} .mthing.t-npc{fill:var(--pink)}
+.mthing.sel{stroke:#fff}
+.mthing.carried{opacity:.3}
+.rubber line{stroke:var(--teal);stroke-width:2;stroke-dasharray:6 4}
+.rubber .target{fill:none;stroke:var(--teal);stroke-width:2}
+.rubber.thing .target{stroke:var(--amber)}
+.mapsvg.pulling{cursor:crosshair}

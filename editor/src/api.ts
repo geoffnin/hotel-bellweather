@@ -45,6 +45,10 @@ export interface NewEntityRequest {
   id: string;
   name: string;
   in: string;
+  /** A room drawn on the Map: its cell. */
+  plot?: { x: number; y: number };
+  /** An exit drawn on the Map: where it leads and its words. */
+  exit?: { to: string; direction: string; back: string };
 }
 
 export interface Field {

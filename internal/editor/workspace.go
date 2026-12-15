@@ -280,6 +280,18 @@ type NewEntity struct {
 	// In is the entity the new one goes in; for an exit, the room it leads
 	// from. Empty leaves it offstage where the template allows.
 	In string `json:"in"`
+	// Plot places a new room on its map, as when drawn on the Map.
+	Plot *Cell `json:"plot,omitempty"`
+	// Exit fills in a new exit drawn on the Map: where it leads and the
+	// words typed each way.
+	Exit *NewExit `json:"exit,omitempty"`
+}
+
+// NewExit is the rest of an exit drawn from one room to another.
+type NewExit struct {
+	To        string `json:"to"`
+	Direction string `json:"direction"`
+	Back      string `json:"back"`
 }
 
 // Create adds an entity built from a template and returns it.
@@ -292,6 +304,18 @@ func (w *Workspace) Create(n NewEntity) (*worldpb.Entity, error) {
 	}
 	e := t.build(n.In, w.dialogues())
 	e.Id = n.ID
+	if n.Plot != nil {
+		if e.GetRoom() == nil {
+			return nil, fmt.Errorf("only a room can be placed on the map")
+		}
+		e.Plot = &worldpb.Plot{X: n.Plot.X, Y: n.Plot.Y}
+	}
+	if n.Exit != nil {
+		if e.GetExit() == nil {
+			return nil, fmt.Errorf("only an exit can lead somewhere")
+		}
+		e.Exit.To, e.Exit.Direction, e.Exit.Back = n.Exit.To, n.Exit.Direction, n.Exit.Back
+	}
 	if f := e.GetFloor(); f != nil && f.GetLabel() == "" {
 		f.Label, f.Order = w.nextFloor(n.In)
 	}
