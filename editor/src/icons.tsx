@@ -16,6 +16,7 @@ eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12"
 search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>',
 plus:'<path d="M12 5v14M5 12h14"/>',
 dots:'<circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/>',
+expand:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
 map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
 table:'<rect x="3.5" y="4" width="17" height="16" rx="1.5"/><path d="M3.5 9.5h17M3.5 15h17M9.5 4v16"/>',
 tree:'<path d="M5 4v14a2 2 0 0 0 2 2h3M5 9h5M5 14.5h5"/><rect x="11" y="6.5" width="9" height="5" rx="1"/><rect x="11" y="12.5" width="9" height="5" rx="1"/>',

@@ -211,3 +211,45 @@ pre.text{margin:0;padding:14px 16px;font:12px/1.6 "JetBrains Mono","DejaVu Sans 
 .clist{overflow:auto;max-height:280px}
 .cdesc{padding:12px 18px;display:flex;flex-direction:column;gap:4px;font-size:13px}
 .clist .trow,.cside .trow{width:100%;text-align:left}
+/* map workspace */
+.mapws .ahead{gap:10px}
+.mapchips{display:flex;gap:6px;overflow-x:auto;min-width:0}
+.mapchips .chip{cursor:pointer;background:none;font:inherit;font-size:12px;padding:3px 10px}
+.mapws .hint{font-size:11.5px}
+.mapws .abody{background:var(--bg);cursor:grab}
+.mapsvg{width:100%;height:100%;display:block;touch-action:none;user-select:none}
+.griddot{fill:#3a3a42}
+.mroom{cursor:pointer}
+.mroom .mbox{fill:var(--panel2);stroke:var(--line2);stroke-width:1.2}
+.mroom:hover .mbox{stroke:var(--accline)}
+.mroom.sel .mbox{fill:#2a2440;stroke:var(--acc);stroke-width:2}
+.mroom.moving{opacity:.75}
+.mroom.blocked .mbox{stroke:var(--red);stroke-dasharray:5 4}
+.mname{fill:var(--text);font-size:13.5px;font-weight:600;text-anchor:middle}
+.msub{fill:var(--mute);font-size:11px;text-anchor:middle}
+.micons{fill:var(--dim);font-size:12px;text-anchor:end}
+.mspawn{fill:var(--acc);font-size:11px;text-anchor:middle}
+.mmark{cursor:pointer}
+.mmark rect{fill:var(--panel);stroke:var(--teal);stroke-width:1}
+.mmark rect.locked{stroke:var(--amber);stroke-dasharray:3 3}
+.mmark text{fill:var(--teal);font-size:10.5px}
+.mmark:hover rect{fill:#1d2f2d}
+.mexit{cursor:pointer}
+.mexit .hit{stroke:transparent;stroke-width:14;fill:none}
+.mexit .line{stroke:var(--teal);stroke-width:2;fill:none;opacity:.8}
+.mexit.sound .line{stroke-width:2.6}
+.mexit.far .line{stroke-dasharray:2 5;stroke-linecap:round}
+.mexit.locked .line{stroke:var(--amber);stroke-dasharray:7 5}
+.mexit rect{fill:var(--panel);stroke:var(--line2)}
+.mexit text{fill:var(--dim);font-size:11px;text-anchor:middle;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
+.mexit.locked text{fill:var(--amber)}
+.mexit:hover .line,.mexit.sel .line{opacity:1;stroke-width:3}
+.mexit.sel rect{stroke:var(--acc)}
+.mexit.sel text{fill:#ddd6fe}
+.arrowhead{fill:var(--teal)}
+.tray{position:absolute;left:12px;top:12px;width:210px;max-height:60%;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:9px;cursor:default;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.trayhead{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);border-bottom:1px solid var(--line)}
+.tray .trow{display:flex;align-items:center;gap:7px;padding:5px 10px;cursor:grab}
+.tray .trow:hover{background:var(--panel2)}
+.tray .trow.sel{background:var(--accbg);color:#ddd6fe}
+.mapempty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);pointer-events:none;padding:40px;text-align:center}

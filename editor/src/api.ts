@@ -125,6 +125,8 @@ export const api = {
   /** Deletes entities, all or none; removed is in the order they came out. */
   remove: (ids: string[]) => call<{ state: State; removed: Removed[] }>("POST", "/api/entities/delete", { ids }),
   text: (ids: string[]) => call<string>("GET", `/api/text?${ids.map((id) => `id=${encodeURIComponent(id)}`).join("&")}`),
+  /** Suggested plots for unplaced rooms, from their exits. Changes nothing. */
+  placement: () => call<{ plots: Record<string, { x: number; y: number }> }>("GET", "/api/placement"),
   save: () => call<State>("POST", "/api/save"),
   revert: () => call<State>("POST", "/api/revert"),
 };

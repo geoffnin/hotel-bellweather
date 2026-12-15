@@ -745,3 +745,23 @@ func TestNewFloorsGetTheNextLabel(t *testing.T) {
 		t.Fatalf("problem = %q", w.problem)
 	}
 }
+
+func TestPlacementSuggestsWithoutChanging(t *testing.T) {
+	w := open(t, hotel(t))
+	if got := w.Placement(); len(got) != 0 {
+		t.Fatalf("the hotel is all plotted, got %v", got)
+	}
+	if _, err := w.Create(NewEntity{Template: "room", ID: "attic", Name: "Attic", In: "hotel"}); err != nil {
+		t.Fatal(err)
+	}
+	got := w.Placement()
+	if len(got) != 1 {
+		t.Fatalf("placement %v", got)
+	}
+	if _, ok := got["attic"]; !ok {
+		t.Fatalf("attic not placed: %v", got)
+	}
+	if w.table.GetEntities()[w.find("attic")].GetPlot() != nil {
+		t.Fatal("Placement changed the working copy")
+	}
+}
