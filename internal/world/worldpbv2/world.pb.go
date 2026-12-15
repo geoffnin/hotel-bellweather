@@ -406,7 +406,7 @@ type Entity struct {
 	Plot          *Plot        `protobuf:"bytes,28,opt,name=plot,proto3" json:"plot,omitempty"`
 	Scenery       *Scenery     `protobuf:"bytes,29,opt,name=scenery,proto3" json:"scenery,omitempty"`
 	Container     *Container   `protobuf:"bytes,30,opt,name=container,proto3" json:"container,omitempty"`
-	Prototype     *Prototype   `protobuf:"bytes,31,opt,name=prototype,proto3" json:"prototype,omitempty"`
+	Prototype     *Prototype   `protobuf:"bytes,40,opt,name=prototype,proto3" json:"prototype,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2547,7 +2547,7 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x04plot\x18\x1c \x01(\v2\x1a.bellweather.world.v2.PlotR\x04plot\x127\n" +
 	"\ascenery\x18\x1d \x01(\v2\x1d.bellweather.world.v2.SceneryR\ascenery\x12=\n" +
 	"\tcontainer\x18\x1e \x01(\v2\x1f.bellweather.world.v2.ContainerR\tcontainer\x12=\n" +
-	"\tprototype\x18\x1f \x01(\v2\x1f.bellweather.world.v2.PrototypeR\tprototype\"\v\n" +
+	"\tprototype\x18( \x01(\v2\x1f.bellweather.world.v2.PrototypeR\tprototype\"\v\n" +
 	"\tPrototype\"\xf0\x02\n" +
 	"\x05World\x12\x14\n" +
 	"\x05seats\x18\x01 \x03(\tR\x05seats\x12(\n" +

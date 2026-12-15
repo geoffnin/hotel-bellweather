@@ -99,7 +99,7 @@ message Entity {
   Plot plot = 28;
   Scenery scenery = 29;
   Container container = 30;
-  Prototype prototype = 31;
+  Prototype prototype = 40;
 }
 
 // Prototype marks a pattern for other entities to be based on, like a
