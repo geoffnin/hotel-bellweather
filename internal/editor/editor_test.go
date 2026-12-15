@@ -581,3 +581,77 @@ func TestAPIBodyLimit(t *testing.T) {
 		t.Fatalf("oversized request: %d, want 413", code)
 	}
 }
+
+func TestDeleteRefusedWhenUndoWouldNotFit(t *testing.T) {
+	w := open(t, hotel(t))
+	h := Handler(w)
+	post := func(path string, body any) (int, map[string]any) {
+		data, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("POST", "http://localhost:4000"+path, bytes.NewReader(data))
+		r.Header.Set("X-Bellweather-Editor", "1")
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, r)
+		var out map[string]any
+		_ = json.Unmarshal(rw.Body.Bytes(), &out)
+		return rw.Code, out
+	}
+	ids := func() []string {
+		s, err := w.State()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, e := range s.Entities {
+			out = append(out, e.ID)
+		}
+		return out
+	}
+	before := ids()
+	victims := []string{before[3], before[1], before[5]}
+	// Find the exact size of the undo request, then set the limit a byte
+	// below and at it.
+	probe, err := w.DeleteIf(func(rs []Removed) error {
+		body, err := undoBody(rs)
+		if err != nil {
+			return err
+		}
+		back := slices.Clone(body)
+		slices.Reverse(back)
+		data, _ := json.Marshal(map[string]any{"restore": back})
+		limit := len(data)
+		old := maxBody
+		t.Cleanup(func() { maxBody = old })
+		maxBody = limit - 1
+		return errors.New("probe")
+	}, victims...)
+	if probe != nil || err == nil || err.Error() != "probe" {
+		t.Fatalf("probe: %v %v", probe, err)
+	}
+	code, _ := post("/api/entities/delete", map[string]any{"ids": victims})
+	if code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("over the limit: %d, want 413", code)
+	}
+	if got := ids(); !slices.Equal(got, before) {
+		t.Fatalf("refused delete changed the table:\n got %v\nwant %v", got, before)
+	}
+	if s, _ := w.State(); s.Dirty {
+		t.Fatal("refused delete marked the world dirty")
+	}
+	maxBody++
+	code, out := post("/api/entities/delete", map[string]any{"ids": victims})
+	if code != http.StatusOK {
+		t.Fatalf("at the limit: %d %v", code, out)
+	}
+	// Undo, as the client sends it, fits and restores the order.
+	back := slices.Clone(out["removed"].([]any))
+	slices.Reverse(back)
+	if code, out := post("/api/entities", map[string]any{"restore": back}); code != http.StatusOK {
+		t.Fatalf("undo: %d %v", code, out)
+	}
+	if got := ids(); !slices.Equal(got, before) {
+		t.Fatalf("undo order:\n got %v\nwant %v", got, before)
+	}
+}

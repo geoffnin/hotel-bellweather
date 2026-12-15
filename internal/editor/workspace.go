@@ -221,6 +221,12 @@ func (w *Workspace) insert(index int, e *worldpb.Entity) {
 // they were taken out, each with its index at that moment. Anything that
 // refers to them will fail to load until it is pointed elsewhere.
 func (w *Workspace) Delete(ids ...string) ([]Removed, error) {
+	return w.DeleteIf(nil, ids...)
+}
+
+// DeleteIf is Delete, but first shows accept what would be removed; if
+// accept returns an error, nothing changes and that error is returned.
+func (w *Workspace) DeleteIf(accept func([]Removed) error, ids ...string) ([]Removed, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	seen := map[string]bool{}
@@ -230,12 +236,20 @@ func (w *Workspace) Delete(ids ...string) ([]Removed, error) {
 		}
 		seen[id] = true
 	}
+	// Work on a copy so a refusal leaves the table as it was.
+	rest := slices.Clone(w.table.Entities)
 	out := make([]Removed, 0, len(ids))
 	for _, id := range ids {
-		i := w.find(id)
-		out = append(out, Removed{Index: i, Entity: w.table.Entities[i]})
-		w.table.Entities = slices.Delete(w.table.Entities, i, i+1)
+		i := slices.IndexFunc(rest, func(e *worldpb.Entity) bool { return e.GetId() == id })
+		out = append(out, Removed{Index: i, Entity: rest[i]})
+		rest = slices.Delete(rest, i, i+1)
 	}
+	if accept != nil {
+		if err := accept(out); err != nil {
+			return nil, err
+		}
+	}
+	w.table.Entities = rest
 	if len(ids) > 0 {
 		w.dirty = true
 		w.check()
