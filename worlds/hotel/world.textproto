@@ -172,12 +172,21 @@ entities: {
     text: {
       value: "A plastic latch, a little loose. Something inside shifts on every curve."
     }
+    additions: {
+      text: {
+        value: "It hangs open."
+      }
+      conditions: {
+        entity: "glove-compartment"
+        state: "open"
+      }
+    }
   }
   usable: {
     actions: {
       verb: VERB_OPEN
       result: {
-        value: "You open the glove compartment. Inside: the registration in a plastic sleeve, a pile of gas receipts, a folded road map and a small first aid kit. Nothing you need."
+        value: "You open the glove compartment. Inside: the registration in a plastic sleeve, a pile of gas receipts, a folded road map and a small first aid kit."
       }
       observation: {
         value: "opens the glove compartment."
@@ -251,6 +260,15 @@ entities: {
   description: {
     text: {
       value: "An old parking receipt is tucked behind the visor."
+    }
+    additions: {
+      text: {
+        value: "It is flipped down."
+      }
+      conditions: {
+        entity: "visor"
+        state: "open"
+      }
     }
   }
   usable: {
@@ -329,7 +347,7 @@ entities: {
     }
     additions: {
       text: {
-        value: "The clerk slips you a scrap of paper. “If you’d like to see how it ends, look at the lining of box 12 in the vault.”"
+        value: "The clerk slides a scrap of paper across the desk. “If you’d like to see how it ends, look at the lining of box 12 in the vault.”"
       }
       conditions: {
         entity: "phone"
@@ -338,7 +356,7 @@ entities: {
     }
     additions: {
       text: {
-        value: "Across the guest book a hand has scrawled: PLEASE WAKE MY SISTER IN ROOM 12. She’s been asleep since the flood. Try LOOK DESK. — Nell"
+        value: "Across the guest book a hand has scrawled: PLEASE WAKE MY SISTER IN ROOM 12. She’s been asleep since the flood. The clerk wrote down what to do in the margin. — Nell"
       }
       conditions: {
         entity: "phone"
@@ -583,7 +601,7 @@ entities: {
     }
     additions: {
       text: {
-        value: "A little paper strip extends from the phone: CALL ROUTED TO KIT. USE PHONE."
+        value: "A little paper strip extends from the phone: CALL ROUTED TO KIT. The receiver trembles on its hook."
       }
       conditions: {
         entity: "board"
@@ -665,7 +683,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A low brick cellar that smells of coal and damp. Old luggage is stacked against one wall, each piece tagged and waiting. Steam curls out of the laundry to the west. The kitchen stairs climb back to the east."
+      value: "A low brick cellar that smells of coal and damp. Old luggage is stacked against one wall, each piece tagged and waiting. Steam curls out of the laundry to the west. The kitchen stairs climb to the east."
     }
     summary: {
       value: "Luggage stacked in the damp."
@@ -691,7 +709,7 @@ entities: {
   }
   description: {
     text: {
-      value: "The stairs from the lounge open onto a long landing, and lead back down to the south. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar. At the west end, a brass grille closes off the elevator shaft, with a call button beside it."
+      value: "A long landing, with stairs down to the lounge at its south end. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar. At the west end, a brass grille closes off the elevator shaft, with a call button beside it."
     }
     summary: {
       value: "The red runner and the door left ajar."
@@ -1026,14 +1044,14 @@ entities: {
   }
   description: {
     text: {
-      value: "Carry the luggage tag from the cellar and USE PRESS."
+      value: "A cast-iron press with a slot the size of a luggage tag. A brass plate reads: ALL LUGGAGE TO BE REGISTERED."
     }
   }
   usable: {
     actions: {
       verb: VERB_USE
       result: {
-        value: "The press bites down on the tag. A tube whistles overhead. A receipt drops out: KIT / 12 / REGISTERED. Find her line symbols on the ticket in Room 12."
+        value: "The press bites down on the tag. A tube whistles overhead. A receipt drops out: KIT / 12 / REGISTERED. On the back, in pencil: her lines are punched in her ticket, Room 12."
       }
       observation: {
         value: "registers Kit’s tag with a sharp clack."
@@ -1050,7 +1068,7 @@ entities: {
       state: "registered"
       requires_item: "luggage-tag"
       blocked: {
-        value: "The slot takes a luggage tag. Check the cellar to the east or ask who took it."
+        value: "The slot is empty. It’s sized for a luggage tag, like the ones on the cellar trunks to the east."
       }
     }
   }
@@ -1566,11 +1584,11 @@ entities: {
   }
   description: {
     text: {
-      value: "A duckboard runs over black water from the elevator grille to a switchboard with four ivory switches. USE a symbol to toggle its line, then USE BOARD with just Kit’s two lines lit. Check the ticket in Room 12 or the lining of box 12 in the vault."
+      value: "A duckboard runs over black water from the elevator grille to a switchboard with four ivory switches, each under a small symbol. A card pinned to the board reads: TWO LINES PER GUEST, AS PUNCHED IN THEIR TICKET. SPARE DIAGRAM IN VAULT BOX 12."
     }
     additions: {
       text: {
-        value: "CALL ROUTED. Use the bell in reception, then the phone east of the hallway."
+        value: "The register card reads CALL ROUTED. The line rings in a room off the hallway that only the reception bell can find."
       }
       conditions: {
         entity: "board"
@@ -1615,7 +1633,7 @@ entities: {
     }
     additions: {
       text: {
-        value: "REGISTER EMPTY. Take the cellar tag to the laundry west of the cellar, down the kitchen stairs."
+        value: "The register slot is empty. A card beside it reads: GUESTS ARE REGISTERED AT THE LAUNDRY, WEST OF THE CELLAR."
       }
       conditions: {
         entity: "press"
@@ -1658,7 +1676,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A worn ivory toggle. USE MOON to change its setting."
+      value: "A worn ivory toggle under a little moon."
     }
     additions: {
       text: {
@@ -1717,7 +1735,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A worn ivory toggle. USE PINE to change its setting."
+      value: "A worn ivory toggle under a little pine tree."
     }
     additions: {
       text: {
@@ -1776,7 +1794,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A worn ivory toggle. USE TROUT to change its setting."
+      value: "A worn ivory toggle under a little leaping trout."
     }
     additions: {
       text: {
@@ -1835,7 +1853,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A worn ivory toggle. USE CROWN to change its setting."
+      value: "A worn ivory toggle under a little crown."
     }
     additions: {
       text: {
@@ -1894,25 +1912,25 @@ entities: {
   }
   description: {
     text: {
-      value: "Two lines per guest. Only lit symbols show when you LOOK."
+      value: "A panel of brass jacks under four symbol lamps. A heavy lever at the side puts through whatever lines are lit."
     }
   }
   usable: {
     actions: {
       verb: VERB_USE
       result: {
-        value: "The switches snap into place. A girl whispers, “Nell?” Use the reception bell, then go east from the hallway and USE PHONE."
+        value: "The switches snap into place. Down the line, a girl whispers, “Nell?” Somewhere upstairs, a telephone starts to ring."
       }
       observation: {
         value: "connects Kit’s lines. A phone rings upstairs."
       }
       repeat: {
-        value: "Call routed. Use the phone east of the hallway."
+        value: "The call is already through. Faintly, upstairs, a telephone rings."
       }
       effect: {
         room: "hidden-room"
         text: {
-          value: "The telephone rings. USE PHONE to answer!"
+          value: "The telephone rings and rings."
         }
       }
       state: "live"
@@ -1939,7 +1957,7 @@ entities: {
         state: "lit"
       }
       blocked: {
-        value: "No connection. LOOK to check the register and lit symbols. Only the two shapes punched in Kit’s ticket should be lit."
+        value: "The lever clunks, and nothing connects. The register has to show the guest, and only the two symbols punched in her ticket can be lit."
       }
     }
   }
@@ -1954,7 +1972,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A black receiver at just the right height for a child in the chair. USE PHONE to answer Kit’s call."
+      value: "A black receiver at just the right height for a child in the chair."
     }
   }
   usable: {
@@ -1972,7 +1990,7 @@ entities: {
       effect: {
         room: "foyer"
         text: {
-          value: "The clock strikes dawn. Mr. Alder rules a line through Room 12. You’ve won!"
+          value: "The clock strikes dawn. Mr. Alder rules a line through Room 12. You’ve won."
         }
       }
       state: "answered"
@@ -1981,7 +1999,7 @@ entities: {
         state: "live"
       }
       blocked: {
-        value: "Only a dial tone. Route Kit’s call at the exchange. Take the elevator west of the hall."
+        value: "Only a dial tone. Nobody has put the call through at the basement exchange, down the elevator west of the hall."
       }
     }
   }
@@ -2364,7 +2382,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A switchboard diagram! From left to right: moon, pine, trout, crown. A pencilled note says: Twins always book the two outside lines. See the suitcase upstairs for which twin got which pair. Under the lining, in smaller letters: KNOCK for the picture show."
+      value: "A switchboard diagram. From left to right: moon, pine, trout, crown. A pencilled note says: Twins always book the two outside lines. See the suitcase upstairs for which twin got which pair. Under the lining, in smaller letters: for the picture show, knock twice."
     }
   }
   usable: {

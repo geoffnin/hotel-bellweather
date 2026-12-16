@@ -110,7 +110,7 @@ entities: {
     additions: {
       when: "started"
       text: {
-        value: "The horses are saddled and ready. You can ride north to the castle."
+        value: "The horses are saddled and ready, ears turned toward the road north."
       }
     }
     summary: {
@@ -274,7 +274,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A tall, cold room. The throne stands empty on its dais, a crown resting on the cushion as if its owner stepped out a moment ago. Two proclamations await your seal. Use the pardon to free the prisoner or use the warrant to condemn him. Your choice ends the game for everyone."
+      value: "A tall, cold room. The throne stands empty on its dais, a crown resting on the cushion as if its owner stepped out a moment ago. Two proclamations wait for a seal: a pardon to free the prisoner, and a warrant to condemn him. Whichever is sealed settles the matter for good."
     }
     summary: {
       value: "The throne stands empty."
@@ -421,7 +421,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A row of damp cells, all empty but one. A cot, a bowl, and a man's ring left on the stone."
+      value: "A row of damp cells, their doors hanging open. The last has a cot and a bowl, as if someone was moved out in a hurry."
     }
     summary: {
       value: "Water drips in the empty cells."
