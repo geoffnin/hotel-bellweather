@@ -67,7 +67,7 @@ func (s *State) View(id string) *protocol.GameView {
 	}
 	v := &protocol.GameView{
 		World:            s.world,
-		AcceptingPlayers: s.joinError() == nil,
+		AcceptingPlayers: s.JoinError() == nil,
 		Code:             s.Code, Phase: phase, Host: s.host.id, ElapsedMS: s.ElapsedMS, Paused: s.Paused,
 		Room:  protocol.RoomView{ID: room.id, Description: s.describe(room)},
 		Items: s.itemViews(room), Inventory: s.itemViews(self),

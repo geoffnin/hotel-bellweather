@@ -176,7 +176,7 @@ func (s *State) Notice(id string, created, sharing bool) string {
 	}
 	switch {
 	case created && sharing:
-		return fmt.Sprintf("You're waiting to begin %s. Type share to get a code friends can join with over the internet. %s", world, who)
+		return fmt.Sprintf("You're waiting to begin %s. Type share to get a code friends can join with over the internet, before you start: nobody new can join once the game is under way. %s", world, who)
 	case created:
 		return fmt.Sprintf("You're waiting to begin %s. Game code %s: share it so friends can join. %s", world, s.Code, who)
 	default:

@@ -377,6 +377,37 @@ func TestSharedGamesAndRemotePlayers(t *testing.T) {
 	}
 }
 
+func TestNoInvitesOnceTheGameHasStarted(t *testing.T) {
+	m, _ := setup(t)
+	m.Share = func(context.Context, string) (string, error) { return "BELL7KQ9", nil }
+	// A game that starts unshared can't be shared afterwards.
+	late := &testPeer{id: "late"}
+	handle(t, m, late, protocol.Request{Op: "login", Name: "Late"})
+	handle(t, m, late, protocol.Request{Op: "create"})
+	handle(t, m, late, protocol.Request{Op: "command", Text: "start"})
+	fails(t, m, late, protocol.Request{Op: "share"}, "STARTED")
+	// A game shared before the start keeps its code for its own players,
+	// but nobody new can join by it or have it handed out again.
+	host := &testPeer{id: "host"}
+	handle(t, m, host, protocol.Request{Op: "login", Name: "Host"})
+	handle(t, m, host, protocol.Request{Op: "create"})
+	handle(t, m, host, protocol.Request{Op: "share"})
+	guest := &remotePeer{testPeer{id: "guest"}}
+	guestLogin := handle(t, m, guest, protocol.Request{Op: "login", Name: "Guest"})
+	handle(t, m, guest, protocol.Request{Op: "join", Code: "BELL7KQ9"})
+	handle(t, m, host, protocol.Request{Op: "command", Text: "start"})
+	fails(t, m, host, protocol.Request{Op: "share"}, "STARTED")
+	stranger := &remotePeer{testPeer{id: "stranger"}}
+	handle(t, m, stranger, protocol.Request{Op: "login", Name: "Stranger"})
+	fails(t, m, stranger, protocol.Request{Op: "join", Code: "BELL7KQ9"}, "STARTED")
+	if err := m.Disconnect(guest); err != nil {
+		t.Fatal(err)
+	}
+	if v := handle(t, m, &remotePeer{testPeer{id: "guest-again"}}, protocol.Request{Op: "resume", Token: guestLogin.Token}); v.Game == nil || v.Game.Online != "BELL7KQ9" {
+		t.Fatalf("a guest couldn't reconnect after the start: %+v", v.Game)
+	}
+}
+
 func TestAnExpiredSharedGameIsUnshared(t *testing.T) {
 	m, c := setup(t)
 	host := &testPeer{id: "host"}
