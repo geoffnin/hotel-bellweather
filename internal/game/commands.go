@@ -209,10 +209,10 @@ func (c *command) showMap() {
 		paths := []string{}
 		for _, dir := range world.Keys(exits) {
 			if to := exits[dir].To; to != "" {
-				paths = append(paths, dir+" → "+c.rooms[entity(to)].Name)
+				paths = append(paths, dir+" → "+c.names[entity(to)])
 			}
 		}
-		lines = append(lines, c.rooms[room].Name+": "+strings.Join(paths, ", "))
+		lines = append(lines, c.names[room]+": "+strings.Join(paths, ", "))
 	}
 	c.direct("map", strings.Join(lines, "\n"), nil)
 }
@@ -254,7 +254,7 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 	if words == 0 {
 		return protocol.Fail("NO_NPC", "That person is not here.")
 	}
-	n := c.npcs[e]
+	n := c.speech[e]
 	// The NPC speaks under the name they had when they began.
 	speaker := capitalize(c.name(e))
 	var text string
@@ -288,7 +288,7 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 func (c *command) npcHere(target string) entity {
 	t := bare(strings.ToLower(target))
 	best, rank := entity(""), 0
-	for _, e := range c.npcOrder {
+	for _, e := range c.speakers {
 		if !c.inReach(e) {
 			continue
 		}

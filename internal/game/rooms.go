@@ -22,7 +22,7 @@ func (s *State) remember(room entity) roomMemory {
 
 func (s *State) additions(room entity) []string {
 	var out []string
-	for _, a := range s.rooms[room].Additions {
+	for _, a := range s.descriptions[room].Additions {
 		if (a.When == "" || s.Flags[a.When]) && s.matches(a.Conditions) {
 			out = append(out, a.Text)
 		}
@@ -48,7 +48,7 @@ func (s *State) exitsLine(room entity) string {
 // other players in seat order.
 func (s *State) present(viewer, room entity) []string {
 	var out []string
-	for e := range s.at(room, s.npcOrder) {
+	for e := range s.at(room, s.speakers) {
 		out = append(out, capitalize(s.name(e))+" is here.")
 	}
 	for e := range s.at(room, s.party) {
@@ -62,8 +62,8 @@ func (s *State) present(viewer, room entity) []string {
 // loose lists the items in a room that aren't scenery.
 func (s *State) loose(room entity) []entity {
 	var out []entity
-	for e := range s.at(room, s.itemOrder) {
-		if !s.items[e].scenery {
+	for e := range s.at(room, s.quiet) {
+		if !s.scenery[e] {
 			out = append(out, e)
 		}
 	}
@@ -81,8 +81,7 @@ func (s *State) itemNames(room entity, items []entity) []string {
 // lookText is the whole room, as on a first visit or a look: its name,
 // description and additions, what is in it, who is there, and the exits.
 func (s *State) lookText(viewer, room entity) string {
-	r := s.rooms[room]
-	lines := append([]string{r.Name, r.Description}, s.additions(room)...)
+	lines := append([]string{s.names[room], s.descriptions[room].Text}, s.additions(room)...)
 	if names := s.itemNames(room, s.loose(room)); len(names) > 0 {
 		lines = append(lines, "You see: "+strings.Join(names, ", ")+".")
 	}
@@ -93,15 +92,15 @@ func (s *State) lookText(viewer, room entity) string {
 // briefText is a room you've been in before: its name and summary, what
 // changed since you were last there, who is there, and the exits.
 func (s *State) briefText(viewer, room entity, was roomMemory) string {
-	lines := []string{s.rooms[room].Name}
+	lines := []string{s.names[room]}
 	current := s.additions(room)
 	if slices.ContainsFunc(was.additions, func(a string) bool { return !slices.Contains(current, a) }) {
 		// Something you saw here has stopped being true: describe the room
 		// as it is now, since there is no line that takes an addition back.
-		lines = append(lines, s.rooms[room].Description)
+		lines = append(lines, s.descriptions[room].Text)
 		lines = append(lines, current...)
 	} else {
-		if summary := s.rooms[room].Summary; summary != "" {
+		if summary := s.descriptions[room].Summary; summary != "" {
 			lines = append(lines, summary)
 		}
 		for _, a := range current {
@@ -156,7 +155,7 @@ func (s *State) enter(e, room entity, kind string) []Delivery {
 	}
 	out := []Delivery{s.Event([]string{e.id()}, "command", kind, text, map[string]any{"room": room.id(), "first": !been})}
 	out = append(out, s.Event([]string{e.id()}, "world", "room",
-		strings.Join(append([]string{s.rooms[room].Name}, s.present(e, room)...), "\n"), map[string]any{"room": room.id(), "short": true}))
+		strings.Join(append([]string{s.names[room]}, s.present(e, room)...), "\n"), map[string]any{"room": room.id(), "short": true}))
 	s.see(e, room)
 	return out
 }

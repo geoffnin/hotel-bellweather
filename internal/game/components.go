@@ -27,22 +27,14 @@ type player struct {
 	name      string
 	connected bool
 }
-type item struct {
-	name, description string
-	// additions follow the description while their conditions hold.
-	additions []world.Addition
-	// scenery is part of its room: it can be looked at but isn't listed.
-	scenery bool
-}
 
-// Keep the original NPC spawn room out of runtime dialogue queries.
+// dialogue is what the speech component answers with.
 type dialogue interface {
 	Hello() (string, []string)
 	Respond(string, map[string]bool) world.Turn
 }
-type npc struct {
-	publicReplies     bool
-	name, description string
+type speech struct {
+	publicReplies bool
 	dialogue
 }
 
@@ -54,33 +46,41 @@ type Definitions struct {
 	world    protocol.WorldInfo
 	manifest world.Manifest
 	// Authored references resolve once to the same identity used by each store.
-	authored   map[string]entity
-	containers map[entity]bool
-	doors      map[entity]world.Door
+	authored map[string]entity
+	// names and descriptions are every named or described entity's.
+	names        map[entity]string
+	descriptions map[entity]world.Description
+	containers   map[entity]bool
+	// doors are the entities with the exit component.
+	doors      map[entity]bool
 	clocks     map[entity]world.Clock
 	clockOrder []entity
 	verbs      map[string]bool
 	rooms      map[entity]world.Room
 	docks      map[entity]world.Dock
 	// moving lists the rooms that dock, in id order.
-	moving    []entity
-	items     map[entity]item
-	portable  map[entity]bool
-	actions   map[entity]map[string]world.Action
-	npcs      map[entity]npc
-	itemOrder []entity
-	npcOrder  []entity
-	spawn     map[entity]location
+	moving   []entity
+	plots    map[entity]*world.Plot
+	portable map[entity]bool
+	// scenery is part of its room: it can be looked at but isn't listed.
+	scenery map[entity]bool
+	actions map[entity]map[string]world.Action
+	speech  map[entity]speech
+	// things are the entities that aren't part of the world's layout, in
+	// id order: quiet ones and ones with speech.
+	things          map[entity]bool
+	quiet, speakers []entity
+	spawn           map[entity]location
 	// Map data: zone names, floors, each zone's floors in order, and whether
 	// any room is plotted (if none is, the server sends no map at all).
-	zones      map[string]string
+	zones      map[string]bool
 	floors     map[string]world.Floor
 	zoneFloors map[string][]string
 	plotted    bool
 	// playerDescription is what others see when they look at a player,
 	// with {name} for their name.
 	playerDescription string
-	// naming holds items' and NPCs' aliases and introductions.
+	// naming holds things' aliases and introductions.
 	naming map[entity]world.Naming
 	// workflows are entities' authored behaviour.
 	workflows map[entity]world.Workflow
@@ -94,11 +94,11 @@ func (d *Definitions) World() protocol.WorldInfo { return d.world }
 // Compile translates validated authoring data once, before admission starts.
 func Compile(w *world.World) *Definitions {
 	d := &Definitions{
-		authored: map[string]entity{}, containers: map[entity]bool{},
-		doors: map[entity]world.Door{}, clocks: map[entity]world.Clock{}, verbs: map[string]bool{},
-		world: protocol.WorldInfo{ID: w.ID, Name: w.Name}, manifest: w.Manifest, rooms: map[entity]world.Room{}, docks: map[entity]world.Dock{}, items: map[entity]item{},
-		portable: map[entity]bool{}, actions: map[entity]map[string]world.Action{},
-		npcs: map[entity]npc{}, spawn: map[entity]location{},
+		authored: map[string]entity{}, names: map[entity]string{}, descriptions: map[entity]world.Description{}, containers: map[entity]bool{},
+		doors: map[entity]bool{}, clocks: map[entity]world.Clock{}, verbs: map[string]bool{},
+		world: protocol.WorldInfo{ID: w.ID, Name: w.Name}, manifest: w.Manifest, rooms: map[entity]world.Room{}, docks: map[entity]world.Dock{}, plots: map[entity]*world.Plot{},
+		portable: map[entity]bool{}, scenery: map[entity]bool{}, actions: map[entity]map[string]world.Action{},
+		speech: map[entity]speech{}, things: map[entity]bool{}, spawn: map[entity]location{},
 		zones: w.Zones, floors: w.Floors, zoneFloors: map[string][]string{},
 		playerDescription: w.PlayerDescription, naming: map[entity]world.Naming{},
 		workflows: map[entity]world.Workflow{}, find: w.Find,
@@ -109,9 +109,18 @@ func Compile(w *world.World) *Definitions {
 	if d.manifest.JoinText == "" {
 		d.manifest.JoinText = "joins the game."
 	}
-	for id, door := range w.Doors {
+	for id, p := range w.Plots {
+		d.plots[entity(id)] = p
+	}
+	for id, name := range w.Names {
+		d.names[entity(id)] = name
+	}
+	for id, desc := range w.Descriptions {
+		d.descriptions[entity(id)] = desc
+	}
+	for id := range w.Exits {
 		d.authored[id] = entity(id)
-		d.doors[entity(id)] = door
+		d.doors[entity(id)] = true
 	}
 	for _, id := range world.Keys(w.Docks) {
 		d.authored[id] = entity(id)
@@ -122,7 +131,7 @@ func Compile(w *world.World) *Definitions {
 		r := w.Rooms[id]
 		d.authored[id] = entity(id)
 		d.rooms[entity(id)] = r
-		d.plotted = d.plotted || r.Plot != nil
+		d.plotted = d.plotted || w.Plots[id] != nil
 		if r.Dock != "" {
 			d.moving = append(d.moving, entity(id))
 			d.spawn[entity(id)] = location{entity(r.Dock)}
@@ -135,39 +144,25 @@ func Compile(w *world.World) *Definitions {
 	for _, floors := range d.zoneFloors {
 		slices.SortStableFunc(floors, func(a, b string) int { return cmp.Compare(w.Floors[a].Order, w.Floors[b].Order) })
 	}
-	for _, id := range world.Keys(w.Items) {
-		e, def := entity(id), w.Items[id]
-		d.authored[id] = e
-		d.items[e] = item{name: def.Name, description: def.Description, additions: def.Additions, scenery: def.Scenery}
-		d.naming[e] = def.Naming
-		d.itemOrder = append(d.itemOrder, e)
-		if def.Takeable {
-			d.portable[e] = true
-		}
-	}
-	for _, id := range world.Keys(w.NPCs) {
-		def := w.NPCs[id]
+	for _, id := range world.Keys(w.Things) {
 		e := entity(id)
-		d.npcOrder = append(d.npcOrder, e)
 		d.authored[id] = e
-		d.npcs[e] = npc{publicReplies: def.PublicReplies, name: def.Name, description: def.Description, dialogue: def}
-		d.naming[e] = def.Naming
-		if def.Takeable {
-			d.portable[e] = true
+		d.things[e] = true
+		if sp, ok := w.Speech[id]; ok {
+			d.speech[e] = speech{publicReplies: sp.PublicReplies, dialogue: sp}
+			d.speakers = append(d.speakers, e)
+		} else {
+			d.quiet = append(d.quiet, e)
 		}
+		d.naming[e] = w.Naming[id]
+		d.portable[e] = w.Portable[id]
+		d.scenery[e] = w.Scenery[id]
 	}
 	for id := range w.Containers {
 		d.containers[d.authored[id]] = true
 	}
-	for id, item := range w.Items {
-		if item.Parent != "" {
-			d.spawn[entity(id)] = location{d.parentID(item.Parent)}
-		}
-	}
-	for id, npc := range w.NPCs {
-		if npc.Parent != "" {
-			d.spawn[entity(id)] = location{d.parentID(npc.Parent)}
-		}
+	for id, in := range w.Spawn {
+		d.spawn[entity(id)] = location{d.parentID(in)}
 	}
 	for id, actions := range w.Actions {
 		d.actions[d.authored[id]] = actions
@@ -212,11 +207,9 @@ func (s *State) move(e, parent entity) error {
 		return nil
 	}
 	_, isPlayer := s.players[e]
-	_, isNPC := s.npcs[e]
-	_, isItem := s.items[e]
 	_, room := s.rooms[parent]
 	_, inventory := s.players[parent]
-	canOccupyRoom := room && (isPlayer || isNPC || isItem)
+	canOccupyRoom := room && (isPlayer || s.isThing(e))
 	canBeCarried := (inventory || s.containers[parent]) && s.portable[e]
 	if !canOccupyRoom && !canBeCarried {
 		return fmt.Errorf("invalid location for %v in %v", e, parent)
@@ -250,3 +243,6 @@ func (s *State) at(parent entity, candidates []entity) iter.Seq[entity] {
 		}
 	}
 }
+
+// isThing is whether e is in the world rather than part of its layout.
+func (d *Definitions) isThing(e entity) bool { return d.things[e] }

@@ -32,10 +32,10 @@ type placed struct {
 func (s *State) place(room entity) placed {
 	r := s.rooms[room]
 	if r.Dock == "" {
-		return placed{r.Zone, r.Floor, cmpOr(r.Floor, r.Zone), r.Plot}
+		return placed{r.Zone, r.Floor, cmpOr(r.Floor, r.Zone), s.plots[room]}
 	}
 	if d, ok := s.docks[s.parent(room)]; ok {
-		return placed{d.Zone, d.Floor, cmpOr(d.Floor, d.Zone), d.Plot}
+		return placed{d.Zone, d.Floor, cmpOr(d.Floor, d.Zone), s.plots[s.parent(room)]}
 	}
 	return placed{r.Zone, "", "travel:" + room.id(), &world.Plot{}}
 }

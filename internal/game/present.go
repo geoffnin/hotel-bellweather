@@ -25,9 +25,11 @@ var eventStyles = map[string]string{
 // text, the room's name as a title run.
 func (s *State) Event(ids []string, stream, kind, text string, data any) Delivery {
 	m := protocol.Message{Type: "event", Game: s.Code, Stream: stream, Kind: kind, Text: text, Data: data, Style: eventStyles[kind]}
-	if room, ok := s.rooms[entity(dataRoom(data))]; ok && room.Name != "" && strings.HasPrefix(text, room.Name) {
-		m.Runs = []protocol.Run{{Text: room.Name, Style: "room.title"}}
-		if rest := text[len(room.Name):]; rest != "" {
+	room := entity(dataRoom(data))
+	if _, ok := s.rooms[room]; ok && s.names[room] != "" && strings.HasPrefix(text, s.names[room]) {
+		name := s.names[room]
+		m.Runs = []protocol.Run{{Text: name, Style: "room.title"}}
+		if rest := text[len(name):]; rest != "" {
 			m.Runs = append(m.Runs, protocol.Run{Text: rest})
 		}
 	}
@@ -126,17 +128,17 @@ func (s *State) VocabPane(id string) *protocol.VocabPane {
 		pane.Targets[dir] = "exit"
 	}
 	name := func(e entity, style string) {
-		for _, n := range s.names(e) {
+		for _, n := range s.words(e) {
 			pane.Targets[n] = style
 		}
 	}
-	for e := range s.at(here, s.itemOrder) {
+	for e := range s.at(here, s.quiet) {
 		name(e, s.itemStyle(e))
 	}
-	for e := range s.at(self, s.itemOrder) {
+	for e := range s.at(self, s.quiet) {
 		name(e, s.itemStyle(e))
 	}
-	for e := range s.at(here, s.npcOrder) {
+	for e := range s.at(here, s.speakers) {
 		name(e, "name.npc")
 	}
 	for e := range s.at(here, s.party) {

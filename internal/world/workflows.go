@@ -580,12 +580,10 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 	return nil
 }
 
-// locatable reports whether a location condition can test id: items,
-// NPCs and moving rooms are the entities whose location changes.
+// locatable reports whether a location condition can test id: things and
+// moving rooms are the entities whose location changes.
 func (w *World) locatable(id string) bool {
-	_, item := w.Items[id]
-	_, npc := w.NPCs[id]
-	return item || npc || w.Rooms[id].Dock != ""
+	return w.thing(id) || w.Rooms[id].Dock != ""
 }
 
 func (w *World) exists(id string) bool {

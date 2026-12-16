@@ -13,19 +13,11 @@ func (c *command) inReach(e entity) bool {
 	return parent == c.actor || parent == c.parent(c.actor)
 }
 
-// names are the words that refer to an entity: its name now, the name it
+// words are the words that refer to an entity: its name now, the name it
 // started with and its aliases, all lowercase and without a leading article.
-func (s *State) names(e entity) []string {
-	var base string
-	if it, ok := s.items[e]; ok {
-		base = it.name
-	} else if n, ok := s.npcs[e]; ok {
-		base = n.name
-	} else if r, ok := s.rooms[e]; ok {
-		base = r.Name
-	} else if d, ok := s.doors[e]; ok {
-		base = d.Name
-	} else {
+func (s *State) words(e entity) []string {
+	base, ok := s.names[e]
+	if !ok {
 		base = s.players[e].name
 	}
 	out := []string{}
@@ -45,7 +37,7 @@ func (s *State) names(e entity) []string {
 // names, 1 for the end of a name ("kit" for "first aid kit"), 0 for not at
 // all.
 func (s *State) nameRank(e entity, target string) int {
-	names := s.names(e)
+	names := s.words(e)
 	if e.id() == target {
 		return 3
 	}
@@ -73,12 +65,12 @@ func (c *command) resolve(target string) (entity, bool) {
 		return c.actor, true
 	}
 	var candidates []entity
-	for _, e := range c.itemOrder {
+	for _, e := range c.quiet {
 		if c.inReach(e) {
 			candidates = append(candidates, e)
 		}
 	}
-	for _, e := range c.npcOrder {
+	for _, e := range c.speakers {
 		if c.inReach(e) {
 			candidates = append(candidates, e)
 		}
@@ -110,17 +102,8 @@ func (s *State) name(e entity) string {
 	if i := s.naming[e].Introduction; i != nil && s.Flags[i.When] {
 		return i.Name
 	}
-	if i, ok := s.items[e]; ok {
-		return i.name
-	}
-	if n, ok := s.npcs[e]; ok {
-		return n.name
-	}
-	if r, ok := s.rooms[e]; ok {
-		return r.Name
-	}
-	if d, ok := s.doors[e]; ok {
-		return d.Name
+	if name, ok := s.names[e]; ok {
+		return name
 	}
 	return s.players[e].name
 }
@@ -128,7 +111,7 @@ func (s *State) name(e entity) string {
 // detail finds a detail of the room's description by one of its names.
 func (s *State) detail(room entity, target string) (world.Detail, bool) {
 	t := strings.Join(strings.Fields(bare(strings.ToLower(target))), " ")
-	for _, d := range s.rooms[room].Details {
+	for _, d := range s.descriptions[room].Details {
 		if slices.Contains(d.Names, t) {
 			return d, true
 		}
@@ -151,8 +134,8 @@ func splitTool(target string) (thing, tool string) {
 // using it on the lock it fits, when that lock is here.
 func (c *command) unlocks(verb string, item entity) (entity, bool) {
 	var candidates []entity
-	candidates = append(candidates, c.itemOrder...)
-	candidates = append(candidates, c.npcOrder...)
+	candidates = append(candidates, c.quiet...)
+	candidates = append(candidates, c.speakers...)
 	room := c.parent(c.actor)
 	candidates = append(candidates, room)
 	exits := c.exits(room)
@@ -329,14 +312,14 @@ func (c *command) look(target string) error {
 			c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.id()})
 			c.see(c.actor, room)
 		case c.isExit(e):
-			text := c.doors[e].Description
+			text := c.descriptions[e].Text
 			if text == "" {
 				return protocol.Fail("NO_ITEM", "You cannot see that here.")
 			}
 			c.direct("examine", text, nil)
 		default:
 			var data map[string]string
-			if _, ok := c.npcs[e]; ok {
+			if _, ok := c.speech[e]; ok {
 				data = map[string]string{"npc": e.id()}
 			}
 			c.direct("examine", c.describeThing(e), data)
@@ -352,20 +335,18 @@ func (c *command) look(target string) error {
 
 // describeThing is what a player sees looking at an item, NPC or player.
 func (c *command) describeThing(e entity) string {
-	if i, ok := c.items[e]; ok {
-		lines := []string{i.description}
-		for _, a := range i.additions {
+	if c.isThing(e) {
+		d := c.descriptions[e]
+		if d.Text == "" {
+			return capitalize(c.name(e)) + " is here."
+		}
+		lines := []string{d.Text}
+		for _, a := range d.Additions {
 			if (a.When == "" || c.Flags[a.When]) && c.matches(a.Conditions) {
 				lines = append(lines, a.Text)
 			}
 		}
 		return strings.Join(lines, " ")
-	}
-	if n, ok := c.npcs[e]; ok {
-		if n.description != "" {
-			return n.description
-		}
-		return capitalize(c.name(e)) + " is here."
 	}
 	name := c.players[e].name
 	if c.playerDescription != "" {
@@ -379,6 +360,5 @@ func (c *command) describeThing(e entity) string {
 
 // isExit is whether e has the exit component.
 func (s *State) isExit(e entity) bool {
-	_, ok := s.doors[e]
-	return ok
+	return s.doors[e]
 }

@@ -257,10 +257,8 @@ func TestStartingInPlaceAndForgettingVisits(t *testing.T) {
 	w.SayHops = 1
 	r := w.Rooms["atrium"]
 	r.ForgetOnExit = true
-	r.Plot = &world.Plot{}
-	gallery := w.Rooms["gallery"]
-	gallery.Plot = &world.Plot{Y: -1}
-	w.Rooms["gallery"] = gallery
+	w.Plots["atrium"] = &world.Plot{}
+	w.Plots["gallery"] = &world.Plot{Y: -1}
 	x := r.Exits["north"]
 	x.BeforeStart = true
 	r.Exits["north"] = x
@@ -289,7 +287,7 @@ func TestStartingInPlaceAndForgettingVisits(t *testing.T) {
 			t.Fatalf("forgotten destination = %q", exit.To)
 		}
 	}
-	if text, _ := find(apply(t, s, "a", "south", 0), "a", "command", "moved"); !strings.Contains(text, w.Rooms["atrium"].Description) {
+	if text, _ := find(apply(t, s, "a", "south", 0), "a", "command", "moved"); !strings.Contains(text, w.Descriptions["atrium"].Text) {
 		t.Fatal(text)
 	}
 }

@@ -27,8 +27,7 @@ func (s *State) exits(room entity) map[string]world.Exit {
 func (s *State) lobby() string { return s.rooms[entity(s.manifest.StartingRoom)].Zone }
 
 func (s *State) describe(room entity) string {
-	r := s.rooms[room]
-	lines := []string{r.Name, r.Description}
+	lines := []string{s.names[room], s.descriptions[room].Text}
 	lines = append(lines, s.additions(room)...)
 	dirs := world.Keys(s.exits(room))
 	exits := "none"
@@ -40,12 +39,12 @@ func (s *State) describe(room entity) string {
 
 func (s *State) itemViews(parent entity) []protocol.ItemView {
 	items := []protocol.ItemView{}
-	for e := range s.at(parent, s.itemOrder) {
+	for e := range s.at(parent, s.quiet) {
 		items = append(items, protocol.ItemView{ID: e.id(), Name: s.name(e)})
 	}
 	if _, inventory := s.players[parent]; inventory {
-		for e := range s.at(parent, s.npcOrder) {
-			items = append(items, protocol.ItemView{ID: e.id(), Name: s.npcs[e].name})
+		for e := range s.at(parent, s.speakers) {
+			items = append(items, protocol.ItemView{ID: e.id(), Name: s.names[e]})
 		}
 	}
 	return items

@@ -89,11 +89,7 @@ func (w *World) validateContainers() error {
 			}
 			checked[parent] = false
 			path = append(path, parent)
-			if n, ok := w.NPCs[parent]; ok {
-				parent = n.Parent
-			} else {
-				parent = w.Items[parent].Parent
-			}
+			parent = w.Spawn[parent]
 		}
 		for _, node := range path {
 			checked[node] = true
@@ -112,7 +108,7 @@ func (w *World) validateBehaviors(flags map[string]bool) error {
 	if w.ShoutHops < 0 {
 		return fmt.Errorf("shout_hops must be nonnegative")
 	}
-	for id, n := range w.NPCs {
+	for id, n := range w.Speech {
 		if n.Clarification != "" && !strings.Contains(n.Clarification, "{choices}") {
 			return fmt.Errorf("npc %s: clarification needs {choices}", id)
 		}
@@ -198,8 +194,8 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 			}
 		}
 	}
-	for id, item := range w.Items {
-		for _, a := range item.Additions {
+	for id, d := range w.Descriptions {
+		for _, a := range d.Additions {
 			if err := w.checkConditions(states, id, a.Conditions); err != nil {
 				return err
 			}
@@ -211,12 +207,7 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 			exits = append(exits, x)
 		}
 	}
-	for id, r := range w.Rooms {
-		for _, a := range r.Additions {
-			if err := w.checkConditions(states, id, a.Conditions); err != nil {
-				return err
-			}
-		}
+	for _, r := range w.Rooms {
 		for _, x := range r.Exits {
 			exits = append(exits, x)
 		}
@@ -241,7 +232,10 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 	return nil
 }
 
-func (w *World) portable(id string) bool { return w.Items[id].Takeable || w.NPCs[id].Takeable }
+func (w *World) portable(id string) bool { return w.Portable[id] }
+
+// thing is whether id is in the world rather than part of its layout.
+func (w *World) thing(id string) bool { return w.Things[id] }
 
 func (w *World) validParent(id, parent string) bool {
 	if w.Rooms[id].Dock != "" {
@@ -284,11 +278,11 @@ func (w *World) validateAction(a Action) error {
 	if a.Undo != "" && (a.UndoObservation == "" || !once || a.Effect != nil) {
 		return fmt.Errorf("a switch needs a flag or state, undo and undo_observation, and no effect")
 	}
-	if a.Effect != nil && (!once || w.Rooms[a.Effect.Room].Name == "" || a.Effect.Text == "") {
+	if a.Effect != nil && (!once || w.Names[a.Effect.Room] == "" || a.Effect.Text == "") {
 		return fmt.Errorf("invalid effect")
 	}
 	for _, l := range a.Later {
-		if l.Effect != nil && (w.Rooms[l.Effect.Room].Name == "" || l.Effect.Text == "") {
+		if l.Effect != nil && (w.Names[l.Effect.Room] == "" || l.Effect.Text == "") {
 			return fmt.Errorf("invalid later effect")
 		}
 	}
@@ -305,12 +299,11 @@ func (w *World) validateChange(c Change) error {
 	if n != 1 {
 		return fmt.Errorf("change on %q needs exactly one operation", c.Entity)
 	}
-	_, item := w.Items[c.Entity]
-	_, npc := w.NPCs[c.Entity]
+	thing := w.thing(c.Entity)
 	_, room := w.Rooms[c.Entity]
-	_, door := w.Doors[c.Entity]
+	door := w.Exits[c.Entity]
 	if c.Set != "" || c.Clear != "" {
-		if (!item && !npc && !room && !door) || !identifier.MatchString(c.Set+c.Clear) {
+		if (!thing && !room && !door) || !identifier.MatchString(c.Set+c.Clear) {
 			return fmt.Errorf("invalid state target or name on %q", c.Entity)
 		}
 		return nil
@@ -322,7 +315,7 @@ func (w *World) validateChange(c Change) error {
 		}
 		return nil
 	}
-	if !item && !npc {
+	if !thing {
 		return fmt.Errorf("cannot move %q", c.Entity)
 	}
 	if c.GiveToActor && !w.portable(c.Entity) {

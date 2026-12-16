@@ -19,18 +19,18 @@ func (s *State) mapOf(room entity) string { return s.place(room).mapID }
 func (s *State) MapPane(id string) *protocol.MapPane {
 	self := playerID(id)
 	here := s.parent(self)
-	if !s.plotted || s.rooms[here].Name == "" {
+	if !s.plotted || s.names[here] == "" {
 		return nil
 	}
 	current := s.mapOf(here)
 	visited := s.visited[self]
 	pane := &protocol.MapPane{Type: "map", Map: current, Here: here.id(), Nodes: map[string]protocol.MapNode{}, Edges: [][]string{}}
 	r := s.place(here)
-	pane.Floor = s.zones[r.zone]
+	pane.Floor = s.names[entity(r.zone)]
 	if f, ok := s.floors[r.floor]; ok {
 		pane.Floor = f.Name
 	}
-	pane.Zone = &protocol.MapZone{ID: r.zone, Name: s.zones[r.zone]}
+	pane.Zone = &protocol.MapZone{ID: r.zone, Name: s.names[entity(r.zone)]}
 	for _, f := range s.zoneFloors[r.zone] {
 		state := "known"
 		if f == r.floor {
@@ -48,7 +48,7 @@ func (s *State) MapPane(id string) *protocol.MapPane {
 			n = protocol.MapNode{At: [2]int{p.X, p.Y}, State: "remembered"}
 		}
 		if slices.Contains(visited, room) {
-			n.State, n.Name, n.Fill, n.Icon, n.IconColor = "visited", s.rooms[room].Name, p.Fill, p.Icons, p.IconColor
+			n.State, n.Name, n.Fill, n.Icon, n.IconColor = "visited", s.names[room], p.Fill, p.Icons, p.IconColor
 		}
 		return n
 	}
@@ -135,16 +135,15 @@ func adjacent(a, b *world.Plot) bool {
 func (s *State) RoomPane(id string) *protocol.RoomPane {
 	self := playerID(id)
 	here := s.parent(self)
-	r, ok := s.rooms[here]
-	if !ok {
+	if _, ok := s.rooms[here]; !ok {
 		return nil
 	}
-	pane := &protocol.RoomPane{Type: "room", Name: r.Name, Exits: []protocol.RoomExit{}, People: []protocol.RoomThing{}, Things: []protocol.RoomThing{}, Party: []protocol.RoomMate{}}
+	pane := &protocol.RoomPane{Type: "room", Name: s.names[here], Exits: []protocol.RoomExit{}, People: []protocol.RoomThing{}, Things: []protocol.RoomThing{}, Party: []protocol.RoomMate{}}
 	exits := s.exits(here)
 	for _, dir := range world.Keys(exits) {
 		e := protocol.RoomExit{Dir: dir}
 		if to := entity(exits[dir].To); slices.Contains(s.visited[self], to) {
-			e.To = s.rooms[to].Name
+			e.To = s.names[to]
 		}
 		pane.Exits = append(pane.Exits, e)
 	}
@@ -153,7 +152,7 @@ func (s *State) RoomPane(id string) *protocol.RoomPane {
 			pane.People = append(pane.People, protocol.RoomThing{Name: s.players[e].name})
 		}
 	}
-	for e := range s.at(here, s.npcOrder) {
+	for e := range s.at(here, s.speakers) {
 		pane.People = append(pane.People, protocol.RoomThing{Name: capitalize(s.name(e))})
 	}
 	for _, e := range s.loose(here) {
@@ -163,7 +162,7 @@ func (s *State) RoomPane(id string) *protocol.RoomPane {
 		p := s.players[e]
 		mate := protocol.RoomMate{Name: p.name, Online: p.connected, Self: e == self}
 		if s.parent(e) == here {
-			mate.Where = r.Name
+			mate.Where = s.names[here]
 		}
 		pane.Party = append(pane.Party, mate)
 	}

@@ -103,9 +103,7 @@ func TestRejectIllegalContainment(t *testing.T) {
 func TestOffstageItem(t *testing.T) {
 	w := testWorld(t)
 	w.StartingRoom = w.Entry
-	coinDef := w.Items["coin"]
-	coinDef.Parent = ""
-	w.Items["coin"] = coinDef
+	delete(w.Spawn, "coin")
 	s := newGame(t, Compile(w), "a")
 	coin := entity("coin")
 	if _, placed := s.locations[coin]; placed {
