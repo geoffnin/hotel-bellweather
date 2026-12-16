@@ -129,8 +129,10 @@ func TestWorkflowQueueDrainsInFull(t *testing.T) {
 	}
 }
 
-// An operation that fails is thrown away with the copy it ran on: the
-// call it queued is gone, and the run under way plays out as before.
+// An operation that fails is thrown away with the copy it ran on: here
+// it takes the run through a ride and into the queued call, and the next
+// operation still finds the first ride under way and the call queued:
+// after G the car sets off for 1 at once, and gets there.
 func TestFailedOperationKeepsRuns(t *testing.T) {
 	w := hotel(t)
 	wf := w.Workflows["elevator"]
@@ -138,11 +140,13 @@ func TestFailedOperationKeepsRuns(t *testing.T) {
 	w.Workflows["elevator"] = wf
 	s := newGame(t, Compile(w), "a")
 	call(s, "shaft-g")
+	call(s, "shaft-1")
 	actor := NewSession(s, fixedClock{}, func([]Delivery) {})
 	defer actor.Stop()
-	rejected := errors.New("rejected after queueing")
+	rejected := errors.New("rejected after a ride")
 	if _, err := actor.Do(context.Background(), func(candidate *State, _ int64) (any, []Delivery, error) {
-		call(candidate, "shaft-1")
+		wait(candidate, 4000)
+		call(candidate, "shaft-b")
 		return nil, nil, rejected
 	}); !errors.Is(err, rejected) {
 		t.Fatalf("want the operation's error, got %v", err)
@@ -154,15 +158,18 @@ func TestFailedOperationKeepsRuns(t *testing.T) {
 	}
 	look := func(candidate *State) result {
 		_, running := candidate.runs[roomID("elevator")]
-		return result{running, len(candidate.queued), candidate.parent(roomID("elevator"))}
+		return result{running, len(candidate.queued[roomID("elevator")]), candidate.parent(roomID("elevator"))}
 	}
 	value, err := actor.Do(context.Background(), func(candidate *State, _ int64) (any, []Delivery, error) {
-		before := look(candidate)
+		got := []result{look(candidate)}
 		wait(candidate, 4000)
-		return [2]result{before, look(candidate)}, nil, nil
+		got = append(got, look(candidate))
+		wait(candidate, 4000)
+		return append(got, look(candidate)), nil, nil
 	})
-	got, _ := value.([2]result)
-	if err != nil || got[0] != (result{running: true}) || got[1] != (result{at: dockID("shaft-g")}) {
-		t.Fatalf("before and after the ride: %+v, %v", got, err)
+	got, _ := value.([]result)
+	want := []result{{running: true, queued: 1}, {running: true}, {at: dockID("shaft-1")}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("got %+v, want %+v (%v)", got, want, err)
 	}
 }
