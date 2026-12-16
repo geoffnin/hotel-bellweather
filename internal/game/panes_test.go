@@ -117,7 +117,7 @@ func TestRoomPane(t *testing.T) {
 func TestRefreshSendsOnlyChanges(t *testing.T) {
 	s := newGame(t, Compile(hotel(t)), "a")
 	first := s.Refresh()
-	if len(first) != 2 || first[0].Message.Type != "map" || first[1].Message.Type != "room" {
+	if len(first) != 3 || first[0].Message.Type != "map" || first[1].Message.Type != "room" || first[2].Message.Type != "vocab" {
 		t.Fatalf("first refresh %+v", first)
 	}
 	raw, _ := json.Marshal(first[0].Message)
@@ -131,11 +131,12 @@ func TestRefreshSendsOnlyChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	again := s.Refresh()
-	if len(again) != 3 || again[0].Message.Type != "room" || again[0].Recipients[0] != "a" {
-		t.Fatalf("a new passenger changes a's room and sends b both panes: %+v", again)
+	// a's room and vocab now name Bo; b gets all three.
+	if len(again) != 5 || again[0].Message.Type != "room" || again[0].Recipients[0] != "a" || again[1].Message.Type != "vocab" {
+		t.Fatalf("a new passenger changes a's room and vocab and sends b every pane: %+v", again)
 	}
 	s.Forget("a")
-	if again := s.Refresh(); len(again) != 2 {
-		t.Fatalf("after Forget both panes go again, got %d", len(again))
+	if again := s.Refresh(); len(again) != 3 {
+		t.Fatalf("after Forget every pane goes again, got %d", len(again))
 	}
 }

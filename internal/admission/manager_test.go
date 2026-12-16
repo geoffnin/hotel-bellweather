@@ -241,16 +241,16 @@ func TestNewConnectionsGetTheirPanes(t *testing.T) {
 	login := handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
 	handle(t, m, a, protocol.Request{Op: "create"})
 	// The observatory has no plots, so there's a room pane and no map.
-	if got := a.panes(); len(got) != 1 || got[0] != "room" {
+	if got := a.panes(); len(got) != 2 || got[0] != "room" || got[1] != "vocab" {
 		t.Fatalf("on create: %v", got)
 	}
 	handle(t, m, a, protocol.Request{Op: "sync"})
-	if got := a.panes(); len(got) != 1 {
-		t.Fatalf("an unchanged room was sent again: %v", got)
+	if got := a.panes(); len(got) != 2 {
+		t.Fatalf("an unchanged pane was sent again: %v", got)
 	}
 	b := &testPeer{id: "b"}
 	handle(t, m, b, protocol.Request{Op: "resume", Token: login.Token})
-	if got := b.panes(); len(got) != 1 || got[0] != "room" {
+	if got := b.panes(); len(got) != 2 || got[0] != "room" {
 		t.Fatalf("on resume: %v", got)
 	}
 }

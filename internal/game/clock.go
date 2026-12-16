@@ -116,11 +116,14 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 			if heard != nil && !heard[s.parent(p)] {
 				continue
 			}
-			text := clock.Far
-			if s.parent(p) == room {
-				text = clock.Near
+			near := s.parent(p) == room
+			text, style := clock.Far, "chime.distant"
+			if near {
+				text, style = clock.Near, "chime.near"
 			}
-			out = append(out, s.Event([]string{p.id}, "world", "chime", text, map[string]any{"clock": e.id, "number": due, "elapsedMs": due * clock.IntervalMS}))
+			d := s.Event([]string{p.id}, "world", "chime", text, map[string]any{"clock": e.id, "number": due, "elapsedMs": due * clock.IntervalMS, "near": near})
+			d.Message.Style = style
+			out = append(out, d)
 		}
 	}
 	return out, changed

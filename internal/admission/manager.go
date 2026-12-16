@@ -362,7 +362,8 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		if err != nil {
 			return protocol.SessionView{}, err
 		}
-		arrival := append(s.Arrival(c.identity.ID, false), s.Refresh()...)
+		arrival := append(s.Arrival(c.identity.ID, false), s.Event([]string{c.identity.ID}, "command", "lobby", s.Notice(c.identity.ID, true, m.Share != nil), nil))
+		arrival = append(arrival, s.Refresh()...)
 		session := game.NewSession(s, m.clock, m.publish)
 		c.identity.GameCode = code
 		m.mu.Lock()
@@ -388,7 +389,8 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 			if err := s.Add(c.identity.ID, c.identity.Name); err != nil {
 				return nil, nil, err
 			}
-			return s.View(c.identity.ID), s.Arrival(c.identity.ID, true), nil
+			notice := s.Event([]string{c.identity.ID}, "command", "lobby", s.Notice(c.identity.ID, false, false), nil)
+			return s.View(c.identity.ID), append(s.Arrival(c.identity.ID, true), notice), nil
 		})
 		if err != nil {
 			return protocol.SessionView{}, err
@@ -430,6 +432,8 @@ func (m *Manager) share(ctx context.Context, peer Peer) (protocol.SessionView, e
 		m.shared[online] = code
 		m.mu.Unlock()
 	}
+	peer.Send(protocol.Message{Type: "event", Game: code, Stream: "command", Kind: "lobby", Style: "system",
+		Text: fmt.Sprintf("Friends can join with code %s: they type join %s on their title screen. It works while this game is open on your computer.", online, online)})
 	return m.Handle(ctx, peer, protocol.Request{Op: "sync"})
 }
 
