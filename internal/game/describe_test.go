@@ -48,8 +48,8 @@ func TestPlayersAreDescribedButNotCarried(t *testing.T) {
 	_, err := s.Apply("a", "use bob", 0, nil)
 	hasCode(t, err, "NO_ACTION")
 	apply(t, s, "a", "start", 0)
-	for e := range s.at(roomID(w.Entry), s.npcOrder) {
-		_, err := s.Apply("a", "take "+e.id, 0, nil)
+	for e := range s.at(entity(w.Entry), s.npcOrder) {
+		_, err := s.Apply("a", "take "+e.id(), 0, nil)
 		hasCode(t, err, "FIXED_ITEM")
 		return
 	}

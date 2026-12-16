@@ -12,7 +12,7 @@ import (
 
 // call sends the elevator a call to a dock, as a button would.
 func call(s *State, dock string) {
-	s.send(roomID("elevator"), event{name: "call", args: map[string]string{"dock": dock}})
+	s.send(entity("elevator"), event{name: "call", args: map[string]string{"dock": dock}})
 }
 
 // A wait ends the step, not the run: the resume comes back through the
@@ -22,23 +22,23 @@ func call(s *State, dock string) {
 func TestWorkflowWaitResumesAndDrops(t *testing.T) {
 	s := newGame(t, Compile(hotel(t)), "a")
 	call(s, "shaft-g")
-	if _, ok := s.runs[roomID("elevator")]; !ok || s.parent(roomID("elevator")) != (entity{}) {
+	if _, ok := s.runs[entity("elevator")]; !ok || s.parent(entity("elevator")) != (entity("")) {
 		t.Fatal("the car leaves and the run waits")
 	}
 	call(s, "shaft-1")
 	copied := s.Clone()
 	wait(s, 4000)
-	if got := s.parent(roomID("elevator")); got != dockID("shaft-g") {
+	if got := s.parent(entity("elevator")); got != entity("shaft-g") {
 		t.Fatalf("the car stops at G, ignoring the second call: %v", got)
 	}
 	if len(s.runs) != 0 || len(s.pending) != 0 {
 		t.Fatalf("the run is over: %v, %v", s.runs, s.pending)
 	}
-	if _, ok := copied.runs[roomID("elevator")]; !ok {
+	if _, ok := copied.runs[entity("elevator")]; !ok {
 		t.Fatal("the copy still has its own run under way")
 	}
 	wait(copied, 4000)
-	if got := copied.parent(roomID("elevator")); got != dockID("shaft-g") {
+	if got := copied.parent(entity("elevator")); got != entity("shaft-g") {
 		t.Fatalf("the copy plays out the same: %v", got)
 	}
 }
@@ -53,11 +53,11 @@ func TestWorkflowQueue(t *testing.T) {
 	call(s, "shaft-g")
 	call(s, "shaft-1")
 	wait(s, 4000)
-	if got := s.parent(roomID("elevator")); got != (entity{}) {
+	if got := s.parent(entity("elevator")); got != (entity("")) {
 		t.Fatalf("after G, the car sets off for 1 at once: %v", got)
 	}
 	wait(s, 4000)
-	if got := s.parent(roomID("elevator")); got != dockID("shaft-1") {
+	if got := s.parent(entity("elevator")); got != entity("shaft-1") {
 		t.Fatalf("the car answers the queued call: %v", got)
 	}
 }
@@ -79,12 +79,12 @@ func TestWorkflowFlowAndQueries(t *testing.T) {
 		{Kind: world.StepForEach, Target: &world.Target{Query: "west-rooms"}, As: "r", InTurn: true, GapMS: 500, Each: say("Ding.", &world.Target{Arg: "r"})},
 	}}}}, Queries: map[string]world.Query{"west-rooms": west}}
 	s := newGame(t, Compile(w), "a")
-	moveTo(t, s, playerID("a"), roomID("hallway"))
+	moveTo(t, s, playerID("a"), entity("hallway"))
 	rooms := w.Find(west, nil)
 	if len(rooms) < 2 || !slices.Contains(rooms, "hallway") {
 		t.Fatalf("west-rooms = %v", rooms)
 	}
-	if got := heard(s.send(roomID("hallway"), event{name: "announce"}), "a"); got != "Now." {
+	if got := heard(s.send(entity("hallway"), event{name: "announce"}), "a"); got != "Now." {
 		t.Fatalf("at once: %q", got)
 	}
 	if got := heard(wait(s, 999), "a"); got != "" {
@@ -106,7 +106,7 @@ func TestWorkflowFlowAndQueries(t *testing.T) {
 func TestWorkflowQueueDrainsInFull(t *testing.T) {
 	w := hotel(t)
 	s := newGame(t, Compile(w), "a")
-	room := s.parent(playerID("a")).id
+	room := s.parent(playerID("a")).id()
 	wf := w.Workflows["elevator"]
 	wf.Queue = true
 	wf.Handlers = append(slices.Clone(wf.Handlers), world.Handler{Event: "ping", Run: &world.Step{
@@ -117,7 +117,7 @@ func TestWorkflowQueueDrainsInFull(t *testing.T) {
 	call(s, "shaft-g")
 	const pings = maxDrain + maxDepth
 	for range pings {
-		s.send(roomID("elevator"), event{name: "ping"})
+		s.send(entity("elevator"), event{name: "ping"})
 	}
 	heard := 0
 	for _, d := range append(wait(s, 4000), wait(s, 1)...) {
@@ -158,8 +158,8 @@ func TestFailedOperationKeepsRuns(t *testing.T) {
 		at      entity
 	}
 	look := func(candidate *State) result {
-		_, running := candidate.runs[roomID("elevator")]
-		return result{running, len(candidate.queued[roomID("elevator")]), candidate.parent(roomID("elevator"))}
+		_, running := candidate.runs[entity("elevator")]
+		return result{running, len(candidate.queued[entity("elevator")]), candidate.parent(entity("elevator"))}
 	}
 	value, err := actor.Do(context.Background(), func(candidate *State, _ int64) (any, []Delivery, error) {
 		got := []result{look(candidate)}
@@ -169,7 +169,7 @@ func TestFailedOperationKeepsRuns(t *testing.T) {
 		return append(got, look(candidate)), nil, nil
 	})
 	got, _ := value.([]result)
-	want := []result{{running: true, queued: 1}, {running: true}, {at: dockID("shaft-1")}}
+	want := []result{{running: true, queued: 1}, {running: true}, {at: entity("shaft-1")}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("got %+v, want %+v (%v)", got, want, err)
 	}
@@ -192,10 +192,10 @@ func TestWorkflowQueuesFeedingEachOther(t *testing.T) {
 	w.Workflows["hallway-west"] = grille
 	s := newGame(t, Compile(w), "a")
 	call(s, "shaft-g")
-	s.send(roomID("elevator"), event{name: "ping"})
+	s.send(entity("elevator"), event{name: "ping"})
 	wait(s, 4000)
 	wait(s, 1)
-	if len(s.queued[roomID("elevator")]) != 1 || len(s.pending) != 1 {
+	if len(s.queued[entity("elevator")]) != 1 || len(s.pending) != 1 {
 		t.Fatalf("the ping goes on, one poll at a time: %v queued, %v pending", s.queued, s.pending)
 	}
 }

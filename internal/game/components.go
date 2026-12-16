@@ -7,20 +7,20 @@ import (
 	"hotel-bellweather/internal/world"
 	"iter"
 	"slices"
+	"strings"
 )
 
-// Authored IDs are unique across the world. The namespace keeps player
-// identities separate and selects the runtime store for a reference.
-type entity struct {
-	namespace, id string
-}
+// An entity is its id. Authored ids are unique across the world; what an
+// entity is follows from the components stored for it. Players aren't
+// authored, so their ids carry a prefix no authored id can have.
+type entity string
 
-func roomID(id string) entity   { return entity{"room", id} }
-func playerID(id string) entity { return entity{"player", id} }
-func itemID(id string) entity   { return entity{"item", id} }
-func exitID(id string) entity   { return entity{"exit", id} }
-func npcID(id string) entity    { return entity{"npc", id} }
-func dockID(id string) entity   { return entity{"dock", id} }
+const playerPrefix = "player:"
+
+func playerID(id string) entity { return entity(playerPrefix + id) }
+
+// id is the id clients know the entity by.
+func (e entity) id() string { return strings.TrimPrefix(string(e), playerPrefix) }
 
 type location struct{ parent entity }
 type player struct {
@@ -110,22 +110,22 @@ func Compile(w *world.World) *Definitions {
 		d.manifest.JoinText = "joins the game."
 	}
 	for id, door := range w.Doors {
-		d.authored[id] = exitID(id)
-		d.doors[exitID(id)] = door
+		d.authored[id] = entity(id)
+		d.doors[entity(id)] = door
 	}
 	for _, id := range world.Keys(w.Docks) {
-		d.authored[id] = dockID(id)
-		d.docks[dockID(id)] = w.Docks[id]
+		d.authored[id] = entity(id)
+		d.docks[entity(id)] = w.Docks[id]
 		d.plotted = true
 	}
 	for _, id := range world.Keys(w.Rooms) {
 		r := w.Rooms[id]
-		d.authored[id] = roomID(id)
-		d.rooms[roomID(id)] = r
+		d.authored[id] = entity(id)
+		d.rooms[entity(id)] = r
 		d.plotted = d.plotted || r.Plot != nil
 		if r.Dock != "" {
-			d.moving = append(d.moving, roomID(id))
-			d.spawn[roomID(id)] = location{dockID(r.Dock)}
+			d.moving = append(d.moving, entity(id))
+			d.spawn[entity(id)] = location{entity(r.Dock)}
 		}
 	}
 	for _, id := range world.Keys(w.Floors) {
@@ -136,7 +136,7 @@ func Compile(w *world.World) *Definitions {
 		slices.SortStableFunc(floors, func(a, b string) int { return cmp.Compare(w.Floors[a].Order, w.Floors[b].Order) })
 	}
 	for _, id := range world.Keys(w.Items) {
-		e, def := itemID(id), w.Items[id]
+		e, def := entity(id), w.Items[id]
 		d.authored[id] = e
 		d.items[e] = item{name: def.Name, description: def.Description, additions: def.Additions, scenery: def.Scenery}
 		d.naming[e] = def.Naming
@@ -147,7 +147,7 @@ func Compile(w *world.World) *Definitions {
 	}
 	for _, id := range world.Keys(w.NPCs) {
 		def := w.NPCs[id]
-		e := npcID(id)
+		e := entity(id)
 		d.npcOrder = append(d.npcOrder, e)
 		d.authored[id] = e
 		d.npcs[e] = npc{publicReplies: def.PublicReplies, name: def.Name, description: def.Description, dialogue: def}
@@ -161,12 +161,12 @@ func Compile(w *world.World) *Definitions {
 	}
 	for id, item := range w.Items {
 		if item.Parent != "" {
-			d.spawn[itemID(id)] = location{d.parentID(item.Parent)}
+			d.spawn[entity(id)] = location{d.parentID(item.Parent)}
 		}
 	}
 	for id, npc := range w.NPCs {
 		if npc.Parent != "" {
-			d.spawn[npcID(id)] = location{d.parentID(npc.Parent)}
+			d.spawn[entity(id)] = location{d.parentID(npc.Parent)}
 		}
 	}
 	for id, actions := range w.Actions {
@@ -192,8 +192,8 @@ func Compile(w *world.World) *Definitions {
 
 // A starting parent can only be a room or an authored container.
 func (d *Definitions) parentID(id string) entity {
-	if _, ok := d.rooms[roomID(id)]; ok {
-		return roomID(id)
+	if _, ok := d.rooms[entity(id)]; ok {
+		return entity(id)
 	}
 	return d.authored[id]
 }
@@ -205,7 +205,7 @@ func (s *State) move(e, parent entity) error {
 		if r, ok := s.rooms[e]; !ok || r.Dock == "" {
 			return fmt.Errorf("only a moving room can dock, not %v", e)
 		}
-		if other := s.docked(parent); other != (entity{}) && other != e {
+		if other := s.docked(parent); other != (entity("")) && other != e {
 			return fmt.Errorf("dock %v is taken by %v", parent, other)
 		}
 		s.locations[e] = location{parent}
@@ -221,7 +221,7 @@ func (s *State) move(e, parent entity) error {
 	if !canOccupyRoom && !canBeCarried {
 		return fmt.Errorf("invalid location for %v in %v", e, parent)
 	}
-	for ancestor := parent; ancestor != (entity{}); ancestor = s.parent(ancestor) {
+	for ancestor := parent; ancestor != (entity("")); ancestor = s.parent(ancestor) {
 		if ancestor == e {
 			return fmt.Errorf("cannot put %v inside itself", e)
 		}

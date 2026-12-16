@@ -25,7 +25,7 @@ var eventStyles = map[string]string{
 // text, the room's name as a title run.
 func (s *State) Event(ids []string, stream, kind, text string, data any) Delivery {
 	m := protocol.Message{Type: "event", Game: s.Code, Stream: stream, Kind: kind, Text: text, Data: data, Style: eventStyles[kind]}
-	if room, ok := s.rooms[roomID(dataRoom(data))]; ok && room.Name != "" && strings.HasPrefix(text, room.Name) {
+	if room, ok := s.rooms[entity(dataRoom(data))]; ok && room.Name != "" && strings.HasPrefix(text, room.Name) {
 		m.Runs = []protocol.Run{{Text: room.Name, Style: "room.title"}}
 		if rest := text[len(room.Name):]; rest != "" {
 			m.Runs = append(m.Runs, protocol.Run{Text: rest})
@@ -89,7 +89,7 @@ func (c *command) help() {
 	for _, r := range runs {
 		b.WriteString(r.Text)
 	}
-	d := c.Event([]string{c.actor.id}, "command", "help", b.String(), nil)
+	d := c.Event([]string{c.actor.id()}, "command", "help", b.String(), nil)
 	d.Message.Runs = runs
 	c.out = append(c.out, d)
 }

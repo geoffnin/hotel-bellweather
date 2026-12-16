@@ -17,16 +17,15 @@ func (c *command) inReach(e entity) bool {
 // started with and its aliases, all lowercase and without a leading article.
 func (s *State) names(e entity) []string {
 	var base string
-	switch e.namespace {
-	case "item":
-		base = s.items[e].name
-	case "npc":
-		base = s.npcs[e].name
-	case "room":
-		base = s.rooms[e].Name
-	case "exit":
-		base = s.doors[e].Name
-	default:
+	if it, ok := s.items[e]; ok {
+		base = it.name
+	} else if n, ok := s.npcs[e]; ok {
+		base = n.name
+	} else if r, ok := s.rooms[e]; ok {
+		base = r.Name
+	} else if d, ok := s.doors[e]; ok {
+		base = d.Name
+	} else {
 		base = s.players[e].name
 	}
 	out := []string{}
@@ -47,7 +46,7 @@ func (s *State) names(e entity) []string {
 // all.
 func (s *State) nameRank(e entity, target string) int {
 	names := s.names(e)
-	if e.id == target {
+	if e.id() == target {
 		return 3
 	}
 	if slices.Contains(names, target) {
@@ -89,7 +88,7 @@ func (c *command) resolve(target string) (entity, bool) {
 	exits := c.exits(room)
 	doors := map[entity]bool{}
 	for _, dir := range world.Keys(exits) {
-		e := exitID(exits[dir].ID)
+		e := entity(exits[dir].ID)
 		candidates = append(candidates, e)
 		if t == dir {
 			doors[e] = true
@@ -102,7 +101,7 @@ func (c *command) resolve(target string) (entity, bool) {
 			}
 		}
 	}
-	return entity{}, false
+	return entity(""), false
 }
 
 // name is what players call an entity now: its introduced name once that
@@ -158,17 +157,17 @@ func (c *command) unlocks(verb string, item entity) (entity, bool) {
 	candidates = append(candidates, room)
 	exits := c.exits(room)
 	for _, dir := range world.Keys(exits) {
-		candidates = append(candidates, exitID(exits[dir].ID))
+		candidates = append(candidates, entity(exits[dir].ID))
 	}
 	for _, e := range candidates {
-		if e == item || (e != room && e.namespace != "exit" && !c.inReach(e)) {
+		if e == item || (e != room && !c.isExit(e) && !c.inReach(e)) {
 			continue
 		}
 		if a, ok := c.actions[e][verb]; ok && a.RequiresItem != "" && c.authored[a.RequiresItem] == item {
 			return e, true
 		}
 	}
-	return entity{}, false
+	return entity(""), false
 }
 
 func (c *command) interact(verb, target string) error {
@@ -266,7 +265,7 @@ func (c *command) act(verb string, e entity) error {
 		c.won = action.Flag == world.WonFlag
 	}
 	if effect := action.Effect; effect != nil {
-		recipients := c.audience(roomID(effect.Room), entity{})
+		recipients := c.audience(entity(effect.Room), entity(""))
 		c.out = append(c.out, c.Event(recipients, "world", "effect", effect.Text, nil))
 	}
 	return nil
@@ -320,16 +319,16 @@ func (c *command) look(target string) error {
 	room := c.parent(c.actor)
 	target = strings.TrimSpace(strings.TrimPrefix(target+" ", "at "))
 	if t := bare(target); t == "" || t == "room" || t == "here" || t == "around" {
-		c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.id})
+		c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.id()})
 		c.see(c.actor, room)
 		return nil
 	}
 	if e, ok := c.resolve(target); ok {
-		switch e {
-		case room:
-			c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.id})
+		switch {
+		case e == room:
+			c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.id()})
 			c.see(c.actor, room)
-		case exitID(e.id):
+		case c.isExit(e):
 			text := c.doors[e].Description
 			if text == "" {
 				return protocol.Fail("NO_ITEM", "You cannot see that here.")
@@ -338,7 +337,7 @@ func (c *command) look(target string) error {
 		default:
 			var data map[string]string
 			if _, ok := c.npcs[e]; ok {
-				data = map[string]string{"npc": e.id}
+				data = map[string]string{"npc": e.id()}
 			}
 			c.direct("examine", c.describeThing(e), data)
 		}
@@ -376,4 +375,10 @@ func (c *command) describeThing(e entity) string {
 		return "You look yourself over. Still in one piece."
 	}
 	return name + " is here with you."
+}
+
+// isExit is whether e has the exit component.
+func (s *State) isExit(e entity) bool {
+	_, ok := s.doors[e]
+	return ok
 }

@@ -24,7 +24,7 @@ func (s *State) exits(room entity) map[string]world.Exit {
 
 // lobby is the zone players gather in before the game starts: the zone of
 // the room they appear in.
-func (s *State) lobby() string { return s.rooms[roomID(s.manifest.StartingRoom)].Zone }
+func (s *State) lobby() string { return s.rooms[entity(s.manifest.StartingRoom)].Zone }
 
 func (s *State) describe(room entity) string {
 	r := s.rooms[room]
@@ -41,11 +41,11 @@ func (s *State) describe(room entity) string {
 func (s *State) itemViews(parent entity) []protocol.ItemView {
 	items := []protocol.ItemView{}
 	for e := range s.at(parent, s.itemOrder) {
-		items = append(items, protocol.ItemView{ID: e.id, Name: s.name(e)})
+		items = append(items, protocol.ItemView{ID: e.id(), Name: s.name(e)})
 	}
 	if _, inventory := s.players[parent]; inventory {
 		for e := range s.at(parent, s.npcOrder) {
-			items = append(items, protocol.ItemView{ID: e.id, Name: s.npcs[e].name})
+			items = append(items, protocol.ItemView{ID: e.id(), Name: s.npcs[e].name})
 		}
 	}
 	return items
@@ -68,15 +68,15 @@ func (s *State) View(id string) *protocol.GameView {
 	v := &protocol.GameView{
 		World:            s.world,
 		AcceptingPlayers: s.JoinError() == nil,
-		Code:             s.Code, Phase: phase, Host: s.host.id, ElapsedMS: s.ElapsedMS, Paused: s.Paused,
-		Room:  protocol.RoomView{ID: room.id, Description: s.describe(room)},
+		Code:             s.Code, Phase: phase, Host: s.host.id(), ElapsedMS: s.ElapsedMS, Paused: s.Paused,
+		Room:  protocol.RoomView{ID: room.id(), Description: s.describe(room)},
 		Items: s.itemViews(room), Inventory: s.itemViews(self),
 	}
 	for _, e := range s.party {
 		p := s.players[e]
-		pv := protocol.PlayerView{ID: e.id, Name: p.name, Connected: p.connected}
+		pv := protocol.PlayerView{ID: e.id(), Name: p.name, Connected: p.connected}
 		if s.parent(e) == room {
-			pv.Room = room.id
+			pv.Room = room.id()
 		}
 		if e == self {
 			v.Self = pv
@@ -95,14 +95,14 @@ func (s *State) Arrival(id string, announce bool) []Delivery {
 		out = append(out, s.Event(s.audience(room, e), "world", "joined", s.players[e].name+" "+s.manifest.JoinText, nil))
 	}
 	s.see(e, room)
-	return append(out, s.Event([]string{id}, "command", "room", s.lookText(e, room), map[string]string{"room": room.id}))
+	return append(out, s.Event([]string{id}, "command", "room", s.lookText(e, room), map[string]string{"room": room.id()}))
 }
 
 func (s *State) audience(room, exclude entity) []string {
 	ids := []string{}
 	for e := range s.at(room, s.party) {
 		if e != exclude {
-			ids = append(ids, e.id)
+			ids = append(ids, e.id())
 		}
 	}
 	return ids
@@ -118,7 +118,7 @@ func (s *State) speechRecipients(speaker entity, shout bool) []string {
 	ids := []string{}
 	for _, other := range s.party {
 		if rooms[s.parent(other)] {
-			ids = append(ids, other.id)
+			ids = append(ids, other.id())
 		}
 	}
 	return ids
@@ -133,7 +133,7 @@ func (s *State) audible(room entity, hops int) map[entity]bool {
 		var next []entity
 		for _, from := range frontier {
 			for _, x := range s.exits(from) {
-				to := roomID(x.To)
+				to := entity(x.To)
 				if x.Sound && !heard[to] && s.passable(x) {
 					heard[to] = true
 					next = append(next, to)

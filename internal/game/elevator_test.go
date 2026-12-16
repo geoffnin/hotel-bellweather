@@ -88,7 +88,7 @@ func TestHotelElevatorDocksAtEachFloor(t *testing.T) {
 	if got := heard(wait(s, 4000), "a"); !strings.Contains(got, "settles with a bump") {
 		t.Fatalf("the car arrives: %q", got)
 	}
-	if s.parent(playerID("a")) != roomID("elevator") {
+	if s.parent(playerID("a")) != entity("elevator") {
 		t.Fatal("the player rides in the car")
 	}
 	// At the exchange the grille is on the other side.
@@ -143,7 +143,7 @@ func TestDockNeighboursAndLobbyDocks(t *testing.T) {
 	w.Docks["shaft-g"] = d
 	w.StartingRoom = "hallway"
 	s := newGame(t, Compile(w), "a")
-	if got := s.beside(dockID("shaft-g")); !slices.Equal(got, []entity{roomID("hallway")}) {
+	if got := s.beside(entity("shaft-g")); !slices.Equal(got, []entity{entity("hallway")}) {
 		t.Fatalf("beside shaft-g = %v", got)
 	}
 	step(t, s, "look", "west (locked)")

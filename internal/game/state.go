@@ -144,7 +144,7 @@ func (s *State) Add(id, name string) error {
 	if s.started && s.openingNext < 0 && s.manifest.Entry != "" {
 		room = s.manifest.Entry
 	}
-	if err := s.move(e, roomID(room)); err != nil {
+	if err := s.move(e, entity(room)); err != nil {
 		delete(s.players, e)
 		return err
 	}
@@ -189,7 +189,7 @@ func (s *State) checkEmpty(now int64) {
 // RefreshPresence reconciles the roster with live connections and reports expiry.
 func (s *State) RefreshPresence(online func(string) bool, now int64) bool {
 	for e, p := range s.players {
-		p.connected = online(e.id)
+		p.connected = online(e.id())
 		s.players[e] = p
 	}
 	s.checkEmpty(now)
