@@ -570,3 +570,30 @@ func TestDocksAndMovingRooms(t *testing.T) {
 		})
 	}
 }
+
+// An effect is text shown in a room, so its target must be a room: a named
+// thing or zone is rejected, for immediate and delayed effects alike.
+func TestEffectsTargetRooms(t *testing.T) {
+	const hotel = "../../worlds/hotel"
+	const effect = "effect: {\n        room: \"hallway\""
+	later := func(room string) string {
+		return "later: {\n        after_ms: 10\n        effect: {\n          room: \"" + room + "\"\n          text: {\n            value: \"Something stirs.\"\n          }\n        }\n      }\n      " + effect
+	}
+	root := copyWorld(t, hotel, manifestFile, func(s string) string { return strings.Replace(s, effect, later("foyer"), 1) })
+	if _, err := Load(root); err != nil {
+		t.Fatalf("a delayed effect in a room: %v", err)
+	}
+	for _, tc := range []struct{ name, new, want string }{
+		{"an effect in a thing", "effect: {\n        room: \"bell\"", "invalid effect"},
+		{"an effect in a zone", "effect: {\n        room: \"hotel\"", "invalid effect"},
+		{"a delayed effect in a thing", later("bell"), "invalid later effect"},
+		{"a delayed effect in a zone", later("hotel"), "invalid later effect"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := copyWorld(t, hotel, manifestFile, func(s string) string { return strings.Replace(s, effect, tc.new, 1) })
+			if _, err := Load(root); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+}

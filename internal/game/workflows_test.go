@@ -106,7 +106,7 @@ func TestWorkflowFlowAndQueries(t *testing.T) {
 func TestWorkflowQueueDrainsInFull(t *testing.T) {
 	w := hotel(t)
 	s := newGame(t, Compile(w), "a")
-	room := s.parent(playerID("a")).id()
+	room := s.parent(playerID("a")).clientID()
 	wf := w.Workflows["elevator"]
 	wf.Queue = true
 	wf.Handlers = append(slices.Clone(wf.Handlers), world.Handler{Event: "ping", Run: &world.Step{

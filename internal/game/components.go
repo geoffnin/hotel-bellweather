@@ -19,8 +19,11 @@ const playerPrefix = "player:"
 
 func playerID(id string) entity { return entity(playerPrefix + id) }
 
-// id is the id clients know the entity by.
-func (e entity) id() string { return strings.TrimPrefix(string(e), playerPrefix) }
+// clientID is the id clients know the entity by: a player's id without its
+// prefix. It loses the prefix, so use it only where ids leave the engine
+// (protocol messages, typed commands); inside the engine the entity itself is
+// the id.
+func (e entity) clientID() string { return strings.TrimPrefix(string(e), playerPrefix) }
 
 type location struct{ parent entity }
 type player struct {
@@ -67,7 +70,10 @@ type Definitions struct {
 	actions map[entity]map[string]world.Action
 	speech  map[entity]speech
 	// things are the entities that aren't part of the world's layout, in
-	// id order: quiet ones and ones with speech.
+	// id order: quiet ones and ones with speech. Speech still decides how a
+	// thing is listed (with the people or with the items), as the old
+	// item/NPC split did; speech, being listed, being physical and being
+	// portable should become independent later.
 	things          map[entity]bool
 	quiet, speakers []entity
 	spawn           map[entity]location
@@ -155,8 +161,12 @@ func Compile(w *world.World) *Definitions {
 			d.quiet = append(d.quiet, e)
 		}
 		d.naming[e] = w.Naming[id]
-		d.portable[e] = w.Portable[id]
-		d.scenery[e] = w.Scenery[id]
+		if w.Portable[id] {
+			d.portable[e] = true
+		}
+		if w.Scenery[id] {
+			d.scenery[e] = true
+		}
 	}
 	for id := range w.Containers {
 		d.containers[d.authored[id]] = true

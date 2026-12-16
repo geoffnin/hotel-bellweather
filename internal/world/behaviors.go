@@ -237,6 +237,8 @@ func (w *World) portable(id string) bool { return w.Portable[id] }
 // thing is whether id is in the world rather than part of its layout.
 func (w *World) thing(id string) bool { return w.Things[id] }
 
+func (w *World) room(id string) bool { _, ok := w.Rooms[id]; return ok }
+
 func (w *World) validParent(id, parent string) bool {
 	if w.Rooms[id].Dock != "" {
 		_, dock := w.Docks[parent]
@@ -278,11 +280,11 @@ func (w *World) validateAction(a Action) error {
 	if a.Undo != "" && (a.UndoObservation == "" || !once || a.Effect != nil) {
 		return fmt.Errorf("a switch needs a flag or state, undo and undo_observation, and no effect")
 	}
-	if a.Effect != nil && (!once || w.Names[a.Effect.Room] == "" || a.Effect.Text == "") {
+	if a.Effect != nil && (!once || !w.room(a.Effect.Room) || a.Effect.Text == "") {
 		return fmt.Errorf("invalid effect")
 	}
 	for _, l := range a.Later {
-		if l.Effect != nil && (w.Names[l.Effect.Room] == "" || l.Effect.Text == "") {
+		if l.Effect != nil && (!w.room(l.Effect.Room) || l.Effect.Text == "") {
 			return fmt.Errorf("invalid later effect")
 		}
 	}

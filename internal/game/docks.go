@@ -1,7 +1,6 @@
 package game
 
 import (
-	"cmp"
 	"hotel-bellweather/internal/world"
 	"slices"
 )
@@ -37,7 +36,7 @@ func (s *State) place(room entity) placed {
 	if d, ok := s.docks[s.parent(room)]; ok {
 		return placed{d.Zone, d.Floor, cmpOr(d.Floor, d.Zone), s.plots[s.parent(room)]}
 	}
-	return placed{r.Zone, "", "travel:" + room.id(), &world.Plot{}}
+	return placed{r.Zone, "", "travel:" + room.clientID(), &world.Plot{}}
 }
 
 func cmpOr(a, b string) string {
@@ -58,7 +57,7 @@ func (s *State) waysOut(room entity) map[string]world.Exit {
 	out := map[string]world.Exit{}
 	for dir, x := range s.authoredExits(room) {
 		if _, dock := s.docks[entity(x.To)]; dock {
-			x.To = s.docked(entity(x.To)).id()
+			x.To = string(s.docked(entity(x.To)))
 		}
 		out[dir] = x
 	}
@@ -96,12 +95,12 @@ func (s *State) beside(dock entity) []entity {
 	}
 	for r, room := range s.rooms {
 		for _, x := range room.Exits {
-			if x.To == dock.id() {
+			if x.To == string(dock) {
 				add(r)
 			}
 		}
 	}
-	slices.SortFunc(out, func(a, b entity) int { return cmp.Compare(a.id(), b.id()) })
+	slices.Sort(out)
 	return out
 }
 

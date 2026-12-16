@@ -48,7 +48,7 @@ func (s *State) waitingLine() string {
 func (s *State) everyone() []string {
 	ids := []string{}
 	for _, e := range s.party {
-		ids = append(ids, e.id())
+		ids = append(ids, e.clientID())
 	}
 	return ids
 }
@@ -125,7 +125,7 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 			if near {
 				text, style = clock.Near, "chime.near"
 			}
-			d := s.Event([]string{p.id()}, "world", "chime", text, map[string]any{"clock": e.id(), "number": due, "elapsedMs": due * clock.IntervalMS, "near": near})
+			d := s.Event([]string{p.clientID()}, "world", "chime", text, map[string]any{"clock": e.clientID(), "number": due, "elapsedMs": due * clock.IntervalMS, "near": near})
 			d.Message.Style = style
 			out = append(out, d)
 		}
@@ -152,7 +152,7 @@ func (s *State) open() []Delivery {
 			continue
 		}
 		room := s.parent(e)
-		out = append(out, s.Event([]string{e.id()}, "command", "arrived", s.lookText(e, room), map[string]any{"room": room.id()}))
+		out = append(out, s.Event([]string{e.clientID()}, "command", "arrived", s.lookText(e, room), map[string]any{"room": room.clientID()}))
 		s.see(e, room)
 	}
 	return out

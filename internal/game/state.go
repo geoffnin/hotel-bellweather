@@ -189,7 +189,7 @@ func (s *State) checkEmpty(now int64) {
 // RefreshPresence reconciles the roster with live connections and reports expiry.
 func (s *State) RefreshPresence(online func(string) bool, now int64) bool {
 	for e, p := range s.players {
-		p.connected = online(e.id())
+		p.connected = online(e.clientID())
 		s.players[e] = p
 	}
 	s.checkEmpty(now)

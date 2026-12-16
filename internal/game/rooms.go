@@ -153,9 +153,9 @@ func (s *State) enter(e, room entity, kind string) []Delivery {
 	if been && !s.manifest.FullDescriptions {
 		text = s.briefText(e, room, was)
 	}
-	out := []Delivery{s.Event([]string{e.id()}, "command", kind, text, map[string]any{"room": room.id(), "first": !been})}
-	out = append(out, s.Event([]string{e.id()}, "world", "room",
-		strings.Join(append([]string{s.names[room]}, s.present(e, room)...), "\n"), map[string]any{"room": room.id(), "short": true}))
+	out := []Delivery{s.Event([]string{e.clientID()}, "command", kind, text, map[string]any{"room": room.clientID(), "first": !been})}
+	out = append(out, s.Event([]string{e.clientID()}, "world", "room",
+		strings.Join(append([]string{s.names[room]}, s.present(e, room)...), "\n"), map[string]any{"room": room.clientID(), "short": true}))
 	s.see(e, room)
 	return out
 }

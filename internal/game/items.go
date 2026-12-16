@@ -38,7 +38,7 @@ func (s *State) words(e entity) []string {
 // all.
 func (s *State) nameRank(e entity, target string) int {
 	names := s.words(e)
-	if e.id() == target {
+	if e.clientID() == target {
 		return 3
 	}
 	if slices.Contains(names, target) {
@@ -302,14 +302,14 @@ func (c *command) look(target string) error {
 	room := c.parent(c.actor)
 	target = strings.TrimSpace(strings.TrimPrefix(target+" ", "at "))
 	if t := bare(target); t == "" || t == "room" || t == "here" || t == "around" {
-		c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.id()})
+		c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.clientID()})
 		c.see(c.actor, room)
 		return nil
 	}
 	if e, ok := c.resolve(target); ok {
 		switch {
 		case e == room:
-			c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.id()})
+			c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.clientID()})
 			c.see(c.actor, room)
 		case c.isExit(e):
 			text := c.descriptions[e].Text
@@ -320,7 +320,7 @@ func (c *command) look(target string) error {
 		default:
 			var data map[string]string
 			if _, ok := c.speech[e]; ok {
-				data = map[string]string{"npc": e.id()}
+				data = map[string]string{"npc": e.clientID()}
 			}
 			c.direct("examine", c.describeThing(e), data)
 		}

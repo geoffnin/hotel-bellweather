@@ -4,6 +4,8 @@ import (
 	"maps"
 	"slices"
 	"testing"
+
+	"hotel-bellweather/internal/world"
 )
 
 func TestAdmissionIndependentOfLocation(t *testing.T) {
@@ -122,5 +124,36 @@ func TestOffstageItem(t *testing.T) {
 	apply(t, s, "a", "take coin", 0)
 	if s.parent(coin) != playerID("a") {
 		t.Fatal("placed item could not be taken")
+	}
+}
+
+// Workflows bind and resolve canonical entity ids, so a player whose client id
+// equals an authored id is never mistaken for it; marker components hold only
+// the entities that have them.
+func TestCanonicalIDsAndMarkers(t *testing.T) {
+	d := Compile(testWorld(t))
+	s := newGame(t, d, "coin")
+	coin, player := entity("coin"), playerID("coin")
+	if player == coin || player.clientID() != coin.clientID() {
+		t.Fatal("player and authored ids should differ inside the engine and agree for clients")
+	}
+	for _, e := range []entity{coin, player} {
+		got := s.targets(coin, &world.Target{Arg: "x"}, map[string]string{"x": string(e)})
+		if e == player && len(got) != 0 || e == coin && !slices.Equal(got, []entity{coin}) {
+			t.Fatalf("binding %q resolved to %v", e, got)
+		}
+	}
+	if !s.portable[coin] {
+		t.Fatal("coin should be portable")
+	}
+	for _, marker := range []map[entity]bool{s.portable, s.scenery} {
+		for e, v := range marker {
+			if !v {
+				t.Fatalf("%q is in a marker component without having it", e)
+			}
+		}
+	}
+	if _, ok := s.portable[entity("keeper")]; ok {
+		t.Fatal("keeper isn't portable")
 	}
 }

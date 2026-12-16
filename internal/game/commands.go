@@ -36,7 +36,7 @@ type command struct {
 }
 
 func (c *command) direct(kind, text string, data any) {
-	c.out = append(c.out, c.Event([]string{c.actor.id()}, "command", kind, text, data))
+	c.out = append(c.out, c.Event([]string{c.actor.clientID()}, "command", kind, text, data))
 }
 
 func (c *command) observe(room entity, kind, text string) {
@@ -221,9 +221,9 @@ func (c *command) speak(verb, arg string) error {
 	if arg == "" {
 		return protocol.Fail("MISSING_ARGUMENT", "Provide a message.")
 	}
-	data := map[string]string{"speaker": c.actor.id(), "mode": verb}
+	data := map[string]string{"speaker": c.actor.clientID(), "mode": verb}
 	c.direct("speech", "You "+verb+": "+arg, data)
-	listeners := slices.DeleteFunc(c.speechRecipients(c.actor, verb == "shout"), func(other string) bool { return other == c.actor.id() })
+	listeners := slices.DeleteFunc(c.speechRecipients(c.actor, verb == "shout"), func(other string) bool { return other == c.actor.clientID() })
 	if len(listeners) > 0 {
 		text := c.players[c.actor].name + " " + verb + "s: " + arg
 		c.out = append(c.out, c.Event(listeners, "world", "speech", text, data))
@@ -269,10 +269,10 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 			c.Flags[turn.Sets] = true
 		}
 		if hook != nil {
-			hook(e.id(), said, turn)
+			hook(e.clientID(), said, turn)
 		}
 	}
-	data := map[string]any{"npc": e.id()}
+	data := map[string]any{"npc": e.clientID()}
 	if len(topics) > 0 {
 		data["topics"] = topics
 	}

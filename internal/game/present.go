@@ -91,7 +91,7 @@ func (c *command) help() {
 	for _, r := range runs {
 		b.WriteString(r.Text)
 	}
-	d := c.Event([]string{c.actor.id()}, "command", "help", b.String(), nil)
+	d := c.Event([]string{c.actor.clientID()}, "command", "help", b.String(), nil)
 	d.Message.Runs = runs
 	c.out = append(c.out, d)
 }
