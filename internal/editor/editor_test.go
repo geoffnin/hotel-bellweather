@@ -802,18 +802,18 @@ func TestPlacementSuggestsWithoutChanging(t *testing.T) {
 
 func TestCreateFromTheMap(t *testing.T) {
 	w := open(t, hotel(t))
-	room, err := w.Create(NewEntity{Template: "room", ID: "attic", Name: "Attic", In: "ground", Plot: &Cell{X: 0, Y: -3}})
+	room, err := w.Create(NewEntity{Template: "room", ID: "attic", Name: "Attic", In: "ground", Plot: &Cell{X: -1, Y: -2}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := room.GetPlot(); p == nil || p.GetY() != -3 {
+	if p := room.GetPlot(); p == nil || p.GetY() != -2 {
 		t.Fatalf("plot %v", p)
 	}
-	exit, err := w.Create(NewEntity{Template: "exit", ID: "lounge-north", In: "lounge", Exit: &NewExit{To: "attic", Direction: "north", Back: "south"}})
+	exit, err := w.Create(NewEntity{Template: "exit", ID: "lounge-west", In: "lounge", Exit: &NewExit{To: "attic", Direction: "west", Back: "east"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if x := exit.GetExit(); x.GetFrom() != "lounge" || x.GetTo() != "attic" || x.GetBack() != "south" {
+	if x := exit.GetExit(); x.GetFrom() != "lounge" || x.GetTo() != "attic" || x.GetBack() != "east" {
 		t.Fatalf("exit %v", x)
 	}
 	if w.problem != "" {

@@ -332,7 +332,7 @@ func _list() -> void:
 		w = maxi(w, str(x.get("id", "")).length())
 	for x in worlds:
 		var id := str(x.get("id", ""))
-		_say([[(id + "*").rpad(w + 4), PROGRAM, true], [str(x.get("name", id)), DIM, false]])
+		_say([[id.rpad(w + 4), PROGRAM, true], [str(x.get("name", id)), DIM, false]])
 
 
 func _run(verb: String, name: String) -> void:

@@ -93,6 +93,13 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 		err = c.converse(verb, target, input, hook)
 	case "open", "use", "take", "drop":
 		err = c.interact(verb, target)
+	case "press", "push", "flip", "turn":
+		// Buttons and switches are used by pressing them, unless the world
+		// gives the word an action of its own.
+		if !s.verbs[verb] {
+			verb = "use"
+		}
+		err = c.interact(verb, target)
 	default:
 		if s.verbs[verb] {
 			err = c.interact(verb, target)
@@ -178,6 +185,10 @@ func (c *command) walk(direction string) error {
 		return protocol.Fail("NO_EXIT", "There is no visible exit that way.")
 	}
 	if !c.matches(exit.TraverseIf) {
+		if exit.Blocked != "" {
+			c.direct("blocked", exit.Blocked, nil)
+			return nil
+		}
 		return protocol.Fail("BLOCKED", "That way is closed.")
 	}
 	name := c.players[c.actor].name

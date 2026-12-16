@@ -75,11 +75,12 @@ func test_typing_the_name_skips_symbols():
 func test_ls_and_list_show_the_worlds():
 	shell()
 	command("ls")
-	assert_string_contains(screen(), "hotel*")
+	assert_string_contains(screen(), "hotel ")
+	assert_false(screen().contains("*"), "world names are plain, with no * after them")
 	assert_string_contains(screen(), "The King's Road")
 	t.lines.clear()
 	command("list")
-	assert_string_contains(screen(), "kings-road*")
+	assert_string_contains(screen(), "kings-road")
 
 
 func test_ls_before_the_worlds_arrive_says_so():

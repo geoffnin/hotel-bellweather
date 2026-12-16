@@ -64,21 +64,26 @@ func (s *State) MapPane(id string) *protocol.MapPane {
 		exits := s.exits(v)
 		for _, dir := range world.Keys(exits) {
 			to := roomID(exits[dir].To)
+			locked := !s.matches(exits[dir].TraverseIf)
 			if !onMap(to) {
 				n := pane.Nodes[v.id]
-				n.Links = append(n.Links, protocol.MapLink{Kind: linkKind(dir)})
+				n.Links = append(n.Links, protocol.MapLink{Kind: s.linkKind(v, to, dir), Side: sides[dir],
+					Seen: slices.Contains(visited, to), Locked: locked})
 				pane.Nodes[v.id] = n
 				continue
 			}
 			pane.Nodes[to.id] = node(to)
 			a, b := min(v.id, to.id), max(v.id, to.id)
 			kind := ""
-			if !adjacent(s.rooms[v].Plot, s.rooms[to].Plot) {
+			switch {
+			case !adjacent(s.rooms[v].Plot, s.rooms[to].Plot):
 				kind = "named"
-			} else if !slices.Contains(visited, to) {
+			case locked:
+				kind = "locked"
+			case !slices.Contains(visited, to):
 				kind = "fade"
 			}
-			if old, seen := edges[[2]string{a, b}]; !seen || old == "fade" {
+			if old, seen := edges[[2]string{a, b}]; !seen || old == "fade" || kind == "locked" {
 				edges[[2]string{a, b}] = kind
 			}
 		}
@@ -98,7 +103,22 @@ func (s *State) MapPane(id string) *protocol.MapPane {
 	return pane
 }
 
-func linkKind(dir string) string {
+// sides are where a compass exit leaves its room on the map.
+var sides = map[string]string{"north": "n", "east": "e", "south": "s", "west": "w"}
+
+// linkKind is how a way off the map is marked. Stairs are walked in a compass
+// direction, so whether a way goes up or down comes from the floors: a floor
+// with a lower order is higher up.
+func (s *State) linkKind(from, to entity, dir string) string {
+	a, b := s.rooms[from], s.rooms[to]
+	if fa, ok := s.floors[a.Floor]; ok && a.Zone == b.Zone {
+		if fb, ok := s.floors[b.Floor]; ok && fa.Order != fb.Order {
+			if fb.Order < fa.Order {
+				return "up"
+			}
+			return "down"
+		}
+	}
 	if dir == "up" || dir == "down" {
 		return dir
 	}
