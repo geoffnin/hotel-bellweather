@@ -96,18 +96,27 @@ func (s *State) own(e entity, name string, dock entity) []Delivery {
 // send delivers ev to e's workflow.
 func (s *State) send(e entity, ev event) []Delivery {
 	wf, ok := s.workflows[e]
-	if !ok || s.depth >= maxDepth {
+	if !ok {
 		return nil
 	}
-	s.depth++
-	defer func() { s.depth-- }()
-	if _, busy := s.runs[e]; busy && !ev.own {
+	// Behind a run, or behind events still waiting their turn.
+	if _, busy := s.runs[e]; (busy || len(s.queued[e]) > 0) && !ev.own {
 		if wf.Queue {
 			s.queued[e] = append(slices.Clone(s.queued[e]), ev)
 		}
 		return nil
 	}
-	for _, h := range wf.Handlers {
+	return s.handle(e, ev)
+}
+
+// handle starts the run of e's first handler for ev.
+func (s *State) handle(e entity, ev event) []Delivery {
+	if s.depth >= maxDepth {
+		return nil
+	}
+	s.depth++
+	defer func() { s.depth-- }()
+	for _, h := range s.workflows[e].Handlers {
 		if h.Event == ev.name && s.matchesWith(h.Conditions, ev.args) {
 			return s.spawn(e, 0, ev.actor, frame{step: h.Run, args: ev.args})
 		}
@@ -128,8 +137,12 @@ func (s *State) spawn(e entity, parent int, actor entity, start frame) []Deliver
 	return s.advance(e, id)
 }
 
-// resume is due when a fiber's wait is over.
+// resume is due when a fiber's wait is over. Fiber 0 is never a fiber:
+// it carries on draining a long queue.
 func (s *State) resume(e entity, id int) []Delivery {
+	if id == 0 {
+		return s.drain(e)
+	}
 	if r := s.runs[e]; r == nil || r.fibers[id] == nil {
 		return nil
 	}
@@ -265,9 +278,15 @@ func (s *State) end(e entity, id int) []Delivery {
 		return nil
 	}
 	delete(s.runs, e)
-	// The outermost end drains the queue in a loop, at its own depth, so
-	// a long queue doesn't use up the send budget; ends inside it leave
-	// the queue to it. maxDrain stops two queues feeding each other.
+	return s.drain(e)
+}
+
+// drain starts e's queued events in turn while no run is under way. Only
+// the outermost drain loops, at its own depth, so a long queue doesn't use
+// up the send budget. After maxDrain events it hands the rest to the timer
+// queue, due at once, so two queues feeding each other can't hang the
+// game and nothing queued is left behind.
+func (s *State) drain(e entity) []Delivery {
 	if s.draining[e] {
 		return nil
 	}
@@ -277,10 +296,14 @@ func (s *State) end(e entity, id int) []Delivery {
 	s.draining[e] = true
 	defer delete(s.draining, e)
 	var out []Delivery
-	for n := 0; n < maxDrain && len(s.queued[e]) > 0 && s.runs[e] == nil; n++ {
+	for n := 0; len(s.queued[e]) > 0 && s.runs[e] == nil; n++ {
+		if n == maxDrain {
+			s.later(pending{at: s.now(), resume: e})
+			return out
+		}
 		next := s.queued[e][0]
 		s.queued[e] = s.queued[e][1:]
-		out = append(out, s.send(e, next)...)
+		out = append(out, s.handle(e, next)...)
 	}
 	if len(s.queued[e]) == 0 {
 		delete(s.queued, e)

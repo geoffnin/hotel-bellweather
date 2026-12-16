@@ -101,7 +101,8 @@ func TestWorkflowFlowAndQueries(t *testing.T) {
 }
 
 // A long queue drains in full: queued events whose runs end at once don't
-// use up the budget for nested sends.
+// use up the budget for nested sends, and past maxDrain the rest carry
+// on from the timer queue.
 func TestWorkflowQueueDrainsInFull(t *testing.T) {
 	w := hotel(t)
 	s := newGame(t, Compile(w), "a")
@@ -114,7 +115,7 @@ func TestWorkflowQueueDrainsInFull(t *testing.T) {
 	w.Workflows["elevator"] = wf
 	s = newGame(t, Compile(w), "a")
 	call(s, "shaft-g")
-	const pings = 2 * maxDepth
+	const pings = maxDrain + maxDepth
 	for range pings {
 		s.send(roomID("elevator"), event{name: "ping"})
 	}
