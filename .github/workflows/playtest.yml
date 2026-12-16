@@ -40,12 +40,12 @@ concurrency:
 jobs:
   playtest:
     name: Playtest
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # The run's own wall limit is at most 120 minutes.
     timeout-minutes: 150
     environment: playtest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -58,30 +58,14 @@ jobs:
           BUDGET: ${{ inputs.budget }}
           SPEED: ${{ inputs.speed }}
           SEED: ${{ inputs.seed }}
-        run: |
-          fail() { echo "::error::$1"; exit 1; }
-          [[ "$RUN_NAME" =~ ^[A-Za-z0-9_-]+$ ]] || fail "run must be a file name like quick"
-          file="playtest/runs/$RUN_NAME.textproto"
-          [[ -f "$file" ]] || fail "$file doesn't exist"
-          # Zero means "use the run file's value" to the command, so a typed
-          # 0 is rejected here: only a blank input keeps the run file's value.
-          positive='^([1-9][0-9]*(\.[0-9]+)?|0\.[0-9]*[1-9][0-9]*)$'
-          args=()
-          if [[ -n "$GROUP_COUNT" ]]; then [[ "$GROUP_COUNT" =~ ^[1-9][0-9]*$ ]] || fail "groups must be a whole number above 0"; args+=(-groups "$GROUP_COUNT"); fi
-          if [[ -n "$BUDGET" ]]; then [[ "$BUDGET" =~ $positive ]] || fail "budget must be a number above 0"; args+=(-budget "$BUDGET"); fi
-          if [[ -n "$SPEED" ]]; then [[ "$SPEED" =~ $positive ]] || fail "speed must be a number above 0"; args+=(-speed "$SPEED"); fi
-          if [[ -n "$SEED" ]]; then [[ "$SEED" =~ ^[0-9]+$ ]] || fail "seed must be a whole number"; args+=(-seed "$SEED"); fi
-          {
-            echo "RUN=$file"
-            echo "ARGS=${args[*]}"
-          } >> "$GITHUB_ENV"
+        run: bash scripts/ci/check-playtest-inputs.sh
 
       - name: Build the dev image
         run: docker compose build dev
 
       - name: Restore the dialogue model
         id: model
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: models/potion-base-8M
           key: dialogue-model-${{ hashFiles('scripts/fetch-model.sh') }}
@@ -98,12 +82,13 @@ jobs:
       - name: Report
         if: always()
         run: |
-          report=$(ls -1d playtest-results/*/report.md 2>/dev/null | tail -n 1)
-          if [[ -n "$report" ]]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
+          shopt -s nullglob
+          reports=(playtest-results/*/report.md)
+          if (( ${#reports[@]} )); then cat "${reports[-1]}" >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Upload results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playtest-${{ github.run_number }}
           path: playtest-results/
