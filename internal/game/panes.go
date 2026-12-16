@@ -10,10 +10,7 @@ import (
 
 // mapOf is the map a room is drawn on: its floor, or its zone when the zone
 // has no floors.
-func (s *State) mapOf(room entity) string {
-	r := s.rooms[room]
-	return cmp.Or(r.Floor, r.Zone)
-}
+func (s *State) mapOf(room entity) string { return s.place(room).mapID }
 
 // MapPane is what the player knows of the map they are on. The map is only a
 // drawing: exits go wherever the author says, and an exit between rooms that
@@ -28,24 +25,24 @@ func (s *State) MapPane(id string) *protocol.MapPane {
 	current := s.mapOf(here)
 	visited := s.visited[self]
 	pane := &protocol.MapPane{Type: "map", Map: current, Here: here.id, Nodes: map[string]protocol.MapNode{}, Edges: [][]string{}}
-	r := s.rooms[here]
-	pane.Floor = s.zones[r.Zone]
-	if f, ok := s.floors[r.Floor]; ok {
+	r := s.place(here)
+	pane.Floor = s.zones[r.zone]
+	if f, ok := s.floors[r.floor]; ok {
 		pane.Floor = f.Name
 	}
-	pane.Zone = &protocol.MapZone{ID: r.Zone, Name: s.zones[r.Zone]}
-	for _, f := range s.zoneFloors[r.Zone] {
+	pane.Zone = &protocol.MapZone{ID: r.zone, Name: s.zones[r.zone]}
+	for _, f := range s.zoneFloors[r.zone] {
 		state := "known"
-		if f == r.Floor {
+		if f == r.floor {
 			state = "here"
-		} else if slices.ContainsFunc(visited, func(v entity) bool { return s.rooms[v].Floor == f }) {
+		} else if slices.ContainsFunc(visited, func(v entity) bool { return s.place(v).floor == f }) {
 			state = "visited"
 		}
 		pane.Zone.Floors = append(pane.Zone.Floors, protocol.MapFloor{ID: f, Map: f, Name: s.floors[f].Name, Label: s.floors[f].Label, State: state})
 	}
-	onMap := func(room entity) bool { return s.rooms[room].Plot != nil && s.mapOf(room) == current }
+	onMap := func(room entity) bool { return s.place(room).plot != nil && s.mapOf(room) == current }
 	node := func(room entity) protocol.MapNode {
-		p := s.rooms[room].Plot
+		p := s.place(room).plot
 		n, ok := pane.Nodes[room.id]
 		if !ok {
 			n = protocol.MapNode{At: [2]int{p.X, p.Y}, State: "remembered"}
@@ -63,6 +60,9 @@ func (s *State) MapPane(id string) *protocol.MapPane {
 		pane.Nodes[v.id] = node(v)
 		exits := s.exits(v)
 		for _, dir := range world.Keys(exits) {
+			if exits[dir].To == "" {
+				continue // an empty dock: nothing behind the door to draw
+			}
 			to := roomID(exits[dir].To)
 			locked := !s.matches(exits[dir].TraverseIf)
 			if !onMap(to) {
@@ -76,7 +76,7 @@ func (s *State) MapPane(id string) *protocol.MapPane {
 			a, b := min(v.id, to.id), max(v.id, to.id)
 			kind := ""
 			switch {
-			case !adjacent(s.rooms[v].Plot, s.rooms[to].Plot):
+			case !adjacent(s.place(v).plot, s.place(to).plot):
 				kind = "named"
 			case locked:
 				kind = "locked"
@@ -110,9 +110,9 @@ var sides = map[string]string{"north": "n", "east": "e", "south": "s", "west": "
 // direction, so whether a way goes up or down comes from the floors: a floor
 // with a lower order is higher up.
 func (s *State) linkKind(from, to entity, dir string) string {
-	a, b := s.rooms[from], s.rooms[to]
-	if fa, ok := s.floors[a.Floor]; ok && a.Zone == b.Zone {
-		if fb, ok := s.floors[b.Floor]; ok && fa.Order != fb.Order {
+	a, b := s.place(from), s.place(to)
+	if fa, ok := s.floors[a.floor]; ok && a.zone == b.zone {
+		if fb, ok := s.floors[b.floor]; ok && fa.Order != fb.Order {
 			if fb.Order < fa.Order {
 				return "up"
 			}

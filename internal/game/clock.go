@@ -78,6 +78,10 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 		return nil, changed
 	}
 	var out []Delivery
+	if len(s.pending) > 0 && s.pending[0].at <= now {
+		out = append(out, s.due(now)...)
+		changed = true
+	}
 	if lines := s.manifest.Waiting; !s.started && len(lines) > 0 && s.EmptySince == nil && now >= s.waitingAt {
 		// One line per tick, however long the stall: the wait doesn't catch up.
 		line := s.waitingLine()

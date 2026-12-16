@@ -184,7 +184,7 @@ func (c *command) walk(direction string) error {
 	if !ok {
 		return protocol.Fail("NO_EXIT", "There is no visible exit that way.")
 	}
-	if !c.matches(exit.TraverseIf) {
+	if !c.passable(exit) {
 		if exit.Blocked != "" {
 			c.direct("blocked", exit.Blocked, nil)
 			return nil
@@ -208,7 +208,9 @@ func (c *command) showMap() {
 		exits := c.exits(room)
 		paths := []string{}
 		for _, dir := range world.Keys(exits) {
-			paths = append(paths, dir+" → "+c.rooms[roomID(exits[dir].To)].Name)
+			if to := exits[dir].To; to != "" {
+				paths = append(paths, dir+" → "+c.rooms[roomID(to)].Name)
+			}
 		}
 		lines = append(lines, c.rooms[room].Name+": "+strings.Join(paths, ", "))
 	}

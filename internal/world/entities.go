@@ -30,6 +30,7 @@ const (
 	roleFloor role = "floor"
 	roleRoom  role = "room"
 	roleExit  role = "exit"
+	roleDock  role = "dock"
 	roleItem  role = "item"
 	roleNPC   role = "npc"
 	// rolePlayer is the template every player's entity starts from.
@@ -58,8 +59,9 @@ var rules = map[string]Rule{
 	"floor":        {With: []string{"location"}, Requires: []string{"location"}},
 	"exit":         {With: []string{"usable", "description"}},
 	"room":         {With: []string{"usable", "location", "description", "clock", "plot"}, Requires: []string{"location"}},
-	"plot":         {With: []string{"usable", "room", "location", "description", "clock"}, Requires: []string{"room"}},
-	"location":     {With: []string{"aliases", "introduction", "container", "scenery", "floor", "room", "plot", "description", "clock", "portable", "usable", "speech"}},
+	"dock":         {With: []string{"location", "plot"}, Requires: []string{"location", "plot"}},
+	"plot":         {With: []string{"usable", "room", "dock", "location", "description", "clock"}, Requires: []string{"location"}},
+	"location":     {With: []string{"aliases", "introduction", "container", "scenery", "floor", "room", "dock", "plot", "description", "clock", "portable", "usable", "speech"}},
 	"description":  {With: []string{"aliases", "introduction", "player", "container", "exit", "scenery", "room", "plot", "location", "clock", "portable", "usable", "speech"}},
 	"clock":        {With: []string{"aliases", "introduction", "container", "speech", "portable", "scenery", "room", "plot", "location", "description", "usable"}},
 	"portable":     {With: []string{"aliases", "introduction", "container", "speech", "clock", "location", "description", "usable"}},
@@ -105,7 +107,7 @@ func roleOf(names []string) role {
 	if len(names) == 0 {
 		return roleNone
 	}
-	for _, r := range []role{roleWorld, roleZone, roleFloor, roleRoom, roleExit, rolePlayer} {
+	for _, r := range []role{roleWorld, roleZone, roleFloor, roleRoom, roleExit, roleDock, rolePlayer} {
 		if slices.Contains(names, string(r)) {
 			return r
 		}
@@ -155,7 +157,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	}
 
 	is := func(id string, r role) bool { e, ok := table[id]; return ok && e.role == r }
-	w := &World{Area: Area{Zones: map[string]string{}, Floors: map[string]Floor{}, Rooms: map[string]Room{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}}
+	w := &World{Area: Area{Zones: map[string]string{}, Floors: map[string]Floor{}, Rooms: map[string]Room{}, Docks: map[string]Dock{}, Items: map[string]Item{}, NPCs: map[string]NPC{}}}
 	w.Actions = map[string]map[string]Action{}
 	w.Containers = map[string]bool{}
 	w.Doors = map[string]Door{}
@@ -172,7 +174,43 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	// labels finds two floors of a zone with the same label, cells two
 	// rooms on the same cell of a map.
 	labels, cells := map[[2]string]string{}, map[string]string{}
+	// place reads a room's or dock's location: a floor, or a zone without
+	// floors.
+	place := func(in string) (zone, floor string, err error) {
+		switch {
+		case is(in, roleFloor):
+			return table[in].entity.GetLocation().GetIn(), in, nil
+		case !is(in, roleZone):
+			return "", "", fmt.Errorf("location must name a zone or a floor, not %q", in)
+		case floored[in]:
+			return "", "", fmt.Errorf("zone %s has floors, so the room's location must name one of them", in)
+		}
+		return in, "", nil
+	}
+	var plotID string
+	plotOf := func(p *worldpb.Plot, mapID string) (*Plot, error) {
+		if p == nil {
+			return nil, nil
+		}
+		for _, c := range []string{p.GetIconColor(), p.GetFill()} {
+			if c != "" && !color.MatchString(c) {
+				return nil, fmt.Errorf("plot color %q must be #rrggbb", c)
+			}
+		}
+		for _, icon := range p.GetIcons() {
+			if strings.TrimSpace(icon) == "" || utf8.RuneCountInString(icon) > 32 {
+				return nil, fmt.Errorf("plot icon %q must be a name or symbol of 1 to 32 characters", icon)
+			}
+		}
+		cell := fmt.Sprintf("%s %d,%d", mapID, p.GetX(), p.GetY())
+		if other, dup := cells[cell]; dup {
+			return nil, fmt.Errorf("is plotted on the same cell as %s (%d, %d)", other, p.GetX(), p.GetY())
+		}
+		cells[cell] = plotID
+		return &Plot{X: int(p.GetX()), Y: int(p.GetY()), Icons: slices.Clone(p.GetIcons()), IconColor: p.GetIconColor(), Fill: p.GetFill()}, nil
+	}
 	for _, id := range order {
+		plotID = string(table[id].role) + " " + id
 		l := table[id]
 		e, where := l.entity, fmt.Sprintf("%s: entity %s", manifestFile, id)
 		switch l.role {
@@ -235,34 +273,33 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			}
 			labels[[2]string{zone, label}] = id
 			w.Floors[id] = Floor{Zone: zone, Name: text(e.GetName()), Label: label, Order: int(e.GetFloor().GetOrder())}
-		case roleRoom:
-			zone, floor := e.GetLocation().GetIn(), ""
-			switch {
-			case is(zone, roleFloor):
-				floor, zone = zone, table[zone].entity.GetLocation().GetIn()
-			case !is(zone, roleZone):
-				return nil, fmt.Errorf("%s: location must name a zone or a floor, not %q", where, zone)
-			case floored[zone]:
-				return nil, fmt.Errorf("%s: zone %s has floors, so the room's location must name one of them", where, zone)
+		case roleDock:
+			zone, floor, err := place(e.GetLocation().GetIn())
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", where, err)
 			}
-			room := Room{ForgetOnExit: e.GetRoom().GetForgetOnExit(), Zone: zone, Floor: floor, Name: text(e.GetName()), Description: text(e.GetDescription().GetText()), Exits: map[string]Exit{}}
-			if p := e.GetPlot(); p != nil {
-				for _, c := range []string{p.GetIconColor(), p.GetFill()} {
-					if c != "" && !color.MatchString(c) {
-						return nil, fmt.Errorf("%s: plot color %q must be #rrggbb", where, c)
-					}
+			plot, err := plotOf(e.GetPlot(), cmp.Or(floor, zone))
+			if err != nil {
+				return nil, fmt.Errorf("%s %w", where, err)
+			}
+			w.Docks[id] = Dock{Zone: zone, Floor: floor, Plot: plot, Exits: map[string]Exit{},
+				Arrival: text(e.GetDock().GetArrival()), Departure: text(e.GetDock().GetDeparture())}
+		case roleRoom:
+			in, dock := e.GetLocation().GetIn(), ""
+			if is(in, roleDock) {
+				// A moving room starts in a dock and is placed where it is.
+				dock, in = in, table[in].entity.GetLocation().GetIn()
+				if e.GetPlot() != nil {
+					return nil, fmt.Errorf("%s docks, so it is drawn at its dock and can't have a plot of its own", where)
 				}
-				for _, icon := range p.GetIcons() {
-					if strings.TrimSpace(icon) == "" || utf8.RuneCountInString(icon) > 32 {
-						return nil, fmt.Errorf("%s: plot icon %q must be a name or symbol of 1 to 32 characters", where, icon)
-					}
-				}
-				cell := fmt.Sprintf("%s %d,%d", cmp.Or(floor, zone), p.GetX(), p.GetY())
-				if other, dup := cells[cell]; dup {
-					return nil, fmt.Errorf("%s is plotted on the same cell as room %s (%d, %d)", where, other, p.GetX(), p.GetY())
-				}
-				cells[cell] = id
-				room.Plot = &Plot{X: int(p.GetX()), Y: int(p.GetY()), Icons: slices.Clone(p.GetIcons()), IconColor: p.GetIconColor(), Fill: p.GetFill()}
+			}
+			zone, floor, err := place(in)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", where, err)
+			}
+			room := Room{ForgetOnExit: e.GetRoom().GetForgetOnExit(), Zone: zone, Floor: floor, Dock: dock, Name: text(e.GetName()), Description: text(e.GetDescription().GetText()), Exits: map[string]Exit{}}
+			if room.Plot, err = plotOf(e.GetPlot(), cmp.Or(floor, zone)); err != nil {
+				return nil, fmt.Errorf("%s %w", where, err)
 			}
 			for _, a := range e.GetDescription().GetAdditions() {
 				room.Additions = append(room.Additions, Addition{When: a.GetWhen(), Text: text(a.GetText()), Conditions: conditions(a.GetConditions())})
@@ -286,6 +323,9 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			}
 			w.Rooms[id] = room
 		case roleItem, roleNPC:
+			if e.GetPlot() != nil {
+				return nil, fmt.Errorf("%s has plot, which needs room or dock too", where)
+			}
 			// A thing with no location starts offstage, until something
 			// places it.
 			if e.GetContainer() != nil {
@@ -353,8 +393,14 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 		}
 		x := l.entity.GetExit()
 		where := fmt.Sprintf("%s: exit %s", manifestFile, id)
-		if !is(x.GetFrom(), roleRoom) || !is(x.GetTo(), roleRoom) {
-			return nil, fmt.Errorf("%s: unknown exit target: from %q to %q must both be rooms", where, x.GetFrom(), x.GetTo())
+		end := func(id string) bool { return is(id, roleRoom) || is(id, roleDock) }
+		if !end(x.GetFrom()) || !end(x.GetTo()) || (is(x.GetFrom(), roleDock) && is(x.GetTo(), roleDock)) {
+			return nil, fmt.Errorf("%s: unknown exit target: from %q to %q must be rooms, or a room and a dock", where, x.GetFrom(), x.GetTo())
+		}
+		for _, r := range []string{x.GetFrom(), x.GetTo()} {
+			if w.Rooms[r].Dock != "" {
+				return nil, fmt.Errorf("%s: room %s docks, so its ways out come from its dock: lead the exit to the dock instead", where, r)
+			}
 		}
 		if x.GetFrom() == x.GetTo() {
 			return nil, fmt.Errorf("%s leads back into its own room", where)
@@ -368,11 +414,15 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			if !identifier.MatchString(direction) {
 				return fmt.Errorf("%s: invalid direction %q", where, direction)
 			}
-			if _, dup := w.Rooms[room].Exits[direction]; dup {
-				return fmt.Errorf("%s: room %s has two %s exits", where, room, direction)
+			exits, kind := w.Rooms[room].Exits, "room"
+			if d, ok := w.Docks[room]; ok {
+				exits, kind = d.Exits, "dock"
+			}
+			if _, dup := exits[direction]; dup {
+				return fmt.Errorf("%s: %s %s has two %s exits", where, kind, room, direction)
 			}
 			edge.To = to
-			w.Rooms[room].Exits[direction] = edge
+			exits[direction] = edge
 			return nil
 		}
 		if err := link(x.GetFrom(), x.GetDirection(), x.GetTo()); err != nil {

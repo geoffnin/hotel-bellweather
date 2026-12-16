@@ -37,7 +37,7 @@ func (s *State) exitsLine(room entity) string {
 		return "Exits: none."
 	}
 	for i, d := range dirs {
-		if !s.matches(exits[d].TraverseIf) {
+		if !s.passable(exits[d]) {
 			dirs[i] = d + " (locked)"
 		}
 	}

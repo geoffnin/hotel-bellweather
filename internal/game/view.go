@@ -8,10 +8,11 @@ import (
 
 func (s *State) exits(room entity) map[string]world.Exit {
 	exits := map[string]world.Exit{}
-	for dir, e := range s.rooms[room].Exits {
+	authored := s.authoredExits(room)
+	for dir, e := range s.waysOut(room) {
 		// Until the game starts, only exits within the lobby zone, or marked
-		// before_start, can be used.
-		if !s.started && !e.BeforeStart && s.rooms[roomID(e.To)].Zone != s.lobby() {
+		// before_start, can be used. An exit into a dock is in its zone.
+		if !s.started && !e.BeforeStart && s.zoneOf(authored[dir].To) != s.lobby() {
 			continue
 		}
 		if (e.Requires == "" || s.Flags[e.Requires]) && s.matches(e.Conditions) {
@@ -133,7 +134,7 @@ func (s *State) audible(room entity, hops int) map[entity]bool {
 		for _, from := range frontier {
 			for _, x := range s.exits(from) {
 				to := roomID(x.To)
-				if x.Sound && !heard[to] && s.matches(x.TraverseIf) {
+				if x.Sound && !heard[to] && s.passable(x) {
 					heard[to] = true
 					next = append(next, to)
 				}
