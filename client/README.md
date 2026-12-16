@@ -10,7 +10,7 @@ The world stream reads as a quiet log of what you perceive. A faint mark in
 a left gutter shows the kind of thing that reached you (▸ a room, ❝ speech,
 ! an event, ♪ a sound), only where the kind changes, and never for
 background like scenery. Each room you enter gets a beat of space and a
-short note: its name, the first sentence of its description and who's there.
+short note from the server: its name and who's there.
 `look` gives the full description, with exits, in the command pane. It
 implements the "MUD terminal client — Godot development plan" (milestones
 0–7).
@@ -18,9 +18,14 @@ implements the "MUD terminal client — Godot development plan" (milestones
 A release build carries the real game server under `server/` and runs it on
 your computer (`LocalServer`): the real game, with no internet and nothing
 hosted. It listens on 127.0.0.1 only and closes with the client, even if the
-client crashes. Without a bundled server (running from the editor, say) the
-client uses `FakeServer`, a stand-in set in the hotel's foyer. Flags point it
-at another server instead.
+client crashes. There is no offline stand-in: without a server the terminal
+says how to get one. Flags point the client at another server instead.
+
+The server says everything about the game. Events arrive with their style
+and styled runs (a room's name as a title, help headings), and it pushes the
+map, room and vocab panes whenever they change. The client only draws them:
+it never parses game text, builds a map from your moves, or keeps its own
+list of command words.
 
 To run the bundled server from the editor, build it and point
 `BELLWEATHER_SERVER` at it, with the worlds beside it:
@@ -48,13 +53,13 @@ godot --path client -- --server=localhost:3000 --join=AB12CD34
 
 | Flag | Does |
 | --- | --- |
-| `--server=HOST` | Connects to `wss://HOST/ws`. `localhost` and `127.0.0.1` (with a port) use plain `ws://`; a full `ws://` or `wss://` URL is used as is. `local` is the bundled server, the default when there is one; `fake` is the built-in fake server, the default otherwise |
+| `--server=HOST` | Connects to `wss://HOST/ws`. `localhost` and `127.0.0.1` (with a port) use plain `ws://`; a full `ws://` or `wss://` URL is used as is. `local` (the default) is the bundled server |
 | `--name=NAME` | Fills in your name on the terminal's login line, up to 32 characters (default: the name you used last, else your computer user name) |
 | `--join=CODE` | Skips the terminal and joins the game with that invite code once logged in; with the bundled server, it's a friend's online code |
 | `--relay=URL` | The relay that joins friends to games hosted on their computers (default `DEFAULT_RELAY` in `launch_options.gd`; `none` turns online play off) |
 
 Before the game starts you're in the car: the map is that one room, with no
-exits, until the host types `start`. The fake server opens there too.
+exits, until the host types `start`.
 
 The client opens on a pretend terminal. Log in with your name (letters,
 digits, spaces, `-` and `'`; Enter accepts the one filled in), and the
@@ -69,8 +74,7 @@ directory:
 | `help`, `whoami`, `clear`, `logout` | What they say; `logout` goes back to the login line |
 
 Up and Down walk the history, Tab completes a command or world, Esc clears
-the line. With the built-in fake server there is one world, the offline
-hotel demo, and nothing to join. The window keeps a 16:10 shape: resizing
+the line. The window keeps a 16:10 shape: resizing
 scales the whole screen (with bars at the sides or top if the window's
 shape differs), so the terminal and panes look the same at any size. The
 name you used is remembered for next time.
@@ -138,7 +142,6 @@ Open the project in Godot 4.7.2 and press Play, or run an exported build
 | PgUp / PgDn | Scrolls the command pane (Shift: the world pane) |
 | F2 or `/effects on\|off` | Text effects |
 | F3 or `/screen on\|off` | Screen shader |
-| F4 or `restyle` | Asks the fake server for its other style sheet |
 | Ctrl + / Ctrl - or `/size N` | Text size |
 
 The map draws each room as a small bracketed box, packed side by side with
@@ -149,10 +152,7 @@ cream for rooms you've visited and grey for remembered ones; a filled square
 inside is blue for special rooms and amber for you. There's also a dot the server sets on a room to point at it: something
 special is there, or it's where you heard a sound. The server can pick
 each room's fill and dot color (`"fill": "#rrggbb"`, `"mark": true` for red
-or `"mark": "#rrggbb"`); where you stand is always amber. The fake server
-fills the vault red and marks where you heard the hidden door (red) or a
-distant chime (violet), until you go look. A staff room off the lounge is
-locked until you `use brass key` there. Its zoom never changes. The
+or `"mark": "#rrggbb"`); where you stand is always amber. Its zoom never changes. The
 camera has a dead zone in the middle of the pane: you move freely inside it,
 and when you step past its edge the camera slides along. Only what is in view
 is drawn. Beside it, the room pane lists exits, people, things you can
@@ -169,10 +169,7 @@ for a portal, and a diamond for a named way out ("climb out the window") to
 another map. They are cut out of the fill on a filled room and drawn orange
 when locked. A named way to a room on the same map is a dotted line
 (`[a, b, "named"]`), never a doorway. Taking a way off the map switches to
-that map (`"map"` id in the message) and puts the camera on you. In the fake
-server, the hallway stairs go `up` to the first floor, the vault has a hatch
-`down` to the cellar, and the lounge has a window (`climb out the window`) to
-the garden and a mirror (`go through the mirror`) to the mirror world.
+that map (`"map"` id in the message) and puts the camera on you.
 
 ![Stairs, a hatch, a portal and a window on the ground floor](docs/screenshots/20-ground-floor-marks.png)
 
@@ -181,26 +178,19 @@ default set in `MapView.ICONS` (`bed`, `skull`, `key`, `tree`...) or any
 symbol typed as is (`"♜"`, `"⚗"`), or a list of them, with an optional
 `"icon_color"`; they sit beside the automatic exit marks. `"draw"` overrides
 instead: the room shows exactly those icons and no automatic marks
-(`"draw": []` leaves it empty). The fake hallway uses `"draw": "ladder"`.
+(`"draw": []` leaves it empty).
 
 A world can define icons the client doesn't ship. On connect the server
 sends `{type: "icons", icons: {name: "♜" | {"svg": "<svg ...>"}}}`; those
 names win over the built-in set, so an older client draws a newer world's
 icons without an update. An SVG is turned into a white mask and tinted like
-any icon. An unknown name shows as `?` so the author can spot it. The fake
-server defines a `rook` symbol and an SVG `lantern` (in the cellar). A link
+any icon. An unknown name shows as `?` so the author can spot it. A link
 can carry its own `"icon"` too, replacing the default stairs or portal mark.
 Icons draw in one color from the bundled Noto Sans Symbols 2 and Noto Emoji
 fonts (OFL, `fonts/Noto-OFL.txt`), never from system color emoji. Solid
 symbols read best at map size; detailed emoji get muddy in a 20 px box.
 
 ![Author icons: tree, fire, alembic, a ladder override, key, rook, bed](docs/screenshots/27-icons-zoom.png)
-
-The fake server knows `look`, `examine`, `open`, `take`, `use`, the four
-directions, `up`, `down`, named ways, `talk clerk`, `say`, `shout` and `help`, plus `chime`. It also
-sends timed scenery, chimes, and another player, Maya. Ring the bell in the
-foyer and an unnumbered door opens off the hallway onto a 1,000-room corridor,
-to show how the map copes with a floor far bigger than its pane.
 
 ## How it fits together
 
@@ -228,11 +218,10 @@ Three layers, and only the top one knows about the network:
 Live highlighting uses one tokenizer (`src/input/prompt_tokenizer.gd`) for the
 prompt and the frozen echo, from the server's `vocab` message.
 
-The message contract (`stream`, `kind`, `text` or `runs`, `style`, `re`,
-`proximity`, `actor`/`speaker`) and the `styles` and `vocab` messages are the
-ones in the plan. The real server's protocol (`docs/protocol.md`) already
-routes by `stream` and `kind`; mapping its replies onto `re` belongs to the
-transport work.
+`NetServer` (`src/model/net_server.gd`) wraps the socket: it turns typed
+lines into requests, matches replies to their echo (`re`), and passes the
+server's events (`stream`, `kind`, `text`, `runs`, `style`, `data`) and panes
+on unchanged. The wire protocol is in `docs/protocol.md`.
 
 ## Test
 
@@ -242,14 +231,19 @@ make godot-test
 
 This runs the GUT suites headlessly in Docker: unit tests (history,
 completion, tokenizer, style resolution, router), component tests with the
-main scene and `FakeServer` (routing, pending echoes, restyle, focus
-recovery), and a soak test that pushes 10,000 messages through and checks the
+main scene fed by `tests/helpers/scripted_source.gd`, a stand-in that only
+sends what a test pushes (routing, pending echoes, restyle, focus recovery),
+component tests against the real server (`test_real_server.gd`, which the
+Docker test stage builds from this repository), and a soak test that pushes 10,000 messages through and checks the
 memory ceiling and paragraph caps. With Godot installed you can run the same
 thing directly:
 
 ```sh
-godot --headless --path client -s addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json
+BELLWEATHER_SERVER=/tmp/bells/server/bellweather-server \
+  godot --headless --path client -s addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json
 ```
+
+Without `BELLWEATHER_SERVER` the real-server tests are skipped as pending.
 
 GUT 9.7.1 (MIT) is vendored in `addons/gut/` and left out of exports.
 
@@ -259,14 +253,16 @@ GUT 9.7.1 (MIT) is vendored in `addons/gut/` and left out of exports.
 display, so on Linux run it under Xvfb:
 
 ```sh
+BELLWEATHER_SERVER=/tmp/bells/server/bellweather-server \
 xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
   --rendering-driver opengl3 --audio-driver Dummy \
   --script res://tools/screenshot.gd -- /tmp/shots tour
 ```
 
-Scenarios: `tour`, `small`, `effects` and `corridor` (frames for GIFs), `colors` and `grid` (the
-80×25 cell check from milestone 0, `scenes/cell_grid.tscn`). The images in
-`docs/screenshots/` came from these.
+Scenarios on the bundled server (or pass a `ws://` URL after the scenario):
+`tour`, `small` and `menu`; `worlds`, `local`, `host` and `guest` for the
+title and online play; and `title`, `title_small`, `icon_sheet` and `grid`
+(the 80×25 cell check from milestone 0), which need no server.
 
 ## Build
 

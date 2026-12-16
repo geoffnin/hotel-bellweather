@@ -3,7 +3,10 @@
 # Builds and tests the Godot client headlessly, the same way locally and in CI:
 #   godot   The Godot editor and the Linux export templates.
 #   import  The project, with Godot's import cache filled.
-#   test    Runs the GUT suites (unit, component, soak); see `make godot-test`.
+#   test    Runs the GUT suites (unit, component, soak) with the real game
+#           server; see `make godot-test`. Needs two named build contexts:
+#           server (the repository's `docker build --target bin` output)
+#           and worlds (the repository's worlds/).
 #   export  Exports the Linux build and checks it starts.
 #   out     The exported build alone, for
 #           `docker build --target out --output build .` (see `make godot`).
@@ -54,6 +57,11 @@ COPY . .
 RUN godot --headless --import
 
 FROM import AS test
+# The real game server and its worlds, laid out as a release bundles them,
+# for the tests that play against it (tests/component/test_real_server.gd).
+COPY --from=server hotel-server /opt/bells/bellweather-server
+COPY --from=worlds . /opt/bells/worlds/
+ENV BELLWEATHER_SERVER=/opt/bells/bellweather-server
 # GUT exits non-zero when any test fails.
 RUN godot --headless -s addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json < /dev/null
 
