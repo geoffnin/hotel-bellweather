@@ -277,6 +277,12 @@ questions: {
 
 questions: {
   id: "place"
+  phrasings: {
+    value: "[tell me] about the hotel"
+  }
+  phrasings: {
+    value: "what is this place"
+  }
   reply: {
     value: "This is the Hotel Bellweather. It has stood here a very long time."
     provenance: { origin: ORIGIN_AI author: "Claude Opus 5.5 (matcher prototype)" changed_at: "2026-12-13T12:00:00Z" }

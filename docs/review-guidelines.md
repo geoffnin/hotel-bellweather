@@ -12,7 +12,7 @@ The rules come from MUD builder guides, interactive fiction craft writing and fo
 4. **Room prose leaves out things that can be carried and people who can be talked to.** The engine lists them, and they can leave. Fixed scenery and passing crowds are fine.
 5. **Anything named can be looked at,** as a detail, a thing or an exit. A row of similar things can share one detail.
 6. **A room description gets across one to three essentials,** in about 20 to 60 words. A summary is one line of up to 15 words. Extra depth goes in details.
-7. **Use the present tense and complete sentences.** Don't hedge with "seems to", "appears to" or "looks like". Prefer specific nouns: "the cry of a distant hawk", not "the sounds of birds". Exclamation marks go only inside dialogue.
+7. **Use the present tense and complete sentences.** A thing's description may open with a noun phrase, as MUD and IF descriptions traditionally do ("A worn ivory toggle under a little moon."), but a room's description and everything after that opening are full sentences. Don't hedge with "seems to", "appears to" or "looks like". Prefer specific nouns: "the cry of a distant hawk", not "the sounds of birds". Exclamation marks go only inside dialogue.
 8. **Text has to hold up on every visit, from every direction, in every state.** "Back", "again" and "still" assume where the player came from or what they did. Anything that changes goes in an addition with conditions.
 9. **Exits are woven into the prose where they're interesting, and the engine always lists them.** A compass direction named in the prose must be a real exit. Stairs are walked in compass directions, and lead back the opposite way.
 10. **Things that change state say their state when looked at:** switches, lids, doors, lamps. An action with `undo` or `state` needs an addition with a condition on that state.
@@ -31,7 +31,7 @@ When a change touches world text, check each new or changed line:
 - [ ] Room prose names no portable things or NPCs (rule 4).
 - [ ] Every noun the player might try to look at has a detail, thing or exit (rule 5).
 - [ ] Room text is 60 words or fewer, and summaries are 15 or fewer (rule 6).
-- [ ] Present tense, no hedging, no "!" outside quotation marks (rule 7).
+- [ ] Present tense, full sentences (a thing may open with a noun phrase), no hedging, no "!" outside quotation marks (rule 7).
 - [ ] Nothing assumes the direction of arrival or an earlier action (rule 8).
 - [ ] Directions in the prose match real exits (rule 9).
 - [ ] New toggles and state actions have additions that show their state (rule 10).

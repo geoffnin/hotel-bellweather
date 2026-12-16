@@ -709,7 +709,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A long landing, with stairs down to the lounge at its south end. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar. At the west end, a brass grille closes off the elevator shaft, with a call button beside it."
+      value: "A long landing runs from the top of the lounge stairs, which lead down to the south. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar. At the west end, a brass grille closes off the elevator shaft, with a call button beside it."
     }
     summary: {
       value: "The red runner and the door left ajar."
@@ -1046,6 +1046,15 @@ entities: {
     text: {
       value: "A cast-iron press with a slot the size of a luggage tag. A brass plate reads: ALL LUGGAGE TO BE REGISTERED."
     }
+    additions: {
+      text: {
+        value: "Kit’s tag sits clamped in its jaws."
+      }
+      conditions: {
+        entity: "press"
+        state: "registered"
+      }
+    }
   }
   usable: {
     actions: {
@@ -1071,6 +1080,11 @@ entities: {
         value: "The slot is empty. It’s sized for a luggage tag, like the ones on the cellar trunks to the east."
       }
     }
+  }
+  aliases: {
+    words: "slot"
+    words: "brass plate"
+    words: "plate"
   }
 }
 entities: {
@@ -1914,6 +1928,15 @@ entities: {
     text: {
       value: "A panel of brass jacks under four symbol lamps. A heavy lever at the side puts through whatever lines are lit."
     }
+    additions: {
+      text: {
+        value: "The lever is down, and the call is through."
+      }
+      conditions: {
+        entity: "board"
+        state: "live"
+      }
+    }
   }
   usable: {
     actions: {
@@ -1961,6 +1984,10 @@ entities: {
       }
     }
   }
+  aliases: {
+    words: "lever"
+    words: "jacks"
+  }
 }
 entities: {
   id: "phone"
@@ -1973,6 +2000,15 @@ entities: {
   description: {
     text: {
       value: "A black receiver at just the right height for a child in the chair."
+    }
+    additions: {
+      text: {
+        value: "The receiver hangs quiet on its hook."
+      }
+      conditions: {
+        entity: "phone"
+        state: "answered"
+      }
     }
   }
   usable: {
@@ -2383,6 +2419,15 @@ entities: {
   description: {
     text: {
       value: "A switchboard diagram. From left to right: moon, pine, trout, crown. A pencilled note says: Twins always book the two outside lines. See the suitcase upstairs for which twin got which pair. Under the lining, in smaller letters: for the picture show, knock twice."
+    }
+    additions: {
+      text: {
+        value: "Behind it, the bank of boxes stands open."
+      }
+      conditions: {
+        entity: "box-12"
+        state: "matinee"
+      }
     }
   }
   usable: {
