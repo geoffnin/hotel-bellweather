@@ -1050,7 +1050,7 @@ entities: {
       state: "registered"
       requires_item: "luggage-tag"
       blocked: {
-        value: "The slot takes a luggage tag. Check the cellar to the west or ask who took it."
+        value: "The slot takes a luggage tag. Check the cellar to the east or ask who took it."
       }
     }
   }
@@ -1204,7 +1204,7 @@ entities: {
     actions: {
       verb: VERB_USE
       result: {
-        value: "The key turns with a clunk. Behind the buttons a motor hums awake, and the B button glows."
+        value: "The key turns with a clunk. Behind the buttons, a motor hums awake."
       }
       observation: {
         value: "turns a key in the elevator panel. A motor hums."
