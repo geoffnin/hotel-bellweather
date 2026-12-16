@@ -130,15 +130,11 @@ jobs:
       - name: Lint the schema and check generated code
         run: bash scripts/ci/check-schema.sh
 
-      # A breaking change needs a new package version (v2) and a converter.
-      # Skipped until main has a schema to compare against.
       - name: Check for breaking schema changes
         if: github.event_name == 'pull_request'
-        run: |
-          git branch --force main origin/main
-          if git cat-file -e main:proto 2>/dev/null; then
-            docker compose run --rm -T dev buf breaking --against '.git#branch=main'
-          fi
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci/check-breaking.sh
 
   editor:
     name: World editor
