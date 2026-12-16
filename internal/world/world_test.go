@@ -48,7 +48,7 @@ func TestHotelContentSurvivesConversion(t *testing.T) {
 		"where did you leave the brass key?": "I left the brass key in the lounge, beside the cold tea.",
 		"what is the bell for":               "It calls me to the desk. That's what it's supposed to do.",
 		"about the key and the bell":         "Which did you want to ask about, the key or the bell?",
-		"sing me a song":                     "What would you like to know? You could ask, “Where did you leave the key?” or “What does the bell do?”",
+		"sing me a song":                     "What would you like to know? I can tell you about the key, the bell, or the hotel itself.",
 	} {
 		if got, _, _ := clerk.Answer(question, nil); got != want {
 			t.Errorf("%q: got %q, want %q", question, got, want)

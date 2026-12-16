@@ -30,6 +30,10 @@ The loader classifies an entity with `speech` as a character. Actions and clocks
 
 The world editor offers templates, such as Room or Item, that start a new entity with a useful set of components. They are only starting points.
 
+## Writing prose
+
+All text players read follows [review-guidelines.md](review-guidelines.md): no commands in prose, no feelings put on the player, shared text that speaks to everyone, and things that show their state when looked at.
+
 ## Files
 
 - Every entity lives in `world.textproto`, a `Collection` of `entities`. There are no other entity files and no `include`.
