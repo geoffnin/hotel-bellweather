@@ -69,6 +69,20 @@ type Room struct {
 	Additions []Addition
 	// Plot is where the room sits on its map; nil while it is unplaced.
 	Plot *Plot
+	// Dock is the dock a moving room starts in. A room that docks has no
+	// exits of its own: its ways out come from the dock it is in.
+	Dock string
+}
+
+// Dock is a slot on a map that a moving room attaches to.
+type Dock struct {
+	Zone, Floor string
+	Plot        *Plot
+	// Exits are the ways back along the exits that lead to the dock: the
+	// docked room's ways out.
+	Exits map[string]Exit
+	// Arrival and Departure are told to the rooms beside the dock.
+	Arrival, Departure string
 }
 
 // Plot is a room's cell on its map and what is drawn in it.
@@ -90,6 +104,13 @@ type Effect struct {
 	Room string
 	Text string
 }
+
+// Later is part of an action that happens after AfterMS.
+type Later struct {
+	AfterMS int64
+	Changes []Change
+	Effect  *Effect
+}
 type Condition struct {
 	Entity, State, In string
 	Unset             bool
@@ -107,6 +128,8 @@ type Action struct {
 	Flag                         string
 	Repeat                       string
 	Effect                       *Effect
+	// Later happens after delays, in order.
+	Later []Later
 	// Undo makes the action a switch: while the flag or local state is set, a use clears it
 	// and shows Undo (and UndoObservation to others) instead of Repeat.
 	Undo, UndoObservation string
@@ -153,6 +176,7 @@ type Area struct {
 	Zones  map[string]string
 	Floors map[string]Floor
 	Rooms  map[string]Room
+	Docks  map[string]Dock
 	Items  map[string]Item
 	NPCs   map[string]NPC
 }
@@ -495,12 +519,22 @@ func (w *World) validate(flags map[string]bool) error {
 	if err := w.validateBehaviors(flags); err != nil {
 		return err
 	}
+	docked := map[string]string{}
+	for _, id := range Keys(w.Rooms) {
+		if d := w.Rooms[id].Dock; d != "" {
+			if other, dup := docked[d]; dup {
+				return fmt.Errorf("rooms %s and %s both start in dock %s", other, id, d)
+			}
+			docked[d] = id
+		}
+	}
 	for id, room := range w.Rooms {
 		if !identifier.MatchString(id) || room.Name == "" || room.Description == "" {
 			return fmt.Errorf("invalid room %s", id)
 		}
 		for dir, e := range room.Exits {
-			if !identifier.MatchString(dir) || w.Rooms[e.To].Name == "" {
+			_, dock := w.Docks[e.To]
+			if !identifier.MatchString(dir) || (w.Rooms[e.To].Name == "" && !dock) {
 				return fmt.Errorf("unknown exit target or invalid direction: %s/%s", id, dir)
 			}
 			if e.Requires != "" && !flags[e.Requires] {

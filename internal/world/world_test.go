@@ -452,7 +452,7 @@ func TestFloorsAndPlots(t *testing.T) {
 		}, "must be a name or symbol"},
 		{"plot on a thing", func(s string) string {
 			return strings.Replace(s, `id: "coin"`, `id: "coin"`+"\n  plot: {}", 1)
-		}, "entity coin has plot, which needs room too"},
+		}, "entity coin has portable and plot, which can't be combined yet"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := Load(copyWorld(t, obs, manifestFile, tc.edit)); err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -541,5 +541,31 @@ func TestRideInTextIsFine(t *testing.T) {
 	})
 	if _, err := Load(root); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDocksAndMovingRooms(t *testing.T) {
+	const hotel = "../../worlds/hotel"
+	w, err := Load(hotel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := w.Docks["shaft-1"]; d.Floor != "first-floor" || d.Exits["east"].To != "landing" || d.Arrival == "" {
+		t.Fatalf("shaft-1 = %+v", d)
+	}
+	if r := w.Rooms["elevator"]; r.Dock != "shaft-b" || r.Floor != "cellar-floor" || len(r.Exits) != 0 {
+		t.Fatalf("elevator = %+v", r)
+	}
+	for _, tc := range []struct{ name, old, new, want string }{
+		{"exit straight to a moving room", "to: \"shaft-g\"", "to: \"elevator\"", "docks, so its ways out come from its dock"},
+		{"two rooms in one dock", "entities: {\n  id: \"lounge\"", "entities: {\n  id: \"cage\"\n  name: { value: \"Cage\" }\n  room: {}\n  location: { in: \"shaft-b\" }\n  description: { text: { value: \"A cage.\" } }\n}\nentities: {\n  id: \"lounge\"", "both start in dock shaft-b"},
+		{"a moving room with a plot", "  location: {\n    in: \"shaft-b\"\n  }\n  description", "  location: {\n    in: \"shaft-b\"\n  }\n  plot: {}\n  description", "drawn at its dock"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := copyWorld(t, hotel, manifestFile, func(s string) string { return strings.Replace(s, tc.old, tc.new, 1) })
+			if _, err := Load(root); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
+			}
+		})
 	}
 }

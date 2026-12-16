@@ -276,7 +276,7 @@ func TestSchemaCarriesRefs(t *testing.T) {
 	for _, f := range s.Messages["bellweather.world.v2.Exit"].Fields {
 		refs[f.Name] = f.Ref
 	}
-	if refs["from"] != "room" || refs["to"] != "room" || refs["requires"] != "flag" {
+	if refs["from"] != "room,dock" || refs["to"] != "room,dock" || refs["requires"] != "flag" {
 		t.Errorf("exit refs = %v", refs)
 	}
 	if r := s.Rules["intro"]; len(r.Requires) != 1 || r.Requires[0] != "world" {

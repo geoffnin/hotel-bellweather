@@ -37,6 +37,8 @@ type State struct {
 	// way) and when it is due.
 	openingNext int
 	openingAt   int64
+	// pending are actions' later steps, in the order they are due.
+	pending []pending
 
 	Code       string
 	host       entity
@@ -87,6 +89,7 @@ func (s *State) Clone() *State {
 	for e, rooms := range n.seen {
 		n.seen[e] = maps.Clone(rooms)
 	}
+	n.pending = slices.Clone(s.pending)
 	n.Flags = maps.Clone(s.Flags)
 	n.states = maps.Clone(s.states)
 	if s.EmptySince != nil {

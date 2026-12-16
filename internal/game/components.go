@@ -20,6 +20,7 @@ func playerID(id string) entity { return entity{"player", id} }
 func itemID(id string) entity   { return entity{"item", id} }
 func exitID(id string) entity   { return entity{"exit", id} }
 func npcID(id string) entity    { return entity{"npc", id} }
+func dockID(id string) entity   { return entity{"dock", id} }
 
 type location struct{ parent entity }
 type player struct {
@@ -60,13 +61,16 @@ type Definitions struct {
 	clockOrder []entity
 	verbs      map[string]bool
 	rooms      map[entity]world.Room
-	items      map[entity]item
-	portable   map[entity]bool
-	actions    map[entity]map[string]world.Action
-	npcs       map[entity]npc
-	itemOrder  []entity
-	npcOrder   []entity
-	spawn      map[entity]location
+	docks      map[entity]world.Dock
+	// moving lists the rooms that dock, in id order.
+	moving    []entity
+	items     map[entity]item
+	portable  map[entity]bool
+	actions   map[entity]map[string]world.Action
+	npcs      map[entity]npc
+	itemOrder []entity
+	npcOrder  []entity
+	spawn     map[entity]location
 	// Map data: zone names, floors, each zone's floors in order, and whether
 	// any room is plotted (if none is, the server sends no map at all).
 	zones      map[string]string
@@ -88,7 +92,7 @@ func Compile(w *world.World) *Definitions {
 	d := &Definitions{
 		authored: map[string]entity{}, containers: map[entity]bool{},
 		doors: map[entity]world.Door{}, clocks: map[entity]world.Clock{}, verbs: map[string]bool{},
-		world: protocol.WorldInfo{ID: w.ID, Name: w.Name}, manifest: w.Manifest, rooms: map[entity]world.Room{}, items: map[entity]item{},
+		world: protocol.WorldInfo{ID: w.ID, Name: w.Name}, manifest: w.Manifest, rooms: map[entity]world.Room{}, docks: map[entity]world.Dock{}, items: map[entity]item{},
 		portable: map[entity]bool{}, actions: map[entity]map[string]world.Action{},
 		npcs: map[entity]npc{}, spawn: map[entity]location{},
 		zones: w.Zones, floors: w.Floors, zoneFloors: map[string][]string{},
@@ -104,10 +108,20 @@ func Compile(w *world.World) *Definitions {
 		d.authored[id] = exitID(id)
 		d.doors[exitID(id)] = door
 	}
-	for id, r := range w.Rooms {
+	for _, id := range world.Keys(w.Docks) {
+		d.authored[id] = dockID(id)
+		d.docks[dockID(id)] = w.Docks[id]
+		d.plotted = true
+	}
+	for _, id := range world.Keys(w.Rooms) {
+		r := w.Rooms[id]
 		d.authored[id] = roomID(id)
 		d.rooms[roomID(id)] = r
 		d.plotted = d.plotted || r.Plot != nil
+		if r.Dock != "" {
+			d.moving = append(d.moving, roomID(id))
+			d.spawn[roomID(id)] = location{dockID(r.Dock)}
+		}
 	}
 	for _, id := range world.Keys(w.Floors) {
 		f := w.Floors[id]
@@ -176,8 +190,19 @@ func (d *Definitions) parentID(id string) entity {
 	return d.authored[id]
 }
 
-// Rooms are roots. Only portable entities can occupy inventories or containers.
+// Rooms are roots, apart from moving rooms, which sit in docks, one to a
+// dock. Only portable entities can occupy inventories or containers.
 func (s *State) move(e, parent entity) error {
+	if _, dock := s.docks[parent]; dock {
+		if r, ok := s.rooms[e]; !ok || r.Dock == "" {
+			return fmt.Errorf("only a moving room can dock, not %v", e)
+		}
+		if other := s.docked(parent); other != (entity{}) && other != e {
+			return fmt.Errorf("dock %v is taken by %v", parent, other)
+		}
+		s.locations[e] = location{parent}
+		return nil
+	}
 	_, isPlayer := s.players[e]
 	_, isNPC := s.npcs[e]
 	_, isItem := s.items[e]

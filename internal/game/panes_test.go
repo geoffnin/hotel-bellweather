@@ -50,7 +50,7 @@ func TestMapPaneShowsOnlyWhatThePlayerKnows(t *testing.T) {
 	if _, ok := p.Nodes["hidden-room"]; ok {
 		t.Fatal("a hidden exit's room was sent")
 	}
-	if p.Nodes["lounge"].State != "remembered" || !slices.ContainsFunc(p.Edges, func(e []string) bool { return slices.Equal(e, []string{"foyer", "hallway"}) }) || !slices.ContainsFunc(p.Edges, func(e []string) bool { return slices.Equal(e, []string{"elevator", "hallway", "locked"}) }) {
+	if p.Nodes["lounge"].State != "remembered" || !slices.ContainsFunc(p.Edges, func(e []string) bool { return slices.Equal(e, []string{"foyer", "hallway"}) }) || p.Nodes["elevator"].State != "" {
 		t.Fatalf("in the hallway: %+v", p)
 	}
 	apply(t, s, "a", "south", 0)
