@@ -1166,6 +1166,48 @@ entities: {
       }
     }
   }
+  workflow: {
+    overlap: OVERLAP_DROP
+    handlers: {
+      event: "ride"
+      steps: {
+        remove: true
+      }
+      steps: {
+        wait_ms: 4000
+      }
+      steps: {
+        move_to: "$dock"
+      }
+      steps: {
+        say: {
+          value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+        }
+      }
+    }
+    handlers: {
+      event: "call"
+      steps: {
+        say: {
+          value: "The grille rattles shut on its own, and the car starts to move."
+        }
+      }
+      steps: {
+        remove: true
+      }
+      steps: {
+        wait_ms: 4000
+      }
+      steps: {
+        move_to: "$dock"
+      }
+      steps: {
+        say: {
+          value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+        }
+      }
+    }
+  }
 }
 entities: {
   id: "shaft-b"
@@ -1369,9 +1411,8 @@ entities: {
         in: "shaft-b"
       }
       conditions: {
-        entity: "elevator"
-        state: "busy"
         unset: true
+        running: "elevator"
       }
       conditions: {
         entity: "panel"
@@ -1380,29 +1421,12 @@ entities: {
       blocked: {
         value: "The B button clicks, but nothing changes."
       }
-      changes: {
-        entity: "elevator"
-        set: "busy"
-      }
-      changes: {
-        entity: "elevator"
-        remove: true
-      }
-      later: {
-        after_ms: 4000
-        changes: {
-          entity: "elevator"
-          move_to: "shaft-b"
-        }
-        changes: {
-          entity: "elevator"
-          clear: "busy"
-        }
-        effect: {
-          room: "elevator"
-          text: {
-            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
-          }
+      send: {
+        to: "elevator"
+        event: "ride"
+        args: {
+          name: "dock"
+          value: "shaft-b"
         }
       }
     }
@@ -1460,36 +1484,18 @@ entities: {
         in: "shaft-g"
       }
       conditions: {
-        entity: "elevator"
-        state: "busy"
         unset: true
+        running: "elevator"
       }
       blocked: {
         value: "The G button clicks, but nothing changes."
       }
-      changes: {
-        entity: "elevator"
-        set: "busy"
-      }
-      changes: {
-        entity: "elevator"
-        remove: true
-      }
-      later: {
-        after_ms: 4000
-        changes: {
-          entity: "elevator"
-          move_to: "shaft-g"
-        }
-        changes: {
-          entity: "elevator"
-          clear: "busy"
-        }
-        effect: {
-          room: "elevator"
-          text: {
-            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
-          }
+      send: {
+        to: "elevator"
+        event: "ride"
+        args: {
+          name: "dock"
+          value: "shaft-g"
         }
       }
     }
@@ -1547,36 +1553,18 @@ entities: {
         in: "shaft-1"
       }
       conditions: {
-        entity: "elevator"
-        state: "busy"
         unset: true
+        running: "elevator"
       }
       blocked: {
         value: "The 1 button clicks, but nothing changes."
       }
-      changes: {
-        entity: "elevator"
-        set: "busy"
-      }
-      changes: {
-        entity: "elevator"
-        remove: true
-      }
-      later: {
-        after_ms: 4000
-        changes: {
-          entity: "elevator"
-          move_to: "shaft-1"
-        }
-        changes: {
-          entity: "elevator"
-          clear: "busy"
-        }
-        effect: {
-          room: "elevator"
-          text: {
-            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
-          }
+      send: {
+        to: "elevator"
+        event: "ride"
+        args: {
+          name: "dock"
+          value: "shaft-1"
         }
       }
     }
@@ -2087,44 +2075,18 @@ entities: {
         in: "shaft-g"
       }
       conditions: {
-        entity: "elevator"
-        state: "busy"
         unset: true
+        running: "elevator"
       }
       blocked: {
         value: "The button clicks, but nothing changes."
       }
-      changes: {
-        entity: "elevator"
-        set: "busy"
-      }
-      later: {
-        changes: {
-          entity: "elevator"
-          remove: true
-        }
-        effect: {
-          room: "elevator"
-          text: {
-            value: "The grille rattles shut on its own, and the car starts to move."
-          }
-        }
-      }
-      later: {
-        after_ms: 4000
-        changes: {
-          entity: "elevator"
-          move_to: "shaft-g"
-        }
-        changes: {
-          entity: "elevator"
-          clear: "busy"
-        }
-        effect: {
-          room: "elevator"
-          text: {
-            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
-          }
+      send: {
+        to: "elevator"
+        event: "call"
+        args: {
+          name: "dock"
+          value: "shaft-g"
         }
       }
     }
@@ -2180,44 +2142,18 @@ entities: {
         in: "shaft-b"
       }
       conditions: {
-        entity: "elevator"
-        state: "busy"
         unset: true
+        running: "elevator"
       }
       blocked: {
         value: "The button clicks, but nothing changes."
       }
-      changes: {
-        entity: "elevator"
-        set: "busy"
-      }
-      later: {
-        changes: {
-          entity: "elevator"
-          remove: true
-        }
-        effect: {
-          room: "elevator"
-          text: {
-            value: "The grille rattles shut on its own, and the car starts to move."
-          }
-        }
-      }
-      later: {
-        after_ms: 4000
-        changes: {
-          entity: "elevator"
-          move_to: "shaft-b"
-        }
-        changes: {
-          entity: "elevator"
-          clear: "busy"
-        }
-        effect: {
-          room: "elevator"
-          text: {
-            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
-          }
+      send: {
+        to: "elevator"
+        event: "call"
+        args: {
+          name: "dock"
+          value: "shaft-b"
         }
       }
     }
@@ -2273,44 +2209,18 @@ entities: {
         in: "shaft-1"
       }
       conditions: {
-        entity: "elevator"
-        state: "busy"
         unset: true
+        running: "elevator"
       }
       blocked: {
         value: "The button clicks, but nothing changes."
       }
-      changes: {
-        entity: "elevator"
-        set: "busy"
-      }
-      later: {
-        changes: {
-          entity: "elevator"
-          remove: true
-        }
-        effect: {
-          room: "elevator"
-          text: {
-            value: "The grille rattles shut on its own, and the car starts to move."
-          }
-        }
-      }
-      later: {
-        after_ms: 4000
-        changes: {
-          entity: "elevator"
-          move_to: "shaft-1"
-        }
-        changes: {
-          entity: "elevator"
-          clear: "busy"
-        }
-        effect: {
-          room: "elevator"
-          text: {
-            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
-          }
+      send: {
+        to: "elevator"
+        event: "call"
+        args: {
+          name: "dock"
+          value: "shaft-1"
         }
       }
     }

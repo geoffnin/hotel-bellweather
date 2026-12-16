@@ -96,6 +96,7 @@ message Entity {
   Player player = 31;
   Aliases aliases = 32;
   Introduction introduction = 33;
+  Workflow workflow = 34;
 }
 
 // Aliases are more words players can use for a thing or character, besides
@@ -345,8 +346,12 @@ message Condition {
   string entity = 1 [(ref) = "room,exit,description,speech"];
   string state = 2;
   bool unset = 3;
-  // Test the direct parent instead of a state key.
+  // Test the direct parent instead of a state key. In a workflow, `$name`
+  // stands for the event's argument of that name.
   string in = 4 [(ref) = "room,container,dock"];
+  // Instead of entity: holds while this entity's workflow has a run under
+  // way, such as an elevator on its way to a floor.
+  string running = 5 [(ref) = "workflow"];
 }
 
 // Apply one operation to the named entity.
@@ -393,6 +398,9 @@ message Action {
   // What happens a while after the action, in order: an elevator car
   // leaves at once and docks at another floor a few seconds later.
   repeated Later later = 17;
+  // An event sent to an entity's workflow after the action's own result,
+  // such as a call button telling the elevator which floor called it.
+  Send send = 18;
 }
 
 // Later is part of an action that happens after a delay, even if the
@@ -402,6 +410,68 @@ message Later {
   repeated Change changes = 2;
   // Text for the players in a room when it happens.
   Effect effect = 3;
+}
+
+// Workflow is behaviour owned by its entity, such as an elevator answering
+// calls. Its handlers react to events: they can read any entity's state,
+// but they change only this entity; to change another, they send it an
+// event and its own workflow decides. A workflow does one run at a time.
+message Workflow {
+  // What happens to an event that arrives while a run is under way.
+  Overlap overlap = 1;
+  repeated Handler handlers = 2;
+}
+
+enum Overlap {
+  // The same as OVERLAP_DROP.
+  OVERLAP_UNSPECIFIED = 0;
+  // Ignore it, like a busy elevator ignoring its buttons.
+  OVERLAP_DROP = 1;
+  // Handle it when the run ends, like calls lining up for an elevator.
+  OVERLAP_QUEUE = 2;
+}
+
+// Handler is what a workflow does with one event. The first handler for
+// the event whose conditions hold starts a run; if none holds, nothing
+// happens.
+message Handler {
+  string event = 1;
+  repeated Condition conditions = 2;
+  repeated Step steps = 3;
+}
+
+// Step is one thing a run does, to the workflow's own entity. Exactly one
+// operation is set.
+message Step {
+  // Skip the step unless these hold when the run reaches it.
+  repeated Condition conditions = 1;
+  // Set or clear a state key on this entity.
+  string set = 2;
+  string clear = 3;
+  // Move this entity: a room, container or dock, or `$name` for the
+  // event's argument of that name.
+  string move_to = 4 [(ref) = "room,container,dock"];
+  // Take this entity offstage; a docked room leaves to travel.
+  bool remove = 5;
+  // Text for the players in this entity's room: itself, if it is a room.
+  Text say = 6;
+  Send send = 7;
+  // Pause. The run picks up at the next step this many milliseconds of
+  // game time later; meanwhile other events are dropped or queued.
+  int32 wait_ms = 8;
+}
+
+// Send raises an event at another entity's workflow.
+message Send {
+  string to = 1 [(ref) = "workflow"];
+  string event = 2;
+  repeated Arg args = 3;
+}
+
+// Arg is a named value an event carries, such as the dock to go to.
+message Arg {
+  string name = 1;
+  string value = 2;
 }
 
 message Effect {

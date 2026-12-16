@@ -113,7 +113,10 @@ type Later struct {
 }
 type Condition struct {
 	Entity, State, In string
-	Unset             bool
+	// Running, instead of Entity, holds while that entity's workflow has a
+	// run under way.
+	Running string
+	Unset   bool
 }
 type Change struct {
 	Entity, Set, Clear, MoveTo string
@@ -130,6 +133,9 @@ type Action struct {
 	Effect                       *Effect
 	// Later happens after delays, in order.
 	Later []Later
+	// Send is an event for another entity's workflow, raised after the
+	// action's result.
+	Send *Send
 	// Undo makes the action a switch: while the flag or local state is set, a use clears it
 	// and shows Undo (and UndoObservation to others) instead of Repeat.
 	Undo, UndoObservation string
@@ -240,6 +246,8 @@ type World struct {
 	Clocks     map[string]Clock
 	Doors      map[string]Door
 	Actions    map[string]map[string]Action
+	// Workflows are behaviour owned by their entities, by entity id.
+	Workflows map[string]Workflow
 	Manifest
 	Area
 	Fingerprint string

@@ -121,6 +121,43 @@ changes: { entity: "signal" set: "lit" }
 
 Use `clear` to reset a state. `remove` moves an entity offstage. `move_to` accepts a room or, for portable entities, a container. `give_to_actor: true` moves a portable entity directly into the player's inventory. Changes can target distant entities. To hand out a ticket only while the guide holds it, combine `conditions: { entity: "ticket" in: "guide" }` with `changes: { entity: "ticket" give_to_actor: true }`.
 
+## Workflows
+
+A `workflow` gives an entity behaviour of its own, such as an elevator that answers calls. Its `handlers` react to events sent to the entity. The first handler for the event whose `conditions` hold runs its `steps` in order. Each step does one thing to the workflow's own entity: `set` or `clear` a state, `move_to` a place, `remove` it, `say` a line to the players in its room, `send` an event to another entity, or `wait_ms`. A wait pauses the run. After that much game time the run carries on from the next step.
+
+Only an entity's own workflow changes it. An action can't change an entity that has a workflow. Instead it uses `send`, after its own result, and the workflow decides what happens. An event can carry `args`. In a step or condition, `$name` stands for the argument of that name. The loader checks every sender's arguments against the handlers they reach.
+
+A workflow does one run at a time. With `overlap: OVERLAP_DROP`, the default, events that arrive mid-run are ignored. With `OVERLAP_QUEUE` they are handled in turn after the run. Any condition can test `running: "elevator"` to see whether a run is under way. A button can use that test to say that nothing happens.
+
+```textproto
+entities: {
+  id: "elevator"
+  room: {}
+  workflow: {
+    handlers: {
+      event: "call"
+      steps: { remove: true }
+      steps: { wait_ms: 4000 }
+      steps: { move_to: "$dock" }
+      steps: { say: { value: "A bell chimes, and the grille folds open." } }
+    }
+  }
+}
+entities: {
+  id: "button"
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: { value: "You press the call button. Somewhere in the shaft, chains clatter." }
+      observation: { value: "calls the elevator." }
+      conditions: { running: "elevator" unset: true }
+      blocked: { value: "The button clicks, but nothing changes." }
+      send: { to: "elevator" event: "call" args: { name: "dock" value: "shaft-g" } }
+    }
+  }
+}
+```
+
 ## Ending a game
 
 Set an action's `flag` to `game-won` or `game-lost` to finish the whole

@@ -82,6 +82,8 @@ type Definitions struct {
 	playerDescription string
 	// naming holds items' and NPCs' aliases and introductions.
 	naming map[entity]world.Naming
+	// workflows are entities' authored behaviour.
+	workflows map[entity]world.Workflow
 }
 
 // World names the world these definitions come from.
@@ -97,6 +99,7 @@ func Compile(w *world.World) *Definitions {
 		npcs: map[entity]npc{}, spawn: map[entity]location{},
 		zones: w.Zones, floors: w.Floors, zoneFloors: map[string][]string{},
 		playerDescription: w.PlayerDescription, naming: map[entity]world.Naming{},
+		workflows: map[entity]world.Workflow{},
 	}
 	if d.manifest.StartText == "" {
 		d.manifest.StartText = "The game begins."
@@ -169,6 +172,9 @@ func Compile(w *world.World) *Definitions {
 		for verb := range actions {
 			d.verbs[verb] = true
 		}
+	}
+	for id, wf := range w.Workflows {
+		d.workflows[d.authored[id]] = wf
 	}
 	for _, id := range world.Keys(w.Clocks) {
 		e := d.authored[id]

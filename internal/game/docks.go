@@ -123,11 +123,14 @@ func (s *State) dockNews(dock entity, arriving bool) []Delivery {
 	return out
 }
 
-// pending is a later step of an action, due at a game time.
+// pending is a timer: a later step of an action, or a workflow's resume
+// after a wait, due at a game time.
 type pending struct {
 	at    int64
 	actor entity
 	step  world.Later
+	// resume is the entity whose workflow run picks up again.
+	resume entity
 }
 
 // schedule queues an action's later steps from now.
@@ -135,9 +138,8 @@ func (s *State) schedule(actor entity, steps []world.Later) {
 	at := s.LastTime
 	for _, step := range steps {
 		at += step.AfterMS
-		s.pending = append(s.pending, pending{at, actor, step})
+		s.later(pending{at: at, actor: actor, step: step})
 	}
-	slices.SortStableFunc(s.pending, func(a, b pending) int { return cmp.Compare(a.at, b.at) })
 }
 
 // due runs the later steps whose time has come, in order.
@@ -146,6 +148,10 @@ func (s *State) due(now int64) []Delivery {
 	for len(s.pending) > 0 && s.pending[0].at <= now {
 		p := s.pending[0]
 		s.pending = s.pending[1:]
+		if p.resume != (entity{}) {
+			out = append(out, s.resume(p.resume)...)
+			continue
+		}
 		news, err := s.apply(p.actor, p.step.Changes)
 		// What already happened is still heard.
 		out = append(out, news...)
