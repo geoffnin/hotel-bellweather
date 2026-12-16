@@ -1,0 +1,34 @@
+name: Build configuration
+
+on:
+  pull_request:
+    paths: [".github/**", "scripts/**", "**/Dockerfile", "**/.dockerignore", "compose.yaml"]
+  push:
+    branches: [main]
+    paths: [".github/**", "scripts/**", "**/Dockerfile", "**/.dockerignore", "compose.yaml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Lint GitHub Actions workflows
+        run: docker run --rm --user 0 -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.9@sha256:a0383f60d92601e2694e24b24d37df7b6a40bed7cedbc447611c50009bf02d94 .github/workflows/*.yml
+
+      - name: Check shell scripts
+        run: docker run --rm --user 0 -v "$PWD:/repo:ro" -w /repo koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d scripts/*.sh scripts/*/*.sh
+
+      - name: Validate Compose and Dockerfiles
+        run: |
+          docker compose --profile '*' config --quiet
+          docker build --check .
+          docker build --check --target out client
+          docker build --check relay

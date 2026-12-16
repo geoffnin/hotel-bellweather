@@ -23,17 +23,17 @@ ARG NODE_VERSION=24
 # The toolchain stages run on the build host's own platform. The build stage
 # cross-compiles, so `docker build --platform linux/amd64` on an arm64 Mac
 # doesn't run Go under emulation.
-FROM --platform=$BUILDPLATFORM golangci/golangci-lint:${GOLANGCI_LINT_VERSION} AS golangci-lint
-FROM --platform=$BUILDPLATFORM bufbuild/buf:${BUF_VERSION} AS buf
+FROM --platform=$BUILDPLATFORM golangci/golangci-lint:${GOLANGCI_LINT_VERSION}@sha256:8e228091f8898f4c47250baee41ec2a45efe3a4e8d34872a3d041b05ce86ff93 AS golangci-lint
+FROM --platform=$BUILDPLATFORM bufbuild/buf:${BUF_VERSION}@sha256:d81ef436d89faaffda2f5241ebccc9e4a5a9c3aed626a2dab1a54086b01487ed AS buf
 
-FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS dev
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS dev
 COPY --from=golangci-lint /usr/bin/golangci-lint /usr/local/bin/golangci-lint
 COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
 ARG PROTOC_GEN_GO_VERSION
 RUN GOBIN=/usr/local/bin go install google.golang.org/protobuf/cmd/protoc-gen-go@${PROTOC_GEN_GO_VERSION}
 # The bind-mounted checkout belongs to the host user, not root. Without this,
 # Go's VCS stamping refuses to read it.
-RUN git config --system --add safe.directory '*'
+RUN git config --system --add safe.directory /src
 # The race detector needs cgo.
 ENV CGO_ENABLED=1
 WORKDIR /src
@@ -48,7 +48,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/hotel-server ./cmd/server && \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/headless ./tests/cmd/headless
 
-FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS editor-ui
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS editor-ui
 WORKDIR /src/editor
 COPY editor/package.json editor/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
@@ -75,7 +75,7 @@ RUN fetch-model /model
 FROM scratch AS bin
 COPY --from=build /out/ /
 
-FROM debian:bookworm-slim AS client
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS client
 # Root certificates, so `-url wss://YOUR_DOMAIN/ws` works against the hosted server.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/headless /usr/local/bin/headless
@@ -83,7 +83,7 @@ USER 65532:65532
 # Later flags win, so `-url` can still be overridden.
 ENTRYPOINT ["headless", "-url", "ws://server:3000/ws"]
 
-FROM debian:bookworm-slim AS editor
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS editor
 COPY --from=editor-build /out/world-editor /usr/local/bin/world-editor
 EXPOSE 4000
 # Compose bind-mounts the world at /world and runs as the host user, so saved
@@ -91,7 +91,7 @@ EXPOSE 4000
 # compose publishes it on the host's loopback only.
 ENTRYPOINT ["world-editor", "-world", "/world", "-addr", "0.0.0.0:4000"]
 
-FROM debian:bookworm-slim AS server
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS server
 # Nothing is stored: games live in memory. The event log goes to -telemetry-dir.
 RUN useradd --system --no-create-home bellweather
 COPY --from=build /out/hotel-server /opt/bellweather/hotel-server

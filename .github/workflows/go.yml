@@ -29,46 +29,24 @@ concurrency:
 jobs:
   test:
     name: Test (race)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: Build the dev image
-        run: docker compose build dev
-
-      # compose.yaml mounts these host directories as the dev container's
-      # caches, so actions/cache can save and restore them.
-      - name: Point the dev container's caches at the runner
-        run: |
-          {
-            echo "GOMODCACHE_DIR=$RUNNER_TEMP/gomod"
-            echo "GOCACHE_DIR=$RUNNER_TEMP/go-build"
-            echo "GOLANGCI_LINT_CACHE_DIR=$RUNNER_TEMP/golangci-lint"
-          } >> "$GITHUB_ENV"
-
-      # The build cache holds the race-instrumented packages. The key ends in the commit SHA so each run
-      # on main saves a fresh cache. Every other run restores the newest cache
-      # for the same Dockerfile and go.sum.
-      - name: Restore Go caches
+      - name: Set up Go development container and caches
         id: cache
-        uses: actions/cache/restore@v6
+        uses: ./.github/actions/setup-go-dev
         with:
-          path: |
-            ${{ env.GOMODCACHE_DIR }}
-            ${{ env.GOCACHE_DIR }}
-          key: go-race-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'go.sum') }}-${{ github.sha }}
-          restore-keys: |
-            go-race-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'go.sum') }}-
-            go-race-${{ runner.os }}-${{ runner.arch }}-
+          mode: race
 
       # The dialogue matcher's model, pinned and checksummed by the script.
       # With it present the shipping world's regression sentences are tested.
       - name: Restore the dialogue model
         id: model
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: models/potion-base-8M
           key: dialogue-model-${{ hashFiles('scripts/fetch-model.sh') }}
@@ -79,7 +57,7 @@ jobs:
 
       - name: Save the dialogue model
         if: github.ref == 'refs/heads/main' && steps.model.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: models/potion-base-8M
           key: ${{ steps.model.outputs.cache-primary-key }}
@@ -100,7 +78,7 @@ jobs:
       # repository's cache quota.
       - name: Save Go caches
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ${{ env.GOMODCACHE_DIR }}
@@ -109,46 +87,25 @@ jobs:
 
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: Build the dev image
-        run: docker compose build dev
-
-      # compose.yaml mounts these host directories as the dev container's
-      # caches, so actions/cache can save and restore them.
-      - name: Point the dev container's caches at the runner
-        run: |
-          {
-            echo "GOMODCACHE_DIR=$RUNNER_TEMP/gomod"
-            echo "GOCACHE_DIR=$RUNNER_TEMP/go-build"
-            echo "GOLANGCI_LINT_CACHE_DIR=$RUNNER_TEMP/golangci-lint"
-          } >> "$GITHUB_ENV"
-
-      # Lint needs the module cache and golangci-lint's analysis cache. Its
-      # govet linter replaces a separate `go vet` step.
-      - name: Restore lint caches
+      - name: Set up Go development container and caches
         id: cache
-        uses: actions/cache/restore@v6
+        uses: ./.github/actions/setup-go-dev
         with:
-          path: |
-            ${{ env.GOMODCACHE_DIR }}
-            ${{ env.GOLANGCI_LINT_CACHE_DIR }}
-          key: go-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'go.sum') }}-${{ github.sha }}
-          restore-keys: |
-            go-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'go.sum') }}-
-            go-lint-${{ runner.os }}-${{ runner.arch }}-
+          mode: lint
 
       - name: Run golangci-lint
         run: docker compose run --rm -T dev golangci-lint run
 
       - name: Save lint caches
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ${{ env.GOMODCACHE_DIR }}
@@ -157,11 +114,11 @@ jobs:
 
   schema:
     name: World schema
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       # Full history, so the breaking-change check can read main.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -171,32 +128,20 @@ jobs:
 
       # Generated code is committed, so regenerating must change nothing.
       - name: Lint the schema and check generated code
-        run: |
-          docker compose run --rm -T dev sh -c 'buf lint && buf generate'
-          # Porcelain status also catches newly generated, untracked files.
-          stale=$(git status --porcelain --untracked-files=all -- internal/world/worldpb internal/world/worldpbv2 internal/telemetry/telemetrypb)
-          if [ -n "$stale" ]; then
-            echo "Generated code is out of date; run make proto and commit:"
-            echo "$stale"
-            exit 1
-          fi
+        run: bash scripts/ci/check-schema.sh
 
-      # A breaking change needs a new package version (v2) and a converter.
-      # Skipped until main has a schema to compare against.
       - name: Check for breaking schema changes
         if: github.event_name == 'pull_request'
-        run: |
-          git branch --force main origin/main
-          if git cat-file -e main:proto 2>/dev/null; then
-            docker compose run --rm -T dev buf breaking --against '.git#branch=main'
-          fi
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci/check-breaking.sh
 
   editor:
     name: World editor
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -207,29 +152,14 @@ jobs:
 
       # The editor must load the shipping world cleanly and serve its UI.
       - name: Smoke test the editor
-        run: |
-          world=$(mktemp -d)
-          cp -r worlds/hotel/. "$world"
-          chmod -R a+rwX "$world"
-          WORLD_DIR="$world" docker compose run -d --rm --service-ports --name editor editor
-          for i in $(seq 1 30); do
-            if state=$(curl -fsS http://localhost:4000/api/state); then
-              echo "$state" | python3 -c 'import json,sys; s=json.load(sys.stdin); assert s["problem"] == "", s["problem"]; print(len(s["entities"]), "entities")'
-              curl -fsS http://localhost:4000/ | grep -q '<div id="root">'
-              docker stop editor
-              exit 0
-            fi
-            sleep 1
-          done
-          docker logs editor
-          exit 1
+        run: bash scripts/ci/smoke-editor.sh
 
   images:
     name: Build images
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -239,14 +169,4 @@ jobs:
         run: docker compose build server client
 
       - name: Smoke test the server image
-        run: |
-          docker compose up -d --wait server
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:3000/health; then
-              docker compose down --volumes
-              exit 0
-            fi
-            sleep 1
-          done
-          docker compose logs server
-          exit 1
+        run: bash scripts/ci/smoke-server.sh

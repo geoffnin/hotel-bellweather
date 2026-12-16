@@ -25,7 +25,7 @@ ARG GODOT_MACOS_SHA512=38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a
 ARG GODOT_WINDOWS_SHA512=83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993
 ARG GODOT_TEMPLATES_SHA512=ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
 
-FROM ubuntu:24.04 AS godot
+FROM ubuntu:24.04@sha256:71ce974fca8456629225ce15108a7d8907a5a24da3afc1d45936d043dbf0d8eb AS godot
 ARG GODOT_VERSION
 ARG GODOT_EDITOR_SHA512
 ARG GODOT_TEMPLATES_SHA512
@@ -75,6 +75,8 @@ RUN mkdir -p build/linux && \
     test -x build/linux/hotel-bellweather.x86_64
 # Smoke test: the exported build starts and runs the main scene.
 # --no-update keeps it off the network.
+# Propagate client failures through tee, even after the readiness message.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN build/linux/hotel-bellweather.x86_64 --headless --quit-after 10 -- --no-update | tee /tmp/run.log && \
     grep -q " client ready" /tmp/run.log
 
@@ -82,6 +84,8 @@ FROM scratch AS out
 COPY --from=export /project/build/ /
 
 FROM import AS release
+# Keep the same smoke-test failure handling as the export stage.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG CLIENT_VERSION=0.0.0
 # The build number goes into the executable (application/config/version);
 # the packs are what clients download to update in place (see

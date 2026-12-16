@@ -1,0 +1,37 @@
+name: Set up Go development container
+description: Build the Compose dev image and restore the job's Go caches
+inputs:
+  mode:
+    description: "Cache to restore (race or lint)"
+    required: true
+outputs:
+  cache-hit:
+    description: Whether the exact cache key matched
+    value: ${{ steps.restore.outputs.cache-hit }}
+  cache-primary-key:
+    description: Key for the caller to save on main after its checks pass
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+runs:
+  using: composite
+  steps:
+    - run: docker compose build dev
+      shell: bash
+    # Compose mounts these host directories into the dev container.
+    - shell: bash
+      run: |
+        {
+          echo "GOMODCACHE_DIR=$RUNNER_TEMP/gomod"
+          echo "GOCACHE_DIR=$RUNNER_TEMP/go-build"
+          echo "GOLANGCI_LINT_CACHE_DIR=$RUNNER_TEMP/golangci-lint"
+        } >> "$GITHUB_ENV"
+    # Restore the newest compatible cache. Main saves a new key per commit.
+    - id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ${{ env.GOMODCACHE_DIR }}
+          ${{ inputs.mode == 'race' && env.GOCACHE_DIR || env.GOLANGCI_LINT_CACHE_DIR }}
+        key: go-${{ inputs.mode }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'go.mod', 'go.sum') }}-${{ github.sha }}
+        restore-keys: |
+          go-${{ inputs.mode }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'go.mod', 'go.sum') }}-
+          go-${{ inputs.mode }}-${{ runner.os }}-${{ runner.arch }}-

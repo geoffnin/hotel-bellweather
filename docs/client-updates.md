@@ -100,8 +100,16 @@ there once to check it runs. A last job writes and signs the manifest with
 `cmd/client-release`, naming the packs and the servers for `linux-x86_64`,
 `windows-x86_64`, `macos-arm64` and `macos-x86_64`, and publishes a GitHub
 Release marked latest with a download for each system. A pull request that
-changes the workflow or the export presets runs the builds without
-publishing.
+changes the workflow, export presets or release scripts runs the builds
+without publishing.
+
+The scripts in `scripts/release/` run from the repository root. All three
+platforms use `bundle-server.sh` to build and smoke-test the bundled server.
+On a release tag, the publish job verifies the signed manifest and creates
+GitHub provenance attestations for the files before uploading them. Verify
+a downloaded file with `gh attestation verify FILE --repo geoffnin/hotel-bellweather`.
+The client continues to verify updates with its embedded public key.
+
 Clients look for `releases/latest/download/manifest.textproto`
 (`bellweather/updates/manifest_url` in `client/project.godot`), so no other
 release in this repository should be marked latest.
