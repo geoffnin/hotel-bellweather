@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -207,7 +208,22 @@ var errGone = errors.New("the relay no longer knows this game")
 func (h *Hosted) dial(ctx context.Context, path string) (*ws.Conn, error) {
 	header := http.Header{"Authorization": {"Bearer " + h.token}}
 	dialer := ws.Dialer{HandshakeTimeout: 10 * time.Second, Proxy: http.ProxyFromEnvironment}
+	// The dialer stops a handshake only at a deadline, not when ctx is
+	// cancelled, so close the socket ourselves if ctx ends mid-handshake.
+	var stop func() bool
+	dialer.NetDialContext = func(dctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(dctx, network, addr)
+		if err == nil {
+			stop = context.AfterFunc(ctx, func() { _ = c.Close() })
+		}
+		return c, err
+	}
 	conn, res, err := dialer.DialContext(ctx, h.client.endpoint("ws", path), header)
+	if stop != nil && !stop() && err == nil {
+		// ctx ended just as the handshake finished: the socket is closed.
+		err = ctx.Err()
+		conn = nil
+	}
 	if res != nil && res.Body != nil {
 		_ = res.Body.Close()
 	}

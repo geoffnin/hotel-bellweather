@@ -120,6 +120,12 @@ func TestEndpoint(t *testing.T) {
 }
 
 func TestHostGivesUpWhenTheControlHandshakeStalls(t *testing.T) {
+	for _, stop := range []string{"deadline", "cancel"} {
+		t.Run(stop, func(t *testing.T) { handshakeStalls(t, stop) })
+	}
+}
+
+func handshakeStalls(t *testing.T, stop string) {
 	stalled := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
@@ -134,6 +140,11 @@ func TestHostGivesUpWhenTheControlHandshakeStalls(t *testing.T) {
 	defer server.Close()
 	defer close(stalled)
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	if stop == "cancel" {
+		// A shutdown: no deadline, just a cancel.
+		ctx, cancel = context.WithCancel(context.Background())
+		time.AfterFunc(200*time.Millisecond, cancel)
+	}
 	defer cancel()
 	start := time.Now()
 	if _, err := (&Client{URL: server.URL}).Host(ctx); err == nil {
