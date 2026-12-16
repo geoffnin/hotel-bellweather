@@ -36,7 +36,10 @@ type Client struct {
 
 func Dial(ctx context.Context, url string) (*Client, error) {
 	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second, Proxy: http.ProxyFromEnvironment}
-	conn, _, err := dialer.DialContext(ctx, url, nil)
+	conn, res, err := dialer.DialContext(ctx, url, nil)
+	if res != nil && res.Body != nil {
+		_ = res.Body.Close()
+	}
 	if err != nil {
 		return nil, err
 	}
