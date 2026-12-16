@@ -75,6 +75,8 @@ RUN mkdir -p build/linux && \
     test -x build/linux/hotel-bellweather.x86_64
 # Smoke test: the exported build starts and runs the main scene.
 # --no-update keeps it off the network.
+# Propagate client failures through tee, even after the readiness message.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN build/linux/hotel-bellweather.x86_64 --headless --quit-after 10 -- --no-update | tee /tmp/run.log && \
     grep -q " client ready" /tmp/run.log
 
@@ -82,6 +84,8 @@ FROM scratch AS out
 COPY --from=export /project/build/ /
 
 FROM import AS release
+# Keep the same smoke-test failure handling as the export stage.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG CLIENT_VERSION=0.0.0
 # The build number goes into the executable (application/config/version);
 # the packs are what clients download to update in place (see
