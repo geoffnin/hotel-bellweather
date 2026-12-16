@@ -75,7 +75,7 @@ func Place(c *worldpb.Collection) []string {
 	for _, e := range c.GetEntities() {
 		if p := e.GetPlot(); (rooms[e] || docks[e.GetId()]) && p != nil {
 			cell(mapOf(e))[[2]int{int(p.GetX()), int(p.GetY())}] = true
-			if e.GetRoom() != nil {
+			if rooms[e] {
 				queue = append(queue, e.GetId())
 			}
 			before[e.GetId()] = true

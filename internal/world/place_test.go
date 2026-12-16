@@ -121,3 +121,16 @@ func TestPlaceUsesPrototypes(t *testing.T) {
 		t.Fatalf("cellar at %v, want south of hall", p)
 	}
 }
+
+func TestPlaceSpreadsFromPlottedInheritedRooms(t *testing.T) {
+	c := &worldpb.Collection{Entities: []*worldpb.Entity{
+		{Id: "study", Prototype: &worldpb.Prototype{}, Room: &worldpb.Room{}},
+		{Id: "a", BasedOn: "study", Location: &worldpb.Location{In: "z"}, Plot: &worldpb.Plot{}},
+		{Id: "b", Room: &worldpb.Room{}, Location: &worldpb.Location{In: "z"}},
+		{Id: "a-east", Exit: &worldpb.Exit{From: "a", Direction: "east", To: "b"}},
+	}}
+	Place(c)
+	if p := c.Entities[2].GetPlot(); p.GetX() != 1 || p.GetY() != 0 {
+		t.Fatalf("b at %v, want east of a", p)
+	}
+}
