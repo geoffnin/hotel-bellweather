@@ -11,7 +11,7 @@ func TestAClerkBecomesMrAlder(t *testing.T) {
 	s := newGame(t, Compile(hotel(t)), "a")
 	apply(t, s, "a", "start", 0)
 	s.Advance(60_000)
-	if text := s.lookText(playerID("a"), roomID("foyer")); !strings.Contains(text, "A clerk is here.") {
+	if text := s.lookText(playerID("a"), entity("foyer")); !strings.Contains(text, "A clerk is here.") {
 		t.Fatal(text)
 	}
 	_, err := s.Apply("a", "look alder", 0, nil)
@@ -26,7 +26,7 @@ func TestAClerkBecomesMrAlder(t *testing.T) {
 	if !s.Flags["clerk-introduced"] {
 		t.Fatal("the reply sets its flag")
 	}
-	if text := s.lookText(playerID("a"), roomID("foyer")); !strings.Contains(text, "Mr. Alder is here.") {
+	if text := s.lookText(playerID("a"), entity("foyer")); !strings.Contains(text, "Mr. Alder is here.") {
 		t.Fatal(text)
 	}
 	for _, input := range []string{"look alder", "look mr. alder", "look clerk", "ask alder who are you", "ask to clerk who are you"} {
@@ -49,7 +49,7 @@ func TestHotelDetailsAndFloors(t *testing.T) {
 	for _, step := range []string{"look guest book", "look awning", "west", "look kettle", "west", "take luggage tag", "east", "east", "north", "north", "north", "east", "look window", "west", "south", "south", "south", "out"} {
 		apply(t, s, "a", step, 0)
 	}
-	if s.parent(playerID("a")) != roomID("car") || s.parent(itemID("luggage-tag")) != playerID("a") {
+	if s.parent(playerID("a")) != entity("car") || s.parent(entity("luggage-tag")) != playerID("a") {
 		t.Fatal("the walk ends back in the car with the tag")
 	}
 }

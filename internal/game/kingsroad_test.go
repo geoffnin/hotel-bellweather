@@ -21,16 +21,16 @@ func TestTheKingsRoad(t *testing.T) {
 	apply(t, s, "a", "take saddlebag", 0)
 	apply(t, s, "a", "start", 0)
 	s.Advance(60_000)
-	if s.parent(playerID("a")) != roomID("horse-line") {
+	if s.parent(playerID("a")) != entity("horse-line") {
 		t.Fatal("nobody is moved at the start")
 	}
 	for _, step := range []string{"north", "north", "look banners", "ask steward who are you", "look edric", "west", "open stone", "down", "west", "take ring", "up", "up", "look chessboard", "down", "south", "south", "west"} {
 		apply(t, s, "a", step, 0)
 	}
-	if s.parent(playerID("a")) != roomID("campfire") || s.parent(itemID("ring")) != playerID("a") {
+	if s.parent(playerID("a")) != entity("campfire") || s.parent(entity("ring")) != playerID("a") {
 		t.Fatal("the walk ends back at the campfire, ring in hand")
 	}
-	if text := s.lookText(playerID("a"), roomID("great-hall")); !strings.Contains(text, "Lord Edric is here.") {
+	if text := s.lookText(playerID("a"), entity("great-hall")); !strings.Contains(text, "Lord Edric is here.") {
 		t.Fatal(text)
 	}
 }

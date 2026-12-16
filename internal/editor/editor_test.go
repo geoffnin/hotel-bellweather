@@ -125,8 +125,8 @@ func TestEditStampsChangedTextAndSaves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Rooms["foyer"].Description != "A taller clock now." {
-		t.Errorf("saved description = %q", loaded.Rooms["foyer"].Description)
+	if loaded.Descriptions["foyer"].Text != "A taller clock now." {
+		t.Errorf("saved description = %q", loaded.Descriptions["foyer"].Text)
 	}
 }
 
