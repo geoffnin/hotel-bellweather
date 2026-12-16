@@ -109,6 +109,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ needs.version.outputs.go }}
+          cache: false
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Export the build and the packs
@@ -124,13 +129,11 @@ jobs:
         # The client runs this server on the player's computer (LocalServer):
         # solo games need no internet, and hosting needs no VM.
         env:
-          GO_VERSION: ${{ needs.version.outputs.go }}
+          CGO_ENABLED: "0"
         run: |
           dest="$RUNNER_TEMP/release/linux/server"
           mkdir -p "$dest" "$RUNNER_TEMP/out"
-          docker run --rm -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 \
-            -v "$PWD:/src" -v "$dest:/out" -w /src "golang:${GO_VERSION}-bookworm" \
-            go build -trimpath -ldflags=-s -o /out/bellweather-server ./cmd/server
+          go build -trimpath -ldflags=-s -o "$dest/bellweather-server" ./cmd/server
           cp -r worlds "$dest/worlds"
           scripts/fetch-model.sh "$dest/models/potion-base-8M"
           "$dest/bellweather-server" -worlds "$dest/worlds" -check
