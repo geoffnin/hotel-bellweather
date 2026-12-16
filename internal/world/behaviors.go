@@ -11,7 +11,7 @@ import (
 func conditions(list []*worldpb.Condition) []Condition {
 	var out []Condition
 	for _, c := range list {
-		out = append(out, Condition{Entity: c.GetEntity(), State: c.GetState(), Unset: c.GetUnset(), In: c.GetIn()})
+		out = append(out, Condition{Entity: c.GetEntity(), State: c.GetState(), Unset: c.GetUnset(), In: c.GetIn(), Running: c.GetRunning()})
 	}
 	return out
 }
@@ -45,6 +45,13 @@ func loadActions(u *worldpb.Usable) (map[string]Action, error) {
 		action := Action{Result: text(a.GetResult()), Observation: text(a.GetObservation()), Flag: a.GetFlag(), Repeat: text(a.GetRepeat()),
 			Undo: text(a.GetUndo()), UndoObservation: text(a.GetUndoObservation()), State: a.GetState(), RequiresItem: a.GetRequiresItem(),
 			Blocked: text(a.GetBlocked()), Conditions: conditions(a.GetConditions()), Changes: changes(a.GetChanges()), UndoChanges: changes(a.GetUndoChanges())}
+		if a.GetSend() != nil {
+			step, err := loadStep(&worldpb.Step{Node: &worldpb.Step_Send{Send: a.GetSend()}})
+			if err != nil {
+				return nil, fmt.Errorf("action send: %w", err)
+			}
+			action.Send = step
+		}
 		if ef := a.GetEffect(); ef != nil {
 			action.Effect = &Effect{Room: ef.GetRoom(), Text: text(ef.GetText())}
 		}
@@ -115,7 +122,11 @@ func (w *World) validateBehaviors(flags map[string]bool) error {
 	if err := w.collectStates(flags, states); err != nil {
 		return err
 	}
-	return w.validateConditions(states)
+	w.collectWorkflowStates(states)
+	if err := w.validateConditions(states); err != nil {
+		return err
+	}
+	return w.validateWorkflows(states)
 }
 
 func (w *World) collectStates(flags map[string]bool, states map[stateKey]bool) error {
@@ -128,12 +139,18 @@ func (w *World) collectStates(flags map[string]bool, states map[stateKey]bool) e
 				flags[a.Flag] = true
 			}
 			if a.State != "" {
+				if _, owned := w.Workflows[id]; owned {
+					return fmt.Errorf("action %s/%s: %s has a workflow, so only the workflow changes its state", id, verb, id)
+				}
 				states[stateKey{id, a.State}] = true
 			}
 			for _, list := range a.changeLists() {
 				for _, c := range list {
 					if err := w.validateChange(c); err != nil {
 						return fmt.Errorf("action %s/%s: %w", id, verb, err)
+					}
+					if _, owned := w.Workflows[c.Entity]; owned {
+						return fmt.Errorf("action %s/%s: %s has a workflow, so only the workflow changes it: send it an event instead", id, verb, c.Entity)
 					}
 					if c.Set != "" {
 						states[stateKey{c.Entity, c.Set}] = true
@@ -147,11 +164,14 @@ func (w *World) collectStates(flags map[string]bool, states map[stateKey]bool) e
 
 func (w *World) checkConditions(states map[stateKey]bool, id string, list []Condition) error {
 	for _, c := range list {
+		if c.Running != "" {
+			if _, ok := w.Workflows[c.Running]; !ok || c.Entity != "" || c.State != "" || c.In != "" {
+				return fmt.Errorf("entity %s: a running condition names an entity with a workflow, and nothing else", id)
+			}
+			continue
+		}
 		if c.In != "" {
-			_, item := w.Items[c.Entity]
-			_, npc := w.NPCs[c.Entity]
-			moving := w.Rooms[c.Entity].Dock != ""
-			if c.State != "" || (!item && !npc && !moving) || !w.validParent(c.Entity, c.In) {
+			if c.State != "" || !w.locatable(c.Entity) || !w.validParent(c.Entity, c.In) {
 				return fmt.Errorf("entity %s: invalid location condition on %s", id, c.Entity)
 			}
 			continue

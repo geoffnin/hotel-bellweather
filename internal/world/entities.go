@@ -51,26 +51,29 @@ type Rule struct {
 // rules covers every component. Pairs not listed in With are not supported
 // yet, so an author never sets a component the engine would ignore.
 var rules = map[string]Rule{
-	"container":    {With: []string{"aliases", "introduction", "speech", "location", "portable", "description", "usable", "clock", "scenery"}},
-	"world":        {With: []string{"intro", "spawn"}},
-	"intro":        {With: []string{"world", "spawn"}, Requires: []string{"world"}},
-	"spawn":        {With: []string{"world", "intro"}, Requires: []string{"world"}},
-	"zone":         {},
-	"floor":        {With: []string{"location"}, Requires: []string{"location"}},
-	"exit":         {With: []string{"usable", "description"}},
-	"room":         {With: []string{"usable", "location", "description", "clock", "plot"}, Requires: []string{"location"}},
-	"dock":         {With: []string{"location", "plot"}, Requires: []string{"location", "plot"}},
-	"plot":         {With: []string{"usable", "room", "dock", "location", "description", "clock"}, Requires: []string{"location"}},
-	"location":     {With: []string{"aliases", "introduction", "container", "scenery", "floor", "room", "dock", "plot", "description", "clock", "portable", "usable", "speech"}},
-	"description":  {With: []string{"aliases", "introduction", "player", "container", "exit", "scenery", "room", "plot", "location", "clock", "portable", "usable", "speech"}},
-	"clock":        {With: []string{"aliases", "introduction", "container", "speech", "portable", "scenery", "room", "plot", "location", "description", "usable"}},
-	"portable":     {With: []string{"aliases", "introduction", "container", "speech", "clock", "location", "description", "usable"}},
-	"scenery":      {With: []string{"aliases", "introduction", "container", "location", "description", "usable", "clock"}, Requires: []string{"location", "description"}},
-	"usable":       {With: []string{"aliases", "introduction", "container", "speech", "plot", "room", "exit", "scenery", "location", "description", "clock", "portable"}},
-	"speech":       {With: []string{"aliases", "introduction", "container", "clock", "portable", "usable", "location", "description"}},
-	"player":       {With: []string{"description"}},
-	"aliases":      {With: []string{"introduction", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock"}},
-	"introduction": {With: []string{"aliases", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock"}},
+	"container":   {With: []string{"workflow", "aliases", "introduction", "speech", "location", "portable", "description", "usable", "clock", "scenery"}},
+	"world":       {With: []string{"intro", "spawn"}},
+	"intro":       {With: []string{"world", "spawn"}, Requires: []string{"world"}},
+	"spawn":       {With: []string{"world", "intro"}, Requires: []string{"world"}},
+	"zone":        {},
+	"floor":       {With: []string{"location"}, Requires: []string{"location"}},
+	"exit":        {With: []string{"workflow", "usable", "description"}},
+	"room":        {With: []string{"workflow", "usable", "location", "description", "clock", "plot"}, Requires: []string{"location"}},
+	"dock":        {With: []string{"location", "plot"}, Requires: []string{"location", "plot"}},
+	"plot":        {With: []string{"workflow", "usable", "room", "dock", "location", "description", "clock"}, Requires: []string{"location"}},
+	"location":    {With: []string{"workflow", "aliases", "introduction", "container", "scenery", "floor", "room", "dock", "plot", "description", "clock", "portable", "usable", "speech"}},
+	"description": {With: []string{"workflow", "aliases", "introduction", "player", "container", "exit", "scenery", "room", "plot", "location", "clock", "portable", "usable", "speech"}},
+	"clock":       {With: []string{"workflow", "aliases", "introduction", "container", "speech", "portable", "scenery", "room", "plot", "location", "description", "usable"}},
+	"portable":    {With: []string{"aliases", "introduction", "container", "speech", "clock", "location", "description", "usable"}},
+	"scenery":     {With: []string{"workflow", "aliases", "introduction", "container", "location", "description", "usable", "clock"}, Requires: []string{"location", "description"}},
+	"usable":      {With: []string{"workflow", "aliases", "introduction", "container", "speech", "plot", "room", "exit", "scenery", "location", "description", "clock", "portable"}},
+	"speech":      {With: []string{"workflow", "aliases", "introduction", "container", "clock", "portable", "usable", "location", "description"}},
+	"player":      {With: []string{"description"}},
+	"aliases":     {With: []string{"workflow", "introduction", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock"}},
+	// A workflow changes its own entity, so not yet a portable one, which
+	// players also move.
+	"workflow":     {With: []string{"exit", "container", "room", "plot", "location", "description", "clock", "scenery", "usable", "speech", "aliases", "introduction"}},
+	"introduction": {With: []string{"workflow", "aliases", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock"}},
 }
 
 var color = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -162,6 +165,8 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	w.Containers = map[string]bool{}
 	w.Doors = map[string]Door{}
 	w.Clocks = map[string]Clock{}
+	w.Workflows = map[string]Workflow{}
+	w.entities = map[string]*worldpb.Entity{}
 	var worlds, players []string
 	// A zone with floors is several maps, so each of its rooms must be on
 	// one of them.
@@ -369,6 +374,15 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 				return nil, fmt.Errorf("%s: %w", where, err)
 			}
 			w.Actions[id] = actions
+		}
+		w.entities[id] = e
+		w.entityOrder = append(w.entityOrder, id)
+		if wf := e.GetWorkflow(); wf != nil {
+			workflow, err := loadWorkflow(wf)
+			if err != nil {
+				return nil, fmt.Errorf("%s: workflow: %w", where, err)
+			}
+			w.Workflows[id] = workflow
 		}
 		if clock := e.GetClock(); clock != nil {
 			w.Clocks[id] = Clock{
