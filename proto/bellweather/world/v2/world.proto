@@ -529,7 +529,7 @@ message Target {
   oneof of {
     // The workflow's own entity.
     bool self = 1;
-    string entity = 2 [(ref) = "workflow,room"];
+    string entity = 2 [(ref) = "workflow,room,exit,description,container,dock"];
     // The entity an argument names, without the `$`.
     string arg = 3;
     // The entities one of the workflow's queries finds.

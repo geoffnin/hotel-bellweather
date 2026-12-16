@@ -45,6 +45,8 @@ type State struct {
 	runs   map[entity]*run
 	queued map[entity][]event
 	depth  int
+	// draining marks owners whose queue an end is draining right now.
+	draining map[entity]bool
 	// firing is the time a timer was due while it runs; 0 otherwise.
 	firing int64
 
@@ -100,6 +102,7 @@ func (s *State) Clone() *State {
 	n.pending = slices.Clone(s.pending)
 	n.runs = cloneRuns(s.runs)
 	n.queued = cloneQueues(s.queued)
+	n.draining = nil
 	n.Flags = maps.Clone(s.Flags)
 	n.states = maps.Clone(s.states)
 	if s.EmptySince != nil {

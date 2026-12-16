@@ -4387,10 +4387,10 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\tSendEvent\x12,\n" +
 	"\x02to\x18\x01 \x01(\v2\x1c.bellweather.world.v2.TargetR\x02to\x12\x14\n" +
 	"\x05event\x18\x02 \x01(\tR\x05event\x12-\n" +
-	"\x04args\x18\x03 \x03(\v2\x19.bellweather.world.v2.ArgR\x04args\"\x9e\x01\n" +
+	"\x04args\x18\x03 \x03(\v2\x19.bellweather.world.v2.ArgR\x04args\"\xbe\x01\n" +
 	"\x06Target\x12\x14\n" +
-	"\x04self\x18\x01 \x01(\bH\x00R\x04self\x12+\n" +
-	"\x06entity\x18\x02 \x01(\tB\x11\x8a\xb5\x18\rworkflow,roomH\x00R\x06entity\x12\x12\n" +
+	"\x04self\x18\x01 \x01(\bH\x00R\x04self\x12K\n" +
+	"\x06entity\x18\x02 \x01(\tB1\x8a\xb5\x18-workflow,room,exit,description,container,dockH\x00R\x06entity\x12\x12\n" +
 	"\x03arg\x18\x03 \x01(\tH\x00R\x03arg\x127\n" +
 	"\x05query\x18\x04 \x01(\v2\x1f.bellweather.world.v2.QueryCallH\x00R\x05queryB\x04\n" +
 	"\x02of\"P\n" +

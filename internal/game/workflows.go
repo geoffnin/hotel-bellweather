@@ -61,6 +61,9 @@ type run struct {
 // each other can't hang the game.
 const maxDepth = 16
 
+// maxDrain bounds the queued events one end starts.
+const maxDrain = 64
+
 func cloneRuns(runs map[entity]*run) map[entity]*run {
 	out := map[entity]*run{}
 	for e, r := range runs {
@@ -262,8 +265,19 @@ func (s *State) end(e entity, id int) []Delivery {
 		return nil
 	}
 	delete(s.runs, e)
+	// The outermost end drains the queue in a loop, at its own depth, so
+	// a long queue doesn't use up the send budget; ends inside it leave
+	// the queue to it. maxDrain stops two queues feeding each other.
+	if s.draining[e] {
+		return nil
+	}
+	if s.draining == nil {
+		s.draining = map[entity]bool{}
+	}
+	s.draining[e] = true
+	defer delete(s.draining, e)
 	var out []Delivery
-	for len(s.queued[e]) > 0 && s.runs[e] == nil {
+	for n := 0; n < maxDrain && len(s.queued[e]) > 0 && s.runs[e] == nil; n++ {
 		next := s.queued[e][0]
 		s.queued[e] = s.queued[e][1:]
 		out = append(out, s.send(e, next)...)

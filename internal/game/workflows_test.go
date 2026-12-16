@@ -97,3 +97,52 @@ func TestWorkflowFlowAndQueries(t *testing.T) {
 		t.Fatalf("the run ends after the last room: %v", s.runs)
 	}
 }
+
+// A long queue drains in full: queued events whose runs end at once don't
+// use up the budget for nested sends.
+func TestWorkflowQueueDrainsInFull(t *testing.T) {
+	w := hotel(t)
+	s := newGame(t, Compile(w), "a")
+	room := s.parent(playerID("a")).id
+	wf := w.Workflows["elevator"]
+	wf.Queue = true
+	wf.Handlers = append(slices.Clone(wf.Handlers), world.Handler{Event: "ping", Run: &world.Step{
+		Kind: world.StepSay, Text: "Ping.", Target: &world.Target{Entity: room},
+	}})
+	w.Workflows["elevator"] = wf
+	s = newGame(t, Compile(w), "a")
+	call(s, "shaft-g")
+	const pings = 2 * maxDepth
+	for range pings {
+		s.send(roomID("elevator"), event{name: "ping"})
+	}
+	heard := 0
+	for _, d := range wait(s, 4000) {
+		if strings.Contains(d.Message.Text, "Ping.") {
+			heard++
+		}
+	}
+	if heard != pings || len(s.queued) != 0 {
+		t.Fatalf("heard %d of %d pings, %d left queued", heard, pings, len(s.queued))
+	}
+}
+
+// An operation that fails is applied to a copy and thrown away, so the
+// runs and queues it changed on the way stay as they were.
+func TestFailedOperationKeepsRuns(t *testing.T) {
+	w := hotel(t)
+	wf := w.Workflows["elevator"]
+	wf.Queue = true
+	w.Workflows["elevator"] = wf
+	s := newGame(t, Compile(w), "a")
+	call(s, "shaft-g")
+	copied := s.Clone()
+	call(copied, "shaft-1")
+	wait(copied, 8000)
+	if _, ok := s.runs[roomID("elevator")]; !ok || len(s.queued) != 0 {
+		t.Fatalf("the original's run and queue changed: %v, %v", s.runs, s.queued)
+	}
+	if r := s.runs[roomID("elevator")]; len(r.fibers) == 0 {
+		t.Fatal("the original's run lost its fibers")
+	}
+}

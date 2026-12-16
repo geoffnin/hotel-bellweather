@@ -171,10 +171,7 @@ func (w *World) checkConditions(states map[stateKey]bool, id string, list []Cond
 			continue
 		}
 		if c.In != "" {
-			_, item := w.Items[c.Entity]
-			_, npc := w.NPCs[c.Entity]
-			moving := w.Rooms[c.Entity].Dock != ""
-			if c.State != "" || (!item && !npc && !moving) || !w.validParent(c.Entity, c.In) {
+			if c.State != "" || !w.locatable(c.Entity) || !w.validParent(c.Entity, c.In) {
 				return fmt.Errorf("entity %s: invalid location condition on %s", id, c.Entity)
 			}
 			continue

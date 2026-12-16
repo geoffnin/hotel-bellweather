@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -391,13 +392,14 @@ type stepCheck struct {
 	wf     Workflow
 	states map[stateKey]bool
 	owner  string
-	// free are the `$names` the tree uses that it doesn't bind itself, and
-	// moves those of them that say where the owner moves to.
-	free, moves map[string]bool
+	// free are the `$names` the tree uses that it doesn't bind itself,
+	// moves those of them that say where the owner moves to, and parents
+	// those that conditions test a location against.
+	free, moves, parents map[string]bool
 }
 
 func newCheck(w *World, states map[stateKey]bool, owner string) *stepCheck {
-	return &stepCheck{w: w, wf: w.Workflows[owner], states: states, owner: owner, free: map[string]bool{}, moves: map[string]bool{}}
+	return &stepCheck{w: w, wf: w.Workflows[owner], states: states, owner: owner, free: map[string]bool{}, moves: map[string]bool{}, parents: map[string]bool{}}
 }
 
 func (c *stepCheck) name(value string, bound map[string]bool) (string, bool) {
@@ -416,8 +418,11 @@ func (c *stepCheck) conditions(list []Condition, bound map[string]bool) error {
 			rest = append(rest, cond)
 			continue
 		}
-		if cond.State != "" || cond.Running != "" || !identifier.MatchString(name) {
+		if cond.State != "" || cond.Running != "" || !identifier.MatchString(name) || !c.w.locatable(cond.Entity) {
 			return fmt.Errorf("invalid argument condition on %s", cond.Entity)
+		}
+		if !bound[name] {
+			c.parents[name] = true
 		}
 	}
 	return c.w.checkConditions(c.states, c.owner, rest)
@@ -504,7 +509,15 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 		// A param the activity moves to is a move of the caller's too.
 		moves := c.moveParams(s.Activity)
 		for param, value := range s.Args {
-			if name, ok := strings.CutPrefix(value, "$"); ok && moves[param] && !bound[name] {
+			if !moves[param] {
+				continue
+			}
+			name, ok := strings.CutPrefix(value, "$")
+			if !ok {
+				if err := change(Change{Entity: c.owner, MoveTo: value}); err != nil {
+					return fmt.Errorf("activity %s, %s: %w", s.Activity, param, err)
+				}
+			} else if !bound[name] {
 				c.moves[name] = true
 			}
 		}
@@ -558,13 +571,21 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 	return nil
 }
 
+// locatable reports whether a location condition can test id: items,
+// NPCs and moving rooms are the entities whose location changes.
+func (w *World) locatable(id string) bool {
+	_, item := w.Items[id]
+	_, npc := w.NPCs[id]
+	return item || npc || w.Rooms[id].Dock != ""
+}
+
 func (w *World) exists(id string) bool {
 	_, ok := w.entities[id]
 	return ok
 }
 
 // handlerUse is what a handler needs from the senders of its event.
-type handlerUse struct{ free, moves map[string]bool }
+type handlerUse struct{ free, moves, parents map[string]bool }
 
 func (w *World) validateWorkflows(states map[stateKey]bool) error {
 	for _, id := range Keys(w.Workflows) {
@@ -607,7 +628,7 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 					}
 				}
 			}
-			needs[[2]string{id, h.Event}] = append(needs[[2]string{id, h.Event}], handlerUse{c.free, c.moves})
+			needs[[2]string{id, h.Event}] = append(needs[[2]string{id, h.Event}], handlerUse{c.free, c.moves, c.parents})
 		}
 	}
 	// A send straight to an entity must reach a handler, with every
@@ -629,10 +650,16 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 				if !ok {
 					return fmt.Errorf("%s sends %s to %s without the argument %s", from, s.Event, to, name)
 				}
-				if u.moves[name] && !strings.HasPrefix(value, "$") {
+				if strings.HasPrefix(value, "$") {
+					continue
+				}
+				if u.moves[name] {
 					if err := w.validateChange(Change{Entity: to, MoveTo: value}); err != nil {
 						return fmt.Errorf("%s sends %s to %s: %w", from, s.Event, to, err)
 					}
+				}
+				if u.parents[name] && !w.exists(value) {
+					return fmt.Errorf("%s sends %s to %s with %s=%q, which isn't an entity", from, s.Event, to, name, value)
 				}
 			}
 		}
@@ -660,9 +687,16 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 	for _, id := range Keys(w.Workflows) {
 		for _, h := range w.Workflows[id].Handlers {
 			w.Workflows[id].walk(h.Run, map[string]bool{}, func(s *Step) {
-				if err == nil {
-					err = check("workflow "+id, s)
+				if err != nil {
+					return
 				}
+				// A run sending to its own owner is dropped or queued
+				// behind itself, never handled at once.
+				if s.Kind == StepSend && s.Target != nil && (s.Target.Self || s.Target.Entity == id) {
+					err = fmt.Errorf("workflow %s sends %s to itself; use an activity instead", id, s.Event)
+					return
+				}
+				err = check("workflow "+id, s)
 			})
 		}
 	}
@@ -673,25 +707,35 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 // to, through the activities it calls too.
 func (c *stepCheck) moveParams(name string) map[string]bool {
 	inner := &stepCheck{w: c.w, wf: c.wf, moves: map[string]bool{}}
-	inner.collectMoves(c.wf.Activities[name].Run, map[string]bool{name: true})
+	inner.collectMoves(c.wf.Activities[name].Run, map[string]bool{})
 	return inner.moves
 }
 
-func (c *stepCheck) collectMoves(s *Step, calling map[string]bool) {
+// collectMoves needs activity cycles rejected first. Names a for_each
+// binds are its own, not params.
+func (c *stepCheck) collectMoves(s *Step, bound map[string]bool) {
 	if s == nil {
 		return
 	}
-	if name, ok := strings.CutPrefix(s.MoveTo, "$"); ok && s.Kind == StepMove {
+	free := func(value string) (string, bool) {
+		name, ok := strings.CutPrefix(value, "$")
+		return name, ok && !bound[name]
+	}
+	if name, ok := free(s.MoveTo); ok && s.Kind == StepMove {
 		c.moves[name] = true
 	}
-	for _, child := range append(slices.Clone(s.Steps), s.Each, s.Then, s.Otherwise) {
-		c.collectMoves(child, calling)
+	inner := bound
+	if s.Kind == StepForEach {
+		inner = maps.Clone(bound)
+		inner[s.As] = true
 	}
-	if s.Kind == StepCall && !calling[s.Activity] {
-		calling[s.Activity] = true
-		inner := c.moveParams(s.Activity)
+	for _, child := range append(slices.Clone(s.Steps), s.Each, s.Then, s.Otherwise) {
+		c.collectMoves(child, inner)
+	}
+	if s.Kind == StepCall {
+		moves := c.moveParams(s.Activity)
 		for param, value := range s.Args {
-			if name, ok := strings.CutPrefix(value, "$"); ok && inner[param] {
+			if name, ok := free(value); ok && moves[param] {
 				c.moves[name] = true
 			}
 		}

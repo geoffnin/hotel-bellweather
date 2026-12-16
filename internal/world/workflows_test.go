@@ -33,6 +33,9 @@ func TestWorkflowsAreChecked(t *testing.T) {
 		{"a query field outside with", "field: \"exit.to\"", "field: \"room.forget_on_exit\"", "component in with"},
 		{"a query without its param", query, query + "\n    params: \"floor\"", "needs a value for floor"},
 		{"an activity without its param", "params: \"dock\"\n      run:", "params: \"floor\"\n      run:", "isn't one of its params"},
+		{"a literal call argument that isn't a dock", "call: {\n          activity: \"ride-to\"\n          args: {\n            name: \"dock\"\n            value: \"$dock\"", "call: {\n          activity: \"ride-to\"\n          args: {\n            name: \"dock\"\n            value: \"lounge\"", "can only move to a dock"},
+		{"a workflow sending to itself", "wait_ms: 4000", "send: { to: { self: true } event: \"ride\" }", "to itself"},
+		{"an argument condition on a fixed entity", "wait_ms: 4000", "when: { conditions: { entity: \"lounge\" in: \"$dock\" } then: { wait_ms: 4000 } }", "invalid argument condition"},
 		{"an activity calling itself", "wait_ms: 4000", "call: { activity: \"ride-to\" args: { name: \"dock\" value: \"$dock\" } }", "calls itself"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
