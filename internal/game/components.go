@@ -28,6 +28,8 @@ type player struct {
 }
 type item struct {
 	name, description string
+	// additions follow the description while their conditions hold.
+	additions []world.Addition
 	// scenery is part of its room: it can be looked at but isn't listed.
 	scenery bool
 }
@@ -117,7 +119,7 @@ func Compile(w *world.World) *Definitions {
 	for _, id := range world.Keys(w.Items) {
 		e, def := itemID(id), w.Items[id]
 		d.authored[id] = e
-		d.items[e] = item{def.Name, def.Description, def.Scenery}
+		d.items[e] = item{name: def.Name, description: def.Description, additions: def.Additions, scenery: def.Scenery}
 		d.naming[e] = def.Naming
 		d.itemOrder = append(d.itemOrder, e)
 		if def.Takeable {

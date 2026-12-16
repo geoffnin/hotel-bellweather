@@ -137,8 +137,59 @@ func (s *State) detail(room entity, target string) (world.Detail, bool) {
 	return world.Detail{}, false
 }
 
+// splitTool splits "panel with key" or "key on panel" into the thing and
+// what it's used with. Without one, tool is empty.
+func splitTool(target string) (thing, tool string) {
+	for _, sep := range []string{" with ", " on ", " in "} {
+		if a, b, ok := strings.Cut(target, sep); ok && strings.TrimSpace(a) != "" && strings.TrimSpace(b) != "" {
+			return strings.TrimSpace(a), strings.TrimSpace(b)
+		}
+	}
+	return target, ""
+}
+
+// unlocks finds the thing in reach that needs item to work: using a key is
+// using it on the lock it fits, when that lock is here.
+func (c *command) unlocks(verb string, item entity) (entity, bool) {
+	var candidates []entity
+	candidates = append(candidates, c.itemOrder...)
+	candidates = append(candidates, c.npcOrder...)
+	room := c.parent(c.actor)
+	candidates = append(candidates, room)
+	exits := c.exits(room)
+	for _, dir := range world.Keys(exits) {
+		candidates = append(candidates, exitID(exits[dir].ID))
+	}
+	for _, e := range candidates {
+		if e == item || (e != room && e.namespace != "exit" && !c.inReach(e)) {
+			continue
+		}
+		if a, ok := c.actions[e][verb]; ok && a.RequiresItem != "" && c.authored[a.RequiresItem] == item {
+			return e, true
+		}
+	}
+	return entity{}, false
+}
+
 func (c *command) interact(verb, target string) error {
 	e := c.parent(c.actor)
+	if _, whole := c.resolve(target); !whole && verb != "take" && verb != "drop" {
+		if thing, tool := splitTool(target); tool != "" {
+			// "use panel with key" and "use key on panel" are the same: the
+			// one with the action is the target, as long as both are here.
+			a, okA := c.resolve(thing)
+			b, okB := c.resolve(tool)
+			if !okA || !okB {
+				return protocol.Fail("NO_ITEM", "You cannot see that here.")
+			}
+			if _, has := c.actions[a][verb]; !has {
+				if _, has := c.actions[b][verb]; has {
+					a = b
+				}
+			}
+			return c.act(verb, a)
+		}
+	}
 	if target == "" {
 		if _, ok := c.actions[e][verb]; !ok {
 			return protocol.Fail("MISSING_ARGUMENT", "Name a target.")
@@ -155,6 +206,17 @@ func (c *command) interact(verb, target string) error {
 	}
 	if verb == "take" || verb == "drop" {
 		return c.transfer(verb, e)
+	}
+	return c.act(verb, e)
+}
+
+// act runs e's action for verb. A thing with no action of its own, such as
+// a key, works the thing here that needs it.
+func (c *command) act(verb string, e entity) error {
+	if _, ok := c.actions[e][verb]; !ok {
+		if lock, ok := c.unlocks(verb, e); ok {
+			e = lock
+		}
 	}
 	action, ok := c.actions[e][verb]
 	if !ok {
@@ -288,7 +350,13 @@ func (c *command) look(target string) error {
 // describeThing is what a player sees looking at an item, NPC or player.
 func (c *command) describeThing(e entity) string {
 	if i, ok := c.items[e]; ok {
-		return i.description
+		lines := []string{i.description}
+		for _, a := range i.additions {
+			if (a.When == "" || c.Flags[a.When]) && c.matches(a.Conditions) {
+				lines = append(lines, a.Text)
+			}
+		}
+		return strings.Join(lines, " ")
 	}
 	if n, ok := c.npcs[e]; ok {
 		if n.description != "" {

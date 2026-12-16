@@ -5,6 +5,7 @@ import (
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -49,7 +50,7 @@ func TestMapPaneShowsOnlyWhatThePlayerKnows(t *testing.T) {
 	if _, ok := p.Nodes["hidden-room"]; ok {
 		t.Fatal("a hidden exit's room was sent")
 	}
-	if p.Nodes["lounge"].State != "remembered" || !reflect.DeepEqual(p.Edges[0], []string{"foyer", "hallway"}) {
+	if p.Nodes["lounge"].State != "remembered" || !slices.ContainsFunc(p.Edges, func(e []string) bool { return slices.Equal(e, []string{"foyer", "hallway"}) }) || !slices.ContainsFunc(p.Edges, func(e []string) bool { return slices.Equal(e, []string{"elevator", "hallway", "locked"}) }) {
 		t.Fatalf("in the hallway: %+v", p)
 	}
 	apply(t, s, "a", "south", 0)
@@ -69,7 +70,7 @@ func TestMapPaneDrawsFarAndOffMapExits(t *testing.T) {
 	apply(t, s, "a", "start", 0)
 	s.Advance(60_000) // the hotel paces its arrival
 	p := s.MapPane("a")
-	if !reflect.DeepEqual(p.Nodes["foyer"].Links, []protocol.MapLink{{Kind: "named"}}) {
+	if !reflect.DeepEqual(p.Nodes["foyer"].Links, []protocol.MapLink{{Kind: "named", Seen: true}}) {
 		t.Fatalf("links %+v", p.Nodes["foyer"].Links)
 	}
 	for _, step := range []string{"north", "north"} {

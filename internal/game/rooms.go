@@ -31,9 +31,15 @@ func (s *State) additions(room entity) []string {
 }
 
 func (s *State) exitsLine(room entity) string {
-	dirs := world.Keys(s.exits(room))
+	exits := s.exits(room)
+	dirs := world.Keys(exits)
 	if len(dirs) == 0 {
 		return "Exits: none."
+	}
+	for i, d := range dirs {
+		if !s.matches(exits[d].TraverseIf) {
+			dirs[i] = d + " (locked)"
+		}
 	}
 	return "Exits: " + strings.Join(dirs, ", ") + "."
 }

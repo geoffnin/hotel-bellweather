@@ -164,6 +164,13 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 			}
 		}
 	}
+	for id, item := range w.Items {
+		for _, a := range item.Additions {
+			if err := w.checkConditions(states, id, a.Conditions); err != nil {
+				return err
+			}
+		}
+	}
 	for id, r := range w.Rooms {
 		for _, a := range r.Additions {
 			if err := w.checkConditions(states, id, a.Conditions); err != nil {

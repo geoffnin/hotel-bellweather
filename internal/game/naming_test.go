@@ -46,7 +46,7 @@ func TestHotelDetailsAndFloors(t *testing.T) {
 	}
 	apply(t, s, "a", "start", 0)
 	s.Advance(60_000)
-	for _, step := range []string{"look guest book", "look awning", "west", "look kettle", "down", "take luggage tag", "up", "east", "north", "up", "east", "look window", "west", "down", "south", "out"} {
+	for _, step := range []string{"look guest book", "look awning", "west", "look kettle", "west", "take luggage tag", "east", "east", "north", "north", "north", "east", "look window", "west", "south", "south", "south", "out"} {
 		apply(t, s, "a", step, 0)
 	}
 	if s.parent(playerID("a")) != roomID("car") || s.parent(itemID("luggage-tag")) != playerID("a") {
