@@ -83,32 +83,31 @@ func TestPrototypes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"lamp", "old-lamp", "guide", "study"} {
-		_, item := w.Items[id]
-		_, npc := w.NPCs[id]
+	for _, id := range []string{"lamp", "old-lamp", "guide", "study", "chiming-clock"} {
 		_, room := w.Rooms[id]
-		if item || npc || room {
+		_, clock := w.Clocks[id]
+		_, speech := w.Speech[id]
+		if w.Things[id] || room || clock || speech || w.Names[id] != "" {
 			t.Errorf("prototype %s was spawned", id)
 		}
 	}
-	plain := w.Items["lamp-1"]
-	if plain.Name != "brass lamp" || plain.Parent != "atrium" || plain.Description != "A brass lamp." || !plain.Takeable || w.Actions["lamp-1"]["use"].Result != "It glows." {
-		t.Errorf("lamp-1 %+v", plain)
+	desc := func(id string) string { return w.Descriptions[id].Text }
+	if w.Names["lamp-1"] != "brass lamp" || w.Spawn["lamp-1"] != "atrium" || desc("lamp-1") != "A brass lamp." || !w.Portable["lamp-1"] || w.Actions["lamp-1"]["use"].Result != "It glows." {
+		t.Errorf("lamp-1: %q in %q, %q", w.Names["lamp-1"], w.Spawn["lamp-1"], desc("lamp-1"))
 	}
 	// Two levels: old-lamp replaces the description, lamp-2 the name.
-	dented := w.Items["lamp-2"]
-	if dented.Name != "dented lamp" || dented.Description != "A dented brass lamp." || w.Actions["lamp-2"]["use"].Result != "It glows." {
-		t.Errorf("lamp-2 %+v", dented)
+	if w.Names["lamp-2"] != "dented lamp" || desc("lamp-2") != "A dented brass lamp." || w.Actions["lamp-2"]["use"].Result != "It glows." {
+		t.Errorf("lamp-2: %q, %q", w.Names["lamp-2"], desc("lamp-2"))
 	}
 	// Location is never inherited, so lamp-3 starts offstage.
-	if bare := w.Items["lamp-3"]; bare.Parent != "" || w.Actions["lamp-3"] != nil || !bare.Takeable {
-		t.Errorf("lamp-3 %+v", bare)
+	if !w.Things["lamp-3"] || w.Spawn["lamp-3"] != "" || w.Actions["lamp-3"] != nil || !w.Portable["lamp-3"] {
+		t.Errorf("lamp-3 in %q, actions %v", w.Spawn["lamp-3"], w.Actions["lamp-3"])
 	}
-	if g := w.NPCs["guide-1"]; g.Name != "a guide" || g.Parent != "gallery" || g.Description != "A guide in a grey coat." || g.Dialogue != "dialogue/keeper.textproto" {
-		t.Errorf("guide-1 %+v", g)
+	if w.Names["guide-1"] != "a guide" || w.Spawn["guide-1"] != "gallery" || desc("guide-1") != "A guide in a grey coat." || w.Speech["guide-1"].Dialogue != "dialogue/keeper.textproto" {
+		t.Errorf("guide-1: %q in %q, %q, %+v", w.Names["guide-1"], w.Spawn["guide-1"], desc("guide-1"), w.Speech["guide-1"])
 	}
-	if r := w.Rooms["study-1"]; r.Name != "First study" || r.Zone != "observatory" || r.Description != "A quiet study." {
-		t.Errorf("study-1 %+v", r)
+	if r, ok := w.Rooms["study-1"]; !ok || w.Names["study-1"] != "First study" || r.Zone != "observatory" || desc("study-1") != "A quiet study." {
+		t.Errorf("study-1 %+v %q %q", r, w.Names["study-1"], desc("study-1"))
 	}
 }
 

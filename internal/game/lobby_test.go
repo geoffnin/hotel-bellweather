@@ -30,7 +30,7 @@ func TestLobbyJoinsTheWorldWhenTheGameStarts(t *testing.T) {
 		t.Fatal("start sets the started flag")
 	}
 	for _, id := range []string{"a", "b"} {
-		if s.parent(playerID(id)) != roomID("shuttle") {
+		if s.parent(playerID(id)) != entity("shuttle") {
 			t.Fatal("with no entry room nobody is moved")
 		}
 		if text, _ := find(out, id, "command", "arrived"); !strings.Contains(text, "Exits: out.") {
@@ -38,11 +38,11 @@ func TestLobbyJoinsTheWorldWhenTheGameStarts(t *testing.T) {
 		}
 	}
 	apply(t, s, "a", "out", 0)
-	if s.parent(playerID("a")) != roomID("atrium") {
+	if s.parent(playerID("a")) != entity("atrium") {
 		t.Fatal("an exit's word walks")
 	}
 	apply(t, s, "a", "shuttle", 0)
-	if s.parent(playerID("a")) != roomID("shuttle") {
+	if s.parent(playerID("a")) != entity("shuttle") {
 		t.Fatal("the lobby can be visited again")
 	}
 	if out, _ := s.Advance(10 * ChimeMS); len(out) != 0 {

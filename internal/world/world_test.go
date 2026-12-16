@@ -45,7 +45,7 @@ func TestHotelContentSurvivesConversion(t *testing.T) {
 	if a := w.Actions["bell"]["use"]; a.Flag != "door-revealed" || a.Effect == nil || a.Effect.Room != "hallway" {
 		t.Fatalf("bell action: %+v", a)
 	}
-	clerk := w.NPCs["clerk"]
+	clerk := w.Speech["clerk"]
 	for question, want := range map[string]string{
 		"where did you leave the brass key?": "I left the brass key in the lounge, beside the cold tea.",
 		"what is the bell for":               "It calls me to the desk. That's what it's supposed to do.",
@@ -295,8 +295,8 @@ func TestEntityWithNoComponentsLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := w.Items["nothing"]; ok {
-		t.Fatal("an entity with no components became an item")
+	if w.thing("nothing") || w.Names["nothing"] != "Nothing yet" {
+		t.Fatal("an entity with no components is a thing")
 	}
 }
 
@@ -368,8 +368,8 @@ func TestOffstageThingsLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.Items["coin"].Parent != "" {
-		t.Fatalf("coin should start offstage, got %q", w.Items["coin"].Parent)
+	if _, placed := w.Spawn["coin"]; placed {
+		t.Fatalf("coin should start offstage, got %q", w.Spawn["coin"])
 	}
 }
 
@@ -381,7 +381,7 @@ func TestMultipleClockOwners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(w.Clocks) != 2 || w.Clocks["coin"].IntervalMS != 250 || !w.Items["coin"].Takeable {
+	if len(w.Clocks) != 2 || w.Clocks["coin"].IntervalMS != 250 || !w.Portable["coin"] {
 		t.Fatal(w.Clocks)
 	}
 
@@ -418,11 +418,11 @@ func TestFloorsAndPlots(t *testing.T) {
 	if atrium.Zone != "observatory" || atrium.Floor != "ground" {
 		t.Fatalf("atrium zone %q floor %q", atrium.Zone, atrium.Floor)
 	}
-	if p := atrium.Plot; p == nil || p.X != 0 || p.Y != 0 || !slices.Equal(p.Icons, []string{"bed"}) || p.Fill != "#a9d6f2" {
-		t.Fatalf("atrium plot %+v", atrium.Plot)
+	if p := w.Plots["atrium"]; p == nil || p.X != 0 || p.Y != 0 || !slices.Equal(p.Icons, []string{"bed"}) || p.Fill != "#a9d6f2" {
+		t.Fatalf("atrium plot %+v", w.Plots["atrium"])
 	}
-	if w.Rooms["tower"].Plot != nil {
-		t.Fatalf("tower should be unplaced, got %+v", w.Rooms["tower"].Plot)
+	if p := w.Plots["tower"]; p != nil {
+		t.Fatalf("tower should be unplaced, got %+v", p)
 	}
 	if f := w.Floors["upper"]; f != (Floor{Zone: "observatory", Name: "Upper floor", Label: "1", Order: -1}) {
 		t.Fatalf("upper floor %+v", f)
@@ -527,15 +527,15 @@ func TestSummaryDetailsAndPlayerTemplateLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := w.Rooms["atrium"]
+	a := w.Descriptions["atrium"]
 	if a.Summary != "TEST ATRIUM again." || len(a.Details) != 1 || a.Details[0].Names[0] != "brass rail" || a.Details[0].Text != "TEST RAIL." {
 		t.Fatalf("%+v", a)
 	}
 	if w.PlayerDescription != "{name} looks road-worn." {
 		t.Fatal(w.PlayerDescription)
 	}
-	if _, isItem := w.Items["traveller"]; isItem {
-		t.Fatal("the player template is not placed as an item")
+	if w.thing("traveller") {
+		t.Fatal("the player template is not a thing")
 	}
 }
 
@@ -568,6 +568,33 @@ func TestDocksAndMovingRooms(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := copyWorld(t, hotel, manifestFile, func(s string) string { return strings.Replace(s, tc.old, tc.new, 1) })
+			if _, err := Load(root); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+// An effect is text shown in a room, so its target must be a room: a named
+// thing or zone is rejected, for immediate and delayed effects alike.
+func TestEffectsTargetRooms(t *testing.T) {
+	const hotel = "../../worlds/hotel"
+	const effect = "effect: {\n        room: \"hallway\""
+	later := func(room string) string {
+		return "later: {\n        after_ms: 10\n        effect: {\n          room: \"" + room + "\"\n          text: {\n            value: \"Something stirs.\"\n          }\n        }\n      }\n      " + effect
+	}
+	root := copyWorld(t, hotel, manifestFile, func(s string) string { return strings.Replace(s, effect, later("foyer"), 1) })
+	if _, err := Load(root); err != nil {
+		t.Fatalf("a delayed effect in a room: %v", err)
+	}
+	for _, tc := range []struct{ name, new, want string }{
+		{"an effect in a thing", "effect: {\n        room: \"bell\"", "invalid effect"},
+		{"an effect in a zone", "effect: {\n        room: \"hotel\"", "invalid effect"},
+		{"a delayed effect in a thing", later("bell"), "invalid later effect"},
+		{"a delayed effect in a zone", later("hotel"), "invalid later effect"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := copyWorld(t, hotel, manifestFile, func(s string) string { return strings.Replace(s, effect, tc.new, 1) })
 			if _, err := Load(root); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
 			}

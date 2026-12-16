@@ -90,7 +90,7 @@ func cloneQueues(q map[entity][]event) map[entity][]event {
 
 // own raises an engine event at e about its own change, such as docking.
 func (s *State) own(e entity, name string, dock entity) []Delivery {
-	return s.send(e, event{name: name, args: map[string]string{"dock": dock.id}, own: true})
+	return s.send(e, event{name: name, args: map[string]string{"dock": string(dock)}, own: true})
 }
 
 // send delivers ev to e's workflow.
@@ -188,7 +188,7 @@ func (s *State) advance(e entity, id int) []Delivery {
 			if !top.started {
 				top.started = true
 				for _, t := range s.targets(e, step.Target, args) {
-					top.items = append(top.items, t.id)
+					top.items = append(top.items, string(t))
 				}
 			}
 			bind := func(item string) map[string]string {
@@ -322,7 +322,7 @@ func (s *State) perform(owner, actor entity, step *world.Step, args map[string]s
 		}
 		var out []Delivery
 		for _, room := range rooms {
-			if ids := s.audience(room, entity{}); len(ids) > 0 {
+			if ids := s.audience(room, entity("")); len(ids) > 0 {
 				out = append(out, s.Event(ids, "world", "effect", step.Text, nil))
 			}
 		}
@@ -330,7 +330,7 @@ func (s *State) perform(owner, actor entity, step *world.Step, args map[string]s
 	case world.StepSend:
 		return s.raise(owner, actor, step, args), true
 	}
-	change := world.Change{Entity: owner.id, Set: step.Key, Remove: step.Offstage, MoveTo: arg(step.MoveTo, args)}
+	change := world.Change{Entity: string(owner), Set: step.Key, Remove: step.Offstage, MoveTo: arg(step.MoveTo, args)}
 	if step.Kind == world.StepClear {
 		change.Set, change.Clear = "", step.Key
 	}
@@ -399,13 +399,13 @@ func (s *State) matchesWith(conditions []world.Condition, args map[string]string
 
 // roomOf is the room e is in, or e itself if it is a room.
 func (s *State) roomOf(e entity) entity {
-	for e != (entity{}) {
+	for e != (entity("")) {
 		if _, ok := s.rooms[e]; ok {
 			return e
 		}
 		e = s.parent(e)
 	}
-	return entity{}
+	return entity("")
 }
 
 // now is the game time steps run at: when the timer that woke them was

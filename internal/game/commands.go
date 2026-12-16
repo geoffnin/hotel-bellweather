@@ -36,7 +36,7 @@ type command struct {
 }
 
 func (c *command) direct(kind, text string, data any) {
-	c.out = append(c.out, c.Event([]string{c.actor.id}, "command", kind, text, data))
+	c.out = append(c.out, c.Event([]string{c.actor.clientID()}, "command", kind, text, data))
 }
 
 func (c *command) observe(room entity, kind, text string) {
@@ -192,7 +192,7 @@ func (c *command) walk(direction string) error {
 		return protocol.Fail("BLOCKED", "That way is closed.")
 	}
 	name := c.players[c.actor].name
-	dest := roomID(exit.To)
+	dest := entity(exit.To)
 	c.observe(from, "movement", name+" leaves "+direction+".")
 	c.out = append(c.out, c.enter(c.actor, dest, "moved")...)
 	if c.parent(c.actor) != dest {
@@ -209,10 +209,10 @@ func (c *command) showMap() {
 		paths := []string{}
 		for _, dir := range world.Keys(exits) {
 			if to := exits[dir].To; to != "" {
-				paths = append(paths, dir+" → "+c.rooms[roomID(to)].Name)
+				paths = append(paths, dir+" → "+c.names[entity(to)])
 			}
 		}
-		lines = append(lines, c.rooms[room].Name+": "+strings.Join(paths, ", "))
+		lines = append(lines, c.names[room]+": "+strings.Join(paths, ", "))
 	}
 	c.direct("map", strings.Join(lines, "\n"), nil)
 }
@@ -221,9 +221,9 @@ func (c *command) speak(verb, arg string) error {
 	if arg == "" {
 		return protocol.Fail("MISSING_ARGUMENT", "Provide a message.")
 	}
-	data := map[string]string{"speaker": c.actor.id, "mode": verb}
+	data := map[string]string{"speaker": c.actor.clientID(), "mode": verb}
 	c.direct("speech", "You "+verb+": "+arg, data)
-	listeners := slices.DeleteFunc(c.speechRecipients(c.actor, verb == "shout"), func(other string) bool { return other == c.actor.id })
+	listeners := slices.DeleteFunc(c.speechRecipients(c.actor, verb == "shout"), func(other string) bool { return other == c.actor.clientID() })
 	if len(listeners) > 0 {
 		text := c.players[c.actor].name + " " + verb + "s: " + arg
 		c.out = append(c.out, c.Event(listeners, "world", "speech", text, data))
@@ -242,19 +242,19 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 	}
 	// The NPC is named by the first words: talk takes them all, and ask
 	// takes the most that name someone here and the rest as what is said.
-	e, words := entity{}, 0
+	e, words := entity(""), 0
 	for n := min(len(parts), 4); n > 0 && words == 0; n-- {
 		if verb == "talk" && n != len(parts) {
 			break
 		}
-		if found := c.npcHere(strings.Join(parts[:n], " ")); found != (entity{}) {
+		if found := c.npcHere(strings.Join(parts[:n], " ")); found != (entity("")) {
 			e, words = found, n
 		}
 	}
 	if words == 0 {
 		return protocol.Fail("NO_NPC", "That person is not here.")
 	}
-	n := c.npcs[e]
+	n := c.speech[e]
 	// The NPC speaks under the name they had when they began.
 	speaker := capitalize(c.name(e))
 	var text string
@@ -269,10 +269,10 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 			c.Flags[turn.Sets] = true
 		}
 		if hook != nil {
-			hook(e.id, said, turn)
+			hook(e.clientID(), said, turn)
 		}
 	}
-	data := map[string]any{"npc": e.id}
+	data := map[string]any{"npc": e.clientID()}
 	if len(topics) > 0 {
 		data["topics"] = topics
 	}
@@ -287,8 +287,8 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 // any of its names or the end of one ("alder" for "Mr. Alder").
 func (c *command) npcHere(target string) entity {
 	t := bare(strings.ToLower(target))
-	best, rank := entity{}, 0
-	for _, e := range c.npcOrder {
+	best, rank := entity(""), 0
+	for _, e := range c.speakers {
 		if !c.inReach(e) {
 			continue
 		}

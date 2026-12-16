@@ -1,7 +1,6 @@
 package game
 
 import (
-	"cmp"
 	"hotel-bellweather/internal/world"
 	"slices"
 )
@@ -19,7 +18,7 @@ func (s *State) docked(dock entity) entity {
 			return r
 		}
 	}
-	return entity{}
+	return entity("")
 }
 
 // placed is where a room is drawn: a moving room at its dock, or on a map
@@ -32,12 +31,12 @@ type placed struct {
 func (s *State) place(room entity) placed {
 	r := s.rooms[room]
 	if r.Dock == "" {
-		return placed{r.Zone, r.Floor, cmpOr(r.Floor, r.Zone), r.Plot}
+		return placed{r.Zone, r.Floor, cmpOr(r.Floor, r.Zone), s.plots[room]}
 	}
 	if d, ok := s.docks[s.parent(room)]; ok {
-		return placed{d.Zone, d.Floor, cmpOr(d.Floor, d.Zone), d.Plot}
+		return placed{d.Zone, d.Floor, cmpOr(d.Floor, d.Zone), s.plots[s.parent(room)]}
 	}
-	return placed{r.Zone, "", "travel:" + room.id, &world.Plot{}}
+	return placed{r.Zone, "", "travel:" + room.clientID(), &world.Plot{}}
 }
 
 func cmpOr(a, b string) string {
@@ -57,8 +56,8 @@ func (s *State) passable(x world.Exit) bool { return x.To != "" && s.matches(x.T
 func (s *State) waysOut(room entity) map[string]world.Exit {
 	out := map[string]world.Exit{}
 	for dir, x := range s.authoredExits(room) {
-		if _, dock := s.docks[dockID(x.To)]; dock {
-			x.To = s.docked(dockID(x.To)).id
+		if _, dock := s.docks[entity(x.To)]; dock {
+			x.To = string(s.docked(entity(x.To)))
 		}
 		out[dir] = x
 	}
@@ -76,10 +75,10 @@ func (s *State) authoredExits(room entity) map[string]world.Exit {
 
 // zoneOf is the zone an authored exit target is in, room or dock.
 func (s *State) zoneOf(to string) string {
-	if d, ok := s.docks[dockID(to)]; ok {
+	if d, ok := s.docks[entity(to)]; ok {
 		return d.Zone
 	}
-	return s.rooms[roomID(to)].Zone
+	return s.rooms[entity(to)].Zone
 }
 
 // beside lists the rooms next to a dock: those its exits lead back to, and
@@ -92,16 +91,16 @@ func (s *State) beside(dock entity) []entity {
 		}
 	}
 	for _, x := range s.docks[dock].Exits {
-		add(roomID(x.To))
+		add(entity(x.To))
 	}
 	for r, room := range s.rooms {
 		for _, x := range room.Exits {
-			if x.To == dock.id {
+			if x.To == string(dock) {
 				add(r)
 			}
 		}
 	}
-	slices.SortFunc(out, func(a, b entity) int { return cmp.Compare(a.id, b.id) })
+	slices.Sort(out)
 	return out
 }
 
@@ -116,7 +115,7 @@ func (s *State) dockNews(dock entity, arriving bool) []Delivery {
 	}
 	var out []Delivery
 	for _, r := range s.beside(dock) {
-		if ids := s.audience(r, entity{}); len(ids) > 0 {
+		if ids := s.audience(r, entity("")); len(ids) > 0 {
 			out = append(out, s.Event(ids, "world", "effect", text, nil))
 		}
 	}
@@ -150,7 +149,7 @@ func (s *State) due(now int64) []Delivery {
 	for len(s.pending) > 0 && s.pending[0].at <= now {
 		p := s.pending[0]
 		s.pending = s.pending[1:]
-		if p.resume != (entity{}) {
+		if p.resume != (entity("")) {
 			// A late resume, after a stall, counts its next wait from when
 			// it was due, so a run plays out the same however it's polled.
 			s.firing = p.at
@@ -167,7 +166,7 @@ func (s *State) due(now int64) []Delivery {
 			continue
 		}
 		if e := p.step.Effect; e != nil {
-			if ids := s.audience(roomID(e.Room), entity{}); len(ids) > 0 {
+			if ids := s.audience(entity(e.Room), entity("")); len(ids) > 0 {
 				out = append(out, s.Event(ids, "world", "effect", e.Text, nil))
 			}
 		}
