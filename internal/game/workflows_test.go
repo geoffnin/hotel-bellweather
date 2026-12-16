@@ -1,12 +1,16 @@
 package game
 
 import (
+	"slices"
+	"strings"
 	"testing"
+
+	"hotel-bellweather/internal/world"
 )
 
 // call sends the elevator a call to a dock, as a button would.
 func call(s *State, dock string) {
-	s.send(roomID("elevator"), event{name: "call", args: map[string]string{"dock": dock}}, 0)
+	s.send(roomID("elevator"), event{name: "call", args: map[string]string{"dock": dock}})
 }
 
 // A wait ends the step, not the run: the resume comes back through the
@@ -53,5 +57,43 @@ func TestWorkflowQueue(t *testing.T) {
 	wait(s, 4000)
 	if got := s.parent(roomID("elevator")); got != dockID("shaft-1") {
 		t.Fatalf("the car answers the queued call: %v", got)
+	}
+}
+
+// Flow nodes: a parallel's branches run side by side and it ends when the
+// slowest does; a for each in turn goes over what a query finds, with a
+// gap between entities.
+func TestWorkflowFlowAndQueries(t *testing.T) {
+	w := hotel(t)
+	west := world.Query{With: []string{"exit"}, Where: []world.Match{{Component: "exit", Field: "direction", Equals: "west"}}, Select: "exit.from"}
+	say := func(text string, to *world.Target) *world.Step {
+		return &world.Step{Kind: world.StepSay, Text: text, Target: to}
+	}
+	w.Workflows["hallway"] = world.Workflow{Handlers: []world.Handler{{Event: "announce", Run: &world.Step{Kind: world.StepSequence, Steps: []*world.Step{
+		{Kind: world.StepParallel, Steps: []*world.Step{
+			say("Now.", nil),
+			{Kind: world.StepSequence, Steps: []*world.Step{{Kind: world.StepWait, WaitMS: 1000}, say("Later.", nil)}},
+		}},
+		{Kind: world.StepForEach, Target: &world.Target{Query: "west-rooms"}, As: "r", InTurn: true, GapMS: 500, Each: say("Ding.", &world.Target{Arg: "r"})},
+	}}}}, Queries: map[string]world.Query{"west-rooms": west}}
+	s := newGame(t, Compile(w), "a")
+	moveTo(t, s, playerID("a"), roomID("hallway"))
+	rooms := w.Find(west, nil)
+	if len(rooms) < 2 || !slices.Contains(rooms, "hallway") {
+		t.Fatalf("west-rooms = %v", rooms)
+	}
+	if got := heard(s.send(roomID("hallway"), event{name: "announce"}), "a"); got != "Now." {
+		t.Fatalf("at once: %q", got)
+	}
+	if got := heard(wait(s, 999), "a"); got != "" {
+		t.Fatalf("the parallel waits for its slowest branch: %q", got)
+	}
+	got := heard(wait(s, 1), "a")
+	if !strings.HasPrefix(got, "Later.") {
+		t.Fatalf("then the for each starts: %q", got)
+	}
+	wait(s, 500*int64(len(rooms)))
+	if len(s.runs) != 0 || len(s.pending) != 0 {
+		t.Fatalf("the run ends after the last room: %v", s.runs)
 	}
 }

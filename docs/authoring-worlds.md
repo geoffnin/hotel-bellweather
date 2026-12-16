@@ -123,23 +123,48 @@ Use `clear` to reset a state. `remove` moves an entity offstage. `move_to` accep
 
 ## Workflows
 
-A `workflow` gives an entity behaviour of its own, such as an elevator that answers calls. Its `handlers` react to events sent to the entity. The first handler for the event whose `conditions` hold runs its `steps` in order. Each step does one thing to the workflow's own entity: `set` or `clear` a state, `move_to` a place, `remove` it, `say` a line to the players in its room, `send` an event to another entity, or `wait_ms`. A wait pauses the run. After that much game time the run carries on from the next step.
+A `workflow` component gives an entity behaviour of its own, such as an elevator that answers calls. Its `handlers` react to events sent to the entity. The first handler for the event whose `conditions` hold runs its `run` step.
 
-Only an entity's own workflow changes it. An action can't change an entity that has a workflow. Instead it uses `send`, after its own result, and the workflow decides what happens. An event can carry `args`. In a step or condition, `$name` stands for the argument of that name. The loader checks every sender's arguments against the handlers they reach.
+A step is one node. Flow nodes hold other steps:
 
-A workflow does one run at a time. With `overlap: OVERLAP_DROP`, the default, events that arrive mid-run are ignored. With `OVERLAP_QUEUE` they are handled in turn after the run. Any condition can test `running: "elevator"` to see whether a run is under way. A button can use that test to say that nothing happens.
+- `sequence` runs its steps one after another.
+- `parallel` runs them all at once, and ends when the slowest ends.
+- `for_each` runs a step for each entity a target finds, binding it to `$each`, or to the name in `as`. The steps run all at once, or `in_turn` with an optional `gap_ms`.
+- `when` runs `then` or `otherwise`, by conditions.
+- `call` runs one of the workflow's `activities`: a named step with `params`, shared by its handlers.
+
+Action nodes do one thing. `set` and `clear` change a state of the workflow's own entity, and `move` moves it (`to`) or takes it `offstage`. `say` gives text to the players in the entity's room, or in the rooms a target finds. `send` raises an event at the entities a target finds. `wait_ms` pauses the branch for that much game time.
+
+A target is `self`, an `entity` id, an `arg`, or a `query`. A query is a node of the workflow, listed in its `queries`. It finds the entities that have all the components in `with` and whose fields match `where`, such as exits whose `exit.to` is `$dock`. It can also return the entity a field names (`select: "exit.from"`). A query keeps no state, and it is worked out each time a step asks.
+
+Only an entity's own workflow changes it. An action can't change an entity that has a workflow. Instead it uses `send`, after its own result. An event can carry `args`. In a step, condition or query argument, `$name` stands for the argument of that name. The loader checks what each direct sender gives against the handlers it reaches. The engine raises `docked` and `undocked`, with `$dock`, at a room that docks or leaves a dock.
+
+A workflow does one run at a time. With `overlap: OVERLAP_DROP`, the default, events from elsewhere that arrive mid-run are ignored. With `OVERLAP_QUEUE` they are handled in turn after the run. Engine events about the entity's own changes are always handled at once. Any condition can test `running: "elevator"` to check whether a run is under way.
 
 ```textproto
 entities: {
   id: "elevator"
   room: {}
   workflow: {
+    queries: {
+      name: "shaft-grilles"
+      with: "exit"
+      where: { field: "exit.to" equals: "$dock" }
+      params: "dock"
+    }
     handlers: {
       event: "call"
-      steps: { remove: true }
-      steps: { wait_ms: 4000 }
-      steps: { move_to: "$dock" }
-      steps: { say: { value: "A bell chimes, and the grille folds open." } }
+      run: {
+        sequence: {
+          steps: { move: { offstage: true } }
+          steps: { wait_ms: 4000 }
+          steps: { move: { to: "$dock" } }
+        }
+      }
+    }
+    handlers: {
+      event: "docked"
+      run: { send: { to: { query: { query: "shaft-grilles" args: { name: "dock" value: "$dock" } } } event: "open" } }
     }
   }
 }
@@ -152,7 +177,7 @@ entities: {
       observation: { value: "calls the elevator." }
       conditions: { running: "elevator" unset: true }
       blocked: { value: "The button clicks, but nothing changes." }
-      send: { to: "elevator" event: "call" args: { name: "dock" value: "shaft-g" } }
+      send: { to: { entity: "elevator" } event: "call" args: { name: "dock" value: "shaft-g" } }
     }
   }
 }

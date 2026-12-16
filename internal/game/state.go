@@ -40,9 +40,13 @@ type State struct {
 	// pending are actions' later steps, in the order they are due.
 	pending []pending
 	// runs are the workflow runs under way, by owner, and queued the
-	// events waiting for a run to end.
-	runs   map[entity]run
+	// events waiting for a run to end. depth counts nested sends while an
+	// operation runs.
+	runs   map[entity]*run
 	queued map[entity][]event
+	depth  int
+	// firing is the time a timer was due while it runs; 0 otherwise.
+	firing int64
 
 	Code       string
 	host       entity
@@ -67,7 +71,7 @@ func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
 		Definitions: d, Code: code, host: playerID(id), LastTime: now,
 		players: map[entity]player{}, locations: maps.Clone(d.spawn),
 		visited: map[entity][]entity{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{}, states: map[property]bool{},
-		seen: map[entity]map[entity]roomMemory{}, runs: map[entity]run{}, queued: map[entity][]event{}, openingNext: -1, waitingLast: -1, rng: seed(code),
+		seen: map[entity]map[entity]roomMemory{}, runs: map[entity]*run{}, queued: map[entity][]event{}, openingNext: -1, waitingLast: -1, rng: seed(code),
 	}
 	if err := s.Add(id, name); err != nil {
 		return nil, err
@@ -94,7 +98,7 @@ func (s *State) Clone() *State {
 		n.seen[e] = maps.Clone(rooms)
 	}
 	n.pending = slices.Clone(s.pending)
-	n.runs = maps.Clone(s.runs)
+	n.runs = cloneRuns(s.runs)
 	n.queued = cloneQueues(s.queued)
 	n.Flags = maps.Clone(s.Flags)
 	n.states = maps.Clone(s.states)

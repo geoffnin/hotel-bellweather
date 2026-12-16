@@ -57,7 +57,7 @@ var rules = map[string]Rule{
 	"spawn":       {With: []string{"world", "intro"}, Requires: []string{"world"}},
 	"zone":        {},
 	"floor":       {With: []string{"location"}, Requires: []string{"location"}},
-	"exit":        {With: []string{"usable", "description"}},
+	"exit":        {With: []string{"workflow", "usable", "description"}},
 	"room":        {With: []string{"workflow", "usable", "location", "description", "clock", "plot"}, Requires: []string{"location"}},
 	"dock":        {With: []string{"location", "plot"}, Requires: []string{"location", "plot"}},
 	"plot":        {With: []string{"workflow", "usable", "room", "dock", "location", "description", "clock"}, Requires: []string{"location"}},
@@ -72,7 +72,7 @@ var rules = map[string]Rule{
 	"aliases":     {With: []string{"workflow", "introduction", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock"}},
 	// A workflow changes its own entity, so not yet a portable one, which
 	// players also move.
-	"workflow":     {With: []string{"container", "room", "plot", "location", "description", "clock", "scenery", "usable", "speech", "aliases", "introduction"}},
+	"workflow":     {With: []string{"exit", "container", "room", "plot", "location", "description", "clock", "scenery", "usable", "speech", "aliases", "introduction"}},
 	"introduction": {With: []string{"workflow", "aliases", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock"}},
 }
 
@@ -166,6 +166,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	w.Doors = map[string]Door{}
 	w.Clocks = map[string]Clock{}
 	w.Workflows = map[string]Workflow{}
+	w.entities = map[string]*worldpb.Entity{}
 	var worlds, players []string
 	// A zone with floors is several maps, so each of its rooms must be on
 	// one of them.
@@ -374,6 +375,8 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			}
 			w.Actions[id] = actions
 		}
+		w.entities[id] = e
+		w.entityOrder = append(w.entityOrder, id)
 		if wf := e.GetWorkflow(); wf != nil {
 			workflow, err := loadWorkflow(wf)
 			if err != nil {

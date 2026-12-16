@@ -133,9 +133,8 @@ type Action struct {
 	Effect                       *Effect
 	// Later happens after delays, in order.
 	Later []Later
-	// Send is an event for another entity's workflow, raised after the
-	// action's result.
-	Send *Send
+	// Send raises an event at workflows after the action's result.
+	Send *Step
 	// Undo makes the action a switch: while the flag or local state is set, a use clears it
 	// and shows Undo (and UndoObservation to others) instead of Repeat.
 	Undo, UndoObservation string
@@ -248,6 +247,9 @@ type World struct {
 	Actions    map[string]map[string]Action
 	// Workflows are behaviour owned by their entities, by entity id.
 	Workflows map[string]Workflow
+	// entities are the authored entities, read by queries, in id order.
+	entities    map[string]*worldpb.Entity
+	entityOrder []string
 	Manifest
 	Area
 	Fingerprint string

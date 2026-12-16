@@ -13,22 +13,27 @@ func TestWorkflowsAreChecked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if wf := w.Workflows["elevator"]; len(wf.Handlers) != 2 || wf.Queue {
+	if wf := w.Workflows["elevator"]; len(wf.Handlers) != 4 || wf.Queue {
 		t.Fatalf("elevator workflow = %+v", wf)
 	}
-	if s := w.Actions["button"]["use"].Send; s == nil || s.To != "elevator" || s.Event != "call" || s.Args["dock"] != "shaft-g" {
+	if s := w.Actions["button"]["use"].Send; s == nil || s.Target.Entity != "elevator" || s.Event != "call" || s.Args["dock"] != "shaft-g" {
 		t.Fatalf("call button sends %+v", s)
 	}
-	const callSend = "to: \"elevator\"\n        event: \"call\""
-	const rideSend = "      send: {\n        to: \"elevator\"\n        event: \"ride\""
+	const rideSend = "event: \"ride\"\n        args: {\n          name: \"dock\"\n          value: \"shaft-b\""
+	const query = "with: \"exit\""
 	for _, tc := range []struct{ name, old, new, want string }{
-		{"an event with no handler", callSend, "to: \"elevator\"\n        event: \"summon\"", "no workflow handler"},
-		{"a missing argument", "name: \"dock\"", "name: \"floor\"", "without the argument dock"},
-		{"an argument the step can't use", "name: \"dock\"\n          value: \"shaft-b\"", "name: \"dock\"\n          value: \"lounge\"", "can only move to a dock"},
-		{"an action changing an entity with a workflow", rideSend, "      changes: {\n        entity: \"elevator\"\n        remove: true\n      }\n" + rideSend, "send it an event instead"},
-		{"a step with two operations", "wait_ms: 4000", "wait_ms: 4000\n        remove: true", "exactly one operation"},
+		{"an event with no handler", rideSend, strings.Replace(rideSend, "ride", "summon", 1), "no workflow handler"},
+		{"a missing argument", rideSend, strings.Replace(rideSend, "dock", "floor", 1), "without the argument dock"},
+		{"an argument the step can't use", rideSend, strings.Replace(rideSend, "shaft-b", "lounge", 1), "can only move to a dock"},
+		{"an action changing an entity with a workflow", "      send: {\n        to: {\n          entity: \"elevator\"", "      changes: {\n        entity: \"elevator\"\n        remove: true\n      }\n      send: {\n        to: {\n          entity: \"elevator\"", "send it an event instead"},
+		{"a non-positive wait", "wait_ms: 4000", "wait_ms: -1", "wait_ms must be positive"},
 		{"running on an entity without a workflow", "running: \"elevator\"", "running: \"panel\"", "running condition"},
 		{"an argument outside a workflow", "in: \"shaft-g\"", "in: \"$dock\"", "invalid location condition"},
+		{"an unknown query field", "field: \"exit.to\"", "field: \"exit.toward\"", "can be compared"},
+		{"a query field outside with", "field: \"exit.to\"", "field: \"room.forget_on_exit\"", "component in with"},
+		{"a query without its param", query, query + "\n    params: \"floor\"", "needs a value for floor"},
+		{"an activity without its param", "params: \"dock\"\n      run:", "params: \"floor\"\n      run:", "isn't one of its params"},
+		{"an activity calling itself", "wait_ms: 4000", "call: { activity: \"ride-to\" args: { name: \"dock\" value: \"$dock\" } }", "calls itself"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := copyWorld(t, hotel, manifestFile, func(s string) string { return strings.Replace(s, tc.old, tc.new, 1) })

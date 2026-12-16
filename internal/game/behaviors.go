@@ -50,6 +50,7 @@ func (s *State) apply(actor entity, changes []world.Change) ([]Delivery, error) 
 			delete(s.locations, e)
 			if docked {
 				out = append(out, s.dockNews(left, false)...)
+				out = append(out, s.own(e, world.UndockedEvent, left)...)
 			}
 		default:
 			dest := s.authored[change.MoveTo]
@@ -64,9 +65,11 @@ func (s *State) apply(actor entity, changes []world.Change) ([]Delivery, error) 
 			}
 			if docked {
 				out = append(out, s.dockNews(left, false)...)
+				out = append(out, s.own(e, world.UndockedEvent, left)...)
 			}
 			if _, ok := s.docks[dest]; ok {
 				out = append(out, s.dockNews(dest, true)...)
+				out = append(out, s.own(e, world.DockedEvent, dest)...)
 			}
 		}
 	}

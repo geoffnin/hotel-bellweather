@@ -550,7 +550,7 @@ func TestDocksAndMovingRooms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := w.Docks["shaft-1"]; d.Floor != "first-floor" || d.Exits["east"].To != "landing" || d.Arrival == "" {
+	if d := w.Docks["shaft-1"]; d.Floor != "first-floor" || d.Exits["east"].To != "landing" {
 		t.Fatalf("shaft-1 = %+v", d)
 	}
 	if r := w.Rooms["elevator"]; r.Dock != "shaft-b" || r.Floor != "cellar-floor" || len(r.Exits) != 0 {

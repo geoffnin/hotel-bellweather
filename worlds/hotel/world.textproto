@@ -1170,40 +1170,107 @@ entities: {
     overlap: OVERLAP_DROP
     handlers: {
       event: "ride"
-      steps: {
-        remove: true
-      }
-      steps: {
-        wait_ms: 4000
-      }
-      steps: {
-        move_to: "$dock"
-      }
-      steps: {
-        say: {
-          value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+      run: {
+        call: {
+          activity: "ride-to"
+          args: {
+            name: "dock"
+            value: "$dock"
+          }
         }
       }
     }
     handlers: {
       event: "call"
-      steps: {
-        say: {
-          value: "The grille rattles shut on its own, and the car starts to move."
+      run: {
+        sequence: {
+          steps: {
+            say: {
+              text: {
+                value: "The grille rattles shut on its own, and the car starts to move."
+              }
+            }
+          }
+          steps: {
+            call: {
+              activity: "ride-to"
+              args: {
+                name: "dock"
+                value: "$dock"
+              }
+            }
+          }
         }
       }
-      steps: {
-        remove: true
+    }
+    handlers: {
+      event: "docked"
+      run: {
+        send: {
+          to: {
+            query: {
+              query: "shaft-grilles"
+              args: {
+                name: "dock"
+                value: "$dock"
+              }
+            }
+          }
+          event: "open"
+        }
       }
-      steps: {
-        wait_ms: 4000
+    }
+    handlers: {
+      event: "undocked"
+      run: {
+        send: {
+          to: {
+            query: {
+              query: "shaft-grilles"
+              args: {
+                name: "dock"
+                value: "$dock"
+              }
+            }
+          }
+          event: "shut"
+        }
       }
-      steps: {
-        move_to: "$dock"
+    }
+    queries: {
+      name: "shaft-grilles"
+      with: "exit"
+      where: {
+        field: "exit.to"
+        equals: "$dock"
       }
-      steps: {
-        say: {
-          value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+      params: "dock"
+    }
+    activities: {
+      name: "ride-to"
+      params: "dock"
+      run: {
+        sequence: {
+          steps: {
+            move: {
+              offstage: true
+            }
+          }
+          steps: {
+            wait_ms: 4000
+          }
+          steps: {
+            move: {
+              to: "$dock"
+            }
+          }
+          steps: {
+            say: {
+              text: {
+                value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+              }
+            }
+          }
         }
       }
     }
@@ -1211,14 +1278,7 @@ entities: {
 }
 entities: {
   id: "shaft-b"
-  dock: {
-    arrival: {
-      value: "A bell chimes, and the elevator grille folds open."
-    }
-    departure: {
-      value: "The elevator grille rattles shut, and chains clank away up the shaft."
-    }
-  }
+  dock: {}
   location: {
     in: "cellar-floor"
   }
@@ -1228,14 +1288,7 @@ entities: {
 }
 entities: {
   id: "shaft-g"
-  dock: {
-    arrival: {
-      value: "A bell chimes, and the elevator grille folds open."
-    }
-    departure: {
-      value: "The elevator grille rattles shut, and chains clank away up the shaft."
-    }
-  }
+  dock: {}
   location: {
     in: "ground"
   }
@@ -1246,14 +1299,7 @@ entities: {
 }
 entities: {
   id: "shaft-1"
-  dock: {
-    arrival: {
-      value: "A bell chimes, and the elevator grille folds open."
-    }
-    departure: {
-      value: "The elevator grille rattles shut, and chains clank away up the shaft."
-    }
-  }
+  dock: {}
   location: {
     in: "first-floor"
   }
@@ -1272,6 +1318,34 @@ entities: {
       value: "The grille won't budge. Behind it, cables sway in an empty shaft."
     }
   }
+  workflow: {
+    handlers: {
+      event: "open"
+      run: {
+        say: {
+          text: {
+            value: "A bell chimes, and the elevator grille folds open."
+          }
+          to: {
+            entity: "hallway"
+          }
+        }
+      }
+    }
+    handlers: {
+      event: "shut"
+      run: {
+        say: {
+          text: {
+            value: "The elevator grille rattles shut, and chains clank away up the shaft."
+          }
+          to: {
+            entity: "hallway"
+          }
+        }
+      }
+    }
+  }
 }
 entities: {
   id: "exchange-east"
@@ -1284,6 +1358,34 @@ entities: {
       value: "The grille is shut. Far above, chains creak in the dark."
     }
   }
+  workflow: {
+    handlers: {
+      event: "open"
+      run: {
+        say: {
+          text: {
+            value: "A bell chimes, and the elevator grille folds open."
+          }
+          to: {
+            entity: "exchange"
+          }
+        }
+      }
+    }
+    handlers: {
+      event: "shut"
+      run: {
+        say: {
+          text: {
+            value: "The elevator grille rattles shut, and chains clank away up the shaft."
+          }
+          to: {
+            entity: "exchange"
+          }
+        }
+      }
+    }
+  }
 }
 entities: {
   id: "landing-west"
@@ -1294,6 +1396,34 @@ entities: {
     back: "east"
     blocked: {
       value: "The grille won't budge. Behind it, cables sway in an empty shaft."
+    }
+  }
+  workflow: {
+    handlers: {
+      event: "open"
+      run: {
+        say: {
+          text: {
+            value: "A bell chimes, and the elevator grille folds open."
+          }
+          to: {
+            entity: "landing"
+          }
+        }
+      }
+    }
+    handlers: {
+      event: "shut"
+      run: {
+        say: {
+          text: {
+            value: "The elevator grille rattles shut, and chains clank away up the shaft."
+          }
+          to: {
+            entity: "landing"
+          }
+        }
+      }
     }
   }
 }
@@ -1422,7 +1552,9 @@ entities: {
         value: "The B button clicks, but nothing changes."
       }
       send: {
-        to: "elevator"
+        to: {
+          entity: "elevator"
+        }
         event: "ride"
         args: {
           name: "dock"
@@ -1491,7 +1623,9 @@ entities: {
         value: "The G button clicks, but nothing changes."
       }
       send: {
-        to: "elevator"
+        to: {
+          entity: "elevator"
+        }
         event: "ride"
         args: {
           name: "dock"
@@ -1560,7 +1694,9 @@ entities: {
         value: "The 1 button clicks, but nothing changes."
       }
       send: {
-        to: "elevator"
+        to: {
+          entity: "elevator"
+        }
         event: "ride"
         args: {
           name: "dock"
@@ -2082,7 +2218,9 @@ entities: {
         value: "The button clicks, but nothing changes."
       }
       send: {
-        to: "elevator"
+        to: {
+          entity: "elevator"
+        }
         event: "call"
         args: {
           name: "dock"
@@ -2149,7 +2287,9 @@ entities: {
         value: "The button clicks, but nothing changes."
       }
       send: {
-        to: "elevator"
+        to: {
+          entity: "elevator"
+        }
         event: "call"
         args: {
           name: "dock"
@@ -2216,7 +2356,9 @@ entities: {
         value: "The button clicks, but nothing changes."
       }
       send: {
-        to: "elevator"
+        to: {
+          entity: "elevator"
+        }
         event: "call"
         args: {
           name: "dock"

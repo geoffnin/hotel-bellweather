@@ -45,7 +45,13 @@ func loadActions(u *worldpb.Usable) (map[string]Action, error) {
 		action := Action{Result: text(a.GetResult()), Observation: text(a.GetObservation()), Flag: a.GetFlag(), Repeat: text(a.GetRepeat()),
 			Undo: text(a.GetUndo()), UndoObservation: text(a.GetUndoObservation()), State: a.GetState(), RequiresItem: a.GetRequiresItem(),
 			Blocked: text(a.GetBlocked()), Conditions: conditions(a.GetConditions()), Changes: changes(a.GetChanges()), UndoChanges: changes(a.GetUndoChanges())}
-		action.Send = send(a.GetSend())
+		if a.GetSend() != nil {
+			step, err := loadStep(&worldpb.Step{Node: &worldpb.Step_Send{Send: a.GetSend()}})
+			if err != nil {
+				return nil, fmt.Errorf("action send: %w", err)
+			}
+			action.Send = step
+		}
 		if ef := a.GetEffect(); ef != nil {
 			action.Effect = &Effect{Room: ef.GetRoom(), Text: text(ef.GetText())}
 		}
@@ -116,9 +122,7 @@ func (w *World) validateBehaviors(flags map[string]bool) error {
 	if err := w.collectStates(flags, states); err != nil {
 		return err
 	}
-	if err := w.collectWorkflowStates(states); err != nil {
-		return err
-	}
+	w.collectWorkflowStates(states)
 	if err := w.validateConditions(states); err != nil {
 		return err
 	}

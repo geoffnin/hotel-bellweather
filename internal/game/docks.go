@@ -129,8 +129,10 @@ type pending struct {
 	at    int64
 	actor entity
 	step  world.Later
-	// resume is the entity whose workflow run picks up again.
+	// resume is the entity whose workflow picks up again, and fiber the
+	// branch of its run that waited.
 	resume entity
+	fiber  int
 }
 
 // schedule queues an action's later steps from now.
@@ -149,7 +151,11 @@ func (s *State) due(now int64) []Delivery {
 		p := s.pending[0]
 		s.pending = s.pending[1:]
 		if p.resume != (entity{}) {
-			out = append(out, s.resume(p.resume)...)
+			// A late resume, after a stall, counts its next wait from when
+			// it was due, so a run plays out the same however it's polled.
+			s.firing = p.at
+			out = append(out, s.resume(p.resume, p.fiber)...)
+			s.firing = 0
 			continue
 		}
 		news, err := s.apply(p.actor, p.step.Changes)

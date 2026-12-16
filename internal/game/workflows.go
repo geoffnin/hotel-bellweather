@@ -10,104 +10,330 @@ import (
 )
 
 // Workflows are behaviour written in the world: an entity's handlers for
-// the events sent to it. A run changes only its own entity, one step at a
-// time. A wait doesn't block anything: it queues a resume event for the
-// entity, like any other timer, and when that is due the run picks up at
-// the step after the wait. Meanwhile the run is still under way, so other
-// events for the entity are dropped, or queued if the workflow says so.
+// the events sent to it, each a tree of steps. A run is made of fibers,
+// one per branch under way: a parallel or a for each starts one per child
+// and carries on when all of them finish. A fiber is a stack of frames,
+// the steps it is inside. A wait doesn't block anything: it puts a resume
+// for the fiber on the game's timer queue, and when that is due the fiber
+// picks up at the step after the wait. While any fiber is under way the
+// run is too, so events from elsewhere are dropped or queued, but events
+// about the entity's own changes start a fiber of their own at once.
 
 // event is something sent to a workflow: a name, the player whose action
-// raised it (if any), and named arguments.
+// raised it (if any), and named arguments. own is set on the engine's
+// events about the entity's own changes.
 type event struct {
 	name  string
 	actor entity
 	args  map[string]string
+	own   bool
 }
 
-// run is a workflow's run under way: which handler, the next step, and the
-// event that started it.
+// frame is one step a fiber is inside: how far through its children it
+// is, and the arguments it sees.
+type frame struct {
+	step    *world.Step
+	i       int
+	started bool
+	// waited is set while a for each's gap between two entities runs.
+	waited bool
+	// items are the entities a for each goes over, found when it starts.
+	items []string
+	args  map[string]string
+}
+
+// fiber is one branch of a run.
+type fiber struct {
+	stack []frame
+	// parent is the fiber waiting for this one, 0 for none; waiting counts
+	// the children this one waits for.
+	parent, waiting int
+	actor           entity
+}
+
+// run is a workflow's fibers under way.
 type run struct {
-	handler, step int
-	event
+	fibers map[int]*fiber
+	last   int
 }
 
 // maxDepth bounds a chain of sends, so two workflows that keep messaging
 // each other can't hang the game.
 const maxDepth = 16
 
+func cloneRuns(runs map[entity]*run) map[entity]*run {
+	out := map[entity]*run{}
+	for e, r := range runs {
+		n := &run{fibers: map[int]*fiber{}, last: r.last}
+		for id, f := range r.fibers {
+			// Frames' items and args are never changed once made, so the
+			// copies can share them.
+			c := *f
+			c.stack = slices.Clone(f.stack)
+			n.fibers[id] = &c
+		}
+		out[e] = n
+	}
+	return out
+}
+
+func cloneQueues(q map[entity][]event) map[entity][]event {
+	out := maps.Clone(q)
+	for e, events := range out {
+		out[e] = slices.Clone(events)
+	}
+	return out
+}
+
+// own raises an engine event at e about its own change, such as docking.
+func (s *State) own(e entity, name string, dock entity) []Delivery {
+	return s.send(e, event{name: name, args: map[string]string{"dock": dock.id}, own: true})
+}
+
 // send delivers ev to e's workflow.
-func (s *State) send(e entity, ev event, depth int) []Delivery {
+func (s *State) send(e entity, ev event) []Delivery {
 	wf, ok := s.workflows[e]
-	if !ok || depth > maxDepth {
+	if !ok || s.depth >= maxDepth {
 		return nil
 	}
-	if _, busy := s.runs[e]; busy {
+	s.depth++
+	defer func() { s.depth-- }()
+	if _, busy := s.runs[e]; busy && !ev.own {
 		if wf.Queue {
 			s.queued[e] = append(slices.Clone(s.queued[e]), ev)
 		}
 		return nil
 	}
-	for i, h := range wf.Handlers {
+	for _, h := range wf.Handlers {
 		if h.Event == ev.name && s.matchesWith(h.Conditions, ev.args) {
-			s.runs[e] = run{handler: i, event: ev}
-			return s.proceed(e, depth)
+			return s.spawn(e, 0, ev.actor, frame{step: h.Run, args: ev.args})
 		}
 	}
 	return nil
 }
 
-// resume is due when a run's wait is over.
-func (s *State) resume(e entity) []Delivery {
-	if _, ok := s.runs[e]; !ok {
-		return nil
+// spawn starts a fiber of e's run at a frame and runs it as far as it goes.
+func (s *State) spawn(e entity, parent int, actor entity, start frame) []Delivery {
+	r := s.runs[e]
+	if r == nil {
+		r = &run{fibers: map[int]*fiber{}}
+		s.runs[e] = r
 	}
-	return s.proceed(e, 0)
+	r.last++
+	id := r.last
+	r.fibers[id] = &fiber{stack: []frame{start}, parent: parent, actor: actor}
+	return s.advance(e, id)
 }
 
-// proceed runs e's steps from where its run stands, up to a wait or the
-// end. When the run ends, the next queued event starts.
-func (s *State) proceed(e entity, depth int) []Delivery {
-	r := s.runs[e]
-	steps := s.workflows[e].Handlers[r.handler].Steps
+// resume is due when a fiber's wait is over.
+func (s *State) resume(e entity, id int) []Delivery {
+	if r := s.runs[e]; r == nil || r.fibers[id] == nil {
+		return nil
+	}
+	return s.advance(e, id)
+}
+
+// advance runs fiber id of e's run until it waits or ends.
+func (s *State) advance(e entity, id int) []Delivery {
 	var out []Delivery
-	for r.step < len(steps) {
-		step := steps[r.step]
-		r.step++
-		s.runs[e] = r
-		if !s.matchesWith(step.Conditions, r.args) {
-			continue
+	for {
+		f := s.runs[e].fibers[id]
+		if len(f.stack) == 0 {
+			return append(out, s.end(e, id)...)
 		}
-		switch {
-		case step.WaitMS > 0:
-			s.later(pending{at: s.LastTime + step.WaitMS, resume: e})
-			return out
-		case step.Say != "":
-			if ids := s.audience(s.roomOf(e), entity{}); len(ids) > 0 {
-				out = append(out, s.Event(ids, "world", "effect", step.Say, nil))
+		top := &f.stack[len(f.stack)-1]
+		step, args := top.step, top.args
+		pop := func() { f.stack = f.stack[:len(f.stack)-1] }
+		push := func(next *world.Step, args map[string]string) {
+			f.stack = append(f.stack, frame{step: next, args: args})
+		}
+		switch step.Kind {
+		case world.StepSequence:
+			if top.i < len(step.Steps) {
+				top.i++
+				push(step.Steps[top.i-1], args)
+			} else {
+				pop()
 			}
-		case step.Send != nil:
-			out = append(out, s.send(s.authored[step.Send.To], event{step.Send.Event, r.actor, step.Send.Args}, depth+1)...)
+		case world.StepParallel:
+			if top.started {
+				pop()
+				continue
+			}
+			top.started = true
+			var children []frame
+			for _, c := range step.Steps {
+				children = append(children, frame{step: c, args: args})
+			}
+			if len(children) > 0 {
+				return append(out, s.fork(e, id, children)...)
+			}
+		case world.StepForEach:
+			if !top.started {
+				top.started = true
+				for _, t := range s.targets(e, step.Target, args) {
+					top.items = append(top.items, t.id)
+				}
+			}
+			bind := func(item string) map[string]string {
+				inner := maps.Clone(args)
+				if inner == nil {
+					inner = map[string]string{}
+				}
+				inner[step.As] = item
+				return inner
+			}
+			switch {
+			case !step.InTurn && top.i == 0 && len(top.items) > 0:
+				top.i = len(top.items)
+				var children []frame
+				for _, item := range top.items {
+					children = append(children, frame{step: step.Each, args: bind(item)})
+				}
+				return append(out, s.fork(e, id, children)...)
+			case !step.InTurn || top.i == len(top.items):
+				pop()
+			case top.i > 0 && step.GapMS > 0 && !top.waited:
+				top.waited = true
+				s.later(pending{at: s.now() + step.GapMS, resume: e, fiber: id})
+				return out
+			default:
+				top.waited = false
+				top.i++
+				push(step.Each, bind(top.items[top.i-1]))
+			}
+		case world.StepWhen:
+			pop()
+			if s.matchesWith(step.Conditions, args) {
+				push(step.Then, args)
+			} else if step.Otherwise != nil {
+				push(step.Otherwise, args)
+			}
+		case world.StepCall:
+			pop()
+			given := map[string]string{}
+			for name, value := range step.Args {
+				given[name] = arg(value, args)
+			}
+			push(s.workflows[e].Activities[step.Activity].Run, given)
+		case world.StepWait:
+			pop()
+			s.later(pending{at: s.now() + step.WaitMS, resume: e, fiber: id})
+			return out
 		default:
-			change := world.Change{Entity: e.id, Set: step.Set, Clear: step.Clear, MoveTo: arg(step.MoveTo, r.args), Remove: step.Remove}
-			news, err := s.apply(r.actor, []world.Change{change})
+			pop()
+			news, ok := s.perform(e, f.actor, step, args)
 			out = append(out, news...)
-			if err != nil {
-				// A move that can't happen any more, such as to a dock
-				// taken meanwhile, ends the run.
-				r.step = len(steps)
+			if !ok {
+				// A change that can't happen any more, such as a move to a
+				// dock taken meanwhile, ends this branch.
+				f.stack = nil
 			}
 		}
 	}
+}
+
+// fork starts a child fiber per frame; fiber id carries on when they have
+// all ended.
+func (s *State) fork(e entity, id int, children []frame) []Delivery {
+	f := s.runs[e].fibers[id]
+	f.waiting = len(children)
+	var out []Delivery
+	for _, c := range children {
+		out = append(out, s.spawn(e, id, f.actor, c)...)
+	}
+	return out
+}
+
+// end removes a finished fiber. Its parent carries on once all its
+// children have ended; when no fiber is left, the run is over and the
+// next queued event starts.
+func (s *State) end(e entity, id int) []Delivery {
+	r := s.runs[e]
+	parent := r.fibers[id].parent
+	delete(r.fibers, id)
+	if p := r.fibers[parent]; p != nil {
+		if p.waiting--; p.waiting == 0 {
+			return s.advance(e, parent)
+		}
+		return nil
+	}
+	if len(r.fibers) > 0 {
+		return nil
+	}
 	delete(s.runs, e)
-	for len(s.queued[e]) > 0 {
+	var out []Delivery
+	for len(s.queued[e]) > 0 && s.runs[e] == nil {
 		next := s.queued[e][0]
 		s.queued[e] = s.queued[e][1:]
-		if len(s.queued[e]) == 0 {
-			delete(s.queued, e)
+		out = append(out, s.send(e, next)...)
+	}
+	if len(s.queued[e]) == 0 {
+		delete(s.queued, e)
+	}
+	return out
+}
+
+// perform does one action step for owner, reporting whether it happened.
+func (s *State) perform(owner, actor entity, step *world.Step, args map[string]string) ([]Delivery, bool) {
+	switch step.Kind {
+	case world.StepSay:
+		rooms := []entity{s.roomOf(owner)}
+		if step.Target != nil {
+			rooms = s.targets(owner, step.Target, args)
 		}
-		out = append(out, s.send(e, next, depth+1)...)
-		if _, started := s.runs[e]; started {
-			break
+		var out []Delivery
+		for _, room := range rooms {
+			if ids := s.audience(room, entity{}); len(ids) > 0 {
+				out = append(out, s.Event(ids, "world", "effect", step.Text, nil))
+			}
+		}
+		return out, true
+	case world.StepSend:
+		return s.raise(owner, actor, step, args), true
+	}
+	change := world.Change{Entity: owner.id, Set: step.Key, Remove: step.Offstage, MoveTo: arg(step.MoveTo, args)}
+	if step.Kind == world.StepClear {
+		change.Set, change.Clear = "", step.Key
+	}
+	out, err := s.apply(actor, []world.Change{change})
+	return out, err == nil
+}
+
+// raise sends a send step's event to every entity its target finds.
+func (s *State) raise(owner, actor entity, step *world.Step, args map[string]string) []Delivery {
+	given := map[string]string{}
+	for name, value := range step.Args {
+		given[name] = arg(value, args)
+	}
+	var out []Delivery
+	for _, to := range s.targets(owner, step.Target, args) {
+		out = append(out, s.send(to, event{name: step.Event, actor: actor, args: given})...)
+	}
+	return out
+}
+
+// targets are the entities a target names for owner.
+func (s *State) targets(owner entity, t *world.Target, args map[string]string) []entity {
+	var ids []string
+	switch {
+	case t.Self:
+		return []entity{owner}
+	case t.Entity != "":
+		ids = []string{t.Entity}
+	case t.Arg != "":
+		ids = []string{args[t.Arg]}
+	case t.Query != "":
+		given := map[string]string{}
+		for name, value := range t.Args {
+			given[name] = arg(value, args)
+		}
+		ids = s.find(s.workflows[owner].Queries[t.Query], given)
+	}
+	var out []entity
+	for _, id := range ids {
+		if e, ok := s.authored[id]; ok {
+			out = append(out, e)
 		}
 	}
 	return out
@@ -144,16 +370,17 @@ func (s *State) roomOf(e entity) entity {
 	return entity{}
 }
 
+// now is the game time steps run at: when the timer that woke them was
+// due, or the latest time.
+func (s *State) now() int64 {
+	if s.firing != 0 {
+		return s.firing
+	}
+	return s.LastTime
+}
+
 // later queues a timer in due order.
 func (s *State) later(p pending) {
 	s.pending = append(s.pending, p)
 	slices.SortStableFunc(s.pending, func(a, b pending) int { return cmp.Compare(a.at, b.at) })
-}
-
-func cloneQueues(q map[entity][]event) map[entity][]event {
-	out := maps.Clone(q)
-	for e, events := range out {
-		out[e] = slices.Clone(events)
-	}
-	return out
 }

@@ -84,6 +84,8 @@ type Definitions struct {
 	naming map[entity]world.Naming
 	// workflows are entities' authored behaviour.
 	workflows map[entity]world.Workflow
+	// find works out a workflow's query.
+	find func(query world.Query, args map[string]string) []string
 }
 
 // World names the world these definitions come from.
@@ -99,7 +101,7 @@ func Compile(w *world.World) *Definitions {
 		npcs: map[entity]npc{}, spawn: map[entity]location{},
 		zones: w.Zones, floors: w.Floors, zoneFloors: map[string][]string{},
 		playerDescription: w.PlayerDescription, naming: map[entity]world.Naming{},
-		workflows: map[entity]world.Workflow{},
+		workflows: map[entity]world.Workflow{}, find: w.Find,
 	}
 	if d.manifest.StartText == "" {
 		d.manifest.StartText = "The game begins."
