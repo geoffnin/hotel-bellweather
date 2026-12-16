@@ -99,9 +99,9 @@ func (s *State) Clone() *State {
 // Finished is whether an action has ended the game.
 func (s *State) Finished() bool { return s.ending != "" }
 
-// joinError says why nobody new can join: the game has started (and the
-// world doesn't let players join late), or it is full.
-func (s *State) joinError() error {
+// JoinError says why nobody new can join: the game is over, has started
+// (and the world doesn't let players join late), or is full.
+func (s *State) JoinError() error {
 	if s.ending != "" {
 		return protocol.Fail("FINISHED", "This game is over.")
 	}
@@ -115,7 +115,7 @@ func (s *State) joinError() error {
 }
 
 func (s *State) Add(id, name string) error {
-	if err := s.joinError(); err != nil {
+	if err := s.JoinError(); err != nil {
 		return err
 	}
 	e := playerID(id)

@@ -432,6 +432,18 @@ func (m *Manager) share(ctx context.Context, peer Peer) (protocol.SessionView, e
 	if m.Share == nil {
 		return protocol.SessionView{}, protocol.Fail("NO_RELAY", "Online play isn't set up on this server.")
 	}
+	// An invite only makes sense while someone new can still join: once the
+	// game has started (or is full or over) there is nobody left to invite.
+	// A code shared earlier keeps working for the players already seated,
+	// who reconnect through it.
+	if _, err := session.Do(ctx, func(s *game.State, _ int64) (any, []game.Delivery, error) {
+		return nil, nil, s.JoinError()
+	}); err != nil {
+		if f := (*protocol.Error)(nil); errors.As(err, &f) && f.Code == "STARTED" {
+			return protocol.SessionView{}, protocol.Fail("STARTED", "The game has already started, so nobody new can join. Share it before you type start.")
+		}
+		return protocol.SessionView{}, err
+	}
 	code := c.identity.GameCode
 	// One share at a time, so two at once register the game once.
 	m.sharing.Lock()
