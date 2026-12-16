@@ -323,7 +323,11 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 				return nil, fmt.Errorf("%s: location must name a room, not %q", where, in)
 			}
 		}
-		if l.role != roleRoom {
+		if l.role == roleItem {
+			if err := detailsRoomOnly(e.GetDescription()); err != nil {
+				return nil, fmt.Errorf("%s: %w", where, err)
+			}
+		} else if l.role != roleRoom {
 			if err := roomOnly(e.GetDescription()); err != nil {
 				return nil, fmt.Errorf("%s: %w", where, err)
 			}
@@ -331,7 +335,11 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 		name, desc := text(e.GetName()), text(e.GetDescription().GetText())
 		switch l.role {
 		case roleItem:
-			w.Items[id] = Item{Naming: naming(e), Name: name, Parent: e.GetLocation().GetIn(), Description: desc, Takeable: e.GetPortable() != nil, Scenery: e.GetScenery() != nil}
+			item := Item{Naming: naming(e), Name: name, Parent: e.GetLocation().GetIn(), Description: desc, Takeable: e.GetPortable() != nil, Scenery: e.GetScenery() != nil}
+			for _, a := range e.GetDescription().GetAdditions() {
+				item.Additions = append(item.Additions, Addition{When: a.GetWhen(), Text: text(a.GetText()), Conditions: conditions(a.GetConditions())})
+			}
+			w.Items[id] = item
 		case roleNPC:
 			speech := e.GetSpeech()
 			w.NPCs[id] = NPC{
@@ -380,6 +388,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 		edge := Exit{
 			ID: id, Sound: x.GetSound(), Requires: x.GetRequires(), BeforeStart: x.GetBeforeStart(),
 			Conditions: conditions(x.GetConditions()), TraverseIf: conditions(x.GetTraverseIf()),
+			Blocked: text(x.GetBlocked()),
 		}
 		link := func(room, direction, to string) error {
 			if !identifier.MatchString(direction) {
@@ -414,6 +423,15 @@ func naming(e *worldpb.Entity) Naming {
 		n.Introduction = &Introduction{Name: text(i.GetName()), When: i.GetWhen()}
 	}
 	return n
+}
+
+// detailsRoomOnly rejects the parts of a description that only rooms
+// support and things don't: a thing can have additions.
+func detailsRoomOnly(d *worldpb.Description) error {
+	if d.GetSummary() != nil || d.GetDetails() != nil {
+		return fmt.Errorf("description summary and details are supported on rooms only")
+	}
+	return nil
 }
 
 // roomOnly rejects the parts of a description that only rooms support.

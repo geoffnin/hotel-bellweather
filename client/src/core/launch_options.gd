@@ -21,8 +21,8 @@ extends RefCounted
 
 const LOCAL := "local"
 const FLAGS := ["--server", "--name", "--join", "--relay"]
-## The relay the release uses. Empty until it's deployed.
-const DEFAULT_RELAY := ""
+## The relay the release uses (relay/, deployed by the Relay workflow).
+const DEFAULT_RELAY := "https://bellweather-relay.geoff-nin.workers.dev"
 
 var server := LOCAL
 var url := ""
@@ -134,9 +134,7 @@ static func play_url(relay_url: String, code: String) -> String:
 	return "%s/v1/play/%s" % [base, code]
 
 
+## The name to play under when none was given: never the computer's
+## account name, which players didn't choose to show.
 static func default_name() -> String:
-	for v in ["USER", "USERNAME"]:
-		var n := OS.get_environment(v).strip_edges()
-		if n != "":
-			return n.left(32)
 	return "Guest"

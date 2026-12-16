@@ -36,9 +36,11 @@ type Exit struct {
 	Conditions  []Condition
 	BeforeStart bool
 	TraverseIf  []Condition
-	To          string
-	Sound       bool
-	Requires    string
+	// Blocked is shown when TraverseIf keeps the exit locked.
+	Blocked  string
+	To       string
+	Sound    bool
+	Requires string
 }
 type Addition struct {
 	Conditions []Condition
@@ -129,7 +131,9 @@ type Item struct {
 	// Parent is where the item starts; empty means offstage.
 	Parent      string
 	Description string
-	Takeable    bool
+	// Additions follow the description while their conditions hold.
+	Additions []Addition
+	Takeable  bool
 	// Scenery is part of the room: it can be looked at but isn't listed.
 	Scenery bool
 }
@@ -510,6 +514,13 @@ func (w *World) validate(flags map[string]bool) error {
 		}
 	}
 
+	for id, item := range w.Items {
+		for _, a := range item.Additions {
+			if (a.When == "" && len(a.Conditions) == 0) || (a.When != "" && !flags[a.When]) || a.Text == "" {
+				return fmt.Errorf("invalid addition on %s: it needs text and a flag or conditions", id)
+			}
+		}
+	}
 	for id, npc := range w.NPCs {
 		if err := npc.check(flags); err != nil {
 			return fmt.Errorf("npc %s: %w", id, err)

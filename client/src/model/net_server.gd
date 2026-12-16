@@ -63,10 +63,15 @@ func status() -> String:
 	return _status
 
 
-## The host part of the URL, for display.
+## The host part of the URL, for display. This computer's own address
+## reads as localhost, which is what players know it by.
 func host() -> String:
 	var rest := url.get_slice("://", 1)
-	return rest.get_slice("/", 0)
+	var h := rest.get_slice("/", 0)
+	for own in ["127.0.0.1", "[::1]"]:
+		if h == own or h.begins_with(own + ":"):
+			return "localhost" + h.substr(own.length())
+	return h
 
 
 func _set_status(s: String) -> void:

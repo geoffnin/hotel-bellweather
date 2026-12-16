@@ -5,6 +5,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "bellweather-relay",
+  // Geoff's Cloudflare account (an ID, not a secret). Deploying also needs
+  // the CLOUDFLARE_API_TOKEN secret, which only the workflow has.
+  "account_id": "9de46afbee1dd033606708e05f839580",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "durable_objects": {
