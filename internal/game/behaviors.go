@@ -67,7 +67,8 @@ func (s *State) apply(actor entity, changes []world.Change) ([]Delivery, error) 
 				out = append(out, s.dockNews(left, false)...)
 				out = append(out, s.own(e, world.UndockedEvent, left)...)
 			}
-			if _, ok := s.docks[dest]; ok {
+			// The undocked handler runs at once and may have moved e on.
+			if _, ok := s.docks[dest]; ok && s.parent(e) == dest {
 				out = append(out, s.dockNews(dest, true)...)
 				out = append(out, s.own(e, world.DockedEvent, dest)...)
 			}
