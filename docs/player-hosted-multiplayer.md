@@ -32,9 +32,8 @@ risks, is in the owner's planning doc.
     - Free plan: past its daily limits new joins fail until the next UTC
       day; nothing is billed.
     - The server's `-relay URL` turns it on (the client passes its
-      `--relay`, default `LaunchOptions.DEFAULT_RELAY`). That default is
-      empty until the relay is deployed, so online play is off until then,
-      or until both players pass `--relay=URL`. The host types
+      `--relay`, default `LaunchOptions.DEFAULT_RELAY`, the deployed
+      relay at `https://bellweather-relay.geoff-nin.workers.dev`). The host types
       `share` in a game and gets the online code; `internal/relay` registers
       the game and keeps the control socket. A friend types `join CODE` on
       their title screen, and their client connects to the relay instead of

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hotel-bellweather/internal/protocol"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -34,8 +35,11 @@ type Client struct {
 }
 
 func Dial(ctx context.Context, url string) (*Client, error) {
-	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
-	conn, _, err := dialer.DialContext(ctx, url, nil)
+	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second, Proxy: http.ProxyFromEnvironment}
+	conn, res, err := dialer.DialContext(ctx, url, nil)
+	if res != nil && res.Body != nil {
+		_ = res.Body.Close()
+	}
 	if err != nil {
 		return nil, err
 	}
