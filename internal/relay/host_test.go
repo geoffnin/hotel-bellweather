@@ -109,6 +109,8 @@ func TestEndpoint(t *testing.T) {
 	for base, want := range map[string]string{
 		"https://relay.example.com/": "wss://relay.example.com/v1/host/X",
 		"http://127.0.0.1:8787":      "ws://127.0.0.1:8787/v1/host/X",
+		"ws://127.0.0.1:8787":        "ws://127.0.0.1:8787/v1/host/X",
+		"relay.example.com":          "wss://relay.example.com/v1/host/X",
 	} {
 		if got := (&Client{URL: base}).endpoint("ws", "/v1/host/X"); got != want {
 			t.Errorf("%s: %s, want %s", base, got, want)
@@ -187,5 +189,38 @@ func TestGoneWhenTheRelayForgetsTheGame(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("never told that the relay forgot the game")
+	}
+}
+
+func TestARelayThatDropsAtOnceGetsBackoff(t *testing.T) {
+	Retry, MaxRetry = 20*time.Millisecond, time.Second
+	defer func() { Retry, MaxRetry = time.Second, 30*time.Second }()
+	var dials atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"code":"BELL7KQ9","token":"secret"}`))
+		case r.URL.Path == "/v1/host/BELL7KQ9":
+			dials.Add(1)
+			if c, err := (&ws.Upgrader{}).Upgrade(w, r, nil); err == nil {
+				_ = c.Close()
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	c := &Client{URL: server.URL, Serve: func(context.Context, *ws.Conn) {}}
+	h, err := c.Host(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(600 * time.Millisecond)
+	h.Close()
+	// Waits of 20, 40, 80, 160 and 320 ms fit about 6 dials in 600 ms; a
+	// wait reset after every session would make about 30.
+	if n := dials.Load(); n > 10 {
+		t.Errorf("%d control dials in 600 ms", n)
 	}
 }

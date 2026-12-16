@@ -152,6 +152,19 @@ func test_leave_asks_the_server_and_closes_the_report():
 	assert_true(got.any(func(m): return str(m.get("text", "")).begins_with("You left the game")))
 
 
+func test_a_successful_leave_says_so_once():
+	_login()
+	_reply(0, _game("throne-room", "Throne Room\nA throne."))
+	var left := [0]
+	net.game_left.connect(func(): left[0] += 1)
+	net.send_intent(7, "leave")
+	_reply(net.sent.size() - 1, {"code": "NOT_IN_GAME", "message": "Not in a game."}, false)
+	assert_eq(left[0], 0)
+	net.send_intent(8, "leave")
+	_reply(net.sent.size() - 1, {"name": "Geoff", "game": null})
+	assert_eq(left[0], 1)
+
+
 func test_after_a_restart_the_old_game_is_cleared():
 	_login()
 	_reply(0, _game("foyer", "Foyer\nA clock.\nExits: north."))

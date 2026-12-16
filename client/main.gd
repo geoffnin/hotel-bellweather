@@ -143,6 +143,8 @@ func _ready() -> void:
 					source = null
 					show_title(o)
 					title.print_line("join: couldn't join %s (%s)." % [code, why.trim_suffix(".")], TerminalScreen.ERR))
+				if o.is_online():
+					src.game_left.connect(_back_home.bind(o), CONNECT_DEFERRED)
 			use_source(src)
 		else:
 			show_title(o)
@@ -242,9 +244,31 @@ func _on_join_game(code: String) -> void:
 			title.print_line("join: couldn't join %s (%s). Is your friend's game open, and did they type share?" % [code, why.trim_suffix(".")], TerminalScreen.ERR)
 			title.busy = false
 			_on_logged_in(_options.name))
+		src.game_left.connect(_back_home.bind(o), CONNECT_DEFERRED)
 		use_source(src)
 	elif source:
 		source.join_game(code)
+
+
+## Left a friend's game: the relay connection can only reach that friend's
+## computer, so go back to the terminal on this one (create there would be
+## refused, and another code would go to the same friend).
+func _back_home(o: LaunchOptions) -> void:
+	o.join = ""
+	if title.phase == "shell":
+		_options = o
+		title.visible = true
+		root_box.visible = false
+		title.busy = false
+		title.print_line("You left your friend's game.", TerminalScreen.DIM)
+		_on_logged_in(o.name)
+	else:
+		# Joined with --join, so never logged in here.
+		if source:
+			source.queue_free()
+			source = null
+		show_title(o)
+		title.print_line("You left your friend's game.", TerminalScreen.DIM)
 
 
 ## logout on the terminal: drop the connection so the next login is fresh.

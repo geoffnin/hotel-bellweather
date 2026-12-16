@@ -119,8 +119,13 @@ func (h *Hosted) run(ctx context.Context, conn *ws.Conn) {
 	wait := Retry
 	for {
 		if conn != nil {
-			wait = Retry
+			// Back to a quick redial only after a session that lasted: a
+			// relay that accepts and drops at once still gets backoff.
+			began := time.Now()
 			h.control(ctx, conn)
+			if time.Since(began) > MaxRetry {
+				wait = Retry
+			}
 		}
 		if ctx.Err() != nil {
 			return
@@ -236,7 +241,9 @@ func (h *Hosted) dial(ctx context.Context, path string) (*ws.Conn, error) {
 // endpoint turns the relay's base URL into an http(s) or ws(s) URL for path.
 func (c *Client) endpoint(scheme, path string) string {
 	base := strings.TrimRight(c.URL, "/")
-	secure := strings.HasPrefix(base, "https://") || strings.HasPrefix(base, "wss://")
+	// TLS unless plain http:// or ws:// is asked for, as the client treats
+	// a bare host.
+	secure := !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "ws://")
 	if i := strings.Index(base, "://"); i >= 0 {
 		base = base[i+3:]
 	}

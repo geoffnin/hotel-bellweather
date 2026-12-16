@@ -4,6 +4,8 @@ extends MessageSource
 ## Joining the game given at start failed: the server couldn't be reached,
 ## or it refused the join. It isn't emitted again once the join succeeds.
 signal join_failed(why: String)
+## You left the game you were in (the leave command succeeded).
+signal game_left
 ## A real server over WebSocket (docs/protocol.md). Logs in, turns typed
 ## lines into requests, and turns the server's results and events into the
 ## messages the router and panes already understand.
@@ -323,6 +325,7 @@ func _on_result(m: Dictionary) -> void:
 	# sends a lobby notice); leaving puts you back at the client's own words.
 	if req.op == "leave":
 		_system("You left the game. Type create to start a game, or join CODE to join a friend's.")
+		game_left.emit()
 	if req.op in ["create", "join"]:
 		_joining = false
 		game_joined.emit()

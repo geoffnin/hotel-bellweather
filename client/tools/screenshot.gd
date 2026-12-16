@@ -272,30 +272,49 @@ func icon_sheet() -> void:
 	await shot("29-icon-sheet")
 
 
+## Waits up to `secs` for `ready` to be true. If it never is, says what
+## didn't come and quits with an error, so a run never hangs.
+func until(ready: Callable, what: String, secs := 60.0) -> bool:
+	var deadline := Time.get_ticks_msec() + int(secs * 1000)
+	while not ready.call():
+		if Time.get_ticks_msec() > deadline:
+			push_error("no %s after %d s; stopping" % [what, secs])
+			quit(1)
+			await process_frame
+			return false
+		await wait(0.2)
+	return true
+
+
 ## Starts a game, shares it, and waits for the guest to arrive.
 func host() -> void:
 	settings.screen_shader = false
 	settings.changed.emit()
 	await press(KEY_ENTER)
-	while main.title.worlds.is_empty():
-		await wait(0.1)
+	if not await until(func(): return not main.title.worlds.is_empty(), "the world list"):
+		return
 	await wait(0.5)
 	await type_title("start kings-road")
 	await press(KEY_ENTER)
 	await wait(1.5)
 	await type_line("share")
-	var code := ""
-	while code == "":
-		await wait(0.2)
-		code = str(main.source._view.get("online", ""))
+	if not await until(func(): return str(main.source._view.get("online", "")) != "", "an online code"):
+		return
+	var code := str(main.source._view.get("online", ""))
 	# Written whole, then renamed, so the guest never reads half a file.
 	var f := FileAccess.open(out_dir.path_join("online-code.tmp"), FileAccess.WRITE)
 	f.store_string(code)
 	f.close()
 	DirAccess.rename_absolute(out_dir.path_join("online-code.tmp"), out_dir.path_join("online-code.txt"))
 	await shot("online-host-shared")
-	while main.source._view.get("players", []).size() < 2:
-		await wait(0.2)
+	# The game view only changes on our own requests, so listen for the
+	# server's word that the guest arrived.
+	var arrived := [false]
+	main.source.message_received.connect(func(m: Dictionary):
+		if "Maya" in str(m.get("text", "")):
+			arrived[0] = true)
+	if not await until(func(): return arrived[0], "the guest"):
+		return
 	await wait(1.0)
 	await type_line("say Welcome to the castle, Maya!")
 	await wait(4.0)
@@ -308,8 +327,8 @@ func guest() -> void:
 	settings.screen_shader = false
 	settings.changed.emit()
 	var path := out_dir.path_join("online-code.txt")
-	while not FileAccess.file_exists(path):
-		await wait(0.2)
+	if not await until(func(): return FileAccess.file_exists(path), "the host's online code"):
+		return
 	var code := FileAccess.get_file_as_string(path).strip_edges()
 	await press(KEY_ENTER)
 	await wait(1.0)
