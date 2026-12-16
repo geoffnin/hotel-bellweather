@@ -120,7 +120,7 @@ func TestWorkflowQueueDrainsInFull(t *testing.T) {
 		s.send(roomID("elevator"), event{name: "ping"})
 	}
 	heard := 0
-	for _, d := range wait(s, 4000) {
+	for _, d := range append(wait(s, 4000), wait(s, 1)...) {
 		if strings.Contains(d.Message.Text, "Ping.") {
 			heard++
 		}
@@ -172,5 +172,30 @@ func TestFailedOperationKeepsRuns(t *testing.T) {
 	want := []result{{running: true, queued: 1}, {running: true}, {at: dockID("shaft-1")}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("got %+v, want %+v (%v)", got, want, err)
+	}
+}
+
+// Two queueing workflows that keep messaging each other don't hang the
+// game: each poll takes at most maxDrain of the queued events.
+func TestWorkflowQueuesFeedingEachOther(t *testing.T) {
+	w := hotel(t)
+	wf := w.Workflows["elevator"]
+	wf.Queue = true
+	wf.Handlers = append(slices.Clone(wf.Handlers), world.Handler{Event: "ping", Run: &world.Step{
+		Kind: world.StepSend, Event: "pong", Target: &world.Target{Entity: "hallway-west"},
+	}})
+	w.Workflows["elevator"] = wf
+	grille := w.Workflows["hallway-west"]
+	grille.Handlers = append(slices.Clone(grille.Handlers), world.Handler{Event: "pong", Run: &world.Step{
+		Kind: world.StepSend, Event: "ping", Target: &world.Target{Entity: "elevator"},
+	}})
+	w.Workflows["hallway-west"] = grille
+	s := newGame(t, Compile(w), "a")
+	call(s, "shaft-g")
+	s.send(roomID("elevator"), event{name: "ping"})
+	wait(s, 4000)
+	wait(s, 1)
+	if len(s.queued[roomID("elevator")]) != 1 || len(s.pending) != 1 {
+		t.Fatalf("the ping goes on, one poll at a time: %v queued, %v pending", s.queued, s.pending)
 	}
 }

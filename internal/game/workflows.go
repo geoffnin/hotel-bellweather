@@ -284,8 +284,9 @@ func (s *State) end(e entity, id int) []Delivery {
 // drain starts e's queued events in turn while no run is under way. Only
 // the outermost drain loops, at its own depth, so a long queue doesn't use
 // up the send budget. After maxDrain events it hands the rest to the timer
-// queue, due at once, so two queues feeding each other can't hang the
-// game and nothing queued is left behind.
+// queue, due a millisecond after the time being caught up to, so two
+// queues feeding each other go on at maxDrain events a poll instead of
+// hanging the game, and nothing queued is left behind.
 func (s *State) drain(e entity) []Delivery {
 	if s.draining[e] {
 		return nil
@@ -298,7 +299,7 @@ func (s *State) drain(e entity) []Delivery {
 	var out []Delivery
 	for n := 0; len(s.queued[e]) > 0 && s.runs[e] == nil; n++ {
 		if n == maxDrain {
-			s.later(pending{at: s.now(), resume: e})
+			s.later(pending{at: max(s.now(), s.LastTime) + 1, resume: e})
 			return out
 		}
 		next := s.queued[e][0]
