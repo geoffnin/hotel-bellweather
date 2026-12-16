@@ -21,8 +21,8 @@ extends RefCounted
 
 const LOCAL := "local"
 const FLAGS := ["--server", "--name", "--join", "--relay"]
-## The relay the release uses. Empty until it's deployed.
-const DEFAULT_RELAY := ""
+## The relay the release uses (relay/, deployed by the Relay workflow).
+const DEFAULT_RELAY := "https://bellweather-relay.geoff-nin.workers.dev"
 
 var server := LOCAL
 var url := ""
