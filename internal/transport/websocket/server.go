@@ -25,15 +25,17 @@ type Server struct {
 	wg      sync.WaitGroup
 }
 type peer struct {
-	id   string
-	conn *ws.Conn
-	out  chan protocol.Message
-	done chan struct{}
-	once sync.Once
+	id     string
+	remote bool
+	conn   *ws.Conn
+	out    chan protocol.Message
+	done   chan struct{}
+	once   sync.Once
 }
 
-func (p *peer) ID() string { return p.id }
-func (p *peer) Close()     { p.once.Do(func() { close(p.done); _ = p.conn.Close() }) }
+func (p *peer) ID() string   { return p.id }
+func (p *peer) Remote() bool { return p.remote }
+func (p *peer) Close()       { p.once.Do(func() { close(p.done); _ = p.conn.Close() }) }
 func (p *peer) Send(message protocol.Message) {
 	select {
 	case <-p.done:
@@ -54,22 +56,39 @@ const ResumeWindow = 10 * time.Second
 func New(manager *admission.Manager) *Server {
 	return &Server{manager: manager, peers: map[*peer]bool{}}
 }
+
+// MaxConnections caps open connections, local and remote together.
+const MaxConnections = 256
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	if s.closed || len(s.peers) >= 256 {
-		s.mu.Unlock()
+	full := s.closed || len(s.peers) >= MaxConnections
+	s.mu.Unlock()
+	if full {
 		http.Error(w, "Server unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	upgrader := ws.Upgrader{HandshakeTimeout: 5 * time.Second, ReadBufferSize: 4096, WriteBufferSize: 4096}
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
+		return
+	}
+	s.ServeConn(r.Context(), conn, false)
+}
+
+// ServeConn serves one player's open WebSocket until it closes. A remote
+// connection came through the relay from another computer, and the manager
+// limits what it may do. It closes conn when it returns.
+func (s *Server) ServeConn(parent context.Context, conn *ws.Conn, remote bool) {
+	s.mu.Lock()
+	if s.closed || len(s.peers) >= MaxConnections {
 		s.mu.Unlock()
+		_ = conn.Close()
 		return
 	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
-	p := &peer{id: hex.EncodeToString(id), conn: conn, out: make(chan protocol.Message, 128), done: make(chan struct{})}
+	p := &peer{id: hex.EncodeToString(id), remote: remote, conn: conn, out: make(chan protocol.Message, 128), done: make(chan struct{})}
 	s.peers[p] = true
 	s.wg.Add(1)
 	if s.drain {
@@ -82,7 +101,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	s.mu.Unlock()
-	ctx, cancel := context.WithCancel(r.Context())
+	ctx, cancel := context.WithCancel(parent)
 	writerDone := make(chan struct{})
 	go func() { defer close(writerDone); p.write() }()
 	defer func() {

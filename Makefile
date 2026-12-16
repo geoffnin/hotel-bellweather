@@ -62,7 +62,8 @@ godot: ## Export the Godot client to client/build/ and check that it starts
 	docker build --target out --output client/build client
 
 godot-test: ## Run the Godot client's tests headlessly
-	docker build --target test client
+	docker build --target bin --output bin .
+	docker build --build-context server=bin --build-context worlds=worlds --target test client
 
 shell: ## Open a shell in the dev container
 	$(DEV) bash

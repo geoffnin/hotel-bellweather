@@ -92,14 +92,34 @@ git push origin desktop/v0.4.2
 ```
 
 The tag's message becomes the release notes and the "What's new" lines on
-the update screen. `client-release.yml` exports the Linux build and the packs
-(the `release` stage of `client/Dockerfile`), writes and signs the manifest
-with `cmd/client-release`, and publishes a GitHub Release marked latest.
+the update screen. `client-release.yml` builds on three of GitHub's free
+runners: Linux exports its build and the packs (the `release` stage of
+`client/Dockerfile`), and a Mac and a Windows runner export theirs with the
+same Godot release. Each build carries a server built for it and is started
+there once to check it runs. A last job writes and signs the manifest with
+`cmd/client-release`, naming the packs and the servers for `linux-x86_64`,
+`windows-x86_64`, `macos-arm64` and `macos-x86_64`, and publishes a GitHub
+Release marked latest with a download for each system. A pull request that
+changes the workflow or the export presets runs the builds without
+publishing.
 Clients look for `releases/latest/download/manifest.textproto`
 (`bellweather/updates/manifest_url` in `client/project.godot`), so no other
 release in this repository should be marked latest.
 
 Build numbers are dot-separated numbers and must only go up.
+
+### Opening the first download
+
+The Mac and Windows builds aren't signed by Apple or Microsoft, so each
+system asks once before the first run:
+
+- **Mac:** unzip, move the app to Applications, and open it. macOS refuses
+  it; open System Settings > Privacy & Security and click Open Anyway. Or in
+  Terminal: `xattr -dr com.apple.quarantine /Applications/Bells.app`.
+- **Windows:** unzip and run `hotel-bellweather.exe`. If SmartScreen says
+  it protected your PC, click More info, then Run anyway.
+
+Updates after that arrive inside the client and don't ask again.
 
 ## Signing
 

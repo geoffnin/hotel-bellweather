@@ -35,3 +35,10 @@ func test_a_missing_server_fails_cleanly():
 		return
 	assert_eq(await server.wait_url(), "")
 	assert_string_contains(server.error, "isn't bundled")
+
+
+func test_the_bundled_server_is_beside_the_executable_or_in_mac_resources():
+	assert_eq(LocalServer.bundled_dir_for("/opt/bells/bells.x86_64", "Linux"), "/opt/bells/server")
+	assert_eq(LocalServer.bundled_dir_for("C:/Games/Bells/bells.exe", "Windows"), "C:/Games/Bells/server")
+	assert_eq(LocalServer.bundled_dir_for("/Applications/Bells.app/Contents/MacOS/Bells", "macOS"),
+		"/Applications/Bells.app/Contents/Resources/server")

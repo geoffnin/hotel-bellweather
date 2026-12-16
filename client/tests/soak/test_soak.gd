@@ -1,5 +1,5 @@
 extends GutTest
-## 10,000 messages through FakeServer into the panes: memory and paragraph
+## 10,000 messages through a stand-in server into the panes: memory and paragraph
 ## counts stay bounded, and appending stays fast.
 
 const MESSAGES := 10000
@@ -14,10 +14,12 @@ func test_ten_thousand_messages_stay_bounded():
 	main.autostart = false
 	add_child_autofree(main)
 	await wait_process_frames(1)
-	var fake := FakeServer.new()
-	fake.latency_ms = 0
-	fake.ambient = false
-	await main.use_source(fake)
+	var src := ScriptedSource.new()
+	src.replies = {"look": [{"stream": "command", "kind": "room", "text": "Foyer\nA clock.\nExits: north.",
+		"runs": [{"text": "Foyer", "style": "room.title"}, {"text": "\nA clock.\nExits: north."}]}],
+		"talk clerk": [{"stream": "command", "kind": "dialogue", "style": "npc", "text": "The clerk nods."}],
+		"say hello": [{"stream": "command", "kind": "speech", "text": "You say: hello"}]}
+	await main.use_source(src)
 
 	var cmds := ["look", "examine guest book", "talk clerk", "say hello", "xyzzy"]
 	var sent := 0
@@ -27,10 +29,10 @@ func test_ten_thousand_messages_stay_bounded():
 		var t0 := Time.get_ticks_usec()
 		for i in 100:
 			match i % 4:
-				0: fake._chime()
-				1: fake._maya()
+				0: src.push({"stream": "world", "kind": "chime", "style": "chime.near", "text": "The clock chimes.", "data": {"near": true}})
+				1: src.push({"stream": "world", "kind": "speech", "text": "Maya says, \"Hello.\""})
 				2: main._on_submit(cmds[(sent / 4) % cmds.size()])
-				3: fake.message_received.emit({"stream": "world", "kind": "scenery", "text": "Rain taps the windows. %d" % sent})
+				3: src.push({"stream": "world", "kind": "travel", "style": "scenery", "text": "Rain taps the windows. %d" % sent})
 			sent += 1
 		slowest_batch = maxi(slowest_batch, Time.get_ticks_usec() - t0)
 		await wait_process_frames(1)

@@ -11,6 +11,7 @@ Connect to `/ws` using WebSocket text frames. Send one JSON object per frame. Ve
 | `command` | `text` | Runs a typed command within the player's game |
 | `sync` | | Returns the current authorized view |
 | `leave` | | Leaves a finished game for the lobby; fails with `GAME_IN_PROGRESS` before the game ends |
+| `share` | | Puts your game online through the relay (the server's `-relay`) and returns the view with `game.online`, the code friends join with; sharing again returns the same code. Fails with `NO_RELAY` when the server has no relay |
 
 ```json
 {"id":"1","op":"login","version":1,"name":"Driver"}
@@ -24,6 +25,8 @@ Successful replies have `type: "result"`, the request `id`, `ok: true`, and a `d
 
 Use `game.acceptingPlayers` to decide whether to offer an invitation. It is true at the time of the view when the game is waiting for its start (or the world permits late joins), the game is below the world's player limit (`max_players`, default 4) and the server is accepting new players. Reservations survive disconnects. A later `join` still checks availability. Refresh with `sync` after a party change and treat a `draining` notice as closing admissions. A player in a game can still use `resume` while the game is live.
 
+A connection that came through the relay from another computer is remote. It can't `create` or `share` (`HOST_ONLY`), `join` accepts only a shared game's online code, and `resume` works only for a seat in a shared game (or none). `join` takes either code: the game's own or its online one.
+
 `phase` is `lobby` before the host starts, `playing` after, and `finished` once an action ends the game. A finished game accepts only `look`, `inventory`, `map`, `say`, `shout` and `help`; other commands, and `join`, fail with `FINISHED`. The lobby is the zone of the world's start room: players can move between its rooms, but no exit leaves it until the start. Use `room.id` for the actual room, which the world author chooses.
 
 On failure, `ok` is absent and `error` contains `code` and `message`. Render command errors in the command stream. Errors such as `FULL`, `STARTED`, `HOST_ONLY`, and `NO_EXIT` can drive UI behavior. `DRAINING` means the server is restarting soon: `login`, `create`, and `join` are refused until it does, and so is `resume` for anyone not in a running game. Players in a game get a world-stream `draining` event, with `deadline` (Unix milliseconds) set to when the server stops at the latest, and can keep playing until then; their game and all its progress end with the restart. A player in a game whose connection drops can open a new one and `resume` within 10 seconds of connecting; they get the `draining` event again. Other connections are closed, and `/health` returns HTTP 503. Nothing survives a restart, so reconnect tokens and invite codes from before it return `INVALID_TOKEN` and `NO_GAME`. Use the message for display.
@@ -34,9 +37,9 @@ On failure, `ok` is absent and `error` contains `code` and `message`. Render com
 
 Moving puts the room you enter in the command stream as a `moved` event (`arrived` when the host's start ends: the party is moved to the world's entry room, or, when it has none, each player is shown their room with its new ways out), with `data.room` and `data.first`: the whole room on a first visit, and on a return only its name, what changed since you were last there, who is there and the exits. The world stream gets a short `room` note with `data.short`: the room's name and who is there. `look` (also `examine`, `describe`, `x`, `l`) with no target shows the whole room; with a target it describes an item, scenery, an NPC or a player in reach. While the party waits for the host, the world may narrate the wait as `travel` events at uneven intervals, and its opening after `start` may play out line by line. Any visible exit's word also works as a command on its own (`out`, `north`), unless it is also a command's name (`look`, `map`): such an exit needs `go`.
 
-A world may enable guest starts, full descriptions on return, public NPC replies and custom command words. A closed exit can remain visible and return `BLOCKED` on attempted traversal. A `chime` event includes the clock entity ID in `data.clock` alongside `number` and `elapsedMs`. Different clocks can chime at the same time.
+A world may enable guest starts, full descriptions on return, public NPC replies and custom command words. A closed exit can remain visible and return `BLOCKED` on attempted traversal. A `chime` event includes the clock entity ID in `data.clock` alongside `number`, `elapsedMs` and `near` (the player is in the clock's room), and its style is `chime.near` or `chime.distant`. Different clocks can chime at the same time.
 
-Route events by `stream` (`command` or `world`). `kind` identifies the event, `text` is ready to display, and optional `data` carries structured details for some events. Display an unfamiliar event's text using its stream. Ignore unknown fields. Additive optional fields belong in version 1. Changes that alter existing meanings require a new version.
+Route events by `stream` (`command` or `world`). `kind` identifies the event, `text` is ready to display, and optional `data` carries structured details for some events. Optional `style` names the client style rule to draw the event in when it isn't the rule named after its kind (`dialogue` events are `npc`, `travel` is `scenery`). Optional `runs` splits `text` into pieces with their own `style`, and their text joins to exactly `text`: a room's text (any event whose `data.room` names it) starts with the room's name as a `room.title` run, and `help` marks section titles `panel.heading` and each usage `verb`. A `lobby` event (command stream, style `system`) tells a player who just created, joined or shared a game the world, the code to share and who types `start`. Display an unfamiliar event's text using its stream. Ignore unknown fields. Additive optional fields belong in version 1. Changes that alter existing meanings require a new version.
 
 Panes are messages of their own type, sent to one player whenever what they show changes, and again to a new connection after `create`, `join` or `resume`. `{"type":"room"}` lists the player's room: `name`, `exits` (`dir`, plus `to`, the room's name, once the player has been there), `people` (other players and NPCs there), `things` (items there, `usable` when they have actions) and `party` (every player: `name`, `online`, `self`, and `where` when they share the room).
 
@@ -45,6 +48,8 @@ Panes are messages of their own type, sent to one player whenever what they show
 ```json
 {"type":"map","map":"hotel","floor":"Hotel","here":"foyer","zone":{"id":"hotel","name":"Hotel"},"nodes":{"foyer":{"at":[0,0],"state":"visited","name":"Foyer"},"hallway":{"at":[0,-1],"state":"remembered"}},"edges":[["foyer","hallway","fade"]]}
 ```
+
+`{"type":"vocab"}` is what the player can type now, for highlighting and completion: `verbs` (command words, this world's own included, each mapped to the style `verb` or `verb.social`), `targets` (every name of the exits, things and people in reach, mapped to `exit`, `item`, `item.usable`, `name.npc` or `name.player`) and `speech` (verbs whose following words are the player's own).
 
 `{"type":"report"}` is sent to every player when the game ends, and again on reconnect: `world` (its name), `won`, `summary` (the ending action's actor and observation), `elapsed_ms`, `party_size`, and the player's own `rooms` (visited) and `carried` (item count).
 

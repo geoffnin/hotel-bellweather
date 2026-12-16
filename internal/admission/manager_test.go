@@ -241,16 +241,16 @@ func TestNewConnectionsGetTheirPanes(t *testing.T) {
 	login := handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
 	handle(t, m, a, protocol.Request{Op: "create"})
 	// The observatory has no plots, so there's a room pane and no map.
-	if got := a.panes(); len(got) != 1 || got[0] != "room" {
+	if got := a.panes(); len(got) != 2 || got[0] != "room" || got[1] != "vocab" {
 		t.Fatalf("on create: %v", got)
 	}
 	handle(t, m, a, protocol.Request{Op: "sync"})
-	if got := a.panes(); len(got) != 1 {
-		t.Fatalf("an unchanged room was sent again: %v", got)
+	if got := a.panes(); len(got) != 2 {
+		t.Fatalf("an unchanged pane was sent again: %v", got)
 	}
 	b := &testPeer{id: "b"}
 	handle(t, m, b, protocol.Request{Op: "resume", Token: login.Token})
-	if got := b.panes(); len(got) != 1 || got[0] != "room" {
+	if got := b.panes(); len(got) != 2 || got[0] != "room" {
 		t.Fatalf("on resume: %v", got)
 	}
 }
@@ -323,5 +323,224 @@ func TestLeaveAFinishedGame(t *testing.T) {
 	}
 	if v := handle(t, m, a, protocol.Request{Op: "create"}); v.Game == nil {
 		t.Fatal("couldn't start another game")
+	}
+}
+
+type remotePeer struct{ testPeer }
+
+func (p *remotePeer) Remote() bool { return true }
+
+func TestSharedGamesAndRemotePlayers(t *testing.T) {
+	m, _ := setup(t)
+	host := &testPeer{id: "host"}
+	handle(t, m, host, protocol.Request{Op: "login", Name: "Host"})
+	code := handle(t, m, host, protocol.Request{Op: "create"}).Game.Code
+	fails(t, m, host, protocol.Request{Op: "share"}, "NO_RELAY")
+	shares := 0
+	m.Share = func(_ context.Context, game string) (string, error) {
+		if game != code {
+			t.Errorf("shared %s, want %s", game, code)
+		}
+		shares++
+		return "BELL7KQ9", nil
+	}
+	if v := handle(t, m, host, protocol.Request{Op: "share"}); v.Game.Online != "BELL7KQ9" {
+		t.Fatalf("share: %+v", v.Game)
+	}
+	handle(t, m, host, protocol.Request{Op: "share"})
+	if shares != 1 {
+		t.Fatalf("shared %d times; a game is shared once", shares)
+	}
+	// A friend over the relay joins by the online code, and only that game.
+	guest := &remotePeer{testPeer{id: "guest"}}
+	guestLogin := handle(t, m, guest, protocol.Request{Op: "login", Name: "Guest"})
+	fails(t, m, guest, protocol.Request{Op: "create"}, "HOST_ONLY")
+	fails(t, m, guest, protocol.Request{Op: "share"}, "HOST_ONLY")
+	fails(t, m, guest, protocol.Request{Op: "join", Code: code}, "NO_GAME")
+	if v := handle(t, m, guest, protocol.Request{Op: "join", Code: "BELL7KQ9"}); v.Game.Code != code || v.Game.Online != "BELL7KQ9" {
+		t.Fatalf("join: %+v", v.Game)
+	}
+	// The relay can resume a seat in a shared game, but not take over the
+	// host's computer's identity for anything else.
+	if v := handle(t, m, &remotePeer{testPeer{id: "guest2"}}, protocol.Request{Op: "resume", Token: guestLogin.Token}); v.Game == nil {
+		t.Fatal("a guest lost their seat on resume")
+	}
+	other := &testPeer{id: "other"}
+	otherLogin := handle(t, m, other, protocol.Request{Op: "login", Name: "Other"})
+	handle(t, m, other, protocol.Request{Op: "create"})
+	fails(t, m, &remotePeer{testPeer{id: "thief"}}, protocol.Request{Op: "resume", Token: otherLogin.Token}, "INVALID_TOKEN")
+	// The host's computer joins by either code.
+	local := &testPeer{id: "local"}
+	handle(t, m, local, protocol.Request{Op: "login", Name: "Local"})
+	if v := handle(t, m, local, protocol.Request{Op: "join", Code: "BELL7KQ9"}); v.Game.Code != code {
+		t.Fatalf("local join by online code: %+v", v.Game)
+	}
+}
+
+func TestAnExpiredSharedGameIsUnshared(t *testing.T) {
+	m, c := setup(t)
+	host := &testPeer{id: "host"}
+	handle(t, m, host, protocol.Request{Op: "login", Name: "Host"})
+	code := handle(t, m, host, protocol.Request{Op: "create"}).Game.Code
+	m.Share = func(context.Context, string) (string, error) { return "BELL7KQ9", nil }
+	var unshared []string
+	m.Unshare = func(game string) { unshared = append(unshared, game) }
+	handle(t, m, host, protocol.Request{Op: "share"})
+	if err := m.Disconnect(host); err != nil {
+		t.Fatal(err)
+	}
+	c.ms.Add(game.RetentionMS + game.GraceMS)
+	if err := m.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(unshared) != 1 || unshared[0] != code {
+		t.Fatalf("unshared %v, want [%s]", unshared, code)
+	}
+}
+
+func TestConcurrentSharesRegisterOnceAndOfflineSharesAgain(t *testing.T) {
+	m, _ := setup(t)
+	host := &testPeer{id: "host"}
+	handle(t, m, host, protocol.Request{Op: "login", Name: "Host"})
+	handle(t, m, host, protocol.Request{Op: "create"})
+	var calls atomic.Int32
+	m.Share = func(context.Context, string) (string, error) {
+		n := calls.Add(1)
+		time.Sleep(20 * time.Millisecond) // a slow relay
+		return map[int32]string{1: "BELL7KQ9", 2: "NEWC0DE2"}[n], nil
+	}
+	var wg sync.WaitGroup
+	codes := make([]string, 2)
+	for i := range codes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			v, err := m.Handle(context.Background(), host, protocol.Request{Op: "share"})
+			if err == nil {
+				codes[i] = v.Game.Online
+			}
+		}()
+	}
+	wg.Wait()
+	if calls.Load() != 1 || codes[0] != "BELL7KQ9" || codes[1] != "BELL7KQ9" {
+		t.Fatalf("%d registrations, codes %v", calls.Load(), codes)
+	}
+	// The relay forgot the game: its code goes, and sharing registers anew.
+	m.Offline("BELL7KQ9")
+	if v := handle(t, m, host, protocol.Request{Op: "sync"}); v.Game.Online != "" {
+		t.Fatalf("still advertising %s", v.Game.Online)
+	}
+	if v := handle(t, m, host, protocol.Request{Op: "share"}); v.Game.Online != "NEWC0DE2" {
+		t.Fatalf("share again: %+v", v.Game.Online)
+	}
+}
+
+func (p *testPeer) count() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.messages)
+}
+
+func (p *testPeer) since(n int) []protocol.Message {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]protocol.Message(nil), p.messages[n:]...)
+}
+
+// finishKingsRoad plays a two-player King's Road game to its end and
+// returns the manager, its clock, both peers and the game's code.
+func finishKingsRoad(t *testing.T) (*Manager, *clock, *testPeer, *testPeer, string) {
+	t.Helper()
+	w, err := world.Load("../../worlds/kings-road")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{}
+	m := New(c, w)
+	t.Cleanup(m.Close)
+	a, b := &testPeer{id: "a"}, &testPeer{id: "b"}
+	handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
+	handle(t, m, b, protocol.Request{Op: "login", Name: "Bob"})
+	code := handle(t, m, a, protocol.Request{Op: "create"}).Game.Code
+	handle(t, m, b, protocol.Request{Op: "join", Code: code})
+	handle(t, m, a, protocol.Request{Op: "command", Text: "start"})
+	c.ms.Add(60_000)
+	for _, step := range []string{"east", "north", "north", "down", "take ring", "up", "east", "use pardon"} {
+		handle(t, m, a, protocol.Request{Op: "command", Text: step})
+	}
+	if v := handle(t, m, b, protocol.Request{Op: "sync"}); v.Game.Phase != "finished" {
+		t.Fatalf("phase: %s", v.Game.Phase)
+	}
+	return m, c, a, b, code
+}
+
+// A player who leaves a finished game keeps an offline seat in it, for the
+// others' reports. Nothing from that game may reach them in their next one.
+func TestAnOldGameNeverReachesTheNextOne(t *testing.T) {
+	m, _, a, b, old := finishKingsRoad(t)
+	handle(t, m, a, protocol.Request{Op: "leave"})
+	next := handle(t, m, a, protocol.Request{Op: "create"}).Game.Code
+	if next == old {
+		t.Fatal("same code twice")
+	}
+	n := a.count()
+	handle(t, m, b, protocol.Request{Op: "command", Text: "say farewell"})
+	if err := m.Disconnect(b); err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range a.since(n) {
+		if msg.Game == old {
+			t.Fatalf("game %s reached Alice in game %s: %+v", old, next, msg)
+		}
+	}
+}
+
+// publish checks the game a delivery came from against the recipient's
+// seat, whatever made the delivery.
+func TestPublishOnlyReachesPlayersSeatedInTheGame(t *testing.T) {
+	m, _ := setup(t)
+	a := &testPeer{id: "a"}
+	login := handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
+	code := handle(t, m, a, protocol.Request{Op: "create"}).Game.Code
+	n := a.count()
+	m.publish([]game.Delivery{
+		{Recipients: []string{login.PlayerID}, Message: protocol.Message{Type: "event", Game: "DEADBEEF", Text: "stale"}},
+		{Recipients: []string{login.PlayerID}, Message: protocol.Message{Type: "event", Game: code, Text: "current"}},
+		{Recipients: []string{login.PlayerID}, Message: protocol.Message{Type: "event", Text: "server-wide"}},
+	})
+	var got []string
+	for _, msg := range a.since(n) {
+		got = append(got, msg.Text)
+	}
+	if strings.Join(got, ",") != "current,server-wide" {
+		t.Fatalf("delivered %v", got)
+	}
+}
+
+// Joining seats the player before the game publishes their first panes, and
+// a join that fails leaves no seat behind.
+func TestJoinersGetTheirPanesAndFailedJoinsLeaveNoSeat(t *testing.T) {
+	m, _ := setup(t)
+	a, b, c := &testPeer{id: "a"}, &testPeer{id: "b"}, &testPeer{id: "c"}
+	handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
+	handle(t, m, b, protocol.Request{Op: "login", Name: "Bob"})
+	handle(t, m, c, protocol.Request{Op: "login", Name: "Cy"})
+	code := handle(t, m, a, protocol.Request{Op: "create"}).Game.Code
+	handle(t, m, b, protocol.Request{Op: "join", Code: code})
+	if got := b.panes(); len(got) != 2 || got[0] != "room" || got[1] != "vocab" {
+		t.Fatalf("joiner's panes: %v", got)
+	}
+	handle(t, m, a, protocol.Request{Op: "command", Text: "start"})
+	fails(t, m, c, protocol.Request{Op: "join", Code: code}, "STARTED")
+	fails(t, m, c, protocol.Request{Op: "command", Text: "look"}, "NOT_IN_GAME")
+	n := c.count()
+	handle(t, m, a, protocol.Request{Op: "command", Text: "say hello"})
+	for _, msg := range c.since(n) {
+		if msg.Game == code {
+			t.Fatalf("a refused joiner heard the game: %+v", msg)
+		}
+	}
+	if v := handle(t, m, c, protocol.Request{Op: "create"}); v.Game == nil {
+		t.Fatal("couldn't start a game after a refused join")
 	}
 }

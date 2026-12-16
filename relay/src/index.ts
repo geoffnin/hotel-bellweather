@@ -19,18 +19,10 @@ export interface Env {
   GAMES: DurableObjectNamespace<Game>;
 }
 
-// Invite codes: 8 characters with no 0/O or 1/I, about 40 bits.
-const ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-const CODE_LENGTH = 8;
-const CODE = /^[2-9A-HJ-NP-Z]{8}$/;
-const PIPE_ID = /^[0-9a-f-]{36}$/;
-// Guests at once in one game (a party is four; spare seats for reconnects).
-export const MAX_GUESTS = 8;
-// Guest messages held while the host dials the guest's pipe.
-export const MAX_QUEUED = 64;
-// A game whose host has been away this long is forgotten.
-export const IDLE_MS = 6 * 60 * 60 * 1000;
+import { ALPHABET, CODE_LENGTH, IDLE_MS, MAX_GUESTS, MAX_QUEUED, PIPE_ID, normalizeCode } from "./codes";
 
+// The entry module exports only the Worker and its Durable Object class:
+// workerd rejects any other named export (constants live in codes.ts).
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -65,12 +57,6 @@ export default {
     return new Response("Not found\n", { status: 404 });
   },
 };
-
-// "bell-7kq9 m2xp" -> "BELL7KQ9" style: upper case, spaces and dashes dropped.
-export function normalizeCode(raw: string): string {
-  const code = decodeURIComponent(raw).toUpperCase().replace(/[\s-]/g, "");
-  return CODE.test(code) ? code : "";
-}
 
 async function register(env: Env): Promise<Response> {
   const token = randomToken();

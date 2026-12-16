@@ -41,6 +41,12 @@ type Message struct {
 	Kind   string `json:"kind,omitempty"`
 	Text   string `json:"text,omitempty"`
 	Game   string `json:"game,omitempty"`
+	// Style names the client style rule an event is drawn in, when it is
+	// not the rule for its kind.
+	Style string `json:"style,omitempty"`
+	// Runs is the text split into styled pieces, when parts of it differ
+	// (a room's name, help headings). The runs' text joins to Text.
+	Runs []Run `json:"runs,omitempty"`
 	// Deadline is when a draining server stops, in Unix milliseconds (draining events only).
 	Deadline int64 `json:"deadline,omitempty"`
 	// Pane, when set, is the whole message instead of the fields above: a
@@ -55,6 +61,23 @@ func (m Message) MarshalJSON() ([]byte, error) {
 	}
 	type fields Message
 	return json.Marshal(fields(m))
+}
+
+// Run is a piece of an event's text with its own style rule.
+type Run struct {
+	Text  string `json:"text"`
+	Style string `json:"style,omitempty"`
+}
+
+// VocabPane is a {"type":"vocab"} message: the words a player can use now,
+// each with the style rule the client highlights it in. Verbs are command
+// words; targets are names in reach (exits, things, people); speech lists
+// the verbs whose following words are the player's own.
+type VocabPane struct {
+	Type    string            `json:"type"`
+	Verbs   map[string]string `json:"verbs"`
+	Targets map[string]string `json:"targets"`
+	Speech  []string          `json:"speech"`
 }
 
 // MapPane is a {"type":"map"} message: what one player knows of the map
@@ -148,18 +171,21 @@ type WorldInfo struct {
 	Name string `json:"name"`
 }
 type GameView struct {
-	World            WorldInfo    `json:"world"`
-	AcceptingPlayers bool         `json:"acceptingPlayers"`
-	Code             string       `json:"code"`
-	Phase            string       `json:"phase"`
-	Host             string       `json:"host"`
-	ElapsedMS        int64        `json:"elapsedMs"`
-	Paused           bool         `json:"paused"`
-	Self             PlayerView   `json:"self"`
-	Players          []PlayerView `json:"players"`
-	Room             RoomView     `json:"room"`
-	Items            []ItemView   `json:"items"`
-	Inventory        []ItemView   `json:"inventory"`
+	World            WorldInfo `json:"world"`
+	AcceptingPlayers bool      `json:"acceptingPlayers"`
+	Code             string    `json:"code"`
+	// Online is the code friends use to join over the internet, once the
+	// game is shared (see the share operation).
+	Online    string       `json:"online,omitempty"`
+	Phase     string       `json:"phase"`
+	Host      string       `json:"host"`
+	ElapsedMS int64        `json:"elapsedMs"`
+	Paused    bool         `json:"paused"`
+	Self      PlayerView   `json:"self"`
+	Players   []PlayerView `json:"players"`
+	Room      RoomView     `json:"room"`
+	Items     []ItemView   `json:"items"`
+	Inventory []ItemView   `json:"inventory"`
 }
 type SessionView struct {
 	Version  int       `json:"version"`
@@ -198,9 +224,11 @@ func Decode(data []byte) (Request, error) {
 		if r.World != "" && !validText(r.World, 64) {
 			return r, Fail("BAD_REQUEST", "World must be a world id.")
 		}
-	case "sync", "leave":
+	case "sync", "leave", "share":
 	case "join":
-		if !hexString(r.Code, 8) {
+		// A game's own code is hex; its online code (see GameView.Online)
+		// uses the relay's letters and digits.
+		if !inviteCode(r.Code) {
 			return r, Fail("BAD_REQUEST", "Expected an eight-character invite code.")
 		}
 	case "command":
@@ -218,6 +246,17 @@ func validText(s string, limit int) bool {
 	}
 	for _, r := range s {
 		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+func inviteCode(s string) bool {
+	if len(s) != 8 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'A' || c > 'Z') {
 			return false
 		}
 	}
