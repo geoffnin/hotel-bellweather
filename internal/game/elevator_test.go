@@ -72,10 +72,16 @@ func TestHotelElevatorDocksAtEachFloor(t *testing.T) {
 	if p := s.MapPane("a"); p.Map != "ground" || p.Nodes["elevator"].At != [2]int{-1, -1} {
 		t.Fatalf("docked at G, the car is drawn at its dock: %+v", p)
 	}
-	step(t, s, "press b", "won't light")
+	step(t, s, "look b", "turned to OFF")
+	step(t, s, "press b", "nothing changes")
 	step(t, s, "use key", "The key turns")
 	step(t, s, "press b", "car sinks")
 	step(t, s, "look", "Exits: none.")
+	// One ride at a time: nothing else can be pressed until the car arrives.
+	step(t, s, "press 1", "nothing changes")
+	if len(s.pending) != 1 {
+		t.Fatalf("a press mid-ride queues nothing: %d pending", len(s.pending))
+	}
 	if p := s.MapPane("a"); len(p.Nodes) != 1 || p.Floor == "Ground floor" {
 		t.Fatalf("on its way, only the car is on the map: %+v", p)
 	}
@@ -96,7 +102,7 @@ func TestHotelElevatorDocksAtEachFloor(t *testing.T) {
 	wait(s, 4000)
 	step(t, s, "look", "Exits: east.")
 	step(t, s, "east", "First-floor landing")
-	step(t, s, "press button", "already lit")
+	step(t, s, "press button", "nothing changes")
 	if p := s.MapPane("a"); !slices.ContainsFunc(p.Edges, func(e []string) bool { return slices.Equal(e, []string{"elevator", "landing"}) }) {
 		t.Fatalf("the car is beside the landing: %+v", p.Edges)
 	}
@@ -126,4 +132,23 @@ func TestHotelStairsGoBackTheWayYouCame(t *testing.T) {
 		t.Fatalf("landing links %+v", s.MapPane("a").Nodes["landing"].Links)
 	}
 	step(t, s, "south", "Lounge")
+}
+
+// A room with a one-way exit into a dock still hears the car come and go,
+// and before the game starts an exit into a lobby dock is shown, locked.
+func TestDockNeighboursAndLobbyDocks(t *testing.T) {
+	w := hotel(t)
+	d := w.Docks["shaft-g"]
+	d.Exits = nil
+	w.Docks["shaft-g"] = d
+	w.StartingRoom = "hallway"
+	s := newGame(t, Compile(w), "a")
+	if got := s.beside(dockID("shaft-g")); !slices.Equal(got, []entity{roomID("hallway")}) {
+		t.Fatalf("beside shaft-g = %v", got)
+	}
+	step(t, s, "look", "west (locked)")
+	step(t, s, "press button", "chains clatter")
+	if got := heard(wait(s, 4000), "a"); !strings.Contains(got, "bell chimes") {
+		t.Fatalf("the hallway hears the car arrive: %q", got)
+	}
 }

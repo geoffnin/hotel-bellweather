@@ -559,6 +559,7 @@ func TestDocksAndMovingRooms(t *testing.T) {
 	for _, tc := range []struct{ name, old, new, want string }{
 		{"exit straight to a moving room", "to: \"shaft-g\"", "to: \"elevator\"", "docks, so its ways out come from its dock"},
 		{"two rooms in one dock", "entities: {\n  id: \"lounge\"", "entities: {\n  id: \"cage\"\n  name: { value: \"Cage\" }\n  room: {}\n  location: { in: \"shaft-b\" }\n  description: { text: { value: \"A cage.\" } }\n}\nentities: {\n  id: \"lounge\"", "both start in dock shaft-b"},
+		{"unknown flag on a one-way dock exit", "from: \"hallway\"\n    direction: \"west\"\n    to: \"shaft-g\"\n    back: \"east\"", "from: \"shaft-g\"\n    direction: \"east\"\n    to: \"hallway\"\n    requires: \"nope\"", "unknown flag nope"},
 		{"a moving room with a plot", "  location: {\n    in: \"shaft-b\"\n  }\n  description", "  location: {\n    in: \"shaft-b\"\n  }\n  plot: {}\n  description", "drawn at its dock"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

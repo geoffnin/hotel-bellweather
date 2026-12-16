@@ -519,6 +519,13 @@ func (w *World) validate(flags map[string]bool) error {
 	if err := w.validateBehaviors(flags); err != nil {
 		return err
 	}
+	for _, id := range Keys(w.Docks) {
+		for _, e := range w.Docks[id].Exits {
+			if e.Requires != "" && !flags[e.Requires] {
+				return fmt.Errorf("unknown flag %s", e.Requires)
+			}
+		}
+	}
 	docked := map[string]string{}
 	for _, id := range Keys(w.Rooms) {
 		if d := w.Rooms[id].Dock; d != "" {

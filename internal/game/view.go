@@ -8,10 +8,11 @@ import (
 
 func (s *State) exits(room entity) map[string]world.Exit {
 	exits := map[string]world.Exit{}
+	authored := s.authoredExits(room)
 	for dir, e := range s.waysOut(room) {
 		// Until the game starts, only exits within the lobby zone, or marked
-		// before_start, can be used.
-		if !s.started && !e.BeforeStart && s.rooms[roomID(e.To)].Zone != s.lobby() {
+		// before_start, can be used. An exit into a dock is in its zone.
+		if !s.started && !e.BeforeStart && s.zoneOf(authored[dir].To) != s.lobby() {
 			continue
 		}
 		if (e.Requires == "" || s.Flags[e.Requires]) && s.matches(e.Conditions) {

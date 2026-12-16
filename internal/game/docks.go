@@ -55,12 +55,8 @@ func (s *State) passable(x world.Exit) bool { return x.To != "" && s.matches(x.T
 // its dock. An exit to a dock leads into the room docked there, or nowhere
 // (To is empty) while the dock is empty.
 func (s *State) waysOut(room entity) map[string]world.Exit {
-	exits := s.rooms[room].Exits
-	if s.rooms[room].Dock != "" {
-		exits = s.docks[s.parent(room)].Exits
-	}
 	out := map[string]world.Exit{}
-	for dir, x := range exits {
+	for dir, x := range s.authoredExits(room) {
 		if _, dock := s.docks[dockID(x.To)]; dock {
 			x.To = s.docked(dockID(x.To)).id
 		}
@@ -69,14 +65,43 @@ func (s *State) waysOut(room entity) map[string]world.Exit {
 	return out
 }
 
-// beside lists the rooms with an exit to a dock.
+// authoredExits are a room's exits as the world wrote them: a moving
+// room's are its dock's, and an exit into a dock names the dock.
+func (s *State) authoredExits(room entity) map[string]world.Exit {
+	if s.rooms[room].Dock != "" {
+		return s.docks[s.parent(room)].Exits
+	}
+	return s.rooms[room].Exits
+}
+
+// zoneOf is the zone an authored exit target is in, room or dock.
+func (s *State) zoneOf(to string) string {
+	if d, ok := s.docks[dockID(to)]; ok {
+		return d.Zone
+	}
+	return s.rooms[roomID(to)].Zone
+}
+
+// beside lists the rooms next to a dock: those its exits lead back to, and
+// those with a one-way exit into it, in id order.
 func (s *State) beside(dock entity) []entity {
 	var out []entity
-	for _, dir := range world.Keys(s.docks[dock].Exits) {
-		if r := roomID(s.docks[dock].Exits[dir].To); !slices.Contains(out, r) {
+	add := func(r entity) {
+		if !slices.Contains(out, r) {
 			out = append(out, r)
 		}
 	}
+	for _, x := range s.docks[dock].Exits {
+		add(roomID(x.To))
+	}
+	for r, room := range s.rooms {
+		for _, x := range room.Exits {
+			if x.To == dock.id {
+				add(r)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b entity) int { return cmp.Compare(a.id, b.id) })
 	return out
 }
 
@@ -122,12 +147,13 @@ func (s *State) due(now int64) []Delivery {
 		p := s.pending[0]
 		s.pending = s.pending[1:]
 		news, err := s.apply(p.actor, p.step.Changes)
+		// What already happened is still heard.
+		out = append(out, news...)
 		if err != nil {
 			// A step that can't happen any more, such as a dock that was
 			// taken meanwhile, is dropped; the rest of the world goes on.
 			continue
 		}
-		out = append(out, news...)
 		if e := p.step.Effect; e != nil {
 			if ids := s.audience(roomID(e.Room), entity{}); len(ids) > 0 {
 				out = append(out, s.Event(ids, "world", "effect", e.Text, nil))
