@@ -150,17 +150,25 @@ func (s *State) RoomPane(id string) *protocol.RoomPane {
 	return pane
 }
 
-// Refresh returns the map and room panes that changed since each player was
-// last sent them. The session calls it after every change it publishes.
+// Refresh returns the map, room and vocab panes that changed since each
+// connected player was last sent them. The session calls it after every change it publishes.
 func (s *State) Refresh() []Delivery {
 	var out []Delivery
 	for _, e := range s.party {
+		if !s.players[e].connected {
+			// Nobody to send them to. A player who comes back is sent every
+			// pane again (Forget), so skipping them loses nothing.
+			continue
+		}
 		panes := map[string]any{}
 		if p := s.MapPane(e.id); p != nil {
 			panes["map"] = p
 		}
 		if p := s.RoomPane(e.id); p != nil {
 			panes["room"] = p
+		}
+		if p := s.VocabPane(e.id); p != nil {
+			panes["vocab"] = p
 		}
 		if s.ending != "" {
 			panes["report"] = map[string]any{
@@ -169,7 +177,7 @@ func (s *State) Refresh() []Delivery {
 				"rooms": len(s.visited[e]), "carried": len(s.itemViews(e)),
 			}
 		}
-		for _, kind := range []string{"map", "room", "report"} {
+		for _, kind := range []string{"map", "room", "vocab", "report"} {
 			pane, ok := panes[kind]
 			if !ok {
 				continue
@@ -188,6 +196,6 @@ func (s *State) Refresh() []Delivery {
 	return out
 }
 
-// Forget makes the next Refresh send the player both panes again, as for a
+// Forget makes the next Refresh send the player every pane again, as for a
 // new connection.
 func (s *State) Forget(id string) { delete(s.sent, playerID(id)) }

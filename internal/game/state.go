@@ -179,7 +179,3 @@ func (s *State) RefreshPresence(online func(string) bool, now int64) bool {
 	s.checkEmpty(now)
 	return s.EmptySince != nil && now-*s.EmptySince >= RetentionMS
 }
-
-func (s *State) Event(ids []string, stream, kind, text string, data any) Delivery {
-	return Delivery{ids, protocol.Message{Type: "event", Game: s.Code, Stream: stream, Kind: kind, Text: text, Data: data}}
-}

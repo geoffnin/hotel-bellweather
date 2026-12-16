@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
-	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -69,7 +68,7 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 	}
 	switch verb {
 	case "help":
-		c.direct("help", c.helpText(), nil)
+		c.help()
 	case "start":
 		err = c.start(now)
 	case "look":
@@ -146,44 +145,6 @@ var helpSections = []struct {
 		{"start", "Begin once all have joined"},
 		{"help", "This list"},
 	}},
-}
-
-// helpText is the help, one command per line under section titles, with
-// the descriptions lined up for a monospaced font.
-func (c *command) helpText() string {
-	width := 0
-	for _, section := range helpSections {
-		for _, cmd := range section.commands {
-			width = max(width, len(cmd[0]))
-		}
-	}
-	var b strings.Builder
-	for i, section := range helpSections {
-		if i > 0 {
-			b.WriteString("\n")
-		}
-		b.WriteString(section.title + "\n")
-		for _, cmd := range section.commands {
-			fmt.Fprintf(&b, "  %-*s  %s\n", width, cmd[0], cmd[1])
-		}
-	}
-	listed := map[string]bool{}
-	for _, section := range helpSections {
-		for _, cmd := range section.commands {
-			listed[strings.Fields(cmd[0])[0]] = true
-		}
-	}
-	extra := []string{}
-	for _, verb := range slices.Sorted(maps.Keys(c.verbs)) {
-		if !listed[verb] {
-			extra = append(extra, verb)
-		}
-	}
-	if len(extra) > 0 {
-		b.WriteString("\nThis world also understands: " + strings.Join(extra, ", ") + ".\n")
-	}
-	b.WriteString("\nYour own words show here, not in the world stream.")
-	return b.String()
 }
 
 func (c *command) start(now int64) error {

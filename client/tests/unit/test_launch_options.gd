@@ -1,17 +1,17 @@
 extends GutTest
 
 
-func test_defaults_to_the_fake_server():
+func test_defaults_to_the_bundled_server():
 	var o := LaunchOptions.parse(PackedStringArray())
-	assert_true(o.is_fake())
-	assert_eq(o.server, "fake")
+	assert_true(o.is_local())
+	assert_eq(o.url, "", "known once it has started")
 
 
 func test_a_host_becomes_a_secure_websocket_url():
 	var o := LaunchOptions.parse(PackedStringArray(["--server=example.com", "--name=Geoff"]))
 	assert_eq(o.url, "wss://example.com/ws")
 	assert_eq(o.name, "Geoff")
-	assert_false(o.is_fake())
+	assert_false(o.is_local())
 
 
 func test_separate_values_and_join_code():
@@ -27,18 +27,18 @@ func test_local_servers_use_plain_websocket():
 
 func test_full_urls_are_kept():
 	assert_eq(LaunchOptions.to_url("ws://10.0.0.5:3000/slot/a/ws"), "ws://10.0.0.5:3000/slot/a/ws")
-	assert_eq(LaunchOptions.to_url("fake"), "")
+	assert_eq(LaunchOptions.to_url("local"), "")
 
 
 func test_unknown_flags_are_reported():
 	var o := LaunchOptions.parse(PackedStringArray(["--sever=x"]))
 	assert_eq(o.unknown, ["--sever=x"] as Array[String])
-	assert_true(o.is_fake())
+	assert_true(o.is_local())
 
 
 func test_a_flag_without_a_value_does_not_eat_the_next_flag():
 	var o := LaunchOptions.parse(PackedStringArray(["--server", "--name=Geoff"]))
-	assert_true(o.is_fake())
+	assert_true(o.is_local())
 	assert_eq(o.name, "Geoff")
 	assert_eq(o.unknown, ["--server (missing a value)"] as Array[String])
 	o = LaunchOptions.parse(PackedStringArray(["--join"]))
@@ -52,20 +52,19 @@ func test_update_flags_are_not_unknown():
 
 func test_name_flag_is_marked_as_given():
 	assert_true(LaunchOptions.parse(["--name=Zoe"]).name_given)
-	assert_false(LaunchOptions.parse(["--server=fake"]).name_given)
+	assert_false(LaunchOptions.parse(["--server=local"]).name_given)
 
 
 func test_local_means_the_bundled_server():
 	var o := LaunchOptions.parse(PackedStringArray(["--server=local"]))
 	assert_true(o.is_local())
-	assert_false(o.is_fake())
 	assert_eq(o.url, "")
 	assert_true(o.server_given)
 	assert_false(LaunchOptions.parse(PackedStringArray()).server_given)
 
 
 func test_relay_flag_and_play_url():
-	var o := LaunchOptions.parse(PackedStringArray(["--relay=https://relay.example.com/"]))
+	var o := LaunchOptions.parse(PackedStringArray(["--server=example.com", "--relay=https://relay.example.com/"]))
 	assert_eq(o.relay, "https://relay.example.com/")
 	assert_false(o.is_online(), "only the bundled server shares games")
 	o.server = LaunchOptions.LOCAL

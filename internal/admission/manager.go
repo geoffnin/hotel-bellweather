@@ -136,13 +136,22 @@ func (m *Manager) setGame(id, code string) {
 		}
 	}
 }
+
+// publish sends a game's deliveries to their recipients' live connections.
+// A message from a game reaches only players whose seat is in that game
+// now: a player who left a finished game keeps an offline seat in it, and
+// nothing from it may reach them in their next game.
 func (m *Manager) publish(out []game.Delivery) {
 	for _, d := range out {
 		for _, id := range d.Recipients {
 			m.mu.RLock()
 			peer := m.online[id]
-			m.mu.RUnlock()
+			current := ""
 			if peer != nil {
+				current = m.connections[peer.ID()].identity.GameCode
+			}
+			m.mu.RUnlock()
+			if peer != nil && (d.Message.Game == "" || d.Message.Game == current) {
 				peer.Send(d.Message)
 			}
 		}
@@ -362,7 +371,8 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		if err != nil {
 			return protocol.SessionView{}, err
 		}
-		arrival := append(s.Arrival(c.identity.ID, false), s.Refresh()...)
+		arrival := append(s.Arrival(c.identity.ID, false), s.Event([]string{c.identity.ID}, "command", "lobby", s.Notice(c.identity.ID, true, m.Share != nil), nil))
+		arrival = append(arrival, s.Refresh()...)
 		session := game.NewSession(s, m.clock, m.publish)
 		c.identity.GameCode = code
 		m.mu.Lock()
@@ -384,20 +394,27 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 			return protocol.SessionView{}, protocol.Fail("NO_GAME", "No game has that code.")
 		}
 		r.Code = code
+		// Seat the player in the game before it runs the join, which
+		// publishes their first panes; publish drops a game's messages to
+		// anyone not seated in it.
+		m.mu.Lock()
+		m.setGame(c.identity.ID, r.Code)
+		m.mu.Unlock()
 		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
 			if err := s.Add(c.identity.ID, c.identity.Name); err != nil {
 				return nil, nil, err
 			}
-			return s.View(c.identity.ID), s.Arrival(c.identity.ID, true), nil
+			notice := s.Event([]string{c.identity.ID}, "command", "lobby", s.Notice(c.identity.ID, false, false), nil)
+			return s.View(c.identity.ID), append(s.Arrival(c.identity.ID, true), notice), nil
 		})
 		if err != nil {
+			m.mu.Lock()
+			m.setGame(c.identity.ID, "")
+			m.mu.Unlock()
 			return protocol.SessionView{}, err
 		}
 		view = value.(*protocol.GameView)
 		c.identity.GameCode = r.Code
-		m.mu.Lock()
-		m.setGame(c.identity.ID, r.Code)
-		m.mu.Unlock()
 	}
 	return m.sessionView(c.identity, view), nil
 }
@@ -430,6 +447,8 @@ func (m *Manager) share(ctx context.Context, peer Peer) (protocol.SessionView, e
 		m.shared[online] = code
 		m.mu.Unlock()
 	}
+	peer.Send(protocol.Message{Type: "event", Game: code, Stream: "command", Kind: "lobby", Style: "system",
+		Text: fmt.Sprintf("Friends can join with code %s: they type join %s on their title screen. It works while this game is open on your computer.", online, online)})
 	return m.Handle(ctx, peer, protocol.Request{Op: "sync"})
 }
 

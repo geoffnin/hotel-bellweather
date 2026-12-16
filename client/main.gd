@@ -46,8 +46,6 @@ var menu := GameMenu.new()
 ## The pretend terminal you log in on and start or join a game from.
 var title := TerminalScreen.new()
 var _options: LaunchOptions
-## The fake server picked on the terminal, started only once a world runs.
-var _pending: MessageSource
 ## The game server bundled with the client, when it plays on this computer.
 var local_server: LocalServer
 ## Counts logins and logouts, so a login still waiting for the bundled
@@ -153,22 +151,17 @@ func _ready() -> void:
 	print("%s client ready" % TerminalScreen.ENGINE_NAME)
 
 
-## The source the launch flags ask for: a real server (--server=HOST) or
-## the built-in FakeServer (the default, or --server=fake).
+## The source the launch flags ask for: the bundled server (the default),
+## another server (--server=HOST), or a friend's game through the relay.
 static func source_from_flags(o: LaunchOptions, create := false) -> MessageSource:
 	var src: MessageSource
-	if o.is_fake():
-		src = FakeServer.new()
-		src.name = "FakeServer"
-		src.in_car = true
-	elif o.join != "" and o.is_online():
+	if o.join != "" and o.is_online():
 		# A friend's game, hosted on their computer: through the relay.
 		src = NetServer.new(LaunchOptions.play_url(o.relay, o.join), o.name, o.join, false)
 		src.name = "NetServer"
 	else:
 		src = NetServer.new(o.url, o.name, o.join, create)
 		src.name = "NetServer"
-		src.online_sharing = o.is_online()
 	for a in o.unknown:
 		push_warning("unknown flag %s (try --server=HOST, --name=NAME, --join=CODE)" % a)
 	return src
@@ -186,7 +179,7 @@ func show_title(o: LaunchOptions) -> void:
 
 
 ## Logged in on the terminal: connect, so its ls can list the server's
-## worlds. The fake server waits until a world runs.
+## worlds.
 func _on_logged_in(player_name: String) -> void:
 	Settings.set_value("player_name", player_name)
 	if use_saved_settings:
@@ -200,51 +193,37 @@ func _on_logged_in(player_name: String) -> void:
 		return  # Logged out (or in again) while the server was starting.
 	if not resolved:
 		var why := local_server.error if local_server else "The game server isn't running."
-		title.print_line("%s Playing the offline demo instead." % why, TerminalScreen.ERR)
-	var src := source_from_flags(_options)
-	if src is NetServer:
-		var h := (src as NetServer).host().get_slice(":", 0)
-		title.host = "local" if _options.server == LaunchOptions.LOCAL else (h if h.is_valid_ip_address() else h.get_slice(".", 0))
-		(src as NetServer).quiet_login = true
-		src.worlds_changed.connect(func(): title.set_worlds(src.worlds))
-		src.game_joined.connect(_leave_terminal)
-		use_source(src)
-	else:
-		title.host = "bells"
-		(src as FakeServer).in_car = true
-		_pending = src
-		title.set_worlds(src.worlds)
+		title.print_line("%s Start the client with --server=HOST, or set BELLWEATHER_SERVER to a server binary." % why, TerminalScreen.ERR)
+		return
+	var src := source_from_flags(_options) as NetServer
+	var h := src.host().get_slice(":", 0)
+	title.host = "local" if _options.is_local() else (h if h.is_valid_ip_address() else h.get_slice(".", 0))
+	src.quiet_login = true
+	src.worlds_changed.connect(func(): title.set_worlds(src.worlds))
+	src.game_joined.connect(_leave_terminal)
+	use_source(src)
 
 
-## Fills in the bundled server's URL once it's ready. If it couldn't start,
-## falls back to the fake server and returns false.
+## Fills in the bundled server's URL once it's ready. Returns false if it
+## couldn't start.
 func _resolve_local(o: LaunchOptions) -> bool:
 	if not o.is_local() or o.url != "":
 		return true
 	var url := await local_server.wait_url() if local_server else ""
 	if url == "":
-		o.server = LaunchOptions.FAKE
 		return false
 	o.url = url
 	return true
 
 
 func _on_run_world(world_id: String) -> void:
-	if _pending:
-		var src := _pending
-		_pending = null
-		_leave_terminal()
-		use_source(src)
-	elif source:
+	if source:
 		source.create_game_of(world_id)
 
 
 func _on_join_game(code: String) -> void:
-	if not _pending and not source:
+	if not source:
 		title.print_line("join: still starting the game server; try again in a moment.", TerminalScreen.ERR)
-		title.busy = false
-	elif _pending:
-		title.print_line("join: the offline demo has no other games. Start the client with --server=HOST to join one.", TerminalScreen.ERR)
 		title.busy = false
 	elif _options and _options.is_online():
 		# Games on this computer are only yours, so a code is a friend's
@@ -271,9 +250,6 @@ func _on_join_game(code: String) -> void:
 ## logout on the terminal: drop the connection so the next login is fresh.
 func _on_logged_out() -> void:
 	_login_count += 1
-	if _pending:
-		_pending.free()
-		_pending = null
 	if source:
 		source.queue_free()
 		source = null
@@ -408,12 +384,6 @@ func _input(event: InputEvent) -> void:
 				Settings.set_value("screen_shader", not Settings.screen_shader)
 				get_viewport().set_input_as_handled()
 				return
-			KEY_F4:
-				if not source is FakeServer:
-					return  # restyle is a fake-server demo
-				StreamRouter.submit("restyle", PromptTokenizer.tokenize("restyle", vocab))
-				get_viewport().set_input_as_handled()
-				return
 			KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
 				if event.ctrl_pressed:
 					Settings.set_value("text_size", Settings.text_size + 1)
@@ -440,9 +410,6 @@ func _refocus() -> void:
 
 func _notification(what: int) -> void:
 	match what:
-		NOTIFICATION_PREDELETE:
-			if is_instance_valid(_pending):
-				_pending.free()
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
 			if prompt:
 				prompt.set_window_focused(false)
@@ -472,7 +439,7 @@ func _local_command(text: String) -> void:
 			StreamRouter.local("command", "system", "Text size %d." % Settings.text_size)
 		_:
 			StreamRouter.local("command", "system",
-				"Client commands: /effects on|off, /screen on|off, /size N. Keys: Esc menu, F2 effects, F3 screen, F4 restyle, Ctrl+/- size, PgUp/PgDn scroll.")
+				"Client commands: /effects on|off, /screen on|off, /size N. Keys: Esc menu, F2 effects, F3 screen, Ctrl+/- size, PgUp/PgDn scroll.")
 	if use_saved_settings:
 		Settings.save_to_disk()
 
@@ -570,7 +537,6 @@ func _update_status() -> void:
 		source.status() if source else "",
 		"F2 effects %s" % on.call(Settings.effects_enabled),
 		"F3 screen %s" % on.call(Settings.screen_shader),
-		"F4 restyle" if source is FakeServer else "",
 		"Ctrl± size %d" % Settings.text_size,
 		"Esc menu",
 		"/help",

@@ -41,6 +41,12 @@ type Message struct {
 	Kind   string `json:"kind,omitempty"`
 	Text   string `json:"text,omitempty"`
 	Game   string `json:"game,omitempty"`
+	// Style names the client style rule an event is drawn in, when it is
+	// not the rule for its kind.
+	Style string `json:"style,omitempty"`
+	// Runs is the text split into styled pieces, when parts of it differ
+	// (a room's name, help headings). The runs' text joins to Text.
+	Runs []Run `json:"runs,omitempty"`
 	// Deadline is when a draining server stops, in Unix milliseconds (draining events only).
 	Deadline int64 `json:"deadline,omitempty"`
 	// Pane, when set, is the whole message instead of the fields above: a
@@ -55,6 +61,23 @@ func (m Message) MarshalJSON() ([]byte, error) {
 	}
 	type fields Message
 	return json.Marshal(fields(m))
+}
+
+// Run is a piece of an event's text with its own style rule.
+type Run struct {
+	Text  string `json:"text"`
+	Style string `json:"style,omitempty"`
+}
+
+// VocabPane is a {"type":"vocab"} message: the words a player can use now,
+// each with the style rule the client highlights it in. Verbs are command
+// words; targets are names in reach (exits, things, people); speech lists
+// the verbs whose following words are the player's own.
+type VocabPane struct {
+	Type    string            `json:"type"`
+	Verbs   map[string]string `json:"verbs"`
+	Targets map[string]string `json:"targets"`
+	Speech  []string          `json:"speech"`
 }
 
 // MapPane is a {"type":"map"} message: what one player knows of the map
