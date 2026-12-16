@@ -1,6 +1,8 @@
 package game
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -127,8 +129,8 @@ func TestWorkflowQueueDrainsInFull(t *testing.T) {
 	}
 }
 
-// An operation that fails is applied to a copy and thrown away, so the
-// runs and queues it changed on the way stay as they were.
+// An operation that fails is thrown away with the copy it ran on: the
+// call it queued is gone, and the run under way plays out as before.
 func TestFailedOperationKeepsRuns(t *testing.T) {
 	w := hotel(t)
 	wf := w.Workflows["elevator"]
@@ -136,13 +138,31 @@ func TestFailedOperationKeepsRuns(t *testing.T) {
 	w.Workflows["elevator"] = wf
 	s := newGame(t, Compile(w), "a")
 	call(s, "shaft-g")
-	copied := s.Clone()
-	call(copied, "shaft-1")
-	wait(copied, 8000)
-	if _, ok := s.runs[roomID("elevator")]; !ok || len(s.queued) != 0 {
-		t.Fatalf("the original's run and queue changed: %v, %v", s.runs, s.queued)
+	actor := NewSession(s, fixedClock{}, func([]Delivery) {})
+	defer actor.Stop()
+	rejected := errors.New("rejected after queueing")
+	if _, err := actor.Do(context.Background(), func(candidate *State, _ int64) (any, []Delivery, error) {
+		call(candidate, "shaft-1")
+		return nil, nil, rejected
+	}); !errors.Is(err, rejected) {
+		t.Fatalf("want the operation's error, got %v", err)
 	}
-	if r := s.runs[roomID("elevator")]; len(r.fibers) == 0 {
-		t.Fatal("the original's run lost its fibers")
+	type result struct {
+		running bool
+		queued  int
+		at      entity
+	}
+	look := func(candidate *State) result {
+		_, running := candidate.runs[roomID("elevator")]
+		return result{running, len(candidate.queued), candidate.parent(roomID("elevator"))}
+	}
+	value, err := actor.Do(context.Background(), func(candidate *State, _ int64) (any, []Delivery, error) {
+		before := look(candidate)
+		wait(candidate, 4000)
+		return [2]result{before, look(candidate)}, nil, nil
+	})
+	got, _ := value.([2]result)
+	if err != nil || got[0] != (result{running: true}) || got[1] != (result{at: dockID("shaft-g")}) {
+		t.Fatalf("before and after the ride: %+v, %v", got, err)
 	}
 }
