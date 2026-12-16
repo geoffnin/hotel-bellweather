@@ -69,6 +69,7 @@ type Manager struct {
 	// Unshare, if set, is told when a shared game ends, so it can take it
 	// off the relay. Set it before serving.
 	Unshare func(game string)
+	sharing sync.Mutex // Serializes share, relay call included.
 	// shared maps each online code to its game's code.
 	shared   map[string]string
 	draining bool
@@ -415,6 +416,9 @@ func (m *Manager) share(ctx context.Context, peer Peer) (protocol.SessionView, e
 		return protocol.SessionView{}, protocol.Fail("NO_RELAY", "Online play isn't set up on this server.")
 	}
 	code := c.identity.GameCode
+	// One share at a time, so two at once register the game once.
+	m.sharing.Lock()
+	defer m.sharing.Unlock()
 	m.mu.RLock()
 	online := m.onlineCode(code)
 	m.mu.RUnlock()
@@ -423,12 +427,18 @@ func (m *Manager) share(ctx context.Context, peer Peer) (protocol.SessionView, e
 			return protocol.SessionView{}, protocol.Fail("RELAY", "Couldn't put the game online: "+err.Error())
 		}
 		m.mu.Lock()
-		if m.onlineCode(code) == "" { // Two shares raced: keep the first.
-			m.shared[online] = code
-		}
+		m.shared[online] = code
 		m.mu.Unlock()
 	}
 	return m.Handle(ctx, peer, protocol.Request{Op: "sync"})
+}
+
+// Offline forgets an online code the relay no longer knows, so the game
+// stops advertising it and a later share registers the game again.
+func (m *Manager) Offline(online string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.shared, online)
 }
 
 // leave takes a player out of a finished game and back to the lobby. Their

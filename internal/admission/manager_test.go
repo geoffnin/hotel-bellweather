@@ -397,3 +397,40 @@ func TestAnExpiredSharedGameIsUnshared(t *testing.T) {
 		t.Fatalf("unshared %v, want [%s]", unshared, code)
 	}
 }
+
+func TestConcurrentSharesRegisterOnceAndOfflineSharesAgain(t *testing.T) {
+	m, _ := setup(t)
+	host := &testPeer{id: "host"}
+	handle(t, m, host, protocol.Request{Op: "login", Name: "Host"})
+	handle(t, m, host, protocol.Request{Op: "create"})
+	var calls atomic.Int32
+	m.Share = func(context.Context, string) (string, error) {
+		n := calls.Add(1)
+		time.Sleep(20 * time.Millisecond) // a slow relay
+		return map[int32]string{1: "BELL7KQ9", 2: "NEWC0DE2"}[n], nil
+	}
+	var wg sync.WaitGroup
+	codes := make([]string, 2)
+	for i := range codes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			v, err := m.Handle(context.Background(), host, protocol.Request{Op: "share"})
+			if err == nil {
+				codes[i] = v.Game.Online
+			}
+		}()
+	}
+	wg.Wait()
+	if calls.Load() != 1 || codes[0] != "BELL7KQ9" || codes[1] != "BELL7KQ9" {
+		t.Fatalf("%d registrations, codes %v", calls.Load(), codes)
+	}
+	// The relay forgot the game: its code goes, and sharing registers anew.
+	m.Offline("BELL7KQ9")
+	if v := handle(t, m, host, protocol.Request{Op: "sync"}); v.Game.Online != "" {
+		t.Fatalf("still advertising %s", v.Game.Online)
+	}
+	if v := handle(t, m, host, protocol.Request{Op: "share"}); v.Game.Online != "NEWC0DE2" {
+		t.Fatalf("share again: %+v", v.Game.Online)
+	}
+}

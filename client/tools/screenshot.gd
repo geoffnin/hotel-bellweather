@@ -481,9 +481,11 @@ func host() -> void:
 	while code == "":
 		await wait(0.2)
 		code = str(main.source._view.get("online", ""))
-	var f := FileAccess.open(out_dir.path_join("online-code.txt"), FileAccess.WRITE)
+	# Written whole, then renamed, so the guest never reads half a file.
+	var f := FileAccess.open(out_dir.path_join("online-code.tmp"), FileAccess.WRITE)
 	f.store_string(code)
 	f.close()
+	DirAccess.rename_absolute(out_dir.path_join("online-code.tmp"), out_dir.path_join("online-code.txt"))
 	await shot("online-host-shared")
 	while main.source._view.get("players", []).size() < 2:
 		await wait(0.2)

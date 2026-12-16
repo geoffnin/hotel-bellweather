@@ -114,6 +114,17 @@ func Start(config Config) (*Server, error) {
 		client := &relay.Client{URL: config.Relay, Serve: func(ctx context.Context, conn *ws.Conn) {
 			transport.ServeConn(ctx, conn, true)
 		}}
+		client.Gone = func(h *relay.Hosted) {
+			// The relay forgot the game: stop advertising its code.
+			s.hostedMu.Lock()
+			for game, x := range s.hosted {
+				if x == h {
+					delete(s.hosted, game)
+				}
+			}
+			s.hostedMu.Unlock()
+			manager.Offline(h.Code)
+		}
 		manager.Share = func(ctx context.Context, game string) (string, error) {
 			// Registration gives up after a while, or when the server closes;
 			// the hosted game then lives on its own until Close or Unshare.

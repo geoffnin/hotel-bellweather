@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -140,5 +141,40 @@ func TestHostGivesUpWhenTheControlHandshakeStalls(t *testing.T) {
 	}
 	if waited := time.Since(start); waited > 2*time.Second {
 		t.Fatalf("Host waited %s after its context ended", waited)
+	}
+}
+
+func TestGoneWhenTheRelayForgetsTheGame(t *testing.T) {
+	Retry = 10 * time.Millisecond
+	var dials atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"code":"BELL7KQ9","token":"secret"}`))
+		case r.URL.Path == "/v1/host/BELL7KQ9" && dials.Add(1) == 1:
+			c, err := (&ws.Upgrader{}).Upgrade(w, r, nil)
+			if err == nil {
+				_ = c.Close() // drops at once; the redial finds the game gone
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	gone := make(chan *Hosted, 1)
+	c := &Client{URL: server.URL, Serve: func(context.Context, *ws.Conn) {}, Gone: func(h *Hosted) { gone <- h }}
+	h, err := c.Host(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	select {
+	case got := <-gone:
+		if got != h {
+			t.Fatal("Gone named another game")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("never told that the relay forgot the game")
 	}
 }

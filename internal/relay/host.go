@@ -39,7 +39,10 @@ type Client struct {
 	// Serve takes over each guest's pipe until it closes (the transport's
 	// ServeConn, marking it remote). It runs in its own goroutine.
 	Serve func(ctx context.Context, conn *ws.Conn)
-	HTTP  *http.Client
+	// Gone, if set, is told when the relay has forgotten a hosted game (its
+	// host was away too long), so its code no longer works.
+	Gone func(h *Hosted)
+	HTTP *http.Client
 }
 
 // Hosted is a game registered with the relay.
@@ -131,6 +134,9 @@ func (h *Hosted) run(ctx context.Context, conn *ws.Conn) {
 		if conn, err = h.dial(ctx, "/v1/host/"+h.Code); err != nil {
 			if errors.Is(err, errGone) {
 				log.Printf("relay: game %s is gone; it is offline now", h.Code)
+				if h.client.Gone != nil {
+					go h.client.Gone(h)
+				}
 				return
 			}
 			log.Printf("relay: reconnecting game %s: %v", h.Code, err)
