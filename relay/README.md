@@ -42,3 +42,9 @@ The [Relay workflow](../.github/workflows/relay.yml) deploys on every push to
 4. Run **Actions → Relay → Run workflow** on `main` (or push a change). The
    log ends with the relay's address,
    `https://bellweather-relay.<your-subdomain>.workers.dev`.
+5. Put that address in `DEFAULT_RELAY` in
+   `client/src/core/launch_options.gd`, so released clients use it.
+
+The entry module (`src/index.ts`) may export only the Worker and its
+Durable Object class: workerd refuses to start one that exports anything
+else, so limits and code parsing live in `src/codes.ts`.

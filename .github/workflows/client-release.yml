@@ -5,29 +5,51 @@ name: Client release
 #   - Call the lift from any floor"
 #   git push origin desktop/v0.4.2
 # The tag message becomes the release notes and the "What's new" lines on the
-# client's update screen. The release carries the full Linux build (with the
-# game server, worlds and dialogue model under server/) and the update files: the packs, manifest.textproto and its signature. Clients fetch
-# releases/latest/download/manifest.textproto, so this release is marked
-# latest; any other release in this repository must not be.
+# client's update screen.
+#
+# Each build is made on its own kind of computer, using GitHub's free runners:
+# Linux (in client/Dockerfile, which also exports the update packs), macOS and
+# Windows. Every build carries the game server for its platform, with the
+# worlds and dialogue model, under server/ (in Contents/Resources/ on a Mac),
+# and is started once there to check that it runs. A last job writes and
+# signs one manifest naming the packs and every platform's server, and
+# publishes the release.
+#
+# Clients fetch releases/latest/download/manifest.textproto, so this release
+# is marked latest; any other release in this repository must not be.
 # Needs client/boot/update_key.pub and the CLIENT_UPDATE_SIGNING_KEY secret
 # (scripts/client-update-key.sh makes both). See docs/client-updates.md.
+#
+# A pull request that changes how releases are built runs the builds without
+# publishing anything, so a broken Mac or Windows export shows up there.
 
 on:
   push:
     tags: ["desktop/v*"]
+  pull_request:
+    paths:
+      - .github/workflows/client-release.yml
+      - client/Dockerfile
+      - client/export_presets.cfg
+      - scripts/fetch-model.sh
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: client-release
+  group: ${{ github.event_name == 'push' && 'client-release' || format('client-release-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Publish
+  version:
+    name: Version
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      engine: ${{ steps.tag.outputs.engine }}
+      frozen: ${{ steps.tag.outputs.frozen }}
+      go: ${{ steps.tag.outputs.go }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,37 +60,59 @@ jobs:
         id: tag
         env:
           TAG: ${{ github.ref_name }}
+          RELEASE: ${{ github.event_name == 'push' }}
         run: |
-          version="${TAG#desktop/v}"
-          if ! printf '%s' "$version" | grep -Eq '^[0-9]+(\.[0-9]+)*$'; then
-            echo "::error::$TAG is not desktop/v followed by dot-separated numbers"
-            exit 1
-          fi
-          if [ ! -s client/boot/update_key.pub ]; then
-            echo "::error::client/boot/update_key.pub is missing; run scripts/client-update-key.sh"
-            exit 1
-          fi
-          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
-          git tag -l --format='%(contents)' "$TAG" | sed '/^-----BEGIN PGP/,$d' > "$RUNNER_TEMP/notes.txt"
           engine=$(sed -n 's/^ARG GODOT_VERSION=//p' client/Dockerfile)
+          go_version=$(sed -n 's/^ARG GO_VERSION=//p' Dockerfile)
           frozen=$(sed -n 's/^const FROZEN_VERSION := \([0-9][0-9]*\)$/\1/p' client/boot/updater.gd)
           if [ -z "$frozen" ]; then
             echo "::error::Could not read FROZEN_VERSION from client/boot/updater.gd"
             exit 1
           fi
-          # Packs can't change client/boot/, so a release that changes it
-          # must bump FROZEN_VERSION: older clients then get a download link.
-          previous=$(git tag -l 'desktop/v*' --sort=-creatordate --merged HEAD | grep -vxF "$TAG" | head -n 1 || true)
-          if [ -n "$previous" ] && ! git diff --quiet "$previous" HEAD -- client/boot/; then
-            old=$(git show "$previous:client/boot/updater.gd" | sed -n 's/^const FROZEN_VERSION := \([0-9][0-9]*\)$/\1/p')
-            if [ "$old" = "$frozen" ]; then
-              echo "::error::client/boot/ changed since $previous; bump FROZEN_VERSION in client/boot/updater.gd"
+          version=0.0.0
+          if [ "$RELEASE" = true ]; then
+            version="${TAG#desktop/v}"
+            if ! printf '%s' "$version" | grep -Eq '^[0-9]+(\.[0-9]+)*$'; then
+              echo "::error::$TAG is not desktop/v followed by dot-separated numbers"
               exit 1
             fi
+            if [ ! -s client/boot/update_key.pub ]; then
+              echo "::error::client/boot/update_key.pub is missing; run scripts/client-update-key.sh"
+              exit 1
+            fi
+            git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+            # Packs can't change client/boot/, so a release that changes it
+            # must bump FROZEN_VERSION: older clients then get a download link.
+            previous=$(git tag -l 'desktop/v*' --sort=-creatordate --merged HEAD | grep -vxF "$TAG" | head -n 1 || true)
+            if [ -n "$previous" ] && ! git diff --quiet "$previous" HEAD -- client/boot/; then
+              old=$(git show "$previous:client/boot/updater.gd" | sed -n 's/^const FROZEN_VERSION := \([0-9][0-9]*\)$/\1/p')
+              if [ "$old" = "$frozen" ]; then
+                echo "::error::client/boot/ changed since $previous; bump FROZEN_VERSION in client/boot/updater.gd"
+                exit 1
+              fi
+            fi
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "engine=$engine" >> "$GITHUB_OUTPUT"
-          echo "frozen=$frozen" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$version"
+            echo "engine=$engine"
+            echo "frozen=$frozen"
+            echo "go=$go_version"
+          } >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux build and packs
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ needs.version.outputs.go }}
+          cache: false
 
       - uses: docker/setup-buildx-action@v4
 
@@ -77,20 +121,19 @@ jobs:
         with:
           context: client
           target: release-out
-          build-args: CLIENT_VERSION=${{ steps.tag.outputs.version }}
+          build-args: CLIENT_VERSION=${{ needs.version.outputs.version }}
           outputs: type=local,dest=${{ runner.temp }}/release
           cache-from: type=gha,scope=godot
 
       - name: Bundle the game server
         # The client runs this server on the player's computer (LocalServer):
         # solo games need no internet, and hosting needs no VM.
+        env:
+          CGO_ENABLED: "0"
         run: |
-          go_version=$(sed -n 's/^ARG GO_VERSION=//p' Dockerfile)
           dest="$RUNNER_TEMP/release/linux/server"
-          mkdir -p "$dest"
-          docker run --rm -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 \
-            -v "$PWD:/src" -v "$dest:/out" -w /src "golang:${go_version}-bookworm" \
-            go build -trimpath -ldflags=-s -o /out/bellweather-server ./cmd/server
+          mkdir -p "$dest" "$RUNNER_TEMP/out"
+          go build -trimpath -ldflags=-s -o "$dest/bellweather-server" ./cmd/server
           cp -r worlds "$dest/worlds"
           scripts/fetch-model.sh "$dest/models/potion-base-8M"
           "$dest/bellweather-server" -worlds "$dest/worlds" -check
@@ -99,37 +142,230 @@ jobs:
             -model "$dest/models/potion-base-8M" < /dev/null | grep -q '"type":"ready"'
           # Updates carry the server and worlds too (not the model, which
           # rarely changes), so players stay on matching versions.
-          (cd "$dest" && zip -q -r "$RUNNER_TEMP/server-linux-x86_64.zip" bellweather-server worlds)
+          (cd "$dest" && zip -q -r "$RUNNER_TEMP/out/server-linux-x86_64.zip" bellweather-server worlds)
+          (cd "$RUNNER_TEMP/release/linux" && zip -q -r "$RUNNER_TEMP/out/hotel-bellweather-linux-x86_64.zip" .)
+          cp "$RUNNER_TEMP/release/fonts.pck" "$RUNNER_TEMP/release/app.pck" "$RUNNER_TEMP/out/"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: ${{ runner.temp }}/out/
+          retention-days: 7
+
+  desktop:
+    name: ${{ matrix.name }} build
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+          - name: Windows
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      ENGINE: ${{ needs.version.outputs.engine }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ needs.version.outputs.go }}
+          cache: false
+
+      - name: Install Godot and its export templates
+        # The same release as client/Dockerfile, checked against the SHA-512
+        # sums kept there.
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${ENGINE}-stable"
+          cd "$RUNNER_TEMP"
+          if [ "$RUNNER_OS" = macOS ]; then
+            sum=$(sed -n 's/^ARG GODOT_MACOS_SHA512=//p' "$GITHUB_WORKSPACE/client/Dockerfile")
+            editor="Godot_v${ENGINE}-stable_macos.universal.zip"
+            templates="$HOME/Library/Application Support/Godot/export_templates/${ENGINE}.stable"
+            sha512() { shasum -a 512 "$@"; }
+          else
+            sum=$(sed -n 's/^ARG GODOT_WINDOWS_SHA512=//p' "$GITHUB_WORKSPACE/client/Dockerfile")
+            editor="Godot_v${ENGINE}-stable_win64.exe.zip"
+            templates="$(cygpath -u "$APPDATA")/Godot/export_templates/${ENGINE}.stable"
+            sha512() { sha512sum "$@"; }
+          fi
+          tsum=$(sed -n 's/^ARG GODOT_TEMPLATES_SHA512=//p' "$GITHUB_WORKSPACE/client/Dockerfile")
+          curl -fsSL --retry 4 -o editor.zip "$base/$editor"
+          echo "$sum  editor.zip" | sha512 -c -
+          curl -fsSL --retry 4 -o templates.tpz "$base/Godot_v${ENGINE}-stable_export_templates.tpz"
+          echo "$tsum  templates.tpz" | sha512 -c -
+          mkdir -p "$templates"
+          if [ "$RUNNER_OS" = macOS ]; then
+            unzip -q editor.zip
+            godot="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
+            unzip -q -j templates.tpz templates/version.txt templates/macos.zip -d "$templates"
+          else
+            7z x -bd -y editor.zip > /dev/null
+            godot="$RUNNER_TEMP/Godot_v${ENGINE}-stable_win64_console.exe"
+            7z e -bd -y templates.tpz -o"$templates" templates/version.txt \
+              templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe \
+              templates/windows_debug_x86_64.exe templates/windows_debug_x86_64_console.exe > /dev/null
+          fi
+          rm -f templates.tpz editor.zip
+          "$godot" --headless --version
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+
+      - name: Export the client
+        working-directory: client
+        run: |
+          perl -pi -e "s/^config\/version=.*/config\/version=\"${VERSION}\"/" project.godot
+          grep -q "config/version=\"${VERSION}\"" project.godot
+          "$GODOT" --headless --import
+          mkdir -p "$RUNNER_TEMP/build"
+          if [ "$RUNNER_OS" = macOS ]; then
+            "$GODOT" --headless --export-release macOS "$RUNNER_TEMP/export.zip"
+            ditto -x -k "$RUNNER_TEMP/export.zip" "$RUNNER_TEMP/build"
+            app=$(ls -d "$RUNNER_TEMP"/build/*.app)
+            echo "APP=$app" >> "$GITHUB_ENV"
+            echo "SERVER_DIR=$app/Contents/Resources/server" >> "$GITHUB_ENV"
+            echo "CLIENT=$app/Contents/MacOS/$(basename "$app" .app)" >> "$GITHUB_ENV"
+          else
+            "$GODOT" --headless --export-release Windows "$RUNNER_TEMP/build/hotel-bellweather.exe"
+            echo "SERVER_DIR=$RUNNER_TEMP/build/server" >> "$GITHUB_ENV"
+            echo "CLIENT=$RUNNER_TEMP/build/hotel-bellweather.console.exe" >> "$GITHUB_ENV"
+          fi
+
+      - name: Bundle the game server
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p "$SERVER_DIR" "$RUNNER_TEMP/out" "$RUNNER_TEMP/thin"
+          build() { go build -trimpath -ldflags=-s -o "$@" ./cmd/server; }
+          if [ "$RUNNER_OS" = macOS ]; then
+            # One server for both kinds of Mac in the app, like the client;
+            # updates carry one per kind, as clients ask by architecture.
+            for arch in arm64 amd64; do
+              mkdir -p "$RUNNER_TEMP/thin/$arch"
+              GOARCH=$arch build "$RUNNER_TEMP/thin/$arch/bellweather-server"
+            done
+            lipo -create -output "$SERVER_DIR/bellweather-server" \
+              "$RUNNER_TEMP/thin/arm64/bellweather-server" "$RUNNER_TEMP/thin/amd64/bellweather-server"
+            binary="$SERVER_DIR/bellweather-server"
+          else
+            build "$SERVER_DIR/bellweather-server.exe"
+            binary="$SERVER_DIR/bellweather-server.exe"
+          fi
+          cp -r worlds "$SERVER_DIR/worlds"
+          scripts/fetch-model.sh "$SERVER_DIR/models/potion-base-8M"
+          "$binary" -worlds "$SERVER_DIR/worlds" -check
+          # It starts, says it's ready, and exits when its input closes.
+          "$binary" -worlds "$SERVER_DIR/worlds" -addr 127.0.0.1:0 -exit-with-stdin \
+            -model "$SERVER_DIR/models/potion-base-8M" < /dev/null | grep -q '"type":"ready"'
+          # The update zips: the server and worlds, not the model.
+          if [ "$RUNNER_OS" = macOS ]; then
+            for pair in arm64:arm64 amd64:x86_64; do
+              arch=${pair%%:*} platform=macos-${pair##*:}
+              cp -r worlds "$RUNNER_TEMP/thin/$arch/worlds"
+              (cd "$RUNNER_TEMP/thin/$arch" && zip -q -r "$RUNNER_TEMP/out/server-$platform.zip" bellweather-server worlds)
+            done
+          else
+            (cd "$SERVER_DIR" && 7z a -bd -tzip "$(cygpath -w "$RUNNER_TEMP/out/server-windows-x86_64.zip")" bellweather-server.exe worlds > /dev/null)
+          fi
+
+      - name: Sign the Mac app
+        if: runner.os == 'macOS'
+        # Not with a Developer ID (see docs/client-updates.md): an ad-hoc
+        # signature, which Apple Silicon needs to run it at all, made again
+        # now that the server is inside the app.
+        run: |
+          codesign --force --sign - "$SERVER_DIR/bellweather-server"
+          codesign --force --sign - "$APP"
+          codesign --verify --strict --verbose=2 "$APP"
+
+      - name: Check the client starts
+        # --no-update keeps it off the network.
+        run: |
+          "$CLIENT" --headless --quit-after 10 -- --no-update | tee "$RUNNER_TEMP/run.log"
+          grep -q " client ready" "$RUNNER_TEMP/run.log"
+
+      - name: Zip the build
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/out/hotel-bellweather-macos.zip"
+          else
+            (cd "$RUNNER_TEMP/build" && 7z a -bd -tzip "$(cygpath -w "$RUNNER_TEMP/out/hotel-bellweather-windows-x86_64.zip")" . > /dev/null)
+          fi
+          ls -l "$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ runner.os }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 7
+
+  publish:
+    name: Publish
+    needs: [version, linux, desktop]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ needs.version.outputs.go }}
+          cache: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/builds
+          merge-multiple: true
 
       - name: Write and sign the manifest
         env:
           CLIENT_UPDATE_SIGNING_KEY: ${{ secrets.CLIENT_UPDATE_SIGNING_KEY }}
-          VERSION: ${{ steps.tag.outputs.version }}
-          ENGINE: ${{ steps.tag.outputs.engine }}
-          FROZEN: ${{ steps.tag.outputs.frozen }}
+          ENGINE: ${{ needs.version.outputs.engine }}
+          FROZEN: ${{ needs.version.outputs.frozen }}
+          TAG: ${{ github.ref_name }}
         run: |
           if [ -z "$CLIENT_UPDATE_SIGNING_KEY" ]; then
             echo "::error::The CLIENT_UPDATE_SIGNING_KEY secret is not set; run scripts/client-update-key.sh"
             exit 1
           fi
-          go_version=$(sed -n 's/^ARG GO_VERSION=//p' Dockerfile)
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git tag -l --format='%(contents)' "$TAG" | sed '/^-----BEGIN PGP/,$d' > "$RUNNER_TEMP/notes.txt"
+          servers=()
+          for zip in "$RUNNER_TEMP"/builds/server-*.zip; do
+            name=$(basename "$zip" .zip)
+            servers+=(-server "${name#server-}=$zip")
+          done
           mkdir -p "$RUNNER_TEMP/dist"
-          docker run --rm -e CLIENT_UPDATE_SIGNING_KEY \
-            -v "$PWD:/src" -v "$RUNNER_TEMP:/work" -w /src "golang:${go_version}-bookworm" \
-            go run ./cmd/client-release -build "$VERSION" -engine "$ENGINE" -frozen "$FROZEN" \
-              -notes /work/notes.txt -out /work/dist -server linux-x86_64=/work/server-linux-x86_64.zip \
-              /work/release/fonts.pck /work/release/app.pck
+          go run ./cmd/client-release -build "$VERSION" -engine "$ENGINE" -frozen "$FROZEN" \
+            -notes "$RUNNER_TEMP/notes.txt" -out "$RUNNER_TEMP/dist" "${servers[@]}" \
+            "$RUNNER_TEMP/builds/fonts.pck" "$RUNNER_TEMP/builds/app.pck"
           # The signature must check out against the key clients have.
           openssl dgst -sha256 -verify client/boot/update_key.pub \
             -signature "$RUNNER_TEMP/dist/manifest.textproto.sig" "$RUNNER_TEMP/dist/manifest.textproto"
-          (cd "$RUNNER_TEMP/release/linux" && zip -q -r "$RUNNER_TEMP/dist/hotel-bellweather-$VERSION-linux-x86_64.zip" .)
+          for os in linux-x86_64 macos windows-x86_64; do
+            cp "$RUNNER_TEMP/builds/hotel-bellweather-$os.zip" "$RUNNER_TEMP/dist/hotel-bellweather-$VERSION-$os.zip"
+          done
           ls -l "$RUNNER_TEMP/dist"
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-          VERSION: ${{ steps.tag.outputs.version }}
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
             --title "Client $VERSION" --notes-file "$RUNNER_TEMP/notes.txt" "$RUNNER_TEMP"/dist/*

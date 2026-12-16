@@ -9,6 +9,7 @@ import (
 	"hotel-bellweather/internal/admission"
 	"hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/game"
+	"hotel-bellweather/internal/relay"
 	"hotel-bellweather/internal/telemetry"
 	"hotel-bellweather/internal/telemetry/telemetrypb"
 	"hotel-bellweather/internal/transport/websocket"
@@ -19,6 +20,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	ws "github.com/gorilla/websocket"
 )
 
 type Config struct {
@@ -35,6 +38,9 @@ type Config struct {
 	Embedder dialogue.Embedder
 	// TelemetryDir, if set, is where the event log is written.
 	TelemetryDir string
+	// Relay, if set, is the relay's base URL (https://…); the share
+	// operation puts a game online through it.
+	Relay string
 }
 type Server struct {
 	URL string
@@ -45,9 +51,12 @@ type Server struct {
 	manager   *admission.Manager
 	draining  atomic.Bool
 	cancel    context.CancelFunc
+	life      context.Context // Ends when Close starts.
 	wg        sync.WaitGroup
 	once      sync.Once
 	events    *telemetry.Writer
+	hostedMu  sync.Mutex
+	hosted    map[string]*relay.Hosted // By game code.
 }
 
 func Start(config Config) (*Server, error) {
@@ -100,7 +109,54 @@ func Start(config Config) (*Server, error) {
 	}
 	transport := websocket.New(manager)
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel, events: events}
+	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel, life: ctx, events: events, hosted: map[string]*relay.Hosted{}}
+	if config.Relay != "" {
+		client := &relay.Client{URL: config.Relay, Serve: func(ctx context.Context, conn *ws.Conn) {
+			transport.ServeConn(ctx, conn, true)
+		}}
+		client.Gone = func(h *relay.Hosted) {
+			// The relay forgot the game: stop advertising its code.
+			s.hostedMu.Lock()
+			for game, x := range s.hosted {
+				if x == h {
+					delete(s.hosted, game)
+				}
+			}
+			s.hostedMu.Unlock()
+			manager.Offline(h.Code)
+		}
+		manager.Share = func(ctx context.Context, game string) (string, error) {
+			// Registration gives up after a while, or when the server closes;
+			// the hosted game then lives on its own until Close or Unshare.
+			ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			defer cancel()
+			defer context.AfterFunc(s.life, cancel)()
+			h, err := client.Host(ctx)
+			if err != nil {
+				return "", err
+			}
+			s.hostedMu.Lock()
+			defer s.hostedMu.Unlock()
+			if s.hosted == nil {
+				go h.Close() // The server closed meanwhile.
+				return "", fmt.Errorf("the server is closing")
+			}
+			if old := s.hosted[game]; old != nil {
+				go old.Close()
+			}
+			s.hosted[game] = h
+			return h.Code, nil
+		}
+		manager.Unshare = func(game string) {
+			s.hostedMu.Lock()
+			h := s.hosted[game]
+			delete(s.hosted, game)
+			s.hostedMu.Unlock()
+			if h != nil {
+				go h.Close()
+			}
+		}
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/ws", transport)
 	mux.HandleFunc("GET /health", func(wr http.ResponseWriter, r *http.Request) {
@@ -181,6 +237,13 @@ func (s *Server) Tick(ctx context.Context) error { return s.manager.Tick(ctx) }
 func (s *Server) Close() {
 	s.once.Do(func() {
 		s.cancel()
+		s.hostedMu.Lock()
+		hosted := s.hosted
+		s.hosted = nil
+		s.hostedMu.Unlock()
+		for _, h := range hosted {
+			h.Close()
+		}
 		_ = s.http.Close()
 		s.transport.Close()
 		s.wg.Wait()

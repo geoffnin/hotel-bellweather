@@ -3,7 +3,10 @@
 # Builds and tests the Godot client headlessly, the same way locally and in CI:
 #   godot   The Godot editor and the Linux export templates.
 #   import  The project, with Godot's import cache filled.
-#   test    Runs the GUT suites (unit, component, soak); see `make godot-test`.
+#   test    Runs the GUT suites (unit, component, soak) with the real game
+#           server; see `make godot-test`. Needs two named build contexts:
+#           server (the repository's `docker build --target bin` output)
+#           and worlds (the repository's worlds/).
 #   export  Exports the Linux build and checks it starts.
 #   out     The exported build alone, for
 #           `docker build --target out --output build .` (see `make godot`).
@@ -11,11 +14,15 @@
 #           CLIENT_VERSION as the build number (see client-release.yml).
 #   release-out  Those files alone, for `--output`.
 #
-# To move to another Godot release, change GODOT_VERSION and both SHA-512
-# values, copied from that release's SHA512-SUMS.txt on GitHub.
+# To move to another Godot release, change GODOT_VERSION and the SHA-512
+# values, copied from that release's SHA512-SUMS.txt on GitHub. The macOS and
+# Windows editors aren't used here: client-release.yml reads their sums from
+# this file to export those builds on GitHub's Mac and Windows runners.
 
 ARG GODOT_VERSION=4.7.2
 ARG GODOT_EDITOR_SHA512=9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+ARG GODOT_MACOS_SHA512=38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
+ARG GODOT_WINDOWS_SHA512=83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993
 ARG GODOT_TEMPLATES_SHA512=ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
 
 FROM ubuntu:24.04 AS godot
@@ -54,6 +61,11 @@ COPY . .
 RUN godot --headless --import
 
 FROM import AS test
+# The real game server and its worlds, laid out as a release bundles them,
+# for the tests that play against it (tests/component/test_real_server.gd).
+COPY --from=server hotel-server /opt/bells/bellweather-server
+COPY --from=worlds . /opt/bells/worlds/
+ENV BELLWEATHER_SERVER=/opt/bells/bellweather-server
 # GUT exits non-zero when any test fails.
 RUN godot --headless -s addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json < /dev/null
 

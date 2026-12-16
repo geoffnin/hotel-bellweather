@@ -7,13 +7,15 @@ dir=${1:-models/potion-base-8M}
 repo=minishlab/potion-base-8M
 rev=bf8b056651a2c21b8d2565580b8569da283cab23
 mkdir -p "$dir"
+# sha256sum on Linux and Windows (Git Bash), shasum on a Mac.
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 fetch() {
 	name=$1 sum=$2
-	if [ -f "$dir/$name" ] && echo "$sum  $dir/$name" | sha256sum -c - >/dev/null 2>&1; then
+	if [ -f "$dir/$name" ] && echo "$sum  $dir/$name" | sha256 -c - >/dev/null 2>&1; then
 		return
 	fi
 	curl -fsSL --retry 4 -o "$dir/$name.part" "https://huggingface.co/$repo/resolve/$rev/$name"
-	echo "$sum  $dir/$name.part" | sha256sum -c - >/dev/null || { echo "checksum mismatch for $name" >&2; rm -f "$dir/$name.part"; exit 1; }
+	echo "$sum  $dir/$name.part" | sha256 -c - >/dev/null || { echo "checksum mismatch for $name" >&2; rm -f "$dir/$name.part"; exit 1; }
 	mv "$dir/$name.part" "$dir/$name"
 }
 fetch config.json 2a6ac0e9aaa356a68a5688070db78fc3a464fefe85d2f06a1905ce3718687553
