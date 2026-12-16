@@ -394,12 +394,14 @@ type stepCheck struct {
 	owner  string
 	// free are the `$names` the tree uses that it doesn't bind itself,
 	// moves those of them that say where the owner moves to, and parents
-	// those that conditions test a location against.
-	free, moves, parents map[string]bool
+	// those that conditions test a location against, with the entities
+	// they test.
+	free, moves map[string]bool
+	parents     map[string][]string
 }
 
 func newCheck(w *World, states map[stateKey]bool, owner string) *stepCheck {
-	return &stepCheck{w: w, wf: w.Workflows[owner], states: states, owner: owner, free: map[string]bool{}, moves: map[string]bool{}, parents: map[string]bool{}}
+	return &stepCheck{w: w, wf: w.Workflows[owner], states: states, owner: owner, free: map[string]bool{}, moves: map[string]bool{}, parents: map[string][]string{}}
 }
 
 func (c *stepCheck) name(value string, bound map[string]bool) (string, bool) {
@@ -422,7 +424,7 @@ func (c *stepCheck) conditions(list []Condition, bound map[string]bool) error {
 			return fmt.Errorf("invalid argument condition on %s", cond.Entity)
 		}
 		if !bound[name] {
-			c.parents[name] = true
+			c.parents[name] = append(c.parents[name], cond.Entity)
 		}
 	}
 	return c.w.checkConditions(c.states, c.owner, rest)
@@ -507,18 +509,25 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 			return err
 		}
 		// A param the activity moves to is a move of the caller's too.
-		moves := c.moveParams(s.Activity)
+		// A param the activity moves to or tests a location against
+		// constrains the caller's value the same way.
+		use := c.activityUse(s.Activity)
 		for param, value := range s.Args {
-			if !moves[param] {
+			name, ok := strings.CutPrefix(value, "$")
+			if ok {
+				if !bound[name] {
+					c.moves[name] = c.moves[name] || use.moves[param]
+					c.parents[name] = append(c.parents[name], use.parents[param]...)
+				}
 				continue
 			}
-			name, ok := strings.CutPrefix(value, "$")
-			if !ok {
+			if use.moves[param] {
 				if err := change(Change{Entity: c.owner, MoveTo: value}); err != nil {
 					return fmt.Errorf("activity %s, %s: %w", s.Activity, param, err)
 				}
-			} else if !bound[name] {
-				c.moves[name] = true
+			}
+			if err := c.w.checkParent(use.parents[param], value); err != nil {
+				return fmt.Errorf("activity %s, %s: %w", s.Activity, param, err)
 			}
 		}
 	case StepSet:
@@ -585,7 +594,20 @@ func (w *World) exists(id string) bool {
 }
 
 // handlerUse is what a handler needs from the senders of its event.
-type handlerUse struct{ free, moves, parents map[string]bool }
+type handlerUse struct {
+	free, moves map[string]bool
+	parents     map[string][]string
+}
+
+// checkParent reports whether every entity can be in parent.
+func (w *World) checkParent(entities []string, parent string) error {
+	for _, e := range entities {
+		if !w.validParent(e, parent) {
+			return fmt.Errorf("%s can't be in %q", e, parent)
+		}
+	}
+	return nil
+}
 
 func (w *World) validateWorkflows(states map[stateKey]bool) error {
 	for _, id := range Keys(w.Workflows) {
@@ -658,8 +680,8 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 						return fmt.Errorf("%s sends %s to %s: %w", from, s.Event, to, err)
 					}
 				}
-				if u.parents[name] && !w.exists(value) {
-					return fmt.Errorf("%s sends %s to %s with %s=%q, which isn't an entity", from, s.Event, to, name, value)
+				if err := w.checkParent(u.parents[name], value); err != nil {
+					return fmt.Errorf("%s sends %s to %s: %w", from, s.Event, to, err)
 				}
 			}
 		}
@@ -703,17 +725,18 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 	return err
 }
 
-// moveParams are the params an activity of this workflow moves its owner
-// to, through the activities it calls too.
-func (c *stepCheck) moveParams(name string) map[string]bool {
-	inner := &stepCheck{w: c.w, wf: c.wf, moves: map[string]bool{}}
-	inner.collectMoves(c.wf.Activities[name].Run, map[string]bool{})
-	return inner.moves
+// activityUse is what an activity of this workflow needs of its params:
+// the ones it moves its owner to and the ones it tests locations against,
+// through the activities it calls too.
+func (c *stepCheck) activityUse(name string) handlerUse {
+	inner := &stepCheck{w: c.w, wf: c.wf, moves: map[string]bool{}, parents: map[string][]string{}}
+	inner.collect(c.wf.Activities[name].Run, map[string]bool{})
+	return handlerUse{moves: inner.moves, parents: inner.parents}
 }
 
-// collectMoves needs activity cycles rejected first. Names a for_each
-// binds are its own, not params.
-func (c *stepCheck) collectMoves(s *Step, bound map[string]bool) {
+// collect needs activity cycles rejected first. Names a for_each binds
+// are its own, not params.
+func (c *stepCheck) collect(s *Step, bound map[string]bool) {
 	if s == nil {
 		return
 	}
@@ -724,19 +747,25 @@ func (c *stepCheck) collectMoves(s *Step, bound map[string]bool) {
 	if name, ok := free(s.MoveTo); ok && s.Kind == StepMove {
 		c.moves[name] = true
 	}
+	for _, cond := range s.Conditions {
+		if name, ok := free(cond.In); ok {
+			c.parents[name] = append(c.parents[name], cond.Entity)
+		}
+	}
 	inner := bound
 	if s.Kind == StepForEach {
 		inner = maps.Clone(bound)
 		inner[s.As] = true
 	}
 	for _, child := range append(slices.Clone(s.Steps), s.Each, s.Then, s.Otherwise) {
-		c.collectMoves(child, inner)
+		c.collect(child, inner)
 	}
 	if s.Kind == StepCall {
-		moves := c.moveParams(s.Activity)
+		use := c.activityUse(s.Activity)
 		for param, value := range s.Args {
-			if name, ok := free(value); ok && moves[param] {
-				c.moves[name] = true
+			if name, ok := free(value); ok {
+				c.moves[name] = c.moves[name] || use.moves[param]
+				c.parents[name] = append(c.parents[name], use.parents[param]...)
 			}
 		}
 	}
