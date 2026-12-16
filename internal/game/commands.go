@@ -93,8 +93,8 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 		err = c.converse(verb, target, input, hook)
 	case "open", "use", "take", "drop":
 		err = c.interact(verb, target)
-	case "press", "push", "flip", "turn":
-		// Buttons and switches are used by pressing them, unless the world
+	case "press", "push":
+		// Buttons are used by pressing them, unless the world
 		// gives the word an action of its own.
 		if !s.verbs[verb] {
 			verb = "use"
