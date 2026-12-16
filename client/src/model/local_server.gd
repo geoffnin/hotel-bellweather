@@ -8,7 +8,8 @@ extends Node
 ##
 ## Where the server is: $BELLWEATHER_SERVER if set (for development), else
 ## the one an update delivered for the build running now (ServerBundle), else
-## server/bellweather-server next to the client's executable. Its worlds are
+## server/bellweather-server next to the client's executable (in
+## Contents/Resources/ of the app on a Mac). Its worlds are
 ## in worlds/ beside it. The dialogue model, when there is one, is in
 ## models/potion-base-8M/ beside it or beside the executable's server.
 
@@ -52,9 +53,18 @@ static func find_binary() -> String:
 	return path if FileAccess.file_exists(path) else ""
 
 
-## The server/ folder beside the client's executable.
+## The server/ folder beside the client's executable, or on a Mac in the
+## app's Contents/Resources/ (Contents/MacOS/ is for code only, and the
+## server's worlds and model aren't).
 static func bundled_dir() -> String:
-	return OS.get_executable_path().get_base_dir().path_join(DIR)
+	return bundled_dir_for(OS.get_executable_path(), OS.get_name())
+
+
+static func bundled_dir_for(executable: String, os_name: String) -> String:
+	var dir := executable.get_base_dir()
+	if os_name == "macOS":
+		dir = dir.get_base_dir().path_join("Resources")
+	return dir.path_join(DIR)
 
 
 ## The arguments the server runs with, given its executable.

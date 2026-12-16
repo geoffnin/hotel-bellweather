@@ -15,7 +15,9 @@ short note from the server: its name and who's there.
 implements the "MUD terminal client — Godot development plan" (milestones
 0–7).
 
-A release build carries the real game server under `server/` and runs it on
+A release build (Linux, Windows or Mac; see docs/client-updates.md) carries
+the real game server under `server/` (in `Contents/Resources/` of the Mac
+app) and runs it on
 your computer (`LocalServer`): the real game, with no internet and nothing
 hosted. It listens on 127.0.0.1 only and closes with the client, even if the
 client crashes. There is no offline stand-in: without a server the terminal
