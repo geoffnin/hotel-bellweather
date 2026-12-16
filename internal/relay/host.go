@@ -74,8 +74,10 @@ func (c *Client) Host(ctx context.Context) (*Hosted, error) {
 	life, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	h := &Hosted{Code: got.Code, token: got.Token, client: c, cancel: cancel}
 	// Connect once before returning, so a relay that refuses the host fails
-	// the share instead of failing quietly later.
-	conn, err := h.dial(life, "/v1/host/"+h.Code)
+	// the share instead of failing quietly later. This dial still belongs to
+	// the caller (its deadline or a shutdown stops it); only the running game
+	// lives on its own.
+	conn, err := h.dial(ctx, "/v1/host/"+h.Code)
 	if err != nil {
 		cancel()
 		h.forget()

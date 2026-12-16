@@ -117,3 +117,28 @@ func TestEndpoint(t *testing.T) {
 		t.Errorf("http endpoint %s", got)
 	}
 }
+
+func TestHostGivesUpWhenTheControlHandshakeStalls(t *testing.T) {
+	stalled := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"code":"BELL7KQ9","token":"secret"}`))
+			return
+		}
+		if r.Method == http.MethodGet {
+			<-stalled // Never answers the WebSocket handshake.
+		}
+	}))
+	defer server.Close()
+	defer close(stalled)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := (&Client{URL: server.URL}).Host(ctx); err == nil {
+		t.Fatal("Host succeeded without a control socket")
+	}
+	if waited := time.Since(start); waited > 2*time.Second {
+		t.Fatalf("Host waited %s after its context ended", waited)
+	}
+}
