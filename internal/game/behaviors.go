@@ -13,7 +13,9 @@ func (s *State) matches(conditions []world.Condition) bool {
 	for _, c := range conditions {
 		e := s.authored[c.Entity]
 		match := s.states[property{e, c.State}]
-		if c.In != "" {
+		if c.Running != "" {
+			_, match = s.runs[s.authored[c.Running]]
+		} else if c.In != "" {
 			match = s.parent(e) == s.authored[c.In]
 		}
 		if match == c.Unset {
@@ -48,6 +50,7 @@ func (s *State) apply(actor entity, changes []world.Change) ([]Delivery, error) 
 			delete(s.locations, e)
 			if docked {
 				out = append(out, s.dockNews(left, false)...)
+				out = append(out, s.own(e, world.UndockedEvent, left)...)
 			}
 		default:
 			dest := s.authored[change.MoveTo]
@@ -62,9 +65,12 @@ func (s *State) apply(actor entity, changes []world.Change) ([]Delivery, error) 
 			}
 			if docked {
 				out = append(out, s.dockNews(left, false)...)
+				out = append(out, s.own(e, world.UndockedEvent, left)...)
 			}
-			if _, ok := s.docks[dest]; ok {
+			// The undocked handler runs at once and may have moved e on.
+			if _, ok := s.docks[dest]; ok && s.parent(e) == dest {
 				out = append(out, s.dockNews(dest, true)...)
+				out = append(out, s.own(e, world.DockedEvent, dest)...)
 			}
 		}
 	}

@@ -190,3 +190,7 @@ Confirmed by the owner before implementation:
 - **Resolved:** the 2026-12-11 placeholders above about the fake server sending map, room and short room notes: the real server sends all three.
 - **Fixed (from an outside review):** a game's messages reach only players seated in it now. A player who left a finished game keeps an offline seat there, and its panes used to reach them in their next game. Joining seats the player before the game publishes their first panes; a failed join takes the seat back. Panes are no longer built for offline players (a returning player is sent all of them again).
 - **Declined (same review):** per-tick tuning (paused-game maintenance, state cloning, pane caching, lock scope, account indexes). It saves microseconds a game for a game of four friends, and puts rollback and ordering at risk.
+
+## 2026-12-16 — No invites once a game has started
+
+- **Approved:** `share` fails with `STARTED` once the game has started (and with `FULL` or `FINISHED` when nobody new could join), so no new invite code is handed out after the start. A code shared before the start stays registered with the relay until the game expires or the host's server quits, because the players already seated reconnect through it; anyone new who joins by it after the start gets `STARTED`, as before.

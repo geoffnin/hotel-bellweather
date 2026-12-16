@@ -103,6 +103,7 @@ message Entity {
   Player player = 31;
   Aliases aliases = 32;
   Introduction introduction = 33;
+  Workflow workflow = 34;
   Prototype prototype = 40;
 }
 
@@ -359,8 +360,12 @@ message Condition {
   string entity = 1 [(ref) = "room,exit,description,speech"];
   string state = 2;
   bool unset = 3;
-  // Test the direct parent instead of a state key.
+  // Test the direct parent instead of a state key. In a workflow, `$name`
+  // stands for the event's argument of that name.
   string in = 4 [(ref) = "room,container,dock"];
+  // Instead of entity: holds while this entity's workflow has a run under
+  // way, such as an elevator on its way to a floor.
+  string running = 5 [(ref) = "workflow"];
 }
 
 // Apply one operation to the named entity.
@@ -407,6 +412,9 @@ message Action {
   // What happens a while after the action, in order: an elevator car
   // leaves at once and docks at another floor a few seconds later.
   repeated Later later = 17;
+  // An event sent to an entity's workflow after the action's own result,
+  // such as a call button telling the elevator which floor called it.
+  SendEvent send = 18;
 }
 
 // Later is part of an action that happens after a delay, even if the
@@ -416,6 +424,178 @@ message Later {
   repeated Change changes = 2;
   // Text for the players in a room when it happens.
   Effect effect = 3;
+}
+
+// Workflow is behaviour owned by its entity, such as an elevator answering
+// calls. Its handlers react to events: they can read any entity, but their
+// actions change only this entity; to change another, they send it an
+// event and its own workflow decides.
+message Workflow {
+  // What happens to an event from elsewhere that arrives while a run is
+  // under way. Events about this entity's own changes, such as `docked`,
+  // are always handled at once.
+  Overlap overlap = 1;
+  repeated Handler handlers = 2;
+  // Queries and activities are nodes the handlers use, by name.
+  repeated Query queries = 3;
+  repeated Activity activities = 4;
+}
+
+enum Overlap {
+  // The same as OVERLAP_DROP.
+  OVERLAP_UNSPECIFIED = 0;
+  // Ignore it, like a busy elevator ignoring its buttons.
+  OVERLAP_DROP = 1;
+  // Handle it when the run ends, like calls lining up for an elevator.
+  OVERLAP_QUEUE = 2;
+}
+
+// Handler is what a workflow does with one event. The first handler for
+// the event whose conditions hold runs its step.
+//
+// Events come from actions and other workflows (`send`), and from the
+// engine: a room that docks gets `docked` and one that leaves gets
+// `undocked`, each with the argument `dock`.
+message Handler {
+  string event = 1;
+  repeated Condition conditions = 2;
+  Step run = 3;
+}
+
+// Step is one node of a workflow: an action, or a flow node that runs
+// other steps. Exactly one is set.
+message Step {
+  oneof node {
+    // Flow: run steps one after another, or all at once.
+    Steps sequence = 1;
+    Steps parallel = 2;
+    // Flow: run a step for each entity a target finds.
+    ForEach for_each = 3;
+    // Flow: run one step or another, by conditions.
+    When when = 4;
+    // Flow: run an activity's step.
+    Call call = 5;
+    // Action: set or clear a state key on this entity.
+    string set = 6;
+    string clear = 7;
+    // Action: move this entity, or take it offstage.
+    Move move = 8;
+    // Action: text for players in rooms.
+    Say say = 9;
+    // Action: raise an event at the entities a target finds.
+    SendEvent send = 10;
+    // Action: pause this branch for this much game time.
+    int32 wait_ms = 11;
+  }
+}
+
+message Steps {
+  repeated Step steps = 1;
+}
+
+message ForEach {
+  Target over = 1;
+  // The argument name each entity is bound to, as `$name`. Empty means
+  // `each`.
+  string as = 2;
+  // One entity after another instead of all at once.
+  bool in_turn = 3;
+  // With in_turn, the pause between one entity and the next.
+  int32 gap_ms = 4;
+  Step each = 5;
+}
+
+message When {
+  repeated Condition conditions = 1;
+  Step then = 2;
+  Step otherwise = 3;
+}
+
+message Call {
+  // The activity's name in this workflow.
+  string activity = 1;
+  // A value for each of the activity's params.
+  repeated Arg args = 2;
+}
+
+message Move {
+  // A room, container or dock, or `$name` for an argument.
+  string to = 1 [(ref) = "room,container,dock"];
+  // Take it offstage instead; a docked room leaves to travel.
+  bool offstage = 2;
+}
+
+message Say {
+  Text text = 1;
+  // The rooms to say it in. Empty means this entity's room: itself, if it
+  // is a room.
+  Target to = 2;
+}
+
+message SendEvent {
+  Target to = 1;
+  string event = 2;
+  repeated Arg args = 3;
+}
+
+// Target names entities for a step to act on. Exactly one is set.
+message Target {
+  oneof of {
+    // The workflow's own entity.
+    bool self = 1;
+    string entity = 2 [(ref) = "workflow,room,exit,description,container,dock"];
+    // The entity an argument names, without the `$`.
+    string arg = 3;
+    // The entities one of the workflow's queries finds.
+    QueryCall query = 4;
+  }
+}
+
+message QueryCall {
+  // The query's name in this workflow.
+  string query = 1;
+  // A value for each of the query's params.
+  repeated Arg args = 2;
+}
+
+// Arg is a named value, such as the dock to go to. In a workflow, a value
+// of `$name` passes on the argument of that name.
+message Arg {
+  string name = 1;
+  string value = 2;
+}
+
+// Query is a node of a workflow that finds entities when a step asks:
+// those with all the components in `with` whose fields match `where`. It
+// holds no state and is worked out afresh each time.
+message Query {
+  // What steps call it by.
+  string name = 5;
+  // Component names, such as `exit`.
+  repeated string with = 1;
+  repeated Match where = 2;
+  // Return the entity a field of each match names, such as `exit.from`,
+  // instead of the match itself.
+  string select = 3;
+  // Names the requester gives values for, used as `$name` in `where`.
+  repeated string params = 4;
+}
+
+// Match compares a component's field, as `component.field`, with a value
+// or `$param`.
+message Match {
+  string field = 1;
+  string equals = 2;
+}
+
+// Activity is a named step that a workflow's handlers share, run with
+// `call`.
+message Activity {
+  // What steps call it by.
+  string name = 3;
+  // Names the caller gives values for, used as `$name` in the step.
+  repeated string params = 1;
+  Step run = 2;
 }
 
 message Effect {

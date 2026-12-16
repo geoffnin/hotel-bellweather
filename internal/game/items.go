@@ -258,6 +258,9 @@ func (c *command) act(verb string, e entity) error {
 		return err
 	}
 	c.schedule(c.actor, action.Later)
+	if send := action.Send; send != nil {
+		c.out = append(c.out, c.raise(e, c.actor, send, nil)...)
+	}
 	if action.Flag == world.WonFlag || action.Flag == world.LostFlag {
 		c.ending = c.players[c.actor].name + " " + action.Observation
 		c.won = action.Flag == world.WonFlag
