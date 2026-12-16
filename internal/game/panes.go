@@ -150,11 +150,16 @@ func (s *State) RoomPane(id string) *protocol.RoomPane {
 	return pane
 }
 
-// Refresh returns the map, room and vocab panes that changed since each player was
-// last sent them. The session calls it after every change it publishes.
+// Refresh returns the map, room and vocab panes that changed since each
+// connected player was last sent them. The session calls it after every change it publishes.
 func (s *State) Refresh() []Delivery {
 	var out []Delivery
 	for _, e := range s.party {
+		if !s.players[e].connected {
+			// Nobody to send them to. A player who comes back is sent every
+			// pane again (Forget), so skipping them loses nothing.
+			continue
+		}
 		panes := map[string]any{}
 		if p := s.MapPane(e.id); p != nil {
 			panes["map"] = p

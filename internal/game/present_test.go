@@ -97,3 +97,28 @@ func TestNoticeSaysWhoStarts(t *testing.T) {
 		t.Fatalf("anyone can start: %s", n)
 	}
 }
+
+func TestOfflinePlayersGetNoPanesUntilTheyReturn(t *testing.T) {
+	s := newGame(t, Compile(hotel(t)), "a")
+	if err := s.Add("b", "Bo"); err != nil {
+		t.Fatal(err)
+	}
+	s.Refresh()
+	s.SetConnected("b", false, 0)
+	for _, d := range s.Refresh() {
+		if d.Recipients[0] == "b" {
+			t.Fatalf("a pane for an offline player: %+v", d)
+		}
+	}
+	s.SetConnected("b", true, 0)
+	s.Forget("b") // as a resume does
+	got := 0
+	for _, d := range s.Refresh() {
+		if d.Recipients[0] == "b" {
+			got++
+		}
+	}
+	if got != 3 {
+		t.Fatalf("a returning player gets every pane again, got %d", got)
+	}
+}
