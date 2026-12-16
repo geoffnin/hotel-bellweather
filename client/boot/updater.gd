@@ -18,7 +18,7 @@ const KEY_PATH := "res://boot/update_key.pub"
 ## renderer) changes. A release whose manifest names another number needs a
 ## new download; client-release.yml refuses a release that changed client/boot
 ## without bumping it.
-const FROZEN_VERSION := 1
+const FROZEN_VERSION := 2
 ## Starts of a new build that never reached the main screen before the
 ## client goes back to the previous build: one try and one retry.
 const MAX_UNCONFIRMED_STARTS := 2
