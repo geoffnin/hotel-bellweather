@@ -18,6 +18,17 @@ func said(out []Delivery) string {
 	return strings.Join(lines, "\n")
 }
 
+// heard is what reached a player in the world stream.
+func heard(out []Delivery, id string) string {
+	var lines []string
+	for _, d := range out {
+		if d.Message.Stream == "world" && slices.Contains(d.Recipients, id) {
+			lines = append(lines, d.Message.Text)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func step(t *testing.T, s *State, input, want string) string {
 	t.Helper()
 	got := said(apply(t, s, "a", input, 0))
@@ -27,46 +38,73 @@ func step(t *testing.T, s *State, input, want string) string {
 	return got
 }
 
-// The elevator is one room that moves: its name never changes, its buttons
-// move it, and a floor's grille is a locked door while the car is elsewhere.
-func TestHotelElevatorIsARoomThatMoves(t *testing.T) {
+// wait lets game time pass and returns what was delivered meanwhile.
+func wait(s *State, ms int64) []Delivery {
+	out, _ := s.Advance(s.LastTime + ms)
+	return out
+}
+
+// The elevator car is a room that docks: docked, it takes its dock's place
+// and its grille opens on that floor; on its way, it has no ways out and
+// the floor's grille is a locked door with nothing behind it.
+func TestHotelElevatorDocksAtEachFloor(t *testing.T) {
 	s := newGame(t, Compile(hotel(t)), "a")
 	apply(t, s, "a", "start", 0)
 	s.Advance(60_000)
 	for _, input := range []string{"north", "north", "take key", "south"} {
 		apply(t, s, "a", input, 0)
 	}
+	// The car starts in the basement.
 	step(t, s, "look", "west (locked)")
 	step(t, s, "west", "empty shaft")
+	if _, ok := s.MapPane("a").Nodes["elevator"]; ok {
+		t.Fatal("an empty dock draws nothing behind the grille")
+	}
 	step(t, s, "look button", "It is dark.")
-	step(t, s, "press button", "rises into view")
-	step(t, s, "look button", "It is lit")
+	step(t, s, "press button", "chains clatter")
+	step(t, s, "west", "empty shaft")
+	if got := heard(wait(s, 4000), "a"); !strings.Contains(got, "bell chimes") {
+		t.Fatalf("the hallway hears the car arrive: %q", got)
+	}
+	step(t, s, "look button", "It is lit.")
 	step(t, s, "west", "Service elevator")
 	step(t, s, "look", "Exits: east.")
-	step(t, s, "press b", "won't light")
-	// The key works on the lock it fits, said either way.
+	if p := s.MapPane("a"); p.Map != "ground" || p.Nodes["elevator"].At != [2]int{-1, -1} {
+		t.Fatalf("docked at G, the car is drawn at its dock: %+v", p)
+	}
+	step(t, s, "look b", "turned to OFF")
+	step(t, s, "press b", "nothing changes")
 	step(t, s, "use key", "The key turns")
-	step(t, s, "use panel with key", "already turned")
-	step(t, s, "look keyhole", "turned to ON")
-	got := step(t, s, "push b", "settles with a bump")
-	if strings.Contains(got, "exchange") && strings.HasPrefix(got, "Basement") {
-		t.Fatal("riding the car must not move the player out of it")
+	step(t, s, "press b", "car sinks")
+	step(t, s, "look", "Exits: none.")
+	// One ride at a time: nothing else can be pressed until the car arrives.
+	step(t, s, "press 1", "nothing changes")
+	if len(s.pending) != 1 {
+		t.Fatalf("a press mid-ride queues nothing: %d pending", len(s.pending))
+	}
+	if p := s.MapPane("a"); len(p.Nodes) != 1 || p.Floor == "Ground floor" {
+		t.Fatalf("on its way, only the car is on the map: %+v", p)
+	}
+	if got := heard(wait(s, 4000), "a"); !strings.Contains(got, "settles with a bump") {
+		t.Fatalf("the car arrives: %q", got)
 	}
 	if s.parent(playerID("a")) != roomID("elevator") {
 		t.Fatal("the player rides in the car")
 	}
+	// At the exchange the grille is on the other side.
 	step(t, s, "look", "Exits: west.")
+	if p := s.MapPane("a"); p.Map != "cellar-floor" || p.Floor != "Cellar" {
+		t.Fatalf("the map shows the floor the car is on: %+v", p)
+	}
 	step(t, s, "west", "Basement telephone exchange")
 	step(t, s, "east", "Service elevator")
-	step(t, s, "press g", "hallway slides into view")
-	step(t, s, "east", "Hallway")
-	// Call it back down from the exchange side: the hallway grille locks.
-	apply(t, s, "a", "west", 0)
-	apply(t, s, "a", "press b", 0)
-	apply(t, s, "a", "west", 0)
-	step(t, s, "look", "east")
-	if p := s.MapPane("a"); p.Nodes["exchange"].Links == nil || !slices.ContainsFunc(p.Nodes["exchange"].Links, func(l protocol.MapLink) bool { return l.Side == "e" }) {
-		t.Fatalf("the car door is drawn on the exchange's east side: %+v", p.Nodes["exchange"])
+	step(t, s, "press 1", "car climbs")
+	wait(s, 4000)
+	step(t, s, "look", "Exits: east.")
+	step(t, s, "east", "First-floor landing")
+	step(t, s, "press button", "nothing changes")
+	if p := s.MapPane("a"); !slices.ContainsFunc(p.Edges, func(e []string) bool { return slices.Equal(e, []string{"elevator", "landing"}) }) {
+		t.Fatalf("the car is beside the landing: %+v", p.Edges)
 	}
 }
 
@@ -94,4 +132,23 @@ func TestHotelStairsGoBackTheWayYouCame(t *testing.T) {
 		t.Fatalf("landing links %+v", s.MapPane("a").Nodes["landing"].Links)
 	}
 	step(t, s, "south", "Lounge")
+}
+
+// A room with a one-way exit into a dock still hears the car come and go,
+// and before the game starts an exit into a lobby dock is shown, locked.
+func TestDockNeighboursAndLobbyDocks(t *testing.T) {
+	w := hotel(t)
+	d := w.Docks["shaft-g"]
+	d.Exits = nil
+	w.Docks["shaft-g"] = d
+	w.StartingRoom = "hallway"
+	s := newGame(t, Compile(w), "a")
+	if got := s.beside(dockID("shaft-g")); !slices.Equal(got, []entity{roomID("hallway")}) {
+		t.Fatalf("beside shaft-g = %v", got)
+	}
+	step(t, s, "look", "west (locked)")
+	step(t, s, "press button", "chains clatter")
+	if got := heard(wait(s, 4000), "a"); !strings.Contains(got, "bell chimes") {
+		t.Fatalf("the hallway hears the car arrive: %q", got)
+	}
 }

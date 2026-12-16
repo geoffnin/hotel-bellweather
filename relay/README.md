@@ -13,6 +13,7 @@ opens a port. The design is in
 | `GET /v1/host/CODE/pipe/ID` (WebSocket, bearer token) | host's server | The pipe for guest `ID`; frames are copied both ways |
 | `GET /v1/play/CODE` (WebSocket) | guest's client | Joins: the normal game protocol, through the host's pipe |
 | `DELETE /v1/games/CODE` (bearer token) | host's server | Closes the game and forgets it |
+| `GET /v1/updates/FILE` | every client | The client's over-the-air updates: the latest release's `manifest.textproto`, its `.sig`, packs and server zips |
 
 Codes are 8 characters without 0, O, 1 or I; dashes and spaces are ignored
 and case doesn't matter. A game holds at most 8 guests. A guest's messages
@@ -21,17 +22,30 @@ drops, pipes stay up; a game whose host stays away for 6 hours is forgotten.
 Past the Free plan's daily limits new connections fail until the next UTC
 day; nothing is billed.
 
+## Updates
+
+The update files are static assets (`public/`, see `wrangler.jsonc`), so
+serving them costs no Worker requests. They aren't in git:
+`fetch-updates.sh` copies them from the release GitHub marks latest and
+checks the manifest's signature before every deploy. The Relay workflow
+deploys again whenever a client release is published, so the Worker serves a
+new release a few minutes after GitHub does. Clients check the signature
+themselves and fall back to the GitHub release if the Worker is unreachable
+(see [docs/client-updates.md](../docs/client-updates.md)).
+
 ## Develop
 
 ```sh
 make relay-test          # type check and test in Docker
 cd relay && npm ci && npx wrangler dev   # run it on http://localhost:8787
+GH_TOKEN=$(gh auth token) relay/fetch-updates.sh   # to serve updates locally too
 ```
 
 ## Deploy
 
 The [Relay workflow](../.github/workflows/relay.yml) deploys on every push to
-`main` that changes `relay/`, once it is set up:
+`main` that changes `relay/`, and after every published client release, once
+it is set up:
 
 1. Make a free Cloudflare account and put its account ID (on the Workers &
    Pages overview page) in `account_id` in `wrangler.jsonc`.

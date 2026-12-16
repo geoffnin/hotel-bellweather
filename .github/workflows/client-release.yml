@@ -15,8 +15,10 @@ name: Client release
 # signs one manifest naming the packs and every platform's server, and
 # publishes the release.
 #
-# Clients fetch releases/latest/download/manifest.textproto, so this release
-# is marked latest; any other release in this repository must not be.
+# This release is marked latest; any other release in this repository must
+# not be. When this workflow finishes, relay.yml redeploys the relay Worker,
+# which copies the latest release's update files and serves them to clients
+# at /v1/updates/ (clients fall back to releases/latest/download/ here).
 # Needs client/boot/update_key.pub and the CLIENT_UPDATE_SIGNING_KEY secret
 # (scripts/client-update-key.sh makes both). See docs/client-updates.md.
 #

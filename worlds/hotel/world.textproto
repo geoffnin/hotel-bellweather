@@ -409,7 +409,7 @@ entities: {
       }
       conditions: {
         entity: "elevator"
-        state: "ground"
+        in: "shaft-g"
       }
     }
     additions: {
@@ -691,7 +691,7 @@ entities: {
   }
   description: {
     text: {
-      value: "The stairs from the lounge open onto a long landing, and lead back down to the south. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar."
+      value: "The stairs from the lounge open onto a long landing, and lead back down to the south. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar. At the west end, a brass grille closes off the elevator shaft, with a call button beside it."
     }
     summary: {
       value: "The red runner and the door left ajar."
@@ -1062,29 +1062,57 @@ entities: {
   }
   room: {}
   location: {
-    in: "ground"
+    in: "shaft-b"
   }
   description: {
     text: {
-      value: "A cage of brass lattice just big enough for a laundry cart, with a folding grille at the front and another at the back. Two round buttons, G and B, sit above a keyhole. Someone has stuck a photograph to the mirror."
+      value: "A cage of brass lattice just big enough for a laundry cart, with a folding grille. A column of round buttons, B, G and 1, sits above a keyhole. Someone has stuck a photograph to the mirror."
     }
     additions: {
       text: {
-        value: "Through the front grille, the hallway's faded roses."
+        value: "Through the grille, a duckboard runs out over black water."
       }
       conditions: {
         entity: "elevator"
-        state: "ground"
+        in: "shaft-b"
       }
     }
     additions: {
       text: {
-        value: "Through the rear grille, a duckboard runs out over black water."
+        value: "Through the grille, the hallway's faded roses."
       }
       conditions: {
         entity: "elevator"
-        state: "ground"
+        in: "shaft-g"
+      }
+    }
+    additions: {
+      text: {
+        value: "Through the grille, a red runner and a row of numbered doors."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-1"
+      }
+    }
+    additions: {
+      text: {
+        value: "Brick and dripping pipes slide past the grille."
+      }
+      conditions: {
+        entity: "elevator"
         unset: true
+        in: "shaft-b"
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-g"
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-1"
       }
     }
     summary: {
@@ -1092,10 +1120,9 @@ entities: {
     }
     details: {
       names: "grille"
-      names: "grilles"
       names: "lattice"
       text: {
-        value: "Brass diamonds that fold like a paper fan. Only the one facing a floor will open."
+        value: "Brass diamonds that fold like a paper fan."
       }
     }
     details: {
@@ -1107,9 +1134,57 @@ entities: {
       }
     }
   }
+}
+entities: {
+  id: "shaft-b"
+  dock: {
+    arrival: {
+      value: "A bell chimes, and the elevator grille folds open."
+    }
+    departure: {
+      value: "The elevator grille rattles shut, and chains clank away up the shaft."
+    }
+  }
+  location: {
+    in: "cellar-floor"
+  }
+  plot: {
+    y: -1
+  }
+}
+entities: {
+  id: "shaft-g"
+  dock: {
+    arrival: {
+      value: "A bell chimes, and the elevator grille folds open."
+    }
+    departure: {
+      value: "The elevator grille rattles shut, and chains clank away up the shaft."
+    }
+  }
+  location: {
+    in: "ground"
+  }
   plot: {
     x: -1
     y: -1
+  }
+}
+entities: {
+  id: "shaft-1"
+  dock: {
+    arrival: {
+      value: "A bell chimes, and the elevator grille folds open."
+    }
+    departure: {
+      value: "The elevator grille rattles shut, and chains clank away up the shaft."
+    }
+  }
+  location: {
+    in: "first-floor"
+  }
+  plot: {
+    x: -1
   }
 }
 entities: {
@@ -1117,38 +1192,10 @@ entities: {
   exit: {
     from: "hallway"
     direction: "west"
-    to: "elevator"
-    traverse_if: {
-      entity: "elevator"
-      state: "ground"
-    }
+    to: "shaft-g"
+    back: "east"
     blocked: {
       value: "The grille won't budge. Behind it, cables sway in an empty shaft."
-    }
-  }
-}
-entities: {
-  id: "elevator-east"
-  exit: {
-    from: "elevator"
-    direction: "east"
-    to: "hallway"
-    conditions: {
-      entity: "elevator"
-      state: "ground"
-    }
-  }
-}
-entities: {
-  id: "elevator-west"
-  exit: {
-    from: "elevator"
-    direction: "west"
-    to: "exchange"
-    conditions: {
-      entity: "elevator"
-      state: "ground"
-      unset: true
     }
   }
 }
@@ -1157,14 +1204,22 @@ entities: {
   exit: {
     from: "exchange"
     direction: "east"
-    to: "elevator"
-    traverse_if: {
-      entity: "elevator"
-      state: "ground"
-      unset: true
-    }
+    to: "shaft-b"
+    back: "west"
     blocked: {
-      value: "The grille is shut. Far above, the car hangs in the dark."
+      value: "The grille is shut. Far above, chains creak in the dark."
+    }
+  }
+}
+entities: {
+  id: "landing-west"
+  exit: {
+    from: "landing"
+    direction: "west"
+    to: "shaft-1"
+    back: "east"
+    blocked: {
+      value: "The grille won't budge. Behind it, cables sway in an empty shaft."
     }
   }
 }
@@ -1226,75 +1281,6 @@ entities: {
   }
 }
 entities: {
-  id: "g-button"
-  name: {
-    value: "G button"
-  }
-  location: {
-    in: "elevator"
-  }
-  description: {
-    text: {
-      value: "A round ivory button marked G."
-    }
-    additions: {
-      text: {
-        value: "It is lit."
-      }
-      conditions: {
-        entity: "elevator"
-        state: "ground"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is dark."
-      }
-      conditions: {
-        entity: "elevator"
-        state: "ground"
-        unset: true
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "The grille rattles shut. Chains clank, and the car climbs through the dark until the hallway slides into view behind the front grille."
-      }
-      observation: {
-        value: "presses G. The car climbs."
-      }
-      repeat: {
-        value: "G is already lit. The hallway is through the front grille."
-      }
-      state: "lit"
-      changes: {
-        entity: "elevator"
-        set: "ground"
-      }
-      changes: {
-        entity: "b-button"
-        clear: "lit"
-      }
-      changes: {
-        entity: "button"
-        set: "lit"
-      }
-      changes: {
-        entity: "exchange-call"
-        clear: "lit"
-      }
-    }
-  }
-  aliases: {
-    words: "g"
-    words: "ground button"
-    words: "ground"
-  }
-}
-entities: {
   id: "b-button"
   name: {
     value: "B button"
@@ -1312,8 +1298,7 @@ entities: {
       }
       conditions: {
         entity: "elevator"
-        state: "ground"
-        unset: true
+        in: "shaft-b"
       }
     }
     additions: {
@@ -1322,7 +1307,18 @@ entities: {
       }
       conditions: {
         entity: "elevator"
-        state: "ground"
+        unset: true
+        in: "shaft-b"
+      }
+    }
+    additions: {
+      text: {
+        value: "The keyhole below it is turned to OFF."
+      }
+      conditions: {
+        entity: "panel"
+        state: "powered"
+        unset: true
       }
     }
   }
@@ -1330,37 +1326,52 @@ entities: {
     actions: {
       verb: VERB_USE
       result: {
-        value: "The grille rattles shut. The car sinks past brick and dripping pipes, then settles with a bump. The rear grille opens on black water."
+        value: "You press B. The grille rattles shut, and the car sinks."
       }
       observation: {
-        value: "presses B. The car sinks."
+        value: "presses B. The grille rattles shut, and the car sinks."
       }
-      repeat: {
-        value: "B is already lit. The exchange is through the rear grille."
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-b"
       }
-      state: "lit"
+      conditions: {
+        entity: "elevator"
+        state: "busy"
+        unset: true
+      }
       conditions: {
         entity: "panel"
         state: "powered"
       }
       blocked: {
-        value: "The B button won't light. Below it, the keyhole is turned to OFF."
+        value: "The B button clicks, but nothing changes."
       }
       changes: {
         entity: "elevator"
-        clear: "ground"
+        set: "busy"
       }
       changes: {
-        entity: "g-button"
-        clear: "lit"
+        entity: "elevator"
+        remove: true
       }
-      changes: {
-        entity: "button"
-        clear: "lit"
-      }
-      changes: {
-        entity: "exchange-call"
-        set: "lit"
+      later: {
+        after_ms: 4000
+        changes: {
+          entity: "elevator"
+          move_to: "shaft-b"
+        }
+        changes: {
+          entity: "elevator"
+          clear: "busy"
+        }
+        effect: {
+          room: "elevator"
+          text: {
+            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+          }
+        }
       }
     }
   }
@@ -1368,6 +1379,180 @@ entities: {
     words: "b"
     words: "basement button"
     words: "basement"
+  }
+}
+entities: {
+  id: "g-button"
+  name: {
+    value: "G button"
+  }
+  location: {
+    in: "elevator"
+  }
+  description: {
+    text: {
+      value: "A round ivory button marked G."
+    }
+    additions: {
+      text: {
+        value: "It is lit."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-g"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is dark."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-g"
+      }
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "You press G. The grille rattles shut, and the car moves."
+      }
+      observation: {
+        value: "presses G. The grille rattles shut, and the car moves."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-g"
+      }
+      conditions: {
+        entity: "elevator"
+        state: "busy"
+        unset: true
+      }
+      blocked: {
+        value: "The G button clicks, but nothing changes."
+      }
+      changes: {
+        entity: "elevator"
+        set: "busy"
+      }
+      changes: {
+        entity: "elevator"
+        remove: true
+      }
+      later: {
+        after_ms: 4000
+        changes: {
+          entity: "elevator"
+          move_to: "shaft-g"
+        }
+        changes: {
+          entity: "elevator"
+          clear: "busy"
+        }
+        effect: {
+          room: "elevator"
+          text: {
+            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+          }
+        }
+      }
+    }
+  }
+  aliases: {
+    words: "g"
+    words: "ground button"
+    words: "ground"
+  }
+}
+entities: {
+  id: "first-button"
+  name: {
+    value: "1 button"
+  }
+  location: {
+    in: "elevator"
+  }
+  description: {
+    text: {
+      value: "A round ivory button marked 1."
+    }
+    additions: {
+      text: {
+        value: "It is lit."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-1"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is dark."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-1"
+      }
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "You press 1. The grille rattles shut, and the car climbs."
+      }
+      observation: {
+        value: "presses 1. The grille rattles shut, and the car climbs."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-1"
+      }
+      conditions: {
+        entity: "elevator"
+        state: "busy"
+        unset: true
+      }
+      blocked: {
+        value: "The 1 button clicks, but nothing changes."
+      }
+      changes: {
+        entity: "elevator"
+        set: "busy"
+      }
+      changes: {
+        entity: "elevator"
+        remove: true
+      }
+      later: {
+        after_ms: 4000
+        changes: {
+          entity: "elevator"
+          move_to: "shaft-1"
+        }
+        changes: {
+          entity: "elevator"
+          clear: "busy"
+        }
+        effect: {
+          room: "elevator"
+          text: {
+            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+          }
+        }
+      }
+    }
+  }
+  aliases: {
+    words: "1"
+    words: "first floor button"
+    words: "first"
   }
 }
 entities: {
@@ -1815,11 +2000,11 @@ entities: {
     }
     additions: {
       text: {
-        value: "It is lit: the car is here."
+        value: "It is lit."
       }
       conditions: {
         entity: "elevator"
-        state: "ground"
+        in: "shaft-g"
       }
     }
     additions: {
@@ -1828,8 +2013,8 @@ entities: {
       }
       conditions: {
         entity: "elevator"
-        state: "ground"
         unset: true
+        in: "shaft-g"
       }
     }
   }
@@ -1837,30 +2022,56 @@ entities: {
     actions: {
       verb: VERB_USE
       result: {
-        value: "Somewhere below, chains clatter. The car rises into view behind the grille, and the grille folds open."
+        value: "You press the call button. Somewhere in the shaft, chains clatter."
       }
       observation: {
-        value: "calls the elevator. It rises behind the west grille."
+        value: "calls the elevator."
       }
-      repeat: {
-        value: "The button is already lit. The car waits behind the west grille."
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-g"
       }
-      state: "lit"
+      conditions: {
+        entity: "elevator"
+        state: "busy"
+        unset: true
+      }
+      blocked: {
+        value: "The button clicks, but nothing changes."
+      }
       changes: {
         entity: "elevator"
-        set: "ground"
+        set: "busy"
       }
-      changes: {
-        entity: "g-button"
-        set: "lit"
+      later: {
+        changes: {
+          entity: "elevator"
+          remove: true
+        }
+        effect: {
+          room: "elevator"
+          text: {
+            value: "The grille rattles shut on its own, and the car starts to move."
+          }
+        }
       }
-      changes: {
-        entity: "b-button"
-        clear: "lit"
-      }
-      changes: {
-        entity: "exchange-call"
-        clear: "lit"
+      later: {
+        after_ms: 4000
+        changes: {
+          entity: "elevator"
+          move_to: "shaft-g"
+        }
+        changes: {
+          entity: "elevator"
+          clear: "busy"
+        }
+        effect: {
+          room: "elevator"
+          text: {
+            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+          }
+        }
       }
     }
   }
@@ -1882,12 +2093,11 @@ entities: {
     }
     additions: {
       text: {
-        value: "It is lit: the car is here."
+        value: "It is lit."
       }
       conditions: {
         entity: "elevator"
-        state: "ground"
-        unset: true
+        in: "shaft-b"
       }
     }
     additions: {
@@ -1896,7 +2106,8 @@ entities: {
       }
       conditions: {
         entity: "elevator"
-        state: "ground"
+        unset: true
+        in: "shaft-b"
       }
     }
   }
@@ -1904,30 +2115,149 @@ entities: {
     actions: {
       verb: VERB_USE
       result: {
-        value: "Chains clatter overhead. The car comes down out of the dark, and the grille folds open."
+        value: "You press the call button. Overhead, chains clatter."
       }
       observation: {
-        value: "calls the elevator down."
+        value: "calls the elevator."
       }
-      repeat: {
-        value: "The button is already lit. The car waits behind the grille."
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-b"
       }
-      state: "lit"
+      conditions: {
+        entity: "elevator"
+        state: "busy"
+        unset: true
+      }
+      blocked: {
+        value: "The button clicks, but nothing changes."
+      }
       changes: {
         entity: "elevator"
-        clear: "ground"
+        set: "busy"
+      }
+      later: {
+        changes: {
+          entity: "elevator"
+          remove: true
+        }
+        effect: {
+          room: "elevator"
+          text: {
+            value: "The grille rattles shut on its own, and the car starts to move."
+          }
+        }
+      }
+      later: {
+        after_ms: 4000
+        changes: {
+          entity: "elevator"
+          move_to: "shaft-b"
+        }
+        changes: {
+          entity: "elevator"
+          clear: "busy"
+        }
+        effect: {
+          room: "elevator"
+          text: {
+            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+          }
+        }
+      }
+    }
+  }
+  aliases: {
+    words: "elevator button"
+  }
+}
+entities: {
+  id: "landing-call"
+  name: {
+    value: "call button"
+  }
+  location: {
+    in: "landing"
+  }
+  description: {
+    text: {
+      value: "A porcelain call button beside the west grille."
+    }
+    additions: {
+      text: {
+        value: "It is lit."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-1"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is dark."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-1"
+      }
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "You press the call button. Somewhere in the shaft, chains clatter."
+      }
+      observation: {
+        value: "calls the elevator."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-1"
+      }
+      conditions: {
+        entity: "elevator"
+        state: "busy"
+        unset: true
+      }
+      blocked: {
+        value: "The button clicks, but nothing changes."
       }
       changes: {
-        entity: "b-button"
-        set: "lit"
+        entity: "elevator"
+        set: "busy"
       }
-      changes: {
-        entity: "g-button"
-        clear: "lit"
+      later: {
+        changes: {
+          entity: "elevator"
+          remove: true
+        }
+        effect: {
+          room: "elevator"
+          text: {
+            value: "The grille rattles shut on its own, and the car starts to move."
+          }
+        }
       }
-      changes: {
-        entity: "button"
-        clear: "lit"
+      later: {
+        after_ms: 4000
+        changes: {
+          entity: "elevator"
+          move_to: "shaft-1"
+        }
+        changes: {
+          entity: "elevator"
+          clear: "busy"
+        }
+        effect: {
+          room: "elevator"
+          text: {
+            value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+          }
+        }
       }
     }
   }

@@ -25,17 +25,23 @@ func Place(c *worldpb.Collection) []string {
 	byID := map[string]*worldpb.Entity{}
 	// A room may get its Room component from a prototype; prototypes
 	// themselves are never placed.
-	rooms := map[*worldpb.Entity]bool{}
+	rooms, docks := map[*worldpb.Entity]bool{}, map[string]bool{}
 	resolved, err := Resolve(c.GetEntities())
 	if err != nil {
 		resolved = c.GetEntities()
 	}
 	for i, e := range c.GetEntities() {
 		byID[e.GetId()] = e
-		rooms[e] = resolved[i].GetRoom() != nil && resolved[i].GetPrototype() == nil
+		live := resolved[i].GetPrototype() == nil
+		rooms[e] = live && resolved[i].GetRoom() != nil
+		docks[e.GetId()] = live && resolved[i].GetDock() != nil
 	}
 	// The map a room is on: its floor, or its zone when it has no floor.
 	mapOf := func(e *worldpb.Entity) string { return e.GetLocation().GetIn() }
+	// A room that docks is drawn at its dock, so it never gets a plot.
+	placeable := func(e *worldpb.Entity) bool {
+		return rooms[e] && !docks[e.GetLocation().GetIn()]
+	}
 
 	type link struct {
 		to   string
@@ -67,9 +73,11 @@ func Place(c *worldpb.Collection) []string {
 	var queue []string
 	before := map[string]bool{}
 	for _, e := range c.GetEntities() {
-		if p := e.GetPlot(); rooms[e] && p != nil {
+		if p := e.GetPlot(); (rooms[e] || docks[e.GetId()]) && p != nil {
 			cell(mapOf(e))[[2]int{int(p.GetX()), int(p.GetY())}] = true
-			queue = append(queue, e.GetId())
+			if e.GetRoom() != nil {
+				queue = append(queue, e.GetId())
+			}
 			before[e.GetId()] = true
 		}
 	}
@@ -86,7 +94,7 @@ func Place(c *worldpb.Collection) []string {
 			from := byID[id]
 			for _, l := range links[id] {
 				to := byID[l.to]
-				if to == nil || !rooms[to] || to.GetPlot() != nil || mapOf(to) != mapOf(from) {
+				if to == nil || !placeable(to) || to.GetPlot() != nil || mapOf(to) != mapOf(from) {
 					continue
 				}
 				want := [2]int{int(from.GetPlot().GetX()) + l.step[0], int(from.GetPlot().GetY()) + l.step[1]}
@@ -97,7 +105,7 @@ func Place(c *worldpb.Collection) []string {
 	}
 	spread()
 	for _, e := range c.GetEntities() {
-		if rooms[e] && e.GetPlot() == nil {
+		if placeable(e) && e.GetPlot() == nil {
 			// A new group starts two cells east of everything on its map.
 			at, cells := [2]int{0, 0}, cell(mapOf(e))
 			if len(cells) > 0 {
@@ -114,7 +122,7 @@ func Place(c *worldpb.Collection) []string {
 	}
 	var placed []string
 	for _, e := range c.GetEntities() {
-		if rooms[e] && !before[e.GetId()] {
+		if placeable(e) && !before[e.GetId()] {
 			placed = append(placed, e.GetId())
 		}
 	}

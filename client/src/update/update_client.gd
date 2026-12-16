@@ -14,7 +14,19 @@ const PACK_TIMEOUT := 180.0
 const MANIFEST_MAX_BYTES := 256 * 1024
 const SIGNATURE_MAX_BYTES := 4096
 
-var manifest_url: String = ProjectSettings.get_setting("bellweather/updates/manifest_url", "")
+## Where updates come from, tried in order: the relay Worker's copy of the
+## latest release (relay/fetch-updates.sh), then the GitHub release itself
+## if the Worker can't be reached or its copy doesn't check out. Constants
+## here rather than project settings, because a pack can't change project
+## settings but can change this script.
+const MANIFEST_URLS: PackedStringArray = [
+	LaunchOptions.DEFAULT_RELAY + "/v1/updates/manifest.textproto",
+	"https://github.com/geoffnin/hotel-bellweather/releases/latest/download/manifest.textproto",
+]
+
+var manifest_urls := MANIFEST_URLS
+## The manifest that checked out; packs download from beside it.
+var manifest_url := ""
 ## The frozen updater (boot/updater.gd); tests pass their own.
 var updater: Node
 ## Packs already on disk are skipped; the rest download here.
@@ -27,7 +39,7 @@ func _init(with_updater: Node = null) -> void:
 	updater = with_updater if with_updater != null else Engine.get_main_loop().root.get_node("Updater")
 	for arg in OS.get_cmdline_args() + OS.get_cmdline_user_args():
 		if arg.begins_with("--update-url="):
-			manifest_url = arg.trim_prefix("--update-url=")
+			manifest_urls = PackedStringArray([arg.trim_prefix("--update-url=")])
 
 
 func _process(_delta: float) -> void:
@@ -37,13 +49,27 @@ func _process(_delta: float) -> void:
 
 ## Fetches and checks the manifest. Returns {"manifest": Dictionary} or
 ## {"error": String}.
+## The first address that answers with a good manifest wins; if none does,
+## the first address's error is returned.
 func check() -> Dictionary:
-	if manifest_url == "":
+	if manifest_urls.is_empty():
 		return {"error": "no update address set"}
-	var body := await _fetch(manifest_url, MANIFEST_MAX_BYTES)
+	var first := {}
+	for url in manifest_urls:
+		var r := await _check(url)
+		if r.has("manifest"):
+			manifest_url = url
+			return r
+		if first.is_empty():
+			first = r
+	return first
+
+
+func _check(url: String) -> Dictionary:
+	var body := await _fetch(url, MANIFEST_MAX_BYTES)
 	if body.has("error"):
 		return body
-	var sig := await _fetch(manifest_url + ".sig", SIGNATURE_MAX_BYTES)
+	var sig := await _fetch(url + ".sig", SIGNATURE_MAX_BYTES)
 	if sig.has("error"):
 		return {"error": "the update isn't signed"}
 	if not updater.verify(body.data, sig.data):

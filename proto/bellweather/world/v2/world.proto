@@ -87,6 +87,7 @@ message Entity {
   Room room = 12;
   Exit exit = 13;
   Floor floor = 14;
+  Dock dock = 15;
 
   Location location = 20;
   Description description = 21;
@@ -168,6 +169,21 @@ message Floor {
   int32 order = 2;
 }
 
+// Dock is a slot on the map that a moving room, such as an elevator car,
+// attaches to. Nobody can stand in a dock: exits that lead to it lead into
+// the room docked there, and are locked while it is empty. A room docks by
+// having a dock as its location; changes move it from dock to dock, or
+// remove it to send it on its way. While docked, its ways out are the
+// ways back along the exits that lead to its dock, and the map draws it
+// at the dock's plot.
+message Dock {
+  // Shown to players in the rooms beside the dock when a room docks, such
+  // as a chime and doors opening.
+  Text arrival = 1;
+  // Shown to the same players when the docked room leaves.
+  Text departure = 2;
+}
+
 // Plot places a room on its map, one room per grid cell. The map is only a
 // drawing for players and authors: exits are the truth, and an exit may join
 // any two rooms whatever their plots, with no check that its direction
@@ -191,11 +207,11 @@ message Plot {
 // one state whichever side players see it from.
 message Exit {
   // The room the exit leads from.
-  string from = 1 [(ref) = "room"];
+  string from = 1 [(ref) = "room,dock"];
   // The word players type in `from`, such as `north`.
   string direction = 2;
   // The room the exit leads to.
-  string to = 3 [(ref) = "room"];
+  string to = 3 [(ref) = "room,dock"];
   // The word players type in `to` to come back, such as `south`. Empty
   // means the exit is one-way.
   string back = 4;
@@ -220,7 +236,7 @@ message Exit {
 // nowhere, until something places it.
 message Location {
   // The id of the containing entity.
-  string in = 1 [(ref) = "zone,floor,room,container"];
+  string in = 1 [(ref) = "zone,floor,room,container,dock"];
 }
 
 // Description makes an entity describable: it is what players see when
@@ -344,7 +360,7 @@ message Condition {
   string state = 2;
   bool unset = 3;
   // Test the direct parent instead of a state key.
-  string in = 4 [(ref) = "room,container"];
+  string in = 4 [(ref) = "room,container,dock"];
 }
 
 // Apply one operation to the named entity.
@@ -352,7 +368,7 @@ message Change {
   string entity = 1 [(ref) = "room,exit,description,speech"];
   string set = 2;
   string clear = 3;
-  string move_to = 4 [(ref) = "room,container"];
+  string move_to = 4 [(ref) = "room,container,dock"];
   bool remove = 5;
   bool give_to_actor = 6;
 }
@@ -388,6 +404,18 @@ message Action {
   Text blocked = 14;
   repeated Change changes = 15;
   repeated Change undo_changes = 16;
+  // What happens a while after the action, in order: an elevator car
+  // leaves at once and docks at another floor a few seconds later.
+  repeated Later later = 17;
+}
+
+// Later is part of an action that happens after a delay, even if the
+// player who acted has moved on.
+message Later {
+  int32 after_ms = 1;
+  repeated Change changes = 2;
+  // Text for the players in a room when it happens.
+  Effect effect = 3;
 }
 
 message Effect {

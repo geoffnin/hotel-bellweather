@@ -48,6 +48,19 @@ func loadActions(u *worldpb.Usable) (map[string]Action, error) {
 		if ef := a.GetEffect(); ef != nil {
 			action.Effect = &Effect{Room: ef.GetRoom(), Text: text(ef.GetText())}
 		}
+		for _, l := range a.GetLater() {
+			if l.GetAfterMs() < 0 {
+				return nil, fmt.Errorf("later after_ms can't be negative")
+			}
+			later := Later{AfterMS: int64(l.GetAfterMs()), Changes: changes(l.GetChanges())}
+			if ef := l.GetEffect(); ef != nil {
+				later.Effect = &Effect{Room: ef.GetRoom(), Text: text(ef.GetText())}
+			}
+			if len(later.Changes) == 0 && later.Effect == nil {
+				return nil, fmt.Errorf("a later step needs changes or an effect")
+			}
+			action.Later = append(action.Later, later)
+		}
 		actions[verb] = action
 	}
 	return actions, nil
@@ -117,7 +130,7 @@ func (w *World) collectStates(flags map[string]bool, states map[stateKey]bool) e
 			if a.State != "" {
 				states[stateKey{id, a.State}] = true
 			}
-			for _, list := range [][]Change{a.Changes, a.UndoChanges} {
+			for _, list := range a.changeLists() {
 				for _, c := range list {
 					if err := w.validateChange(c); err != nil {
 						return fmt.Errorf("action %s/%s: %w", id, verb, err)
@@ -137,7 +150,8 @@ func (w *World) checkConditions(states map[stateKey]bool, id string, list []Cond
 		if c.In != "" {
 			_, item := w.Items[c.Entity]
 			_, npc := w.NPCs[c.Entity]
-			if c.State != "" || (!item && !npc) || !w.validParent(c.Entity, c.In) {
+			moving := w.Rooms[c.Entity].Dock != ""
+			if c.State != "" || (!item && !npc && !moving) || !w.validParent(c.Entity, c.In) {
 				return fmt.Errorf("entity %s: invalid location condition on %s", id, c.Entity)
 			}
 			continue
@@ -155,7 +169,7 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 			if err := w.checkConditions(states, id, a.Conditions); err != nil {
 				return err
 			}
-			for _, list := range [][]Change{a.Changes, a.UndoChanges} {
+			for _, list := range a.changeLists() {
 				for _, c := range list {
 					if c.Clear != "" && !states[stateKey{c.Entity, c.Clear}] {
 						return fmt.Errorf("entity %s: cannot clear unknown state %s.%s", id, c.Entity, c.Clear)
@@ -171,6 +185,12 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 			}
 		}
 	}
+	var exits []Exit
+	for _, d := range w.Docks {
+		for _, x := range d.Exits {
+			exits = append(exits, x)
+		}
+	}
 	for id, r := range w.Rooms {
 		for _, a := range r.Additions {
 			if err := w.checkConditions(states, id, a.Conditions); err != nil {
@@ -178,12 +198,15 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 			}
 		}
 		for _, x := range r.Exits {
-			if err := w.checkConditions(states, x.ID, x.TraverseIf); err != nil {
-				return err
-			}
-			if err := w.checkConditions(states, x.ID, x.Conditions); err != nil {
-				return err
-			}
+			exits = append(exits, x)
+		}
+	}
+	for _, x := range exits {
+		if err := w.checkConditions(states, x.ID, x.TraverseIf); err != nil {
+			return err
+		}
+		if err := w.checkConditions(states, x.ID, x.Conditions); err != nil {
+			return err
 		}
 	}
 	for id, c := range w.Clocks {
@@ -201,8 +224,21 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 func (w *World) portable(id string) bool { return w.Items[id].Takeable || w.NPCs[id].Takeable }
 
 func (w *World) validParent(id, parent string) bool {
+	if w.Rooms[id].Dock != "" {
+		_, dock := w.Docks[parent]
+		return dock
+	}
 	_, room := w.Rooms[parent]
 	return room || (id != parent && w.Containers[parent] && w.portable(id))
+}
+
+// changeLists are all the changes an action can make, now or later.
+func (a Action) changeLists() [][]Change {
+	lists := [][]Change{a.Changes, a.UndoChanges}
+	for _, l := range a.Later {
+		lists = append(lists, l.Changes)
+	}
+	return lists
 }
 
 func (w *World) validateAction(a Action) error {
@@ -231,6 +267,11 @@ func (w *World) validateAction(a Action) error {
 	if a.Effect != nil && (!once || w.Rooms[a.Effect.Room].Name == "" || a.Effect.Text == "") {
 		return fmt.Errorf("invalid effect")
 	}
+	for _, l := range a.Later {
+		if l.Effect != nil && (w.Rooms[l.Effect.Room].Name == "" || l.Effect.Text == "") {
+			return fmt.Errorf("invalid later effect")
+		}
+	}
 	return nil
 }
 
@@ -251,6 +292,13 @@ func (w *World) validateChange(c Change) error {
 	if c.Set != "" || c.Clear != "" {
 		if (!item && !npc && !room && !door) || !identifier.MatchString(c.Set+c.Clear) {
 			return fmt.Errorf("invalid state target or name on %q", c.Entity)
+		}
+		return nil
+	}
+	if room && w.Rooms[c.Entity].Dock != "" {
+		// A moving room goes from dock to dock, or is removed to travel.
+		if c.GiveToActor || (c.MoveTo != "" && !w.validParent(c.Entity, c.MoveTo)) {
+			return fmt.Errorf("a moving room can only move to a dock or be removed: %q", c.Entity)
 		}
 		return nil
 	}
