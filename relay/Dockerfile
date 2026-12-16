@@ -3,8 +3,8 @@
 # Checks, tests and deploys the relay (a Cloudflare Worker) in a container,
 # the same way locally and in CI:
 #   test    Type checks and runs the tests on the local Workers runtime.
-#   deploy  Runs `wrangler deploy`; needs CLOUDFLARE_API_TOKEN and
-#           CLOUDFLARE_ACCOUNT_ID in the environment at run time.
+#   deploy  Runs `wrangler deploy`; needs CLOUDFLARE_API_TOKEN in the
+#           environment at run time (the account is in wrangler.jsonc).
 
 ARG NODE_VERSION=24
 

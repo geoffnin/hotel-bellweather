@@ -33,12 +33,12 @@ cd relay && npm ci && npx wrangler dev   # run it on http://localhost:8787
 The [Relay workflow](../.github/workflows/relay.yml) deploys on every push to
 `main` that changes `relay/`, once it is set up:
 
-1. Make a free Cloudflare account. Its account ID is on the Workers & Pages
-   overview page.
+1. Make a free Cloudflare account and put its account ID (on the Workers &
+   Pages overview page) in `account_id` in `wrangler.jsonc`.
 2. Create an API token (My Profile → API Tokens → Create Token → "Edit
    Cloudflare Workers" template).
 3. In the repository's **Settings → Secrets and variables → Actions**, add
-   the secret `CLOUDFLARE_API_TOKEN` and the variable `CLOUDFLARE_ACCOUNT_ID`.
+   the secret `CLOUDFLARE_API_TOKEN`.
 4. Run **Actions → Relay → Run workflow** on `main` (or push a change). The
    log ends with the relay's address,
    `https://bellweather-relay.<your-subdomain>.workers.dev`.
