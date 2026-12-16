@@ -102,9 +102,20 @@ there once to check it runs. A last job writes and signs the manifest with
 Release marked latest with a download for each system. A pull request that
 changes the workflow or the export presets runs the builds without
 publishing.
-Clients look for `releases/latest/download/manifest.textproto`
-(`bellweather/updates/manifest_url` in `client/project.godot`), so no other
-release in this repository should be marked latest.
+The release then redeploys the relay Worker (`relay.yml`, started by the
+release's run finishing), which copies the latest release's update files
+(manifest, signature, packs and server zips, not the full downloads) and
+serves them at `https://bellweather-relay.geoff-nin.workers.dev/v1/updates/`.
+
+Clients ask the Worker first and the GitHub release
+(`releases/latest/download/manifest.textproto`) only if the Worker can't be
+reached or its copy doesn't check out; both addresses are `MANIFEST_URLS` in
+`client/src/update/update_client.gd`, so a pack can change them. Either way
+the manifest must carry a good signature, so the Worker is trusted no more
+than GitHub is. The Worker serves whichever release GitHub marks latest, so
+no other release in this repository should be marked latest. If its
+redeploy fails, the Worker keeps serving the release before and clients
+don't see the new one until the Relay workflow is run again.
 
 Build numbers are dot-separated numbers and must only go up.
 

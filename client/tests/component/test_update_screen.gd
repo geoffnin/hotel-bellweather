@@ -30,7 +30,7 @@ func before_each():
 	screen = ScreenScene.instantiate()
 	screen.autostart = false
 	screen.client = UpdateClient.new(up)
-	screen.client.manifest_url = server.url("/rel/manifest.textproto")
+	screen.client.manifest_urls = PackedStringArray([server.url("/rel/manifest.textproto")])
 	add_child_autofree(screen)
 
 
@@ -155,9 +155,35 @@ func test_other_frozen_version_needs_new_download():
 
 
 func test_unreachable_server():
-	screen.client.manifest_url = "http://127.0.0.1:1/manifest.textproto"
+	screen.client.manifest_urls = PackedStringArray(["http://127.0.0.1:1/manifest.textproto"])
 	assert_eq(await screen.run(), "failed")
 	assert_string_contains(screen.status_row.text, "Couldn't check")
+
+
+func test_falls_back_when_the_first_address_is_unreachable():
+	_publish("0.4.2", {"app-bbb.pck": "app v2"})
+	screen.client.manifest_urls = PackedStringArray(["http://127.0.0.1:1/manifest.textproto", server.url("/rel/manifest.textproto")])
+	assert_eq(await screen.run(), "restarting")
+	assert_eq(server.hits.get("/rel/app-bbb.pck", 0), 1, "packs come from beside the manifest that worked")
+
+
+func test_falls_back_when_the_first_copy_is_unsigned():
+	_publish("0.4.2", {"app-bbb.pck": "app v2"})
+	server.files["/stale/manifest.textproto"] = server.files["/rel/manifest.textproto"]
+	screen.client.manifest_urls = PackedStringArray([server.url("/stale/manifest.textproto"), server.url("/rel/manifest.textproto")])
+	assert_eq(await screen.run(), "restarting")
+	assert_eq(up.read_state().current.build, "0.4.2")
+
+
+func test_reports_the_first_address_error_when_all_fail():
+	screen.client.manifest_urls = PackedStringArray(["http://127.0.0.1:1/manifest.textproto", server.url("/none/manifest.textproto")])
+	assert_eq(await screen.run(), "failed")
+	assert_string_contains(screen.status_row.text, "Couldn't check")
+
+
+func test_default_addresses_try_the_relay_first():
+	assert_string_contains(UpdateClient.MANIFEST_URLS[0], LaunchOptions.DEFAULT_RELAY)
+	assert_string_contains(UpdateClient.MANIFEST_URLS[1], "github.com")
 
 
 func test_manifest_with_unsafe_file_name_is_refused():
