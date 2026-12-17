@@ -73,16 +73,33 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
     }
     await poll().catch(() => {});
   };
-  const start = async (paused = false) => {
+  const start = async (how: { paused?: boolean; lobby?: boolean } = {}) => {
     setBusy(true);
     try {
       typed.current = [];
-      take(await api.playStart(name, breaks, paused), true);
+      take(await api.playStart(name, breaks, how), true);
       inputRef.current?.focus();
     } catch (e) {
       onError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  };
+  /** Opens the Godot client in this game. A client can only join before
+   * anyone types start, so a game under way starts again in the lobby. */
+  const openClient = async () => {
+    setBusy(true);
+    try {
+      if (!status?.running || status.state?.started) {
+        typed.current = [];
+        take(await api.playStart(name, breaks, { lobby: true }), true);
+      }
+      await api.playClient("Client");
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setBusy(false);
+      await poll().catch(() => {});
     }
   };
   const stop = () => act(async () => take(await api.playStop()));
@@ -178,6 +195,10 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
             <Icon name={running ? "reload" : "play"} />
             {running ? "Restart" : "Play"}
           </button>
+          <button className="btn sm" disabled={busy || !!state.problem} onClick={openClient} title={status?.client ? `Open the game client (${status.client}) in this game; a game under way starts again in the lobby so it can join` : "Set BELLWEATHER_CLIENT to the command that opens the game client, such as godot --path client"}>
+            <Icon name="expand" />
+            Game client
+          </button>
           <button className={`btn sm ${paused ? "pri" : ""}`} disabled={!running} onClick={() => pause(!paused)} title={paused ? "Let the clock run again" : "Stop the clock and hold commands"}>
             <Icon name={paused ? "play" : "pause"} />
             {paused ? "Resume" : "Pause"}
@@ -200,6 +221,9 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
             <h1>Play the world you're editing</h1>
             <p>Play runs a game of the world as it is in the editor, unsaved edits included, with you as its only player. The debugger beside it shows the game's live state and what each command or tick changed. Pause stops the clock, Step moves it to the next thing it has to do, and breakpoints pause the game when something you watch changes.</p>
             <p className="muted">
+              Play in game client opens the real Godot client (the command in BELLWEATHER_CLIENT, such as <span className="mono">godot --path client</span>) and joins it to a new game in the lobby, so the debugger watches it too.
+            </p>
+            <p className="muted">
               After an edit, Restart to play it. LLM bot runs are <span className="mono">make playtest</span> for now (docs/playtest.md).
             </p>
             <div className="row">
@@ -207,7 +231,11 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
                 <Icon name="play" />
                 Play as {name.trim() || "Tester"}
               </button>
-              <button className="btn" disabled={busy || !!state.problem} onClick={() => start(true)} title="Start in the lobby with the clock stopped">
+              <button className="btn" disabled={busy || !!state.problem} onClick={openClient} title="Open the Godot client in a new game; the debugger watches it">
+                <Icon name="expand" />
+                Play in game client
+              </button>
+              <button className="btn" disabled={busy || !!state.problem} onClick={() => start({ paused: true })} title="Start in the lobby with the clock stopped">
                 <Icon name="pause" />
                 Start paused
               </button>
@@ -312,6 +340,14 @@ function StatePane({ status, history, breaks, known, state, refTo, onBreak, onEd
         {snap.ending && <span className={snap.won ? "good" : "bad"}>{snap.won ? "Won" : "Lost"}: {snap.ending}</span>}
         <span className="muted">{snap.next ? `next thing due ${relative(snap.next, now)}` : "nothing due"}</span>
       </p>
+      {status.code && (
+        <p className="kv muted">
+          <span>
+            Game <span className="mono">{status.code}</span> at <span className="mono">{status.server}</span>
+          </span>
+          <span>{snap.players.length} player{snap.players.length === 1 ? "" : "s"}: {snap.players.map((p) => p.name + (p.connected ? "" : " (away)")).join(", ")}</span>
+        </p>
+      )}
 
       <h3>Flags</h3>
       <div className="flags">

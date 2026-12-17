@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,7 +18,10 @@ import (
 	"hotel-bellweather/internal/admission"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/protocol"
+	"hotel-bellweather/internal/transport/websocket"
 	"hotel-bellweather/internal/world"
+
+	"github.com/mattn/go-shellwords"
 )
 
 // A playtest is one game of the world being edited, unsaved edits included,
@@ -43,6 +49,9 @@ type playRun struct {
 	world    string
 	revision int // The workspace revision the game was started from.
 	code     string
+	// listen serves the game on loopback for the Godot client, at url.
+	listen *http.Server
+	url    string
 
 	mu      sync.Mutex // Guards the fields below.
 	view    *protocol.GameView
@@ -193,12 +202,25 @@ type playStatus struct {
 	Breakpoints []string `json:"breakpoints"`
 	// Hit is the history entry the last breakpoint paused on, or -1.
 	Hit int `json:"hit"`
+	// Code is the game's invite code, and Server the loopback address the
+	// Godot client joins it at.
+	Code   string `json:"code,omitempty"`
+	Server string `json:"server,omitempty"`
+	// Client is the command that opens the Godot client
+	// (BELLWEATHER_CLIENT), or "" if none is set.
+	Client string `json:"client"`
+}
+
+// startOptions say how a game starts: in the lobby, so others (the Godot
+// client) can join before anyone types start, and with the clock stopped.
+type startOptions struct {
+	lobby, paused bool
 }
 
 // start ends any game being played and starts a new one of the working
-// copy, with one player who has typed start unless paused asks to wait in
-// the lobby with the clock stopped.
-func (pt *playtest) start(ctx context.Context, w *Workspace, name string, watch []string, paused bool) error {
+// copy, with one player who types start unless the game should wait in
+// the lobby.
+func (pt *playtest) start(ctx context.Context, w *Workspace, name string, watch []string, o startOptions) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = "Tester"
@@ -228,7 +250,7 @@ func (pt *playtest) start(ctx context.Context, w *Workspace, name string, watch 
 		return nil
 	}
 	steps := []protocol.Request{{Op: "login", Name: name}, {Op: "create"}}
-	if !paused {
+	if !o.lobby && !o.paused {
 		steps = append(steps, protocol.Request{Op: "command", Text: "start"})
 	}
 	for _, r := range steps {
@@ -247,9 +269,22 @@ func (pt *playtest) start(ctx context.Context, w *Workspace, name string, watch 
 			run.mu.Unlock()
 		}
 	}
-	if paused {
+	if o.paused {
 		clock.setPaused(true)
 	}
+	// The Godot client joins through a WebSocket on loopback; the
+	// transport refuses pages from other sites.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		run.manager.Close()
+		return err
+	}
+	transport := websocket.New(run.manager)
+	mux := http.NewServeMux()
+	mux.Handle("/ws", transport)
+	run.listen = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	run.url = "ws://" + listener.Addr().String() + "/ws"
+	go func() { _ = run.listen.Serve(listener) }()
 	tick, stop := context.WithCancel(context.Background())
 	run.stop = stop
 	run.ticking.Add(1)
@@ -464,6 +499,7 @@ func (pt *playtest) stopLocked() {
 	}
 	pt.run.stop()
 	pt.run.ticking.Wait()
+	_ = pt.run.listen.Close()
 	pt.run.manager.Close()
 	pt.run = nil
 }
@@ -472,7 +508,7 @@ func (pt *playtest) status(after, historyAfter int) playStatus {
 	pt.mu.Lock()
 	run, gen := pt.run, pt.generation
 	pt.mu.Unlock()
-	s := playStatus{Generation: gen, Entries: []playEntry{}, History: []historyEntry{}, Breakpoints: []string{}, Hit: -1}
+	s := playStatus{Generation: gen, Entries: []playEntry{}, History: []historyEntry{}, Breakpoints: []string{}, Hit: -1, Client: os.Getenv(clientEnv)}
 	if run == nil {
 		return s
 	}
@@ -495,6 +531,7 @@ func (pt *playtest) status(after, historyAfter int) playStatus {
 	s.Hit = run.hit
 	run.mu.Unlock()
 	s.Running, s.World, s.Revision = true, run.world, run.revision
+	s.Code, s.Server = run.code, run.url
 	s.Paused = run.clock.isPaused()
 	s.Clock = run.clock.Now().UnixMilli()
 	s.Entries = run.peer.since(after)
@@ -516,6 +553,38 @@ func handle(ctx context.Context, run *playRun, r protocol.Request) (protocol.Ses
 }
 
 var errNotPlaying = errors.New("no game is being played; start one first")
+
+// clientEnv names the command that opens the Godot client, such as
+// "godot --path client" in a checkout, or an exported client's path.
+const clientEnv = "BELLWEATHER_CLIENT"
+
+// openClient starts the Godot client, joined to the game being played. It
+// doesn't wait for the client to close.
+func (pt *playtest) openClient(name string) error {
+	run, err := pt.current()
+	if err != nil {
+		return err
+	}
+	command := os.Getenv(clientEnv)
+	if command == "" {
+		return fmt.Errorf("set %s to the command that opens the game client (for example \"godot --path client\"), or start a client yourself with -- --server=%s --join=%s", clientEnv, run.url, run.code)
+	}
+	args, err := shellwords.Parse(command)
+	if err != nil || len(args) == 0 {
+		return fmt.Errorf("%s: %q isn't a command", clientEnv, command)
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "Player"
+	}
+	args = append(args, "--", "--server="+run.url, "--join="+run.code, "--name="+name, "--relay=none")
+	cmd := exec.Command(args[0], args[1:]...)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("open the game client: %w", err)
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
 
 // routes adds the playtest API to mux.
 func (pt *playtest) routes(mux *http.ServeMux, w *Workspace) {
@@ -558,13 +627,25 @@ func (pt *playtest) routes(mux *http.ServeMux, w *Workspace) {
 		var req struct {
 			Name        string   `json:"name"`
 			Breakpoints []string `json:"breakpoints"`
-			// Paused starts the game in the lobby with its clock stopped.
+			// Lobby starts the game without typing start, so the game client
+			// can join first; Paused also stops its clock.
+			Lobby  bool `json:"lobby"`
 			Paused bool `json:"paused"`
 		}
 		if !decode(rw, r, &req) {
 			return
 		}
-		answer(rw, pt.start(r.Context(), w, req.Name, req.Breakpoints, req.Paused))
+		answer(rw, pt.start(r.Context(), w, req.Name, req.Breakpoints, startOptions{lobby: req.Lobby, paused: req.Paused}))
+	})
+	// POST /api/playtest/client opens the Godot client, joined to the game.
+	mux.HandleFunc("POST /api/playtest/client", func(rw http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Name string `json:"name"`
+		}
+		if !decode(rw, r, &req) {
+			return
+		}
+		answer(rw, pt.openClient(req.Name))
 	})
 	mux.HandleFunc("POST /api/playtest/command", func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {

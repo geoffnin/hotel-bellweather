@@ -195,6 +195,11 @@ export interface PlayStatus {
   breakpoints: string[];
   /** The history entry a breakpoint paused on, or -1. */
   hit: number;
+  /** The game's invite code, and where the Godot client joins it. */
+  code?: string;
+  server?: string;
+  /** The command that opens the Godot client (BELLWEATHER_CLIENT), or "". */
+  client: string;
 }
 
 /** A change to the running game (not the world file). */
@@ -233,7 +238,9 @@ export const api = {
   /** The game being playtested, and its log after seq. */
   playtest: (after: number, history: number) => call<PlayStatus>("GET", `/api/playtest?after=${after}&history=${history}`),
   /** Starts a game of the working copy, unsaved edits included. */
-  playStart: (name: string, breakpoints: string[], paused = false) => call<PlayStatus>("POST", "/api/playtest/start", { name, breakpoints, paused }),
+  playStart: (name: string, breakpoints: string[], how: { paused?: boolean; lobby?: boolean } = {}) => call<PlayStatus>("POST", "/api/playtest/start", { name, breakpoints, ...how }),
+  /** Opens the Godot client, joined to the game. */
+  playClient: (name: string) => call<PlayStatus>("POST", "/api/playtest/client", { name }),
   playPause: (paused: boolean) => call<PlayStatus>("POST", "/api/playtest/pause", { paused }),
   playStep: () => call<PlayStatus>("POST", "/api/playtest/step"),
   playEdit: (edit: PlayEdit) => call<PlayStatus>("POST", "/api/playtest/edit", edit),

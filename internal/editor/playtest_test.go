@@ -4,10 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 // TestPlaytestPlaysUnsavedEdits starts a game from the working copy, so an
@@ -85,7 +90,7 @@ func TestPlaytestRefusesABrokenWorld(t *testing.T) {
 		t.Fatal(err)
 	}
 	pt := &playtest{}
-	if err := pt.start(t.Context(), w, "Ada", nil, false); err == nil || !strings.Contains(err.Error(), "doesn't load") {
+	if err := pt.start(t.Context(), w, "Ada", nil, startOptions{}); err == nil || !strings.Contains(err.Error(), "doesn't load") {
 		t.Fatalf("broken world started: %v", err)
 	}
 }
@@ -169,5 +174,70 @@ func TestBreakpointPausesOnChange(t *testing.T) {
 	_, s = call("PUT", "/api/playtest/breakpoints", map[string]any{"breakpoints": []string{" ", "car", "car"}})
 	if !slices.Equal(s.Breakpoints, []string{"car"}) {
 		t.Fatalf("breakpoints: %v", s.Breakpoints)
+	}
+}
+
+func TestGameClientJoinsTheLobby(t *testing.T) {
+	call := playAPI(t, open(t, hotel(t)))
+	_, s := call("POST", "/api/playtest/start", map[string]any{"name": "Ada", "lobby": true})
+	if s.Server == "" || s.Code == "" || s.State == nil || s.State.Started {
+		t.Fatalf("lobby start: %+v", s)
+	}
+	// Without a client command, the answer says how to start one by hand.
+	t.Setenv(clientEnv, "")
+	if code, _ := call("POST", "/api/playtest/client", map[string]string{"name": "Bo"}); code != 422 {
+		t.Fatalf("client without a command: %d", code)
+	}
+	// The client is any command; this one records what it was given.
+	out := filepath.Join(t.TempDir(), "args")
+	script := filepath.Join(t.TempDir(), "client.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho \"$@\" > "+out+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(clientEnv, script+" --path client")
+	if code, _ := call("POST", "/api/playtest/client", map[string]string{"name": "Bo"}); code != 200 {
+		t.Fatalf("client: %d", code)
+	}
+	var args []byte
+	for range 50 {
+		if args, _ = os.ReadFile(out); len(args) > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	want := "--path client -- --server=" + s.Server + " --join=" + s.Code + " --name=Bo --relay=none\n"
+	if string(args) != want {
+		t.Fatalf("client args %q, want %q", args, want)
+	}
+	// A client joins over the loopback WebSocket like any other.
+	conn, res, err := websocket.DefaultDialer.Dial(s.Server, nil)
+	if res != nil {
+		_ = res.Body.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	for _, r := range []map[string]any{{"id": "1", "op": "login", "version": 1, "name": "Bo"}, {"id": "2", "op": "join", "code": s.Code}} {
+		if err := conn.WriteJSON(r); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			var m map[string]any
+			_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+			if err := conn.ReadJSON(&m); err != nil {
+				t.Fatal(err)
+			}
+			if m["id"] == r["id"] {
+				if m["ok"] != true {
+					t.Fatalf("%s: %v", r["op"], m)
+				}
+				break
+			}
+		}
+	}
+	_, s = call("GET", "/api/playtest", nil)
+	if len(s.State.Players) != 2 {
+		t.Fatalf("players: %+v", s.State.Players)
 	}
 }
