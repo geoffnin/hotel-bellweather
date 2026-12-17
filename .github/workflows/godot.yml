@@ -3,15 +3,16 @@ name: Godot
 # Tests the Godot client and exports it headlessly in client/Dockerfile, the
 # same builds `make godot-test` and `make godot` run locally, and checks that
 # the exported build starts.
-# Go changes run in go.yml; this workflow only runs for the client.
+# Go changes run in go.yml; this workflow runs for the client, and for the
+# server and worlds, since the client's tests play against the real server.
 
 on:
   pull_request:
-    paths: ["client/**", ".github/workflows/godot.yml"]
+    paths: ["client/**", "cmd/server/**", "internal/**", "worlds/**", "go.mod", "go.sum", "Dockerfile", ".github/workflows/godot.yml"]
   # Runs on main save the image cache that pull requests restore from.
   push:
     branches: [main]
-    paths: ["client/**", ".github/workflows/godot.yml"]
+    paths: ["client/**", "cmd/server/**", "internal/**", "worlds/**", "go.mod", "go.sum", "Dockerfile", ".github/workflows/godot.yml"]
   workflow_dispatch:
 
 permissions:
@@ -36,11 +37,23 @@ jobs:
       # The godot stage (editor and Linux templates, about 1.3 GB to download)
       # only changes with client/Dockerfile, so it comes from the Actions cache.
       # Only main writes the cache, so pull requests don't crowd it out.
+      # The game server the client's tests play against, built as
+      # `make build` builds it.
+      - name: Build the game server
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: bin
+          outputs: type=local,dest=bin
+
       - name: Test the client
         uses: docker/build-push-action@v7
         with:
           context: client
           target: test
+          build-contexts: |
+            server=bin
+            worlds=worlds
           cache-from: type=gha,scope=godot
 
       - name: Export and smoke test the client

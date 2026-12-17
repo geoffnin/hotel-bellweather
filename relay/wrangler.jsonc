@@ -1,0 +1,24 @@
+// The relay that connects friends to a game hosted on a player's computer.
+// See docs/player-hosted-multiplayer.md. Deployed by .github/workflows/relay.yml.
+// (wrangler reads only its own format, so this file is an exception to the
+// repository's textproto rule.)
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bellweather-relay",
+  // Geoff's Cloudflare account (an ID, not a secret). Deploying also needs
+  // the CLOUDFLARE_API_TOKEN secret, which only the workflow has.
+  "account_id": "9de46afbee1dd033606708e05f839580",
+  "main": "src/index.ts",
+  // The client's over-the-air updates: a copy of the latest GitHub release's
+  // update files (manifest, its signature, packs, server zips), served at
+  // /v1/updates/. fetch-updates.sh fills public/v1/updates/ before each
+  // deploy; requests that match no file go on to the Worker.
+  "assets": { "directory": "./public" },
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [{ "name": "GAMES", "class_name": "Game" }]
+  },
+  // SQLite-backed Durable Objects are the ones the Workers Free plan includes.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Game"] }],
+  "observability": { "enabled": true }
+}

@@ -9,7 +9,7 @@ import (
 
 	"hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/world"
-	"hotel-bellweather/internal/world/worldpb"
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
 // Verdict is how one test sentence went.
@@ -43,7 +43,7 @@ type Result struct {
 // Run evaluates every NPC that has a tests file in the world directory.
 func Run(w *world.World, directory string) ([]Result, error) {
 	var out []Result
-	for _, id := range world.Keys(w.NPCs) {
+	for _, id := range world.Keys(w.Speech) {
 		tests, found, err := world.LoadDialogueTests(directory, id)
 		if err != nil {
 			return nil, err
@@ -51,7 +51,7 @@ func Run(w *world.World, directory string) ([]Result, error) {
 		if !found {
 			continue
 		}
-		npc := w.NPCs[id]
+		npc := w.Speech[id]
 		for i, c := range tests.GetCases() {
 			says := c.GetSays().GetValue()
 			if strings.TrimSpace(says) == "" || c.GetSet() == worldpb.CaseSet_CASE_SET_UNSPECIFIED {

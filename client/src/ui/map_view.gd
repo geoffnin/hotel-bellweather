@@ -22,7 +22,7 @@ extends Control
 ##   "here": id,
 ##   "map": "ground",
 ##   "zone": {"id": "hotel", "name": "Hotel Bellweather",
-##            "floors": [{"id": "G", "map": "ground", "name": "GROUND FLOOR",
+##            "floors": [{"id": "G", "map": "ground", "name": "GROUND FLOOR", "label": "G",
 ##                        "state": "here|visited|known"}]},
 ##   "moving": bool,
 ## }
@@ -337,7 +337,7 @@ func _draw_floors() -> void:
 		var pos := Vector2(size.x - 12.0, y0 + i * step + fs * 0.35)
 		if st == "here":
 			draw_string(font, pos - Vector2(12, 0), "▸", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, HERE)
-		draw_string(font, pos, str(f.get("id", "?")), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+		draw_string(font, pos, str(f.get("label", f.get("id", "?"))), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 
 
 ## A room as a box: each side is a rule, broken in the middle where a way
@@ -620,11 +620,11 @@ func _doors(nodes: Dictionary) -> Dictionary:
 		if e.size() > 2 and e[2] == "named":
 			continue  # not a doorway
 		var how: Variant = "locked" if e.size() > 2 and e[2] == "locked" else true
+		# Both rooms show the doorway, also a room you haven't entered yet
+		# ("fade"): you know that way in. Its other ways stay closed until
+		# you go through.
 		out[e[0]][side] = how
-		# A way you know of but haven't followed ("fade") is open only on the
-		# side you came from; the far room stays closed until you go through.
-		if not (e.size() > 2 and e[2] == "fade"):
-			out[e[1]][back] = how
+		out[e[1]][back] = how
 	return out
 
 

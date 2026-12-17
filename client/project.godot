@@ -10,18 +10,24 @@ config_version=5
 
 [application]
 
-config/name="Hotel Bellweather"
-config/description="Desktop client for the Hotel Bellweather MUD."
-run/main_scene="res://main.tscn"
+config/name="Bells"
+config/version="0.0.0"
+config/description="Desktop client for multiplayer text story games."
+run/main_scene="res://scenes/update_screen.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [autoload]
 
+Updater="*res://boot/updater.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 Settings="*res://src/core/settings.gd"
 Cell="*res://src/core/cell.gd"
 StreamRouter="*res://src/model/stream_router.gd"
+
+[bellweather]
+
+updates/download_page="https://github.com/geoffnin/hotel-bellweather/releases/latest"
 
 [display]
 
@@ -39,3 +45,4 @@ enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true

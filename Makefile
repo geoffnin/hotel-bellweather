@@ -14,7 +14,7 @@ ARGS ?=
 WORLD ?= worlds/hotel
 export WORLD_DIR := $(abspath $(WORLD))
 
-.PHONY: test lint proto build server check model dialogue-eval dialogue-triage playtest client godot godot-test shell clean
+.PHONY: relay-test test lint proto build server editor editor-app editor-test check model dialogue-eval dialogue-triage playtest client godot godot-test shell clean
 
 test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
@@ -30,6 +30,16 @@ build: ## Write Linux binaries to bin/
 
 server: ## Start the playtest server on 127.0.0.1:3000: make server WORLD=path/to/world
 	$(COMPOSE) up --build server
+
+editor: ## Edit a world in the browser at http://localhost:4000: make editor WORLD=path/to/world
+	EDITOR_UID=$$(id -u) EDITOR_GID=$$(id -g) BELLWEATHER_AUTHOR="$$(git config user.name)" \
+		$(COMPOSE) run --rm --build --service-ports editor
+
+editor-app: ## Build the world editor as a desktop app for this computer into bin/editor-app/ (runs natively: needs Go and Node, not Docker)
+	scripts/build-editor-app.sh
+
+editor-test: ## Type check, test and build the world editor's UI
+	docker build --target editor-ui .
 
 check: ## Check that a world loads: make check WORLD=path/to/world
 	$(COMPOSE) run --rm --build -T server -world /world -check
@@ -49,11 +59,15 @@ playtest: model ## Run LLM bots through a world: make playtest RUN=playtest/runs
 client: ## Start a playtest client: make client NAME=Driver
 	$(COMPOSE) run --rm --build client -name "$$NAME"
 
+relay-test: ## Type check and test the relay (Cloudflare Worker) on the local Workers runtime
+	docker build --target test relay
+
 godot: ## Export the Godot client to client/build/ and check that it starts
 	docker build --target out --output client/build client
 
 godot-test: ## Run the Godot client's tests headlessly
-	docker build --target test client
+	docker build --target bin --output bin .
+	docker build --build-context server=bin --build-context worlds=worlds --target test client
 
 shell: ## Open a shell in the dev container
 	$(DEV) bash

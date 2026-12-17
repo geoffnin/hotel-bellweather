@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" rx="24" fill="#3a2f4b"/><path d="M64 26a10 10 0 0 1 10 10v4a30 30 0 0 1 20 28v18l8 10H26l8-10V68a30 30 0 0 1 20-28v-4a10 10 0 0 1 10-10z" fill="#e8c46a"/><circle cx="64" cy="106" r="8" fill="#e8c46a"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="24" fill="#1a1a1f"/>
+  <g fill="none" stroke="#c9a86c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Outer bell curve -->
+    <path d="M32 92 Q64 28 96 92"/>
+    <!-- Inner left arc -->
+    <path d="M46 88 Q64 48 64 48"/>
+    <!-- Inner right arc -->
+    <path d="M82 88 Q64 48 64 48"/>
+    <!-- Top cap -->
+    <path d="M56 40 Q64 32 72 40"/>
+  </g>
+  <!-- Small top knob -->
+  <circle cx="64" cy="36" r="4" fill="#c9a86c"/>
+</svg>

@@ -145,3 +145,45 @@ Confirmed by the owner before implementation:
 
 - **Approved:** The server runs on two plain Compute Engine VMs instead of a Droplet: `dev.hotelbellweather.com` and `play.hotelbellweather.com`. The `deploy/` scripts are unchanged in shape; they now run over SSH as a sudo user rather than root, since GCP disables root SSH.
 - **Selected:** The Deploy workflow (renamed from Droplet) has two GitHub environments, `dev` and `play`, each with its own host, domain, host key and SSH key. Every push to main deploys to dev; play deploys from a `play/*` tag (such as `play/v1`) or a manual run. Replaces "no staging environment for now".
+
+## 2026-12-14 — World format v2: one table of entities
+
+- **Approved:** World data is one table of entities, like Blender's data model, so the editor can offer many views (outliner, map, spreadsheet, logic graph) onto the same rows. Each entity has a world-unique id, a name and optional component submessages; its kind comes from its components.
+- **Approved:** The world itself is an entity, and its settings (`intro`, `spawn`) are its components. Replaces the `World` manifest and the hard-coded `car` default.
+- **Approved:** Zones (such as the hotel and the car) are entities, and rooms name their zone with a `location`. Files are storage only.
+- **Approved:** Exits are entities, not a list on each room. One exit entity serves both directions, so a door has one state and rules can name it. Chosen over an exit component because it keeps every exit a row that queries, rules and state can reach.
+- **Selected:** A thing's `location` on disk is where it starts; in play it changes (a carried item is in its player). A thing with no location starts offstage until something places it, rather than in a placeholder room.
+- **Selected:** Flags stay global strings in v2. Moving them to per-entity state and named events is a separate change.
+- **Selected:** The loader rejects any component an entity's kind does not support yet, rather than ignoring it. v1 is kept only for `cmd/world-migrate`.
+
+## 2026-12-14 — World editor: local Go server with a web UI
+
+- **Approved:** The world editor is a local Go program (`cmd/world-editor`) that serves a React UI in the browser. Go reads and writes the files and runs the world loader on every edit, so the loader stays the only validator and there is no Node helper. Chosen over building the editor in Godot (slow to build tables and forms, poor protobuf support) and Dear ImGui (much hand work).
+- **Approved:** The first version has a placeholder for every planned workspace and one complete workflow: editing entities and their components (first in a Layout workspace, then in the spreadsheet; see below).
+- **Selected:** Edits stay in memory until Save, which writes only when the whole world loads and no file changed on disk meanwhile.
+- **Selected:** The schema marks reference fields with a `(ref)` field option, so the editor builds pickers and "Used by" lists from the schema.
+- **Pending:** Embed a Godot web export of the client's text panel for exact previews; wrap the page in a desktop window (Wails) if a browser tab isn't enough.
+- **Approved (owner's ask, same day):** The spreadsheet (Data workspace) replaces the Layout workspace as the complete workflow.
+- **Approved (owner's ask, same day):** Entities have no kinds. Rules about which components combine belong to components; the editor's templates are starting sets of components with a default icon, as Godot offers node types.
+- **Approved (owner's ask, same day):** Every entity lives in one file, `world.textproto`; `include` is gone (reserved in the schema, and rejected with a clear error if an old world still uses it). buf's breaking check now allows deleting a field whose number and name are reserved.
+
+## 2026-12-15 — Player-hosted games with a Cloudflare relay
+
+- **Approved:** The game is for the owner and about three friends. Games run on players' own computers: the desktop client bundles the Go server and runs it on 127.0.0.1. This replaces the dev and play VMs, which are switched off once online hosting works. No transition plan is needed (no live games). See [player-hosted-multiplayer.md](player-hosted-multiplayer.md).
+- **Approved:** Friends reach a hosted game through a small Cloudflare Worker with one Durable Object per game, on the Workers Free plan. Chosen over Tailscale (each friend would install and sign up for a VPN), `cloudflared` Quick Tunnels (meant for testing), and a gateway on a VM (keeps the bill).
+- **Approved:** Over-the-air updates also deliver the server binary, so friends stay on matching versions; GitHub Releases stays the update host.
+- **Selected:** `relay/wrangler.jsonc` is an exception to the textproto rule for on-disk config: Cloudflare's `wrangler` reads only its own format.
+- **Approved:** The VM hosting is removed: the `deploy/` scripts, the Deploy workflow and its GitHub environments, and the drain `reconnect` path that only the blue/green proxy used. The server's drain on shutdown stays. Supersedes the 2026-12-13 and 2026-12-14 hosting entries.
+- **Selected:** The host puts a game online with a `share` command, which returns a separate online code from the relay; friends type `join CODE` as before, and with the bundled server a code always goes through the relay (nobody else can reach a game's own code there). Connections from the relay are remote: they can't start or share games, join only shared games and resume only into them.
+
+## 2026-12-16 — The server owns game facts
+
+- **Approved (owner's ask):** The server says everything about the game and the client only draws it. Events carry their `style` and styled `runs` (room titles, help layout), chimes say whether they're near, a `vocab` pane lists the words in reach, and a `lobby` notice says who starts. The client no longer parses room text, builds a map from your moves, keeps its own verb list, restyles event kinds, or fetches the whole game view after every world event.
+- **Approved (owner's ask):** `FakeServer` is retired. The client has no offline stand-in; component tests use a stand-in that only sends what a test pushes, and `test_real_server.gd` plays on the real server, built by the client's Docker test stage. Screenshot scenarios that showed fake-only map features (lifts, the mirror world, the 1,000-room corridor) are gone; `MapView` still draws them from map data.
+- **Resolved:** the 2026-12-11 placeholders above about the fake server sending map, room and short room notes: the real server sends all three.
+- **Fixed (from an outside review):** a game's messages reach only players seated in it now. A player who left a finished game keeps an offline seat there, and its panes used to reach them in their next game. Joining seats the player before the game publishes their first panes; a failed join takes the seat back. Panes are no longer built for offline players (a returning player is sent all of them again).
+- **Declined (same review):** per-tick tuning (paused-game maintenance, state cloning, pane caching, lock scope, account indexes). It saves microseconds a game for a game of four friends, and puts rollback and ordering at risk.
+
+## 2026-12-16 — No invites once a game has started
+
+- **Approved:** `share` fails with `STARTED` once the game has started (and with `FULL` or `FINISHED` when nobody new could join), so no new invite code is handed out after the start. A code shared before the start stays registered with the relay until the game expires or the host's server quits, because the players already seated reconnect through it; anyone new who joins by it after the start gets `STARTED`, as before.

@@ -3,13 +3,13 @@ name: Go
 on:
   # The Godot client has its own workflow (godot.yml).
   pull_request:
-    paths-ignore: ["client/**", ".github/workflows/godot.yml"]
+    paths-ignore: ["client/**", "relay/**", ".github/workflows/godot.yml", ".github/workflows/relay.yml"]
   # Runs on main save the caches that every pull request restores from.
   # A pull request can only read caches from its own branch and from the
   # base branch.
   push:
     branches: [main]
-    paths-ignore: ["client/**", ".github/workflows/godot.yml"]
+    paths-ignore: ["client/**", "relay/**", ".github/workflows/godot.yml", ".github/workflows/relay.yml"]
   workflow_dispatch:
 
 permissions:
@@ -90,7 +90,10 @@ jobs:
       # The report goes to the run summary; a failed regression sentence fails the job.
       - name: Dialogue eval
         shell: bash  # with pipefail, so a failed eval fails the step despite tee
-        run: docker compose run --rm -T dev go run ./cmd/dialogue-eval -world worlds/hotel | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          for world in worlds/*/; do
+            docker compose run --rm -T dev go run ./cmd/dialogue-eval -world "$world" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
       # Only main saves caches. Pull request caches would be visible to that
       # pull request alone and would crowd main's caches out of the
@@ -171,7 +174,7 @@ jobs:
         run: |
           docker compose run --rm -T dev sh -c 'buf lint && buf generate'
           # Porcelain status also catches newly generated, untracked files.
-          stale=$(git status --porcelain --untracked-files=all -- internal/world/worldpb internal/telemetry/telemetrypb)
+          stale=$(git status --porcelain --untracked-files=all -- internal/world/worldpb internal/world/worldpbv2 internal/telemetry/telemetrypb)
           if [ -n "$stale" ]; then
             echo "Generated code is out of date; run make proto and commit:"
             echo "$stale"
@@ -187,6 +190,39 @@ jobs:
           if git cat-file -e main:proto 2>/dev/null; then
             docker compose run --rm -T dev buf breaking --against '.git#branch=main'
           fi
+
+  editor:
+    name: World editor
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The editor-ui stage type checks, unit tests and builds the UI; the
+      # editor image embeds it.
+      - name: Build the editor image
+        run: docker compose build editor
+
+      # The editor must load the shipping world cleanly and serve its UI.
+      - name: Smoke test the editor
+        run: |
+          world=$(mktemp -d)
+          cp -r worlds/hotel/. "$world"
+          chmod -R a+rwX "$world"
+          WORLD_DIR="$world" docker compose run -d --rm --service-ports --name editor editor
+          for i in $(seq 1 30); do
+            if state=$(curl -fsS http://localhost:4000/api/state); then
+              echo "$state" | python3 -c 'import json,sys; s=json.load(sys.stdin); assert s["problem"] == "", s["problem"]; print(len(s["entities"]), "entities")'
+              curl -fsS http://localhost:4000/ | grep -q '<div id="root">'
+              docker stop editor
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs editor
+          exit 1
 
   images:
     name: Build images

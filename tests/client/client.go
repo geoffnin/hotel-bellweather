@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hotel-bellweather/internal/protocol"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -34,8 +35,11 @@ type Client struct {
 }
 
 func Dial(ctx context.Context, url string) (*Client, error) {
-	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
-	conn, _, err := dialer.DialContext(ctx, url, nil)
+	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second, Proxy: http.ProxyFromEnvironment}
+	conn, res, err := dialer.DialContext(ctx, url, nil)
+	if res != nil && res.Body != nil {
+		_ = res.Body.Close()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -146,6 +150,11 @@ func (c *Client) Resume(ctx context.Context, token string) (protocol.SessionView
 func (c *Client) Create(ctx context.Context) (protocol.SessionView, error) {
 	return c.Request(ctx, protocol.Request{Op: "create"})
 }
+
+// CreateIn starts a game in the named world.
+func (c *Client) CreateIn(ctx context.Context, world string) (protocol.SessionView, error) {
+	return c.Request(ctx, protocol.Request{Op: "create", World: world})
+}
 func (c *Client) Join(ctx context.Context, code string) (protocol.SessionView, error) {
 	return c.Request(ctx, protocol.Request{Op: "join", Code: code})
 }
@@ -180,3 +189,6 @@ func (c *Client) Logs() (command, world []Entry) {
 	defer c.mu.Unlock()
 	return append([]Entry(nil), c.commandLog...), append([]Entry(nil), c.worldLog...)
 }
+
+// Done is closed once the connection has closed.
+func (c *Client) Done() <-chan struct{} { return c.done }

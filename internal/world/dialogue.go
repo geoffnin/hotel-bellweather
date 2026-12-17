@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -9,11 +10,13 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"hotel-bellweather/internal/dialogue"
-	"hotel-bellweather/internal/world/worldpb"
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
 type dialogueTopic struct {
-	Reply       string
+	Reply string
+	// Sets is a flag the reply sets.
+	Sets        string
 	VariantFlag string
 	Variant     string
 }
@@ -25,21 +28,69 @@ type npcDialogue struct {
 	Labels   map[string]string
 	matcher  *dialogue.Matcher
 	index    *dialogue.Index
+	// Lines is topic dialogue; when set, the rest is unused.
+	Lines []Line
 }
 
-func (w *World) loadDialogue(read func(string, proto.Message) error, flags map[string]bool, embedder dialogue.Embedder) error {
-	for _, id := range Keys(w.NPCs) {
-		npc := w.NPCs[id]
+// readDialogue reads each NPC's dialogue file and adds the flags its
+// replies set to flags, so the rest of the world can use them.
+func (w *World) readDialogue(read func(string, proto.Message) error, flags map[string]bool) (map[string]*worldpb.Dialogue, error) {
+	files := map[string]*worldpb.Dialogue{}
+	for _, id := range Keys(w.Speech) {
+		npc := w.Speech[id]
+		if !filepath.IsLocal(npc.Dialogue) {
+			return nil, fmt.Errorf("npc %s: dialogue must be a relative file within the world: %q", id, npc.Dialogue)
+		}
 		file := &worldpb.Dialogue{}
 		if err := read(npc.Dialogue, file); err != nil {
-			return fmt.Errorf("npc %s: %w", id, err)
+			return nil, fmt.Errorf("npc %s: %w", id, err)
 		}
-		bundle, err := compileNPCDialogue(npc.Dialogue, file, flags, embedder)
+		for _, q := range file.GetQuestions() {
+			if f := q.GetSets(); f != "" {
+				if !identifier.MatchString(f) {
+					return nil, fmt.Errorf("npc %s: question %s sets an invalid flag %q", id, q.GetId(), f)
+				}
+				if f == WonFlag || f == LostFlag {
+					return nil, fmt.Errorf("npc %s: %s: question %s sets %q, but only an action can end the game", id, npc.Dialogue, q.GetId(), f)
+				}
+				flags[f] = true
+			}
+		}
+		for _, l := range file.GetLines() {
+			if f := l.GetSets(); f != "" {
+				if !identifier.MatchString(f) || f == WonFlag || f == LostFlag {
+					return nil, fmt.Errorf("npc %s: %s: a line sets %q, which isn't a flag a line can set", id, npc.Dialogue, f)
+				}
+				flags[f] = true
+			}
+		}
+		files[id] = file
+	}
+	return files, nil
+}
+
+func (w *World) compileDialogue(files map[string]*worldpb.Dialogue, flags map[string]bool, embedder dialogue.Embedder) error {
+	for _, id := range Keys(w.Speech) {
+		npc := w.Speech[id]
+		if lines := files[id].GetLines(); len(lines) > 0 {
+			ids := map[string]bool{}
+			for e := range w.entities {
+				ids[e] = true
+			}
+			compiled, err := compileLines(npc.Dialogue, lines, ids, flags)
+			if err != nil {
+				return fmt.Errorf("npc %s: %w", id, err)
+			}
+			npc.dialogue = &npcDialogue{Lines: compiled}
+			w.Speech[id] = npc
+			continue
+		}
+		bundle, err := compileNPCDialogue(npc.Dialogue, files[id], flags, embedder)
 		if err != nil {
 			return fmt.Errorf("npc %s: %w", id, err)
 		}
 		npc.dialogue = bundle
-		w.NPCs[id] = npc
+		w.Speech[id] = npc
 	}
 	return nil
 }
@@ -89,7 +140,7 @@ func compileNPCDialogue(file string, in *worldpb.Dialogue, flags map[string]bool
 		if l := strings.TrimSpace(text(q.GetLabel())); l != "" {
 			bundle.Labels[id] = l
 		}
-		topic := dialogueTopic{Reply: text(q.GetReply())}
+		topic := dialogueTopic{Reply: text(q.GetReply()), Sets: q.GetSets()}
 		if v := q.GetVariant(); v != nil {
 			if !flags[v.GetWhenFlag()] {
 				return nil, fmt.Errorf("%s: question %s uses unknown flag %q", file, id, v.GetWhenFlag())
@@ -155,7 +206,7 @@ func compileNPCDialogue(file string, in *worldpb.Dialogue, flags map[string]bool
 
 // Hello returns the greeting. The second result is kept for callers that list
 // topic IDs; scripted NPCs have none.
-func (n NPC) Hello() (string, []string) {
+func (n Speech) Hello() (string, []string) {
 	return n.dialogue.Greeting, nil
 }
 
@@ -178,12 +229,14 @@ type Turn struct {
 	Candidates []dialogue.Candidate
 	Normalized string
 	Reply      string
+	// Sets is a flag the reply sets, if any.
+	Sets string
 }
 
 // Respond answers a line: an authored phrasing pattern wins when one matches;
 // otherwise the line is matched by meaning against the examples; a line
 // neither understands gets the fallback.
-func (n NPC) Respond(line string, flags map[string]bool) Turn {
+func (n Speech) Respond(line string, flags map[string]bool) Turn {
 	bundle := n.dialogue
 	turn := Turn{Normalized: dialogue.Normalize(line)}
 	if bundle.matcher != nil {
@@ -204,10 +257,14 @@ func (n NPC) Respond(line string, flags map[string]bool) Turn {
 		for i, q := range turn.Choices {
 			labels[i] = bundle.Labels[q]
 		}
-		turn.Reply = "Which did you want to ask about, " + strings.Join(labels, " or ") + "?"
+		prompt := n.Clarification
+		if prompt == "" {
+			prompt = "Which did you want to ask about, {choices}?"
+		}
+		turn.Reply = strings.ReplaceAll(prompt, "{choices}", strings.Join(labels, " or "))
 	case dialogue.Answer:
 		topic := bundle.Topics[turn.Question]
-		turn.Reply = topic.Reply
+		turn.Reply, turn.Sets = topic.Reply, topic.Sets
 		if topic.VariantFlag != "" && flags[topic.VariantFlag] {
 			turn.Reply = topic.Variant
 		}
@@ -218,12 +275,12 @@ func (n NPC) Respond(line string, flags map[string]bool) Turn {
 }
 
 // Answer is Respond's reply alone.
-func (n NPC) Answer(question string, flags map[string]bool) (text string, topics []string, ok bool) {
+func (n Speech) Answer(question string, flags map[string]bool) (text string, topics []string, ok bool) {
 	return n.Respond(question, flags).Reply, nil, true
 }
 
 // HasQuestion reports whether the NPC can answer a question id.
-func (n NPC) HasQuestion(id string) bool {
+func (n Speech) HasQuestion(id string) bool {
 	_, ok := n.dialogue.Topics[id]
 	return ok
 }

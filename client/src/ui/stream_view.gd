@@ -115,7 +115,8 @@ func add(msg: Dictionary) -> void:
 	while _recent.size() > max_recent:
 		_append_history(_recent.pop_front().msg)
 	_render_recent()
-	if msg.kind == "event" or msg.get("proximity") == "near":
+	var data: Variant = msg.get("data")
+	if msg.kind == "event" or (data is Dictionary and data.get("near", false)):
 		attention.emit(msg)
 
 

@@ -1,0 +1,4 @@
+node_modules/
+.wrangler/
+# Filled by fetch-updates.sh before a deploy.
+public/v1/

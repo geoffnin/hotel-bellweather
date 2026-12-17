@@ -15,12 +15,12 @@ make client NAME=Passenger
 ```
 
 1. After login the only options are Start Game and Join Game. The driver enters `/create` to start a game and shares the invite code. The passenger enters `/join CODE`.
-2. In the car, try `examine glove compartment` and `open glove compartment`. The actor gets a command result and the passenger sees the action in the world stream.
-3. The driver types `start`. In the foyer, try `help`, `map`, `talk clerk`, and `ask clerk where did you leave the brass key?`.
+2. In the car, try `look radio`, `use radio` (twice turns it off) and `open glove compartment`. The actor gets a command result and the passenger sees the action in the world stream. Small details of the ride drip into the world stream every 25 to 50 seconds.
+3. The host types `start`; the arrival plays out over about 12 seconds and the party steps into the foyer. The car stays parked outside: `out` from the foyer goes back to it. In the foyer, try `help`, `map`, `talk clerk`, and `ask clerk where did you leave the brass key?`.
 4. Have one player move `north` into the hallway. The player in the foyer can `shout Can you hear me?` and `use bell`. The player in the hallway can now go `east` through the revealed door.
 5. Stay connected for five minutes after arrival to hear the first chime. For a quick automated check, run the end-to-end suite.
 
-The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with the private token printed at login: `docker compose run --rm client -token TOKEN`. To connect to another endpoint without starting the local server, run `docker compose run --rm --no-deps client -url wss://YOUR_DOMAIN/ws`, and add `-token TOKEN` to reclaim a seat there. Outside Docker, the server defaults to `127.0.0.1:3000` and accepts `-addr`, `-world`, `-drain`, `-check` (validate the world, print JSON and exit), and `-reconnect-path` (where players who drop during a drain should reconnect, for a proxy that routes a separate path to each server). Reconnect tokens last until the server restarts, except that a token without a seat in a game expires after a day, counted from login or from when its game expired.
+The client prefixes messages with `[command]` or `[world]`. Use `/sync` for your current view and `/quit` to disconnect. To reclaim a seat, launch the client again with the private token printed at login: `docker compose run --rm client -token TOKEN`. To connect to another endpoint without starting the local server, run `docker compose run --rm --no-deps client -url wss://YOUR_DOMAIN/ws`, and add `-token TOKEN` to reclaim a seat there. Outside Docker, the server defaults to `127.0.0.1:3000` and accepts `-addr`, `-world` (the default world), `-worlds` (a directory of worlds, one per subdirectory, that players pick from when they start a game; the headless client takes `/create WORLD`), `-drain`, `-check` (validate the world, print JSON and exit), and `-relay URL` (the relay that puts shared games online; see [player-hosted-multiplayer.md](docs/player-hosted-multiplayer.md)). Reconnect tokens last until the server restarts, except that a token without a seat in a game expires after a day, counted from login or from when its game expired.
 
 ## Architecture
 
@@ -36,13 +36,13 @@ flowchart LR
 
 There is no party directory: players reach a game only by starting one or by joining with its invite code. Each game's goroutine processes commands in order. It applies the rules to a candidate state, replaces its state, then sends observations to the players who can see or hear them. Nothing is stored: games and reconnect tokens live in memory, so a restart ends every game. On SIGINT or SIGTERM the server drains first, refusing new players and games while connected players finish, for up to `-drain` (default 15 minutes). The game rules work with in-memory state and authored content. The headless client lives in `tests/client` and communicates through the same wire protocol a Godot client can use.
 
-The Godot desktop client is in `client/`: a two-pane terminal-style UI that runs against a local fake server until the network transport lands. `make godot-test` runs its tests and `make godot` exports it to `client/build/`; see [client/README.md](client/README.md).
+The Godot desktop client is in `client/`: a terminal-style UI that plays on the game server bundled with it (or any server you point it at). `make godot-test` runs its tests and `make godot` exports it to `client/build/`; see [client/README.md](client/README.md).
 
 ### Game state
 
-The server uses an entity component system in [internal/game](internal/game). [Compile](internal/game/components.go) builds shared room, item, action and NPC components from the validated world. Each party has its own player, location and exploration components. The clock, puzzle flags and whether the host has started are resources for that party.
+The server uses an entity component system in [internal/game](internal/game). [Compile](internal/game/components.go) builds shared room, exit, item, action, clock and NPC components from the validated world. Each party owns its players, locations, exploration history, entity state, elapsed time, flags and start status. See [authoring actions and entity state](docs/authoring-worlds.md#actions-and-entity-state).
 
-A location points to one parent entity. For example, taking the key changes its parent from the lounge to the player. The player still points to the lounge. Systems query these references to find direct occupants in seat order or items in ID order. Rooms have no parent, and only portable items can point to players. Exits form a separate graph that can have cycles.
+A location points to one parent entity. For example, taking the key changes its parent from the lounge to the player. The player still points to the lounge. Systems query these references to find direct occupants in seat order or items in ID order. Rooms have no parent, and portable entities can also point to players or containers. The loader and runtime reject containment cycles. Exits form a separate graph that can have cycles.
 
 [Commands](internal/game/commands.go), [item interactions](internal/game/items.go), [time](internal/game/clock.go) and [player views](internal/game/view.go) all use these components. The [session](internal/game/session.go) clones mutable stores for each operation and publishes events only on success. When adding a mutable component, update `State.Clone` and test isolation after a failed operation.
 
@@ -62,4 +62,6 @@ The end-to-end suite points the server at `tests/worlds/observatory` and starts 
 
 LLM-driven playtests run with `make playtest`; see [LLM playtests](docs/playtest.md).
 
-See the [wire protocol](docs/protocol.md), [world authoring guide](docs/authoring-worlds.md), [decision log](docs/decisions.md), and [hosting guide](deploy/README.md).
+To edit a world in the browser, run `make editor WORLD=path/to/world` and open <http://localhost:4000>, or use the editor as one desktop app (`make editor-app`); see [World editor](docs/world-editor.md).
+
+See the [wire protocol](docs/protocol.md), [world authoring guide](docs/authoring-worlds.md), and [decision log](docs/decisions.md).

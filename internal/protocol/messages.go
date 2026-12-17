@@ -19,6 +19,9 @@ type Request struct {
 	Token   string `json:"token,omitempty"`
 	Code    string `json:"code,omitempty"`
 	Text    string `json:"text,omitempty"`
+	// World picks the world a new game plays (create only); empty means
+	// the server's first.
+	World string `json:"world,omitempty"`
 }
 type Error struct {
 	Code    string `json:"code"`
@@ -38,16 +41,123 @@ type Message struct {
 	Kind   string `json:"kind,omitempty"`
 	Text   string `json:"text,omitempty"`
 	Game   string `json:"game,omitempty"`
+	// Style names the client style rule an event is drawn in, when it is
+	// not the rule for its kind.
+	Style string `json:"style,omitempty"`
+	// Runs is the text split into styled pieces, when parts of it differ
+	// (a room's name, help headings). The runs' text joins to Text.
+	Runs []Run `json:"runs,omitempty"`
 	// Deadline is when a draining server stops, in Unix milliseconds (draining events only).
 	Deadline int64 `json:"deadline,omitempty"`
-	// Reconnect is the path on the same host to use for a new connection after a drop
-	// while draining (draining events only; absent means the usual /ws).
-	Reconnect string `json:"reconnect,omitempty"`
+	// Pane, when set, is the whole message instead of the fields above: a
+	// MapPane or RoomPane, which carry their own type.
+	Pane any `json:"-"`
+}
+
+// MarshalJSON writes a pane as itself, and any other message field by field.
+func (m Message) MarshalJSON() ([]byte, error) {
+	if m.Pane != nil {
+		return json.Marshal(m.Pane)
+	}
+	type fields Message
+	return json.Marshal(fields(m))
+}
+
+// Run is a piece of an event's text with its own style rule.
+type Run struct {
+	Text  string `json:"text"`
+	Style string `json:"style,omitempty"`
+}
+
+// VocabPane is a {"type":"vocab"} message: the words a player can use now,
+// each with the style rule the client highlights it in. Verbs are command
+// words; targets are names in reach (exits, things, people); speech lists
+// the verbs whose following words are the player's own.
+type VocabPane struct {
+	Type    string            `json:"type"`
+	Verbs   map[string]string `json:"verbs"`
+	Targets map[string]string `json:"targets"`
+	Speech  []string          `json:"speech"`
+}
+
+// MapPane is a {"type":"map"} message: what one player knows of the map
+// they are on. Rooms they have been in are "visited"; rooms one visible exit
+// away from those are "remembered" and nameless. Hidden exits and the rooms
+// only they lead to are never sent.
+type MapPane struct {
+	Type  string             `json:"type"`
+	Map   string             `json:"map"`
+	Floor string             `json:"floor"`
+	Here  string             `json:"here"`
+	Zone  *MapZone           `json:"zone,omitempty"`
+	Nodes map[string]MapNode `json:"nodes"`
+	// Edges are [a, b] or [a, b, kind]: "fade" leads to a remembered room,
+	// "named" joins rooms that aren't side by side on the map.
+	Edges [][]string `json:"edges"`
+}
+type MapZone struct {
+	ID     string     `json:"id"`
+	Name   string     `json:"name"`
+	Floors []MapFloor `json:"floors,omitempty"`
+}
+
+// MapFloor is one floor of a zone; State is "here", "visited" or "known".
+type MapFloor struct {
+	ID   string `json:"id"`
+	Map  string `json:"map"`
+	Name string `json:"name"`
+	// Label is the short label for the floor list, such as "G".
+	Label string `json:"label"`
+	State string `json:"state"`
+}
+type MapNode struct {
+	At        [2]int    `json:"at"`
+	State     string    `json:"state"`
+	Name      string    `json:"name,omitempty"`
+	Fill      string    `json:"fill,omitempty"`
+	Icon      []string  `json:"icon,omitempty"`
+	IconColor string    `json:"icon_color,omitempty"`
+	Links     []MapLink `json:"links,omitempty"`
+}
+
+// MapLink is a way off the map from its room: Kind is "up", "down" or
+// "named". Side ("n", "e", "s" or "w") is where it leaves the room, for a
+// compass exit; Seen is whether the player has been where it leads.
+type MapLink struct {
+	Kind   string `json:"kind"`
+	Side   string `json:"side,omitempty"`
+	Seen   bool   `json:"seen,omitempty"`
+	Locked bool   `json:"locked,omitempty"`
+}
+
+// RoomPane is a {"type":"room"} message: the room a player is in.
+type RoomPane struct {
+	Type   string      `json:"type"`
+	Name   string      `json:"name"`
+	Exits  []RoomExit  `json:"exits"`
+	People []RoomThing `json:"people"`
+	Things []RoomThing `json:"things"`
+	Party  []RoomMate  `json:"party"`
+}
+
+// RoomExit is a visible exit; To names its room once the player has been there.
+type RoomExit struct {
+	Dir string `json:"dir"`
+	To  string `json:"to,omitempty"`
+}
+type RoomThing struct {
+	Name   string `json:"name"`
+	Usable bool   `json:"usable,omitempty"`
+}
+type RoomMate struct {
+	Name   string `json:"name"`
+	Online bool   `json:"online"`
+	Self   bool   `json:"self,omitempty"`
+	Where  string `json:"where,omitempty"`
 }
 type PlayerView struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	Seat      string `json:"seat"`
 	Connected bool   `json:"connected"`
 	Room      string `json:"room,omitempty"`
 }
@@ -59,18 +169,28 @@ type RoomView struct {
 	ID          string `json:"id"`
 	Description string `json:"description"`
 }
+
+// WorldInfo names a world the server offers.
+type WorldInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
 type GameView struct {
-	AcceptingPlayers bool         `json:"acceptingPlayers"`
-	Code             string       `json:"code"`
-	Phase            string       `json:"phase"`
-	Host             string       `json:"host"`
-	ElapsedMS        int64        `json:"elapsedMs"`
-	Paused           bool         `json:"paused"`
-	Self             PlayerView   `json:"self"`
-	Players          []PlayerView `json:"players"`
-	Room             RoomView     `json:"room"`
-	Items            []ItemView   `json:"items"`
-	Inventory        []ItemView   `json:"inventory"`
+	World            WorldInfo `json:"world"`
+	AcceptingPlayers bool      `json:"acceptingPlayers"`
+	Code             string    `json:"code"`
+	// Online is the code friends use to join over the internet, once the
+	// game is shared (see the share operation).
+	Online    string       `json:"online,omitempty"`
+	Phase     string       `json:"phase"`
+	Host      string       `json:"host"`
+	ElapsedMS int64        `json:"elapsedMs"`
+	Paused    bool         `json:"paused"`
+	Self      PlayerView   `json:"self"`
+	Players   []PlayerView `json:"players"`
+	Room      RoomView     `json:"room"`
+	Items     []ItemView   `json:"items"`
+	Inventory []ItemView   `json:"inventory"`
 }
 type SessionView struct {
 	Version  int       `json:"version"`
@@ -78,6 +198,8 @@ type SessionView struct {
 	Name     string    `json:"name"`
 	Token    string    `json:"token,omitempty"`
 	Game     *GameView `json:"game"`
+	// Worlds are the worlds a new game can play, in the server's order.
+	Worlds []WorldInfo `json:"worlds"`
 }
 
 func Decode(data []byte) (Request, error) {
@@ -103,9 +225,15 @@ func Decode(data []byte) (Request, error) {
 		if r.Op == "resume" && !hexString(r.Token, 64) {
 			return r, Fail("BAD_REQUEST", "Invalid reconnect token format.")
 		}
-	case "create", "sync":
+	case "create":
+		if r.World != "" && !validText(r.World, 64) {
+			return r, Fail("BAD_REQUEST", "World must be a world id.")
+		}
+	case "sync", "leave", "share":
 	case "join":
-		if !hexString(r.Code, 8) {
+		// A game's own code is hex; its online code (see GameView.Online)
+		// uses the relay's letters and digits.
+		if !inviteCode(r.Code) {
 			return r, Fail("BAD_REQUEST", "Expected an eight-character invite code.")
 		}
 	case "command":
@@ -123,6 +251,17 @@ func validText(s string, limit int) bool {
 	}
 	for _, r := range s {
 		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+func inviteCode(s string) bool {
+	if len(s) != 8 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'A' || c > 'Z') {
 			return false
 		}
 	}

@@ -25,6 +25,16 @@ type Peer interface {
 	Close()
 }
 
+// A remote peer came through the relay from another computer. It may log in,
+// join a shared game, play and leave, but not start or share a game, and it
+// may resume only into a shared game. The host's own computer is trusted.
+type remote interface{ Remote() bool }
+
+func isRemote(p Peer) bool {
+	r, ok := p.(remote)
+	return ok && r.Remote()
+}
+
 // Identity is a temporary player identity, reclaimed with its private reconnect token.
 type Identity struct{ ID, Name, GameCode string }
 
@@ -37,7 +47,10 @@ type connection struct {
 	peer     Peer
 }
 type Manager struct {
-	definitions *game.Definitions
+	// worlds are the worlds a new game can play, the default first.
+	worlds []*game.Definitions
+	// gameWorld is the id of the world each game plays.
+	gameWorld   map[string]string
 	clock       game.Clock
 	lifecycle   sync.Mutex // Serializes admission/replacement/expiration, never ordinary game commands.
 	mu          sync.RWMutex
@@ -45,12 +58,20 @@ type Manager struct {
 	accounts    map[string]*account // By token hash; only hashes are kept.
 	connections map[string]connection
 	online      map[string]Peer
-	// ReconnectPath is sent in draining events so dropped players can find this server
-	// again behind a proxy; set it before serving.
-	ReconnectPath string
 	// Record, if set, receives every dialogue turn after its command succeeds,
-	// outside the game's lock. Set it before serving.
-	Record   func(game, player, npc, said string, turn world.Turn)
+	// outside the game's lock, with the id of the game's world. Set it
+	// before serving.
+	Record func(world, game, player, npc, said string, turn world.Turn)
+	// Share, if set, puts a game online (registers it with the relay) and
+	// returns the code friends join it with. Without it, share fails with
+	// NO_RELAY. Set it before serving.
+	Share func(ctx context.Context, game string) (online string, err error)
+	// Unshare, if set, is told when a shared game ends, so it can take it
+	// off the relay. Set it before serving.
+	Unshare func(game string)
+	sharing sync.Mutex // Serializes share, relay call included.
+	// shared maps each online code to its game's code.
+	shared   map[string]string
 	draining bool
 	deadline time.Time // When a drain gives up and the server stops, ending every game.
 	closed   bool
@@ -72,8 +93,33 @@ func hash(token string) string {
 	return hex.EncodeToString(b[:])
 }
 
-func New(w *world.World, clock game.Clock) *Manager {
-	return &Manager{definitions: game.Compile(w), clock: clock, games: map[string]*game.Session{}, accounts: map[string]*account{}, connections: map[string]connection{}, online: map[string]Peer{}}
+// New serves the given worlds; the first is the one a game plays when
+// create names none.
+func New(clock game.Clock, worlds ...*world.World) *Manager {
+	m := &Manager{clock: clock, gameWorld: map[string]string{}, games: map[string]*game.Session{}, accounts: map[string]*account{}, connections: map[string]connection{}, online: map[string]Peer{}, shared: map[string]string{}}
+	for _, w := range worlds {
+		m.worlds = append(m.worlds, game.Compile(w))
+	}
+	return m
+}
+
+// Worlds lists the worlds a new game can play.
+func (m *Manager) Worlds() []protocol.WorldInfo {
+	out := []protocol.WorldInfo{}
+	for _, d := range m.worlds {
+		out = append(out, d.World())
+	}
+	return out
+}
+
+// definitions finds a world by id; empty means the first.
+func (m *Manager) definitions(id string) (*game.Definitions, error) {
+	for _, d := range m.worlds {
+		if id == "" || d.World().ID == id {
+			return d, nil
+		}
+	}
+	return nil, protocol.Fail("NO_WORLD", "This server has no world by that name.")
 }
 
 // setGame records an identity's seat on its account and on its live connection.
@@ -90,13 +136,22 @@ func (m *Manager) setGame(id, code string) {
 		}
 	}
 }
+
+// publish sends a game's deliveries to their recipients' live connections.
+// A message from a game reaches only players whose seat is in that game
+// now: a player who left a finished game keeps an offline seat in it, and
+// nothing from it may reach them in their next game.
 func (m *Manager) publish(out []game.Delivery) {
 	for _, d := range out {
 		for _, id := range d.Recipients {
 			m.mu.RLock()
 			peer := m.online[id]
-			m.mu.RUnlock()
+			current := ""
 			if peer != nil {
+				current = m.connections[peer.ID()].identity.GameCode
+			}
+			m.mu.RUnlock()
+			if peer != nil && (d.Message.Game == "" || d.Message.Game == current) {
 				peer.Send(d.Message)
 			}
 		}
@@ -118,11 +173,28 @@ func (m *Manager) sessionView(i Identity, v *protocol.GameView) protocol.Session
 	if v != nil {
 		m.mu.RLock()
 		v.AcceptingPlayers = v.AcceptingPlayers && !m.draining && !m.closed
+		v.Online = m.onlineCode(v.Code)
 		m.mu.RUnlock()
 	}
-	return protocol.SessionView{Version: protocol.Version, PlayerID: i.ID, Name: i.Name, Game: v}
+	return protocol.SessionView{Version: protocol.Version, PlayerID: i.ID, Name: i.Name, Game: v, Worlds: m.Worlds()}
+}
+
+// onlineCode is a game's online code, or "" if it isn't shared. Call with m.mu held.
+func (m *Manager) onlineCode(game string) string {
+	for online, code := range m.shared {
+		if code == game {
+			return online
+		}
+	}
+	return ""
 }
 func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (protocol.SessionView, error) {
+	if isRemote(peer) && (r.Op == "create" || r.Op == "share") {
+		return protocol.SessionView{}, protocol.Fail("HOST_ONLY", "Only the host's computer can start or share a game.")
+	}
+	if r.Op == "share" {
+		return m.share(ctx, peer)
+	}
 	if r.Op == "login" || r.Op == "resume" {
 		return m.authenticate(ctx, peer, r)
 	}
@@ -138,6 +210,9 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 			return m.sessionView(c.identity, nil), nil
 		}
 		return protocol.SessionView{}, protocol.Fail("NOT_IN_GAME", "Start a game or join one with an invite code first.")
+	}
+	if r.Op == "leave" {
+		return m.leave(ctx, peer, c, session)
 	}
 	type spoken struct {
 		game, npc, said string
@@ -170,7 +245,10 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 		return protocol.SessionView{}, err
 	}
 	for _, t := range turns {
-		m.Record(t.game, c.identity.ID, t.npc, t.said, t.turn)
+		m.mu.RLock()
+		w := m.gameWorld[t.game]
+		m.mu.RUnlock()
+		m.Record(w, t.game, c.identity.ID, t.npc, t.said, t.turn)
 	}
 	return m.sessionView(c.identity, value.(*protocol.GameView)), nil
 }
@@ -190,7 +268,10 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 			m.accounts[hash(token)] = &account{identity, m.clock.Now().UnixMilli()}
 		}
 	} else if a := m.accounts[hash(r.Token)]; a != nil && !m.expired(a, m.clock.Now().UnixMilli()) {
-		identity, found = a.Identity, true
+		// From another computer, only a seat in a shared game (or none) can be resumed.
+		if !isRemote(peer) || a.GameCode == "" || m.onlineCode(a.GameCode) != "" {
+			identity, found = a.Identity, true
+		}
 	}
 	m.mu.Unlock()
 	if closed {
@@ -210,7 +291,7 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 	old := m.online[identity.ID]
 	m.mu.RUnlock()
 	if draining && session == nil {
-		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon; only players with a seat in a game can reconnect.")
+		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon; only players already in a game can reconnect.")
 	}
 	var view *protocol.GameView
 	if session != nil {
@@ -237,6 +318,15 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 	if old != nil {
 		old.Close()
 	}
+	if session != nil {
+		// The new connection starts with empty panes: send them again.
+		if _, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
+			s.Forget(identity.ID)
+			return nil, nil, nil
+		}); err != nil {
+			return protocol.SessionView{}, err
+		}
+	}
 	if draining {
 		// A player reclaiming their seat mid-drain hears the deadline again.
 		peer.Send(m.drainNotice())
@@ -253,13 +343,13 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		return protocol.SessionView{}, err
 	}
 	if existing != nil {
-		return protocol.SessionView{}, protocol.Fail("ALREADY_IN_GAME", "You already have a reserved seat in a game.")
+		return protocol.SessionView{}, protocol.Fail("ALREADY_IN_GAME", "You are already in a game.")
 	}
 	m.mu.RLock()
 	draining := m.draining
 	m.mu.RUnlock()
 	if draining {
-		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon, so new games and seats are paused.")
+		return protocol.SessionView{}, protocol.Fail("DRAINING", "The server is restarting soon, so no new games can start or be joined.")
 	}
 	var view *protocol.GameView
 	if r.Op == "create" {
@@ -273,41 +363,147 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 			_, used = m.games[code]
 			m.mu.RUnlock()
 		}
-		s, err := m.definitions.New(code, c.identity.ID, c.identity.Name, m.clock.Now().UnixMilli())
+		defs, err := m.definitions(r.World)
 		if err != nil {
 			return protocol.SessionView{}, err
 		}
+		s, err := defs.New(code, c.identity.ID, c.identity.Name, m.clock.Now().UnixMilli())
+		if err != nil {
+			return protocol.SessionView{}, err
+		}
+		arrival := append(s.Arrival(c.identity.ID, false), s.Event([]string{c.identity.ID}, "command", "lobby", s.Notice(c.identity.ID, true, m.Share != nil), nil))
+		arrival = append(arrival, s.Refresh()...)
 		session := game.NewSession(s, m.clock, m.publish)
 		c.identity.GameCode = code
 		m.mu.Lock()
 		m.games[code] = session
+		m.gameWorld[code] = defs.World().ID
 		m.setGame(c.identity.ID, code)
 		m.mu.Unlock()
 		view = s.View(c.identity.ID)
-		m.publish(s.Arrival(c.identity.ID, false))
+		m.publish(arrival)
 	} else {
 		m.mu.RLock()
-		session := m.games[r.Code]
+		code, online := m.shared[r.Code]
+		if !online && !isRemote(peer) {
+			code = r.Code
+		}
+		session := m.games[code]
 		m.mu.RUnlock()
 		if session == nil {
 			return protocol.SessionView{}, protocol.Fail("NO_GAME", "No game has that code.")
 		}
+		r.Code = code
+		// Seat the player in the game before it runs the join, which
+		// publishes their first panes; publish drops a game's messages to
+		// anyone not seated in it.
+		m.mu.Lock()
+		m.setGame(c.identity.ID, r.Code)
+		m.mu.Unlock()
 		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
 			if err := s.Add(c.identity.ID, c.identity.Name); err != nil {
 				return nil, nil, err
 			}
-			return s.View(c.identity.ID), s.Arrival(c.identity.ID, true), nil
+			notice := s.Event([]string{c.identity.ID}, "command", "lobby", s.Notice(c.identity.ID, false, false), nil)
+			return s.View(c.identity.ID), append(s.Arrival(c.identity.ID, true), notice), nil
 		})
 		if err != nil {
+			m.mu.Lock()
+			m.setGame(c.identity.ID, "")
+			m.mu.Unlock()
 			return protocol.SessionView{}, err
 		}
 		view = value.(*protocol.GameView)
 		c.identity.GameCode = r.Code
-		m.mu.Lock()
-		m.setGame(c.identity.ID, r.Code)
-		m.mu.Unlock()
 	}
 	return m.sessionView(c.identity, view), nil
+}
+
+// share puts the caller's game online, once; sharing it again returns the
+// same code. The relay call happens outside the locks.
+func (m *Manager) share(ctx context.Context, peer Peer) (protocol.SessionView, error) {
+	c, session, err := m.lookup(peer)
+	if err != nil {
+		return protocol.SessionView{}, err
+	}
+	if session == nil {
+		return protocol.SessionView{}, protocol.Fail("NOT_IN_GAME", "Start a game first, then share it.")
+	}
+	if m.Share == nil {
+		return protocol.SessionView{}, protocol.Fail("NO_RELAY", "Online play isn't set up on this server.")
+	}
+	// An invite only makes sense while someone new can still join: once the
+	// game has started (or is full or over) there is nobody left to invite.
+	// A code shared earlier keeps working for the players already seated,
+	// who reconnect through it.
+	if _, err := session.Do(ctx, func(s *game.State, _ int64) (any, []game.Delivery, error) {
+		return nil, nil, s.JoinError()
+	}); err != nil {
+		if f := (*protocol.Error)(nil); errors.As(err, &f) && f.Code == "STARTED" {
+			return protocol.SessionView{}, protocol.Fail("STARTED", "The game has already started, so nobody new can join. Share it before you type start.")
+		}
+		return protocol.SessionView{}, err
+	}
+	code := c.identity.GameCode
+	// One share at a time, so two at once register the game once.
+	m.sharing.Lock()
+	defer m.sharing.Unlock()
+	m.mu.RLock()
+	online := m.onlineCode(code)
+	m.mu.RUnlock()
+	if online == "" {
+		if online, err = m.Share(ctx, code); err != nil {
+			return protocol.SessionView{}, protocol.Fail("RELAY", "Couldn't put the game online: "+err.Error())
+		}
+		m.mu.Lock()
+		m.shared[online] = code
+		m.mu.Unlock()
+	}
+	peer.Send(protocol.Message{Type: "event", Game: code, Stream: "command", Kind: "lobby", Style: "system",
+		Text: fmt.Sprintf("Friends can join with code %s: they type join %s on their title screen. It works while this game is open on your computer.", online, online)})
+	return m.Handle(ctx, peer, protocol.Request{Op: "sync"})
+}
+
+// Offline forgets an online code the relay no longer knows, so the game
+// stops advertising it and a later share registers the game again.
+func (m *Manager) Offline(online string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.shared, online)
+}
+
+// leave takes a player out of a finished game and back to the lobby. Their
+// seat stays in the game, offline, so the others' reports don't change.
+func (m *Manager) leave(ctx context.Context, peer Peer, c connection, session *game.Session) (protocol.SessionView, error) {
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
+	_, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
+		m.mu.RLock()
+		current := m.online[c.identity.ID]
+		m.mu.RUnlock()
+		if current == nil || current.ID() != peer.ID() {
+			return nil, nil, protocol.Fail("SESSION_REPLACED", "Reconnect on the active connection.")
+		}
+		if !s.Finished() {
+			return nil, nil, protocol.Fail("GAME_IN_PROGRESS", "You can leave once the game is over.")
+		}
+		s.SetConnected(c.identity.ID, false, now)
+		return nil, nil, nil
+	})
+	if err != nil {
+		return protocol.SessionView{}, err
+	}
+	m.mu.Lock()
+	m.setGame(c.identity.ID, "")
+	now := m.clock.Now().UnixMilli()
+	for _, a := range m.accounts {
+		if a.ID == c.identity.ID {
+			a.idleSince = now
+		}
+	}
+	m.mu.Unlock()
+	c.identity.GameCode = ""
+	return m.sessionView(c.identity, nil), nil
 }
 func (m *Manager) Disconnect(peer Peer) error {
 	m.lifecycle.Lock()
@@ -350,7 +546,11 @@ func (m *Manager) Tick(ctx context.Context) error {
 		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
 			m.mu.RLock()
 			defer m.mu.RUnlock()
-			expired := s.RefreshPresence(func(id string) bool { return m.online[id] != nil }, now)
+			// A player who left a finished game is online, but not here.
+			expired := s.RefreshPresence(func(id string) bool {
+				p := m.online[id]
+				return p != nil && m.connections[p.ID()].identity.GameCode == code
+			}, now)
 			return expired, nil, nil
 		})
 		if err != nil {
@@ -360,6 +560,9 @@ func (m *Manager) Tick(ctx context.Context) error {
 		if value.(bool) {
 			m.mu.Lock()
 			delete(m.games, code)
+			delete(m.gameWorld, code)
+			online := m.onlineCode(code)
+			delete(m.shared, online)
 			now := m.clock.Now().UnixMilli()
 			for _, a := range m.accounts {
 				if a.GameCode == code {
@@ -368,6 +571,9 @@ func (m *Manager) Tick(ctx context.Context) error {
 			}
 			m.mu.Unlock()
 			session.Stop()
+			if online != "" && m.Unshare != nil {
+				m.Unshare(code)
+			}
 		}
 	}
 	now := m.clock.Now().UnixMilli()
@@ -420,7 +626,7 @@ func (m *Manager) drainNotice() protocol.Message {
 	deadline := m.deadline
 	m.mu.RUnlock()
 	return protocol.Message{
-		Type: "event", Stream: "world", Kind: "draining", Deadline: deadline.UnixMilli(), Reconnect: m.ReconnectPath,
+		Type: "event", Stream: "world", Kind: "draining", Deadline: deadline.UnixMilli(),
 		Text: fmt.Sprintf("The server is restarting. You can keep playing for up to %s; then this game ends and all its progress is lost. It stops sooner once every player has disconnected, so reconnect quickly if you drop. New games are paused.", approximately(time.Until(deadline))),
 	}
 }

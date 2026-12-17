@@ -1,26 +1,38 @@
 class_name LaunchOptions
 extends RefCounted
 ## Command-line flags that pick the server. Pass them after `--`:
-##   godot --path client -- --server=play.hotelbellweather.com --name=Geoff
-##   ./hotel-bellweather.x86_64 -- --server=dev.hotelbellweather.com
+##   godot --path client -- --server=example.com --name=Geoff
+##   ./hotel-bellweather.x86_64 -- --server=localhost:3000
 ##
 ## --server=HOST     wss://HOST/ws. A full ws:// or wss:// URL is used as is,
 ##                   and localhost or 127.0.0.1 (with an optional port) uses
-##                   plain ws://. "fake" (the default) is the built-in
-##                   FakeServer, which needs no network.
-## --name=NAME       Fills in the title screen's name (default: the saved
+##                   plain ws://. "local" is the game server bundled with
+##                   the client (LocalServer), run on this computer: the
+##                   default. Outside a release, point BELLWEATHER_SERVER
+##                   at a server binary (make build writes bin/server).
+## --name=NAME       Fills in the terminal's login name (default: the saved
 ##                   name, else your computer user name).
-## --join=CODE       Skip the title and join this game once logged in.
+## --join=CODE       Skip the terminal and join this game once logged in.
+##                   With the bundled server, the code is a friend's online
+##                   code, joined through the relay.
+## --relay=URL       The relay (https://…) that joins friends to games hosted
+##                   on their computers (relay/ in the repository). Default
+##                   DEFAULT_RELAY; "none" turns online play off.
 
-const FAKE := "fake"
-const FLAGS := ["--server", "--name", "--join"]
+const LOCAL := "local"
+const FLAGS := ["--server", "--name", "--join", "--relay"]
+## The relay the release uses (relay/, deployed by the Relay workflow).
+const DEFAULT_RELAY := "https://bellweather-relay.geoff-nin.workers.dev"
 
-var server := FAKE
+var server := LOCAL
 var url := ""
 var name := ""
 var join := ""
+var relay := DEFAULT_RELAY
 ## Whether --name was given (it then wins over the saved name).
 var name_given := false
+## Whether --server was given (else it's the bundled server).
+var server_given := false
 ## Flags that weren't understood, to report them in the client.
 var unknown: Array[String] = []
 
@@ -67,23 +79,28 @@ static func parse(args: PackedStringArray) -> LaunchOptions:
 			i += 1
 			value = args[i]
 		match key:
-			"--server": o.server = value.strip_edges()
+			"--server":
+				o.server = value.strip_edges()
+				o.server_given = o.server != ""
 			"--name":
 				o.name = value.strip_edges().left(32)
 				o.name_given = o.name != ""
 			"--join": o.join = value.strip_edges().to_upper()
+			"--relay": o.relay = "" if value.strip_edges() == "none" else value.strip_edges()
+			"--no-update", "--update-url": pass # Read by the updater (docs/client-updates.md).
 			_: o.unknown.append(a)
 		i += 1
 	if o.server == "":
-		o.server = FAKE
+		o.server = LOCAL
 	o.url = to_url(o.server)
 	return o
 
 
-## The WebSocket URL for a --server value, or "" for the fake server.
+## The WebSocket URL for a --server value, or "" for the bundled server
+## (known once it has started).
 static func to_url(server_flag: String) -> String:
 	var s := server_flag.strip_edges()
-	if s == "" or s == FAKE:
+	if s == "" or s == LOCAL:
 		return ""
 	if s.begins_with("ws://") or s.begins_with("wss://"):
 		return s
@@ -94,13 +111,30 @@ static func to_url(server_flag: String) -> String:
 	return "%s://%s/ws" % [scheme, s.trim_suffix("/")]
 
 
-func is_fake() -> bool:
-	return url == ""
+## The bundled server: its URL is known only once it has started.
+func is_local() -> bool:
+	return server == LOCAL
 
 
+## Whether games on the bundled server can be shared, and friends' online
+## codes joined, through the relay.
+func is_online() -> bool:
+	return is_local() and relay != ""
+
+
+## The relay address a guest connects to for an online code.
+static func play_url(relay_url: String, code: String) -> String:
+	var base := relay_url.strip_edges().trim_suffix("/")
+	if base.begins_with("https://"):
+		base = "wss://" + base.substr(8)
+	elif base.begins_with("http://"):
+		base = "ws://" + base.substr(7)
+	elif not base.begins_with("ws"):
+		base = "wss://" + base
+	return "%s/v1/play/%s" % [base, code]
+
+
+## The name to play under when none was given: never the computer's
+## account name, which players didn't choose to show.
 static func default_name() -> String:
-	for v in ["USER", "USERNAME"]:
-		var n := OS.get_environment(v).strip_edges()
-		if n != "":
-			return n.left(32)
 	return "Guest"

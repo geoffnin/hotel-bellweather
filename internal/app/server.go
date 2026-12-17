@@ -5,9 +5,11 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"hotel-bellweather/internal/admission"
 	"hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/game"
+	"hotel-bellweather/internal/relay"
 	"hotel-bellweather/internal/telemetry"
 	"hotel-bellweather/internal/telemetry/telemetrypb"
 	"hotel-bellweather/internal/transport/websocket"
@@ -18,40 +20,66 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	ws "github.com/gorilla/websocket"
 )
 
 type Config struct {
-	WorldDirectory, Address string
-	// ReconnectPath, if set, is where players who drop during a drain should reconnect
-	// (a path on the same host, e.g. one a proxy routes to this server even while it
-	// fails health checks). It's sent in the draining event.
-	ReconnectPath string
-	Clock         game.Clock
-	DisableTicker bool
+	// WorldDirectory is the world new games play by default. Worlds adds
+	// more, each a directory whose name is its id; players pick one when
+	// they start a game.
+	WorldDirectory string
+	Worlds         []string
+	Address        string
+	Clock          game.Clock
+	DisableTicker  bool
 	// Embedder, if set, lets NPCs match lines by meaning; without it only
 	// authored phrasings match.
 	Embedder dialogue.Embedder
 	// TelemetryDir, if set, is where the event log is written.
 	TelemetryDir string
+	// Relay, if set, is the relay's base URL (https://…); the share
+	// operation puts a game online through it.
+	Relay string
 }
 type Server struct {
-	URL       string
+	URL string
+	// WorldName is the default world's name.
 	WorldName string
 	http      *http.Server
 	transport *websocket.Server
 	manager   *admission.Manager
 	draining  atomic.Bool
 	cancel    context.CancelFunc
+	life      context.Context // Ends when Close starts.
 	wg        sync.WaitGroup
 	once      sync.Once
 	events    *telemetry.Writer
+	hostedMu  sync.Mutex
+	hosted    map[string]*relay.Hosted // By game code.
 }
 
 func Start(config Config) (*Server, error) {
-	w, err := world.LoadWith(config.WorldDirectory, config.Embedder)
-	if err != nil {
-		return nil, err
+	var worlds []*world.World
+	fingerprints := map[string]string{}
+	for _, dir := range append([]string{config.WorldDirectory}, config.Worlds...) {
+		if dir == "" {
+			continue
+		}
+		w, err := world.LoadWith(dir, config.Embedder)
+		if err != nil {
+			return nil, fmt.Errorf("world %s: %w", dir, err)
+		}
+		if _, dup := fingerprints[w.ID]; dup {
+			return nil, fmt.Errorf("two worlds are named %s; each world's directory needs its own name", w.ID)
+		}
+		fingerprints[w.ID] = w.Fingerprint
+		worlds = append(worlds, w)
 	}
+	if len(worlds) == 0 {
+		return nil, fmt.Errorf("no world to serve")
+	}
+	w := worlds[0]
 	if config.Address == "" {
 		config.Address = "127.0.0.1:3000"
 	}
@@ -62,18 +90,16 @@ func Start(config Config) (*Server, error) {
 	if config.Clock == nil {
 		config.Clock = game.RealClock{}
 	}
-	manager := admission.New(w, config.Clock)
-	manager.ReconnectPath = config.ReconnectPath
+	manager := admission.New(config.Clock, worlds...)
 	var events *telemetry.Writer
 	if config.TelemetryDir != "" {
 		if events, err = telemetry.Open(config.TelemetryDir); err != nil {
 			_ = listener.Close()
 			return nil, err
 		}
-		fingerprint := w.Fingerprint
-		manager.Record = func(game, player, npc, said string, turn world.Turn) {
+		manager.Record = func(worldID, game, player, npc, said string, turn world.Turn) {
 			err := events.Write(&telemetrypb.Event{
-				TimeMs: time.Now().UnixMilli(), Game: game, Player: player, WorldFingerprint: fingerprint,
+				TimeMs: time.Now().UnixMilli(), Game: game, Player: player, WorldFingerprint: fingerprints[worldID],
 				Payload: &telemetrypb.Event_DialogueTurn{DialogueTurn: telemetry.DialogueTurn(npc, said, turn)},
 			})
 			if err != nil {
@@ -83,7 +109,54 @@ func Start(config Config) (*Server, error) {
 	}
 	transport := websocket.New(manager)
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel, events: events}
+	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel, life: ctx, events: events, hosted: map[string]*relay.Hosted{}}
+	if config.Relay != "" {
+		client := &relay.Client{URL: config.Relay, Serve: func(ctx context.Context, conn *ws.Conn) {
+			transport.ServeConn(ctx, conn, true)
+		}}
+		client.Gone = func(h *relay.Hosted) {
+			// The relay forgot the game: stop advertising its code.
+			s.hostedMu.Lock()
+			for game, x := range s.hosted {
+				if x == h {
+					delete(s.hosted, game)
+				}
+			}
+			s.hostedMu.Unlock()
+			manager.Offline(h.Code)
+		}
+		manager.Share = func(ctx context.Context, game string) (string, error) {
+			// Registration gives up after a while, or when the server closes;
+			// the hosted game then lives on its own until Close or Unshare.
+			ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			defer cancel()
+			defer context.AfterFunc(s.life, cancel)()
+			h, err := client.Host(ctx)
+			if err != nil {
+				return "", err
+			}
+			s.hostedMu.Lock()
+			defer s.hostedMu.Unlock()
+			if s.hosted == nil {
+				go h.Close() // The server closed meanwhile.
+				return "", fmt.Errorf("the server is closing")
+			}
+			if old := s.hosted[game]; old != nil {
+				go old.Close()
+			}
+			s.hosted[game] = h
+			return h.Code, nil
+		}
+		manager.Unshare = func(game string) {
+			s.hostedMu.Lock()
+			h := s.hosted[game]
+			delete(s.hosted, game)
+			s.hostedMu.Unlock()
+			if h != nil {
+				go h.Close()
+			}
+		}
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/ws", transport)
 	mux.HandleFunc("GET /health", func(wr http.ResponseWriter, r *http.Request) {
@@ -94,7 +167,7 @@ func Start(config Config) (*Server, error) {
 			status = "draining"
 			wr.WriteHeader(http.StatusServiceUnavailable)
 		}
-		_ = json.NewEncoder(wr).Encode(map[string]string{"status": status, "world": w.Name})
+		_ = json.NewEncoder(wr).Encode(map[string]any{"status": status, "world": w.Name, "worlds": manager.Worlds()})
 	})
 	s.http = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	s.wg.Add(1)
@@ -164,6 +237,13 @@ func (s *Server) Tick(ctx context.Context) error { return s.manager.Tick(ctx) }
 func (s *Server) Close() {
 	s.once.Do(func() {
 		s.cancel()
+		s.hostedMu.Lock()
+		hosted := s.hosted
+		s.hosted = nil
+		s.hostedMu.Unlock()
+		for _, h := range hosted {
+			h.Close()
+		}
 		_ = s.http.Close()
 		s.transport.Close()
 		s.wg.Wait()

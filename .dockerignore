@@ -12,3 +12,7 @@ coverage.out
 client/
 # The image fetches its own pinned copy of the model.
 models/
+# The editor image builds its UI itself (Dockerfile stage editor-ui).
+editor/node_modules/
+internal/editor/dist/*
+!internal/editor/dist/.gitkeep

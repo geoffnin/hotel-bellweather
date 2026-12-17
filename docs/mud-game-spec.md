@@ -12,7 +12,7 @@ The sandbox is a free exploration build. Its clock supplies atmosphere. Authored
 
 | State | Behavior |
 | --- | --- |
-| Main menu | Enter a temporary display name. The only options are Start Game and Join Game. There is no list of games to browse. |
+| Main menu | A pretend terminal: log in with a temporary display name, then `ls` lists the server's worlds as programs, `run WORLD` (or `start WORLD`) starts one and `join CODE` joins a friend's game. There is no list of games to browse. |
 | Start Game | Create a game, seat the host in the car, and issue an invite code the host can share. |
 | Join Game | Enter an invite code to take the next seat in that game's car. |
 | In the car | The host begins in the driver’s seat. Other players appear in seat order: front passenger, then the two rear seats. Four players is the maximum. “Wake up” is a candidate arrival line for passengers. Give the car a handful of incidental interactions, such as opening the glove compartment. Other players can observe those interactions. Passing scenery appears in their world streams. |

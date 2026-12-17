@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"hotel-bellweather/internal/world/worldpb"
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
 // TestsFile is where an NPC's dialogue test sentences live in a world

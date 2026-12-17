@@ -38,9 +38,19 @@ var source: MessageSource
 @onready var input: LineEdit = $InputCapture
 
 var prompt: PromptLine
-## Start or Join, and your name, before connecting.
-var title := TitleScreen.new()
+var report := RichTextLabel.new()
+## The game is over and its report has arrived; Tab switches views.
+var finished := false
+## Esc's menu, drawn over everything else.
+var menu := GameMenu.new()
+## The pretend terminal you log in on and start or join a game from.
+var title := TerminalScreen.new()
 var _options: LaunchOptions
+## The game server bundled with the client, when it plays on this computer.
+var local_server: LocalServer
+## Counts logins and logouts, so a login still waiting for the bundled
+## server is dropped if you log out meanwhile.
+var _login_count := 0
 var _blink := Timer.new()
 var _last_text := ""
 var _last_caret := -1
@@ -97,27 +107,60 @@ func _ready() -> void:
 	input.grab_focus()
 	title.name = "Title"
 	title.visible = false
-	title.chosen.connect(_on_title_chosen)
+	title.logged_in.connect(_on_logged_in)
+	title.run_world.connect(_on_run_world)
+	title.join_game.connect(_on_join_game)
+	title.logged_out.connect(_on_logged_out)
 	viewport.add_child(title)
+	report.hide()
+	viewport.add_child(report)
+	report.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	report.offset_left = 24
+	report.offset_right = -24
+	StreamRouter.report_received.connect(_on_report)
+	viewport.add_child(menu)
+	menu.chosen.connect(_on_menu)
 	if autostart:
 		var o := LaunchOptions.from_os()
+		if o.is_local():
+			# Start it now, so it's ready by the time you've logged in.
+			local_server = LocalServer.new()
+			local_server.name = "LocalServer"
+			local_server.relay = o.relay
+			add_child(local_server)
+			local_server.start()
 		if o.join != "":
 			if not o.name_given and Settings.player_name != "":
 				o.name = Settings.player_name
-			use_source(source_from_flags(o))  # --join skips the title
+			await _resolve_local(o)
+			var src := source_from_flags(o)  # --join skips the title
+			if src is NetServer:
+				src.join_failed.connect(func(why: String):
+					# Back to the terminal, which says why.
+					var code := o.join
+					o.join = ""
+					source.queue_free()
+					source = null
+					show_title(o)
+					title.print_line("join: couldn't join %s (%s)." % [code, why.trim_suffix(".")], TerminalScreen.ERR))
+				if o.is_online():
+					src.game_left.connect(_back_home.bind(o), CONNECT_DEFERRED)
+			use_source(src)
 		else:
 			show_title(o)
-	print("Hotel Bellweather client ready")
+	# The update loaded at start (if any) got this far, so keep it.
+	Updater.confirm()
+	print("%s client ready" % TerminalScreen.ENGINE_NAME)
 
 
-## The source the launch flags ask for: a real server (--server=HOST) or
-## the built-in FakeServer (the default, or --server=fake).
+## The source the launch flags ask for: the bundled server (the default),
+## another server (--server=HOST), or a friend's game through the relay.
 static func source_from_flags(o: LaunchOptions, create := false) -> MessageSource:
 	var src: MessageSource
-	if o.is_fake():
-		src = FakeServer.new()
-		src.name = "FakeServer"
-		src.in_car = true
+	if o.join != "" and o.is_online():
+		# A friend's game, hosted on their computer: through the relay.
+		src = NetServer.new(LaunchOptions.play_url(o.relay, o.join), o.name, o.join, false)
+		src.name = "NetServer"
 	else:
 		src = NetServer.new(o.url, o.name, o.join, create)
 		src.name = "NetServer"
@@ -126,29 +169,125 @@ static func source_from_flags(o: LaunchOptions, create := false) -> MessageSourc
 	return src
 
 
-## Shows the title screen; its choice then picks the game. A name given
-## with --name wins over the one saved last time.
+## Shows the terminal; logging in there connects, and run or join there
+## picks the game. A name given with --name wins over the one saved last
+## time.
 func show_title(o: LaunchOptions) -> void:
 	if not is_node_ready():
 		await ready
 	_options = o
 	root_box.visible = false
-	title.open(o.name if o.name_given or Settings.player_name == "" else Settings.player_name)
+	# The login line starts with --name, else the name used last time, else
+	# empty: never the computer's account name.
+	title.open(o.name if o.name_given else Settings.player_name)
 
 
-func _on_title_chosen(choice: String, player_name: String, code: String) -> void:
+## Logged in on the terminal: connect, so its ls can list the server's
+## worlds.
+func _on_logged_in(player_name: String) -> void:
 	Settings.set_value("player_name", player_name)
 	if use_saved_settings:
 		Settings.save_to_disk()
+	_options.name = player_name
+	_options.join = ""
+	_login_count += 1
+	var login := _login_count
+	var resolved := await _resolve_local(_options)
+	if login != _login_count:
+		return  # Logged out (or in again) while the server was starting.
+	if not resolved:
+		var why := local_server.error if local_server else "The game server isn't running."
+		title.print_line("%s Start the client with --server=HOST, or set BELLWEATHER_SERVER to a server binary." % why, TerminalScreen.ERR)
+		return
+	var src := source_from_flags(_options) as NetServer
+	var h := src.host().get_slice(":", 0)
+	title.host = "local" if _options.is_local() else (h if h.is_valid_ip_address() else h.get_slice(".", 0))
+	src.quiet_login = true
+	src.worlds_changed.connect(func(): title.set_worlds(src.worlds))
+	src.game_joined.connect(_leave_terminal)
+	use_source(src)
+
+
+## Fills in the bundled server's URL once it's ready. Returns false if it
+## couldn't start.
+func _resolve_local(o: LaunchOptions) -> bool:
+	if not o.is_local() or o.url != "":
+		return true
+	var url := await local_server.wait_url() if local_server else ""
+	if url == "":
+		return false
+	o.url = url
+	return true
+
+
+func _on_run_world(world_id: String) -> void:
+	if source:
+		source.create_game_of(world_id)
+
+
+func _on_join_game(code: String) -> void:
+	if not source:
+		title.print_line("join: still starting the game server; try again in a moment.", TerminalScreen.ERR)
+		title.busy = false
+	elif _options and _options.is_online():
+		# Games on this computer are only yours, so a code is a friend's
+		# online one: connect to their game through the relay.
+		var o := LaunchOptions.new()
+		o.server = _options.server
+		o.relay = _options.relay
+		o.name = _options.name
+		o.join = code
+		var src := source_from_flags(o)
+		title.host = "online"
+		src.worlds_changed.connect(func(): title.set_worlds(src.worlds))
+		src.game_joined.connect(_leave_terminal)
+		src.join_failed.connect(func(why: String):
+			# No such game, or its host is offline: back to this computer.
+			title.print_line("join: couldn't join %s (%s). Is your friend's game open, and did they type share?" % [code, why.trim_suffix(".")], TerminalScreen.ERR)
+			title.busy = false
+			_on_logged_in(_options.name))
+		src.game_left.connect(_back_home.bind(o), CONNECT_DEFERRED)
+		use_source(src)
+	elif source:
+		source.join_game(code)
+
+
+## Left a friend's game: the relay connection can only reach that friend's
+## computer, so go back to the terminal on this one (create there would be
+## refused, and another code would go to the same friend).
+func _back_home(o: LaunchOptions) -> void:
+	o.join = ""
+	if title.phase == "shell":
+		_options = o
+		title.visible = true
+		root_box.visible = false
+		title.busy = false
+		title.print_line("You left your friend's game.", TerminalScreen.DIM)
+		_on_logged_in(o.name)
+	else:
+		# Joined with --join, so never logged in here.
+		if source:
+			source.queue_free()
+			source = null
+		show_title(o)
+		title.print_line("You left your friend's game.", TerminalScreen.DIM)
+
+
+## logout on the terminal: drop the connection so the next login is fresh.
+func _on_logged_out() -> void:
+	_login_count += 1
+	if source:
+		source.queue_free()
+		source = null
+
+
+## A game started or was joined: show it.
+func _leave_terminal() -> void:
+	if not title.visible:
+		return
 	title.visible = false
 	root_box.visible = true
-	_options.name = player_name
-	_options.join = code
 	input.clear()
-	use_source(source_from_flags(_options, choice == "start"))
-	if choice == "join" and _options.is_fake():
-		StreamRouter.local("command", "system",
-			"The fake server has no other games, so code %s wasn't used. Run with --server=HOST to join a real one." % code)
 	_refocus()
 
 
@@ -156,6 +295,7 @@ func _on_title_chosen(choice: String, player_name: String, code: String) -> void
 func use_source(src: MessageSource) -> void:
 	if not is_node_ready():
 		await ready
+	_close_report()
 	if source:
 		source.queue_free()
 	# A new server sends its own icons; drop the old one's.
@@ -163,6 +303,9 @@ func use_source(src: MessageSource) -> void:
 	map_view.queue_redraw()
 	source = src
 	source.status_changed.connect(_update_status)
+	source.message_received.connect(func(m):
+		if title.visible:
+			title.show_message(m))
 	if source.get_parent() == null:
 		add_child(source)
 	StreamRouter.attach(source)
@@ -227,6 +370,21 @@ func _set_line(t: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if menu.visible and event is InputEventKey:
+		menu.handle_key(event)
+		get_viewport().set_input_as_handled()
+		return
+	if not title.visible and event is InputEventKey and event.pressed and not event.echo \
+			and event.keycode == KEY_ESCAPE:
+		menu.finished = finished
+		menu.open()
+		get_viewport().set_input_as_handled()
+		return
+	if finished and event is InputEventKey and event.keycode == KEY_TAB:
+		if event.pressed and not event.echo:
+			_show_report(not report.visible)
+		get_viewport().set_input_as_handled()
+		return
 	if title.visible and event is InputEventKey:
 		var k := event as InputEventKey
 		if title.handle_key(k):
@@ -250,12 +408,6 @@ func _input(event: InputEvent) -> void:
 				return
 			KEY_F3:
 				Settings.set_value("screen_shader", not Settings.screen_shader)
-				get_viewport().set_input_as_handled()
-				return
-			KEY_F4:
-				if not source is FakeServer:
-					return  # restyle is a fake-server demo
-				StreamRouter.submit("restyle", PromptTokenizer.tokenize("restyle", vocab))
 				get_viewport().set_input_as_handled()
 				return
 			KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
@@ -313,7 +465,7 @@ func _local_command(text: String) -> void:
 			StreamRouter.local("command", "system", "Text size %d." % Settings.text_size)
 		_:
 			StreamRouter.local("command", "system",
-				"Client commands: /effects on|off, /screen on|off, /size N. Keys: F2 effects, F3 screen, F4 restyle, Ctrl+/- size, PgUp/PgDn scroll.")
+				"Client commands: /effects on|off, /screen on|off, /size N. Keys: Esc menu, F2 effects, F3 screen, Ctrl+/- size, PgUp/PgDn scroll.")
 	if use_saved_settings:
 		Settings.save_to_disk()
 
@@ -350,7 +502,7 @@ func _update_map_title() -> void:
 	var m := map_view.data
 	var parts := []
 	if m.has("floor"):
-		parts.append(str(m.floor))
+		parts.append(str(m.floor).to_upper())
 	var here: Variant = m.get("here")
 	if here != null and m.get("nodes", {}).has(here):
 		parts.append(str(m.nodes[here].get("name", "")))
@@ -374,6 +526,7 @@ func _apply_settings() -> void:
 	var t := _build_theme()
 	theme = t
 	root_box.theme = t
+	report.theme = t
 	for frame in [world_pane, command_pane, map_pane, room_pane]:
 		frame.set_metrics(Cell.font, Cell.font_size, Cell.size)
 		frame.color = DefaultStyle.FRAME
@@ -410,8 +563,8 @@ func _update_status() -> void:
 		source.status() if source else "",
 		"F2 effects %s" % on.call(Settings.effects_enabled),
 		"F3 screen %s" % on.call(Settings.screen_shader),
-		"F4 restyle" if source is FakeServer else "",
 		"Ctrl± size %d" % Settings.text_size,
+		"Esc menu",
 		"/help",
 	]
 	status_bar.text = "[color=#%s]%s[/color]" % [DefaultStyle.FRAME.lightened(0.15).to_html(false), "  ·  ".join(parts.filter(func(p): return p != ""))]
@@ -441,3 +594,68 @@ func _layout() -> void:
 	map_pane.rule_bottom = true
 	room_pane.rule_bottom = true
 	room_pane.rule_bleed = floorf(cell.x / 2.0) + 0.5  # meets the column divider
+
+
+func _on_menu(id: String, step: int) -> void:
+	match id:
+		"resume":
+			menu.close()
+			_refocus()
+		"effects":
+			Settings.set_value("effects_enabled", not Settings.effects_enabled)
+		"screen":
+			Settings.set_value("screen_shader", not Settings.screen_shader)
+		"size":
+			Settings.set_value("text_size", Settings.text_size + step)
+		"leave":
+			menu.close()
+			StreamRouter.submit("leave", PromptTokenizer.tokenize("leave", vocab))
+		"quit":
+			if use_saved_settings:
+				Settings.save_to_disk()
+			get_tree().quit()
+
+
+## Shows the final report, or the transcript, where the prompt still takes
+## the few commands a finished game allows (look, say, leave…).
+func _show_report(on: bool) -> void:
+	report.visible = on
+	root_box.visible = not on
+	input.editable = not on
+	if not on:
+		_refocus()
+
+
+func _close_report() -> void:
+	finished = false
+	report.clear()
+	report.hide()
+	root_box.visible = not title.visible
+	input.editable = true
+
+
+## A report without an outcome means the player left the game.
+func _on_report(data: Dictionary) -> void:
+	if not data.has("won"):
+		_close_report()
+		return
+	finished = true
+	_show_report(true)
+	report.clear()
+	var won := bool(data.get("won", false))
+	var seconds := int(float(data.get("elapsed_ms", 0)) / 1000.0)
+	report.push_paragraph(HORIZONTAL_ALIGNMENT_CENTER)
+	report.add_text("\n\n%s   /   FINAL REPORT\n\n" % data.get("world", ""))
+	report.push_color(Color("#9ff0b2") if won else Color("#ff988a"))
+	report.push_font_size(Cell.font_size * 2)
+	report.add_text("VICTORY" if won else "DEFEAT")
+	report.pop()
+	report.pop()
+	report.add_text("\n\n%s\n\n" % data.get("summary", ""))
+	report.add_text("Party size   %d     •     Time   %02d:%02d\n" % [
+		data.get("party_size", 0), floori(seconds / 60.0), seconds % 60])
+	report.add_text("Rooms on your map   %d     •     Items carried   %d\n\n" % [
+		data.get("rooms", 0), data.get("carried", 0)])
+	report.add_text("[Tab]  Switch between report and transcript\n")
+	report.add_text("[Esc]  Menu, to leave the game")
+	report.pop()

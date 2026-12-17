@@ -1,0 +1,100 @@
+# World editor
+
+The world editor runs on your own machine and edits a world folder in the browser. It is a Go program, [cmd/world-editor](../cmd/world-editor), which reads and writes the textproto files and serves a React UI from [editor/](../editor).
+
+```sh
+make editor                       # edits worlds/hotel
+make editor WORLD=path/to/world   # any world folder
+```
+
+Then open <http://localhost:4000>. Stop it with Ctrl+C.
+
+## Desktop app
+
+The same editor also comes as one desktop app, [cmd/world-editor-app](../cmd/world-editor-app): it runs the editor server inside the app on a free local port and shows the UI in a native window ([Wails](https://v3.wails.io), the system's own webview, not a bundled browser). There is nothing else to start, and closing the window stops the server. Closing (or Cmd+Q) with unsaved work asks first: the app asks the page, which runs the same check as the browser's leave-page warning, so typing not yet committed from a field and edits still on their way count too ([editor/src/desktop.ts](../editor/src/desktop.ts)).
+
+![The desktop app](../editor/docs/screenshots/desktop-app.png)
+
+- **Download it**: every pull request and push to main that touches the editor runs the "World editor app" workflow, which builds Linux, macOS and Windows versions. Open the run's Summary page and download `world-editor-<os>`.
+- **Build it yourself**: `make editor-app` (or `scripts/build-editor-app.sh`) writes it to `bin/editor-app/`. It builds natively, not in Docker, so it needs Go and Node on your computer, plus the Xcode command line tools on macOS or `libgtk-4-dev libwebkitgtk-6.0-dev` on Linux.
+- **Run it**: open the app and choose a world folder, such as `worlds/hotel` in your checkout. From a terminal, `world-editor -world path/to/world` skips the question. Text you write is credited to `-author`, else `BELLWEATHER_AUTHOR`, else the world folder's own `git config user.name`, else your user name.
+
+On macOS the app is ad hoc signed, not notarized, so the first time right-click it and choose Open (or run `xattr -dr com.apple.quarantine "Bellweather World Editor.app"`). Windows needs the WebView2 runtime, which Windows 10 and 11 already have. Linux needs the GTK 4 and WebKitGTK 6 libraries (`libgtk-4-1 libwebkitgtk-6.0-4` on Ubuntu 24.04).
+
+## How it works
+
+- **An entity is an id, a name and components.** There are no entity types. What an entity does follows from its components, and the loader checks that they combine in ways the engine supports, for example that an exit stands alone, or that intro needs world. Templates (Zone, Room, Exit, Character, Item, Empty) are only starting sets of components, each with a default icon. An entity shows the icon of the first template its components match.
+- **One file.** Every entity lives in `world.textproto`. Dialogue and dialogue tests keep their own folders, because they aren't entities yet.
+- **The loader is the only validator.** Every edit is checked by loading the whole working copy with the same loader the server uses. The status bar shows "World loads" or the loader's error, with links to the entities it names.
+- **Edits stay in memory until Save.** Save (Ctrl+S) writes `world.textproto` only when the world loads. It also refuses to overwrite the file if it changed on disk since the editor read it. The new file is written beside the old one and renamed over it, so the file is always whole. Revert reads the file again and drops unsaved edits.
+- **The file is written the way the converter writes it**: the header line, then canonical multi-line text format. When there are unsaved edits, Save rewrites the whole file that way, so hand formatting and comments in it don't survive; with no unsaved edits, Save leaves the file untouched. A file already in that form, saved with no change in meaning, comes out byte for byte the same.
+- **Text records who wrote it.** When you change a piece of text, its provenance becomes human-written, with your name (`git config user.name`, or `-author`) and the time.
+- **Forms and columns come from the schema.** The inspector builds every component's form from `world.proto`. A field marked with the `(ref)` option gets a picker: entities with the named components, such as `room`, `flag` names, or dialogue files (the dialogue list shows `.textproto` files with the Dialogue header outside hidden folders; a path the loader accepts but the list skips still works and shows as "not listed"). The same option powers the inspector's "Used by" list. A new schema field shows up in the editor without UI work.
+
+## What works today
+
+The **Data** workspace is the complete workflow:
+
+- **Hierarchy** (left, default tab). Entities nest under the entity their `location` names: zones, then rooms, then what's in them; exits sit under the room they lead from. **Offstage** lists entities with no place yet (defined, but not in play until a rule places them), and "In a missing place" lists any whose place doesn't exist. Drag entities onto a place to move them, or onto Offstage to take them out; dragging a multi-selection moves all of it as one undo step. Icons: world globe, zone folder, room an outlined square, exit door, character a little person, item a box, empty entity a dotted circle.
+- **Queries** (left, second tab). Saved queries list everything, each template, problems and AI text nobody has reviewed. "By component" lists every component with a count. The query bar takes `has:location -has:room is:item` and plain words that match ids and names.
+- **The table.** One row per entity, with only what every entity has: name (editable in place), id, template and a dot for each component. Components differ per entity, so they are edited in the inspector, not as columns.
+- **Inspector.** Edit the name and every component of the selected row. Add any component that combines with the ones there, or remove one. "Used by" lists the entities that point at it.
+- **Batch edit.** Shift or Ctrl click selects several rows (Ctrl+A selects every visible row; Shift+arrows extend). The inspector then shows only the components they all share, with fields that differ shown empty. A value set there is set on all of them, and adding or removing a component applies to all. Each change is one undo step.
+- **Textproto.** The selected rows as Save will write them, unsaved edits included.
+- **New entity** (N, or + above the hierarchy) works like Godot's Create New Node: search the templates (Recent on the left), see what each starts with and where it will go, and press Enter. It goes under the selected entity, or the nearest place up its location chain that can hold it, is named after its template, and the hierarchy opens an inline rename (F2 or double-click renames later).
+- **Delete** (Del, every selected row), **undo** (Ctrl+Z) and **redo** (Ctrl+Shift+Z). Up and down arrows move through the rows.
+
+The Map workspace draws each map (a floor, or a zone without floors) from the rooms' `plot` components: rooms as boxes, exits as lines with their directions (`N ⇄ S`, `passage →` one way), dashed amber when a flag hides them, and dotted curves between rooms that aren't neighbours, such as a secret passage. Ways to another map or to an unplaced room are marks above the room; click one to go there. The map is only a drawing: exits are never checked against it. Click a room or a line to edit it in the same Inspector as the Data workspace. Drag rooms to move them (every selected room moves together, as one undo step; a room already on the target cell stops the move). Drag the background to pan and use the wheel to zoom. To draw: double-click an empty cell for a new room there; drag the + on a room's edge onto another room for an exit (its direction is the compass heading between them and the way back is the opposite, refused if either room already uses that word, so change them in the Inspector for anything else); drag the dots along a room's bottom edge (its things and characters) onto another room to move them there. Each is one undo step. Unplaced rooms are listed top left: drag one onto the map, or press Arrange to place them all from their exits (`GET /api/placement` suggests the cells, and the editor applies them as one undo step).
+
+![Map workspace](../editor/docs/screenshots/map.png)
+
+Docks are drawn as dashed slots on their floor's map, with the room docked there at the start (such as the elevator car) inside; click the car to inspect it, and exits into a dock are drawn like any other.
+
+The Logic workspace shows how entities work together. The graph draws an arrow for each event one entity sends another: buttons, whose `pressed` reaches a workflow that listens through a query (drawn as a dashed box with its rule, such as `location.in = elevator`, and what it finds in the world file now; the engine runs it again at each press), actions that `send`, workflow steps that `send` (the car telling the grilles to open), and the engine's `docked` and `undocked`. Turn on Moves and Says in to also see where workflows move their entity and which rooms they speak in. A dashed arrow means "one of these": the target is an argument or a query, and the editor works out every entity it could be from the values the world sends. Select an entity, in the graph or any other workspace, and the pane below writes out what it does: the events it receives and from whom, each handler and activity as plain steps (`When pressed arrives from what elevator-buttons finds: Do ride-to with dock = $value`), and what each query can find. Edit it in the Inspector beside it, where a step shows one picker for its kind (Sequence, Call, Say, Send, Wait…) and only the fields of the kind chosen.
+
+![Logic workspace](../editor/docs/screenshots/logic.png)
+
+Switch to Flow, or double-click a workflow in the overview, to see that workflow as a flow graph in the manner of Bolt. Each handler starts at an event unit (`On pressed`) whose outputs are the event's arguments; a handler listening through a query has that query's unit wired into its `from` input. White control wires run from step to step in the order they happen, through `If` units for conditions and `For each` units for loops, and parallel steps branch onto rows of their own. Coloured value wires carry arguments to the inputs that use them (`$value` into the `dock` of `Do ride-to`); a literal value is written on its input. Activities are chains of their own, starting at an `Activity` unit. `Ask` units have two control outputs, `done` and `refused`; a `refused` nothing is wired to is drawn faded, since the run stops there if it happens. `Let` steps are value units (`Where is`, `Level of`, `Difference`, `Multiply`) whose output is the value's name, wired on to whatever uses it.
+
+The flow graph edits the workflow in place, like any other edit (undo, Save and the loader's check all apply):
+
+- Select a unit, then press **+** beside one of its control outputs to open the unit finder; type to filter and press Enter or pick one. The new unit goes after that output: after the step, into an `If` branch, a loop body, or an ask's refused branch.
+- **Delete unit** (or the Delete key) removes the selected unit and everything inside it.
+- Click an input to type its value: a literal, `$name` for a value, or `self`. A wait's seconds become milliseconds.
+- Drag from a value output (an event's argument, a loop's item, a `Let`'s value, an activity's param) onto an input to wire it; this writes `$name` there.
+- Click a value output's name to rename it; uses of the old name aren't renamed, and the loader will say where.
+
+Conditions, queries and new handlers are still edited in the Inspector.
+
+![Adding a unit after Wait](../editor/docs/screenshots/flow-edit.png)
+
+![Flow graph](../editor/docs/screenshots/flow.png)
+
+The Dialogue workspace edits NPC dialogue files (`dialogue/<npc>.textproto`, any file with the Dialogue header). Pick a file on the left; the middle lists its greeting and fallback, then every question with its label, reply, how many phrasings, examples and near misses it has, and which lines hint at it. A word in a line is highlighted when it is one of another question's keywords (the words of its phrasings and label, minus common words and plural s), since that is how players learn what to ask. A question no greeting, fallback or reply hints at is marked "not hinted": players can only find it by guessing. Select the greeting box, a question or Clarifications to edit it on the right with the same schema forms as the Inspector; Add question and the bin icon add and delete questions. Edits go to a working copy of the file: the loader checks them like entity edits, undo and redo work, the Textproto tab shows the file as Save will write it, and Save writes only the files that changed, refusing if any changed on disk. Saving rewrites a dialogue file in the editor's own layout (one field per line). Rapport and topic markup aren't in the game yet, so there is nothing for them here. Dialogue test files (`tests/`) are not edited here yet.
+
+![Dialogue workspace](../editor/docs/screenshots/dialogue.png)
+
+A file written as topic lines (see [authoring-worlds.md](authoring-worlds.md#topic-lines-trial)) shows as a grid instead: the greeting, each topic and "anything else" down the side, rapport bands (Cold, Neutral, Warm, Trusted) across the top. A cell lists the lines aimed at that band, with chips for their tone and flag conditions; "uses Neutral" means only lines with no rapport bounds apply there, and a dashed cell means nothing in that row can be said, so the NPC falls back to anything. The + in a cell adds a line for that row and band, and Add a topic starts a row for any entity. Below the grid, "How a party learns each topic" follows the {id} marks from the greeting outwards and flags topics nothing mentions. Try it picks a tone, topic, rapport and flags and shows the line that wins, by the game's rule. Select a line to edit it on the right, where Competing lines lists the other lines for the same row by how specific they are.
+
+![Topic lines](../editor/docs/screenshots/dialogue-lines.png)
+
+The Playtest workspace plays the world as it is in the editor, unsaved edits included. Start runs a game in the editor's own process with you as its only player (the name box sets yours), and types `start` for you; there is no network listener, so nobody else can join. The left side is what a player reads, with the command and world streams in different colours and refused commands in red; type below it (up and down arrows bring back earlier commands). Under the transcript, the room you're in, the things there and what you carry link to their entities: click one to edit it in the Inspector. The right side logs every message the game sends, panes (room, map, vocab) included; click a row for its JSON. The game plays the world as it was when it started, so after an edit the header says so and Restart plays the new version. Dialogue matches authored phrasings only (no embedding model). LLM bot runs are still `make playtest` ([playtest.md](playtest.md)).
+
+![Playtest workspace](../editor/docs/screenshots/playtest.png)
+
+Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue test files.
+
+## Developing the UI
+
+`make editor-test` type checks, unit tests and builds the UI in Docker, as CI does. For hot reload while working on the UI, run the Go server and Vite side by side:
+
+```sh
+go run ./cmd/world-editor -world worlds/hotel   # API on :4000
+cd editor && npm install && npm run dev         # UI on :5173, proxies /api to :4000
+```
+
+`npm run build` writes the UI into `internal/editor/dist`, which the Go binary embeds. That folder is not committed. A binary built without it still runs and explains how to build the UI.
+
+## Safety
+
+The editor writes files, so it only answers on loopback host names. Every write must carry the editor's own header and come from its own origin, so a page on another site can't drive it.

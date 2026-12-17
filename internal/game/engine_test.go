@@ -60,7 +60,7 @@ func hasCode(t *testing.T, err error, code string) {
 	}
 }
 func TestParser(t *testing.T) {
-	for _, tc := range []struct{ input, verb, arg string }{{"  SAY  Are You There?  ", "say", "Are You There?"}, {"N", "go", "north"}, {"x instrument case", "examine", "instrument case"}, {"", "", ""}} {
+	for _, tc := range []struct{ input, verb, arg string }{{"  SAY  Are You There?  ", "say", "Are You There?"}, {"N", "go", "north"}, {"x instrument case", "look", "instrument case"}, {"describe the clerk", "look", "the clerk"}, {"", "", ""}} {
 		verb, arg := Parse(tc.input)
 		if verb != tc.verb || arg != tc.arg {
 			t.Fatalf("%q: %q %q", tc.input, verb, arg)
@@ -69,18 +69,18 @@ func TestParser(t *testing.T) {
 }
 func TestAdmissionAndAuthority(t *testing.T) {
 	s := party(t)
-	for i, e := range s.seatOrder {
-		if s.players[e].seat != Seats[i] {
-			t.Fatal("seat order")
+	for i, id := range []string{"a", "b", "c", "d"} {
+		if s.party[i] != playerID(id) {
+			t.Fatal("join order")
 		}
 	}
 	hasCode(t, s.Add("e", "extra"), "FULL")
 	_, err := s.Apply("b", "start", 0, nil)
 	hasCode(t, err, "HOST_ONLY")
 	apply(t, s, "a", "start", 0)
-	hasCode(t, s.Add("e", "extra"), "DEPARTED")
-	for _, e := range s.seatOrder {
-		if s.parent(e) != roomID("atrium") {
+	hasCode(t, s.Add("e", "extra"), "STARTED")
+	for _, e := range s.party {
+		if s.parent(e) != entity("atrium") {
 			t.Fatal("arrival")
 		}
 	}
@@ -88,21 +88,21 @@ func TestAdmissionAndAuthority(t *testing.T) {
 func TestSpeechScope(t *testing.T) {
 	s := party(t)
 	apply(t, s, "a", "start", 0)
-	moveTo(t, s, playerID("b"), roomID("gallery"))
-	moveTo(t, s, playerID("c"), roomID("quiet"))
-	moveTo(t, s, playerID("d"), roomID("tower"))
+	moveTo(t, s, playerID("b"), entity("gallery"))
+	moveTo(t, s, playerID("c"), entity("quiet"))
+	moveTo(t, s, playerID("d"), entity("tower"))
 	if got := s.speechRecipients(playerID("a"), false); !reflect.DeepEqual(got, []string{"a"}) {
 		t.Fatal(got)
 	}
 	if got := s.speechRecipients(playerID("a"), true); !reflect.DeepEqual(got, []string{"a", "b"}) {
 		t.Fatal(got)
 	}
-	moveTo(t, s, playerID("d"), roomID("atrium"))
+	moveTo(t, s, playerID("d"), entity("atrium"))
 	if got := s.speechRecipients(playerID("a"), true); !reflect.DeepEqual(got, []string{"a", "b", "d"}) {
 		t.Fatal(got)
 	}
-	moveTo(t, s, playerID("a"), roomID("gallery"))
-	moveTo(t, s, playerID("b"), roomID("annex"))
+	moveTo(t, s, playerID("a"), entity("gallery"))
+	moveTo(t, s, playerID("b"), entity("annex"))
 	if len(s.speechRecipients(playerID("a"), true)) != 2 {
 		t.Fatal("hidden exit transmitted sound")
 	}
@@ -114,8 +114,8 @@ func TestSpeechScope(t *testing.T) {
 func TestSpeakerSeesOwnSpeechOnlyAsCommandReply(t *testing.T) {
 	s := party(t)
 	apply(t, s, "a", "start", 0)
-	moveTo(t, s, playerID("c"), roomID("quiet"))
-	moveTo(t, s, playerID("d"), roomID("tower"))
+	moveTo(t, s, playerID("c"), entity("quiet"))
+	moveTo(t, s, playerID("d"), entity("tower"))
 	// b is in the room with a; c and d are out of earshot.
 	out := apply(t, s, "a", "say hello there", 0)
 	var world, echo []Delivery
@@ -136,7 +136,7 @@ func TestSpeakerSeesOwnSpeechOnlyAsCommandReply(t *testing.T) {
 		t.Fatalf("world %+v", world)
 	}
 	// Alone in the room: the echo still comes back, and no world event is sent.
-	moveTo(t, s, playerID("b"), roomID("tower"))
+	moveTo(t, s, playerID("b"), entity("tower"))
 	for _, d := range apply(t, s, "a", "say anyone?", 0) {
 		if d.Message.Stream == "world" && d.Message.Kind == "speech" {
 			t.Fatalf("world speech with no listeners: %+v", d)
@@ -146,7 +146,7 @@ func TestSpeakerSeesOwnSpeechOnlyAsCommandReply(t *testing.T) {
 func TestClockBoundariesAndPause(t *testing.T) {
 	s := party(t)
 	if out, _ := s.Advance(ChimeMS); len(out) != 0 {
-		t.Fatal("car chimed")
+		t.Fatal("the lobby chimed")
 	}
 	apply(t, s, "a", "start", ChimeMS)
 	if out, _ := s.Advance(2*ChimeMS - 1); len(out) != 0 {
@@ -160,7 +160,7 @@ func TestClockBoundariesAndPause(t *testing.T) {
 			t.Fatal("duplicate chime")
 		}
 	}
-	if len(s.Flags) != 0 || !s.started {
+	if len(s.Flags) != 1 || !s.Flags["started"] || !s.started {
 		t.Fatal("clock changed gameplay")
 	}
 	empty := 3 * ChimeMS
@@ -199,7 +199,7 @@ func TestEventAndObservationRouting(t *testing.T) {
 		}
 	}
 	apply(t, s, "b", "east", 0)
-	if s.parent(playerID("b")) != roomID("annex") {
+	if s.parent(playerID("b")) != entity("annex") {
 		t.Fatal("exit did not open")
 	}
 }
@@ -243,7 +243,15 @@ func TestFailedOperationDoesNotPublishOrMutate(t *testing.T) {
 	s := party(t)
 	apply(t, s, "a", "start", 0)
 	delivered := 0
-	actor := NewSession(s, fixedClock{}, func(out []Delivery) { delivered += len(out) })
+	// Panes are left out: the first successful operation sends each player
+	// their map and room.
+	actor := NewSession(s, fixedClock{}, func(out []Delivery) {
+		for _, d := range out {
+			if d.Message.Pane == nil {
+				delivered++
+			}
+		}
+	})
 	defer actor.Stop()
 	rejected := errors.New("rejected after applying")
 	_, err := actor.Do(context.Background(), func(candidate *State, now int64) (any, []Delivery, error) {
@@ -257,24 +265,26 @@ func TestFailedOperationDoesNotPublishOrMutate(t *testing.T) {
 		t.Fatalf("want the operation's error, got %v", err)
 	}
 	value, err := actor.Do(context.Background(), func(candidate *State, _ int64) (any, []Delivery, error) {
-		return candidate.parent(itemID("coin")), nil, nil
+		return candidate.parent(entity("coin")), nil, nil
 	})
-	if err != nil || value != roomID("atrium") || delivered != 0 {
+	if err != nil || value != entity("atrium") || delivered != 0 {
 		t.Fatalf("state leaked: %v %v %d", value, err, delivered)
 	}
 }
 func TestExactItemIDWinsOverDisplayName(t *testing.T) {
 	w := testWorld(t)
-	w.Items["a-key"] = world.Item{Name: "key", Room: w.StartingRoom, Description: "A plain key.", Takeable: true}
-	w.Items["key"] = world.Item{Name: "Brass key", Room: w.StartingRoom, Description: "A brass key.", Takeable: true}
+	for id, name := range map[string]string{"a-key": "key", "key": "Brass key"} {
+		w.Things[id], w.Names[id], w.Portable[id], w.Spawn[id] = true, name, true, w.StartingRoom
+		w.Descriptions[id] = world.Description{Text: "A key."}
+	}
 	s := newGame(t, Compile(w), "a")
 	apply(t, s, "a", "take a-key", 0)
 	apply(t, s, "a", "take key", 0)
-	if s.parent(itemID("a-key")) != playerID("a") || s.parent(itemID("key")) != playerID("a") {
-		t.Fatalf("both keys should be held: %v %v", s.parent(itemID("a-key")), s.parent(itemID("key")))
+	if s.parent(entity("a-key")) != playerID("a") || s.parent(entity("key")) != playerID("a") {
+		t.Fatalf("both keys should be held: %v %v", s.parent(entity("a-key")), s.parent(entity("key")))
 	}
 	apply(t, s, "a", "drop key", 0)
-	if s.parent(itemID("key")) != roomID(w.StartingRoom) || s.parent(itemID("a-key")) != playerID("a") {
+	if s.parent(entity("key")) != entity(w.StartingRoom) || s.parent(entity("a-key")) != playerID("a") {
 		t.Fatal("drop by ID should drop the item with that ID")
 	}
 }
