@@ -65,6 +65,8 @@ export function App() {
   const historyRef = useRef<History>(empty);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const [pending, setPending] = useState(0);
+  // The same count, current between renders: Revert reads it on click.
+  const inflight = useRef(0);
 
   const commitState = useCallback((s: State) => {
     stateRef.current = s;
@@ -100,6 +102,7 @@ export function App() {
   const enqueue = useCallback(
     <T,>(op: () => Promise<T>): Promise<T | undefined> => {
       setPending((n) => n + 1);
+      inflight.current++;
       const p = queue.current.then(async () => {
         try {
           return await op();
@@ -110,6 +113,7 @@ export function App() {
           return undefined;
         } finally {
           setPending((n) => n - 1);
+          inflight.current--;
         }
       });
       queue.current = p;
@@ -353,7 +357,8 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // The new-entity dialog handles its own keys.
-      if (creating) return;
+      // The new-entity dialog and the Revert question handle their own keys.
+      if (creating || confirmRevert) return;
       const typing = e.target instanceof HTMLElement && e.target.closest("input,textarea,select");
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === "s") {
@@ -387,7 +392,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [save, undo, redo, remove, creating, step, visible, ws, selected]);
+  }, [save, undo, redo, remove, creating, confirmRevert, step, visible, ws, selected]);
 
   // Warn before leaving with unsaved edits, edits still on their way to the
   // server, or typing not yet committed from a field.
@@ -463,7 +468,7 @@ export function App() {
         <div className="grow" />
         <button className="iconbtn" disabled={!history.done.length} onClick={() => undo()} title={history.done.length ? `Undo ${describe(history.done.at(-1)!)} (Ctrl+Z)` : "Nothing to undo"}><Icon name="undo" /></button>
         <button className="iconbtn" disabled={!history.undone.length} onClick={redo} title={history.undone.length ? `Redo ${describe(history.undone.at(-1)!)} (Ctrl+Shift+Z)` : "Nothing to redo"}><Icon name="redo" /></button>
-        <button className="btn" onClick={() => (dirty ? setConfirmRevert(true) : revert())} title={dirty ? "Drop unsaved edits and read the files again" : "Read the files again, to pick up changes made outside the editor"}><Icon name="reload" />Revert</button>
+        <button className="btn" onClick={() => (dirty || inflight.current > 0 || drafts.size > 0 ? setConfirmRevert(true) : revert())} title={dirty ? "Drop unsaved edits and read the files again" : "Read the files again, to pick up changes made outside the editor"}><Icon name="reload" />Revert</button>
         <button className="btn pri" disabled={!dirty || !!state?.problem} onClick={save} title={state?.problem ? "Fix the load error first" : dirty ? "Save (Ctrl+S)" : "No unsaved changes"}><Icon name="save" />Save</button>
         <button className="iconbtn" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings"><Icon name="gear" /></button>
       </header>
@@ -568,6 +573,20 @@ function commitFocused() {
 
 /** Asks before Revert throws away unsaved edits, which Undo can't bring back. */
 function ConfirmRevert({ onRevert, onCancel }: { onRevert: () => void; onCancel: () => void }) {
+  const bg = useRef<HTMLDivElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  // A modal, as NewEntity: the rest of the page is inert while it is open,
+  // and focus goes back to Revert when it closes.
+  useEffect(() => {
+    const before = document.activeElement;
+    const others = [...(bg.current?.parentElement?.children ?? [])].filter((el): el is HTMLElement => el !== bg.current && el instanceof HTMLElement && !el.inert);
+    for (const el of others) el.inert = true;
+    keep.current?.focus();
+    return () => {
+      for (const el of others) el.inert = false;
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+    };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onCancel();
@@ -576,14 +595,14 @@ function ConfirmRevert({ onRevert, onCancel }: { onRevert: () => void; onCancel:
     return () => window.removeEventListener("keydown", onKey);
   }, [onCancel]);
   return (
-    <div className="modal-bg" onMouseDown={onCancel}>
+    <div className="modal-bg" ref={bg} onMouseDown={onCancel}>
       <div className="modal" onMouseDown={(e) => e.stopPropagation()} role="alertdialog" aria-modal="true" aria-labelledby="revert-title" aria-describedby="revert-body">
         <h2 id="revert-title">Drop unsaved edits?</h2>
         <div className="body" id="revert-body">
           Revert reads the world from disk again. Your unsaved edits will be lost, and Undo can't bring them back.
         </div>
         <div className="foot">
-          <button className="btn" autoFocus onClick={onCancel}>Keep editing</button>
+          <button className="btn" ref={keep} onClick={onCancel}>Keep editing</button>
           <button className="btn danger" onClick={onRevert}><Icon name="reload" />Drop edits and revert</button>
         </div>
       </div>
