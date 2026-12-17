@@ -391,8 +391,9 @@ func TestRemovingAListEntryKeepsTheOthersProvenance(t *testing.T) {
 	w := open(t, hotel(t))
 	world := entity(t, w, "world")
 	keep := &worldpb.Provenance{Origin: worldpb.Origin_ORIGIN_AI, Author: "model"}
-	world.Intro.Lines[1].Provenance = keep
-	if err := w.Update(world); err != nil {
+	world.Intro.LinesTable = ""
+	world.Intro.Lines = []*worldpb.Text{{Value: "a"}, {Value: "b", Provenance: keep}}
+	if err := w.Restore(world); err != nil {
 		t.Fatal(err)
 	}
 	world = entity(t, w, "world")
@@ -408,6 +409,7 @@ func TestRemovingAListEntryKeepsTheOthersProvenance(t *testing.T) {
 func TestEditThatDuplicatesALineIsStamped(t *testing.T) {
 	w := open(t, hotel(t))
 	world := entity(t, w, "world")
+	world.Intro.LinesTable = ""
 	world.Intro.Lines = []*worldpb.Text{{Value: "a"}, {Value: "b"}}
 	if err := w.Restore(world); err != nil {
 		t.Fatal(err)
@@ -821,5 +823,22 @@ func TestCreateFromTheMap(t *testing.T) {
 	}
 	if _, err := w.Create(NewEntity{Template: "item", ID: "rug", In: "attic", Plot: &Cell{}}); err == nil {
 		t.Fatal("placed an item on the map")
+	}
+}
+
+func TestTablePickerAndDialogueView(t *testing.T) {
+	s, err := open(t, hotel(t)).State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(s.TextTables, []string{"tables/lines.textproto", "tables/waiting.textproto"}) {
+		t.Fatal(s.TextTables)
+	}
+	var d worldpb.Dialogue
+	if err := unmarshal.Unmarshal(s.DialogueViews["dialogue/clerk.textproto"], &d); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.GetQuestions()) != 6 || len(d.GetClarifications()) != 1 {
+		t.Fatal("incomplete dialogue view")
 	}
 }

@@ -1,0 +1,14 @@
+# proto-message: bellweather.world.v2.TextTable
+
+rows: {
+  value: "Rain thickens against the windshield. Pine trees slip past in the dark."
+}
+rows: {
+  value: "LAST EXIT: LODGING, FOOD, GAS. You leave the highway for a winding road."
+}
+rows: {
+  value: "Beyond the next bend, the HOTEL BELLWEATHER sign glows through the rain."
+}
+rows: {
+  value: "The car stops beneath the awning. You step inside together."
+}

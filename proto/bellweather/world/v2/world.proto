@@ -1,6 +1,6 @@
-// The on-disk format for authored worlds, version 2. A world is one table of
-// entities. Each entity has an id and a name, and is whatever its components
-// make it: a zone, a room, an exit, an item, an NPC, or the world itself.
+// The on-disk format for authored worlds, version 2. A world has one collection
+// of entities and can reference typed data tables. An entity has
+// an id, a name and components that determine its role, such as a zone, a room, an exit, an item, an NPC, or the world itself.
 // World files are text-format protobuf (.textproto) written by the world
 // editor; each starts with a `# proto-message:` line naming its message type.
 // cmd/world-migrate converts v1 worlds to this version.
@@ -15,7 +15,8 @@ import "google/protobuf/descriptor.proto";
 // ref tells the world editor what a string field points at, so it can offer
 // a picker and find what uses an entity: components separated by commas,
 // meaning an entity that has any of them ("room", "zone,room"), "flag" for a
-// flag name, or "dialogue" for a dialogue file in the world. The loader still does all validation.
+// flag name, "text_table" for a TextTable, or "dialogue" for a dialogue file.
+// The loader still does all validation.
 extend google.protobuf.FieldOptions {
   string ref = 50001;
 }
@@ -272,6 +273,9 @@ message Intro {
   repeated Text waiting = 5;
   // Milliseconds between waiting lines. 0 means the default, 20000.
   int32 waiting_ms = 6;
+  // World-relative TextTable files instead of the corresponding inline lists.
+  string lines_table = 7 [(ref) = "text_table"];
+  string waiting_table = 8 [(ref) = "text_table"];
 }
 
 // Spawn says where players appear and how a game begins. World entity only.
@@ -607,6 +611,8 @@ message Dialogue {
   // Lines this NPC should not understand at all (asking for a room, the
   // weather): a player's line closest to one of these is not understood.
   repeated Text off_topic = 7;
+  // World-relative QuestionTable file instead of inline questions.
+  string questions_table = 8;
 }
 
 message Question {
@@ -668,4 +674,13 @@ enum CaseSet {
   // Measured, not required: lines written apart from the examples, to see
   // how well the matcher generalises.
   CASE_SET_HELDOUT = 2;
+}
+
+// Each table file holds one ordered list. Consumers decide how to select rows.
+message TextTable {
+  repeated Text rows = 1;
+}
+
+message QuestionTable {
+  repeated Question rows = 1;
 }

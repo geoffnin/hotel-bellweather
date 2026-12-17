@@ -1,0 +1,44 @@
+# proto-message: bellweather.world.v2.TextTable
+
+rows: {
+  value: "The wipers thump back and forth, steady as a metronome."
+}
+rows: {
+  value: "Headlights pick out a mile marker, then lose it again."
+}
+rows: {
+  value: "A truck passes the other way. Its spray drums across the windshield."
+}
+rows: {
+  value: "The tires hum over a stretch of grooved concrete."
+}
+rows: {
+  value: "A reflector post blinks by. Then another. Then a long gap."
+}
+rows: {
+  value: "Somewhere off to the left, a single porch light shows through the trees."
+}
+rows: {
+  value: "The rain eases for a moment, then comes back harder."
+}
+rows: {
+  value: "A deer's eyes catch the headlights at the edge of the road, and it's gone."
+}
+rows: {
+  value: "The heater ticks. Warm air smells faintly of dust."
+}
+rows: {
+  value: "A gas station sign glows ahead, closed, its pumps wrapped in plastic."
+}
+rows: {
+  value: "The road dips and the car floats for half a second."
+}
+rows: {
+  value: "Pine branches lean in over the shoulder, heavy with water."
+}
+rows: {
+  value: "A green sign drifts past: BELLWEATHER 12."
+}
+rows: {
+  value: "The wipers squeak once on a dry patch of glass."
+}

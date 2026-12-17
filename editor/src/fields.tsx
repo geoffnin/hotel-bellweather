@@ -148,21 +148,42 @@ function Scalar({ field, value, path, ctx, id, label: aria }: { field: Field; va
       </select>
     );
   }
-  if (field.ref === "dialogue") {
+  if (field.ref === "dialogue" || field.ref === "text_table") {
+    const dialogue = field.ref === "dialogue";
+    const files = dialogue ? state.dialogues : state.textTables ?? [];
     const v = (value as string) ?? "";
+    const view = dialogue && state.dialogueViews?.[v];
     return (
-      <select {...a} value={v} onChange={(e) => ctx.set(path, e.target.value || undefined)}>
-        <option value="">— choose a dialogue file —</option>
-        {/* The list is a convenience (it skips hidden folders and other
-            extensions); the loader decides whether a path works, and the
-            status bar reports it if not. */}
-        {v && !state.dialogues.includes(v) && <option value={v}>{v} (not listed)</option>}
-        {state.dialogues.map((d) => (
-          <option key={d} value={d}>
-            {d}
-          </option>
-        ))}
-      </select>
+      <div>
+        <select {...a} value={v} onChange={(e) => ctx.set(path, e.target.value || undefined)}>
+          <option value="">{dialogue ? "— choose a dialogue file —" : "— use inline lines —"}</option>
+          {/* The list is a convenience (it skips hidden folders and other
+              extensions); the loader decides whether a path works, and the
+              status bar reports it if not. */}
+          {v && !files.includes(v) && <option value={v}>{v} (not listed)</option>}
+          {files.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </select>
+        {view && (
+          <details>
+            <summary>Preview dialogue ({view.questions?.length ?? 0} questions)</summary>
+            {view.questions?.map((q, i) => (
+              <details key={i}>
+                <summary>{q.id}</summary>
+                <p>{q.reply?.value}</p>
+                {q.variant && <p>When {q.variant.when_flag} → {q.variant.reply?.value}</p>}
+                {q.sets && <p>Sets {q.sets}</p>}
+              </details>
+            ))}
+            {view.clarifications?.map((c, i) => (
+              <p key={i}>{c.phrasings?.map(p => p.value).join(" / ")} → {c.questions?.join(" or ")}</p>
+            ))}
+          </details>
+        )}
+      </div>
     );
   }
   const list = field.ref === "flag" ? `flags-${path.join("-")}` : undefined;

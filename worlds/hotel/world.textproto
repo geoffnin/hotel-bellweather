@@ -15,62 +15,10 @@ entities: {
     shout_hops: 1
   }
   intro: {
-    lines: {
-      value: "Rain thickens against the windshield. Pine trees slip past in the dark."
-    }
-    lines: {
-      value: "LAST EXIT: LODGING, FOOD, GAS. You leave the highway for a winding road."
-    }
-    lines: {
-      value: "Beyond the next bend, the HOTEL BELLWEATHER sign glows through the rain."
-    }
-    lines: {
-      value: "The car stops beneath the awning. You step inside together."
-    }
     pace_ms: 3000
-    waiting: {
-      value: "The wipers thump back and forth, steady as a metronome."
-    }
-    waiting: {
-      value: "Headlights pick out a mile marker, then lose it again."
-    }
-    waiting: {
-      value: "A truck passes the other way. Its spray drums across the windshield."
-    }
-    waiting: {
-      value: "The tires hum over a stretch of grooved concrete."
-    }
-    waiting: {
-      value: "A reflector post blinks by. Then another. Then a long gap."
-    }
-    waiting: {
-      value: "Somewhere off to the left, a single porch light shows through the trees."
-    }
-    waiting: {
-      value: "The rain eases for a moment, then comes back harder."
-    }
-    waiting: {
-      value: "A deer's eyes catch the headlights at the edge of the road, and it's gone."
-    }
-    waiting: {
-      value: "The heater ticks. Warm air smells faintly of dust."
-    }
-    waiting: {
-      value: "A gas station sign glows ahead, closed, its pumps wrapped in plastic."
-    }
-    waiting: {
-      value: "The road dips and the car floats for half a second."
-    }
-    waiting: {
-      value: "Pine branches lean in over the shoulder, heavy with water."
-    }
-    waiting: {
-      value: "A green sign drifts past: BELLWEATHER 12."
-    }
-    waiting: {
-      value: "The wipers squeak once on a dry patch of glass."
-    }
     waiting_ms: 25000
+    lines_table: "tables/lines.textproto"
+    waiting_table: "tables/waiting.textproto"
   }
   spawn: {
     start: "car"

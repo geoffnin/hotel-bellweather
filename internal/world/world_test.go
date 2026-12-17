@@ -126,37 +126,39 @@ func TestInvalidWorldsFailBeforeListening(t *testing.T) {
 }
 
 func TestInvalidDialogueFailsAtLoad(t *testing.T) {
+	const dialogueFile = "dialogue/clerk.textproto"
+	const questionFile = "tables/clerk.textproto"
 	for _, tc := range []struct {
-		name string
-		edit func(string) string
-		want string
+		name, target string
+		edit         func(string) string
+		want         string
 	}{
-		{"unknown clarification question", func(s string) string {
+		{"unknown clarification question", dialogueFile, func(s string) string {
 			return strings.Replace(s, `questions: "bell"`, `questions: "missing"`, 1)
 		}, `clarification 1 names unknown question "missing"`},
-		{"clarification without phrasings", func(s string) string {
+		{"clarification without phrasings", dialogueFile, func(s string) string {
 			return strings.Replace(s, "phrasings: {\n    value: \"[about] the (key and the bell|bell and the key)\"\n  }\n", "", 1)
 		}, "clarification 1 needs at least one phrasing"},
-		{"phrasing with a line break", func(s string) string {
+		{"phrasing with a line break", questionFile, func(s string) string {
 			return strings.Replace(s, `value: "what is the [reception] bell for"`, `value: "what is the [reception] bell for\n- topic:key"`, 1)
 		}, "question bell has a phrasing with a line break"},
-		{"malformed phrasing", func(s string) string {
+		{"malformed phrasing", questionFile, func(s string) string {
 			return strings.Replace(s, `value: "what is the [reception] bell for"`, `value: "what is the [reception bell for"`, 1)
 		}, `question bell phrasing "what is the [reception bell for": invalid trigger`},
-		{"phrasing in two questions", func(s string) string {
+		{"phrasing in two questions", questionFile, func(s string) string {
 			return strings.Replace(s, `value: "(where does|where did) the hallway lead"`, `value: "what is the [reception] bell for"`, 1)
 		}, "duplicate trigger"},
-		{"unknown flag", func(s string) string {
+		{"unknown flag", questionFile, func(s string) string {
 			return strings.ReplaceAll(s, "door-revealed", "missing")
 		}, "unknown flag"},
-		{"ending the game", func(s string) string {
+		{"ending the game", questionFile, func(s string) string {
 			return strings.Replace(s, "  variant: {\n    when_flag: \"door-revealed\"", "  sets: \""+WonFlag+"\"\n  variant: {\n    when_flag: \"door-revealed\"", 1)
 		}, "only an action can end the game"},
-		{"escape", nil, "escapes directory"},
+		{"escape", dialogueFile, nil, "escapes directory"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rel := filepath.Join("dialogue", "clerk.textproto")
-			root := copyWorld(t, "../../worlds/hotel", rel, tc.edit)
+			rel := dialogueFile
+			root := copyWorld(t, "../../worlds/hotel", tc.target, tc.edit)
 			if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "npc clerk") ||
 				!strings.Contains(err.Error(), rel) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("expected contextual error containing %q for %s, got %v", tc.want, rel, err)
@@ -170,7 +172,7 @@ func TestWorldFingerprintIncludesDialogueFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := copyWorld(t, "../../worlds/hotel", filepath.Join("dialogue", "clerk.textproto"), func(s string) string {
+	root := copyWorld(t, "../../worlds/hotel", "tables/clerk.textproto", func(s string) string {
 		return strings.Replace(s, "where can i find", "where do i find", 1)
 	})
 	after, err := Load(root)
@@ -595,5 +597,31 @@ func TestEffectsTargetRooms(t *testing.T) {
 				t.Fatalf("expected an error containing %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestTextTables(t *testing.T) {
+	for _, tc := range []struct{ replacement, want string }{
+		{`lines_table: "tables/clerk.textproto"`, "TextTable"},
+		{`lines_table: "../lines.textproto"`, "relative"},
+		{`lines_table: "tables/missing.textproto"`, "missing.textproto"},
+		{`lines: {value: "inline"} lines_table: "tables/lines.textproto"`, "both lines and lines_table"},
+	} {
+		root := copyWorld(t, "../../worlds/hotel", ManifestFile, func(s string) string {
+			return strings.Replace(s, `lines_table: "tables/lines.textproto"`, tc.replacement, 1)
+		})
+		if _, err := Load(root); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: expected %q, got %v", tc.replacement, tc.want, err)
+		}
+	}
+	root := copyWorld(t, "../../worlds/hotel", ManifestFile, func(s string) string {
+		return strings.Replace(s, "tables/waiting.textproto", "tables/lines.textproto", 1)
+	})
+	w, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w.Opening) != 4 || !slices.Equal(w.Opening, w.Waiting) {
+		t.Fatal("shared table lost rows or order")
 	}
 }
