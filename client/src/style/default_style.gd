@@ -33,6 +33,7 @@ const RULES := {
 	"verb.social": {"color": "#8fd0c0", "bold": true},
 	"name.player": {"color": "#9cc4e4", "bold": true},
 	"name.npc": {"color": "#d7a6c8", "bold": true},
+	"topic": {"color": "#f0c95e", "underline": true},
 	"item": {"color": "#e3b27a"},
 	"item.usable": {"color": "#a9d6f2"},
 	"panel.heading": {"color": "#f0c95e", "bold": true},

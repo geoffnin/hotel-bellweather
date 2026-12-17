@@ -101,7 +101,7 @@ var baseVerbs = []string{"look", "go", "examine", "x", "open", "use", "take", "d
 	"north", "south", "east", "west", "up", "down", "n", "s", "e", "w"}
 
 // socialVerbs talk to people; say and shout are followed by the player's own words.
-var socialVerbs = []string{"talk", "ask", "say", "shout"}
+var socialVerbs = []string{"talk", "ask", "charm", "press", "show", "say", "shout"}
 
 // VocabPane is what the player can type now: the command words, with this
 // world's own, and the names of the exits, things and people in reach.

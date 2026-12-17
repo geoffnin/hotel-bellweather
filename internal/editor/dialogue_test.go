@@ -26,16 +26,16 @@ func TestDialogueEditIsStampedCheckedAndSaved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.Greeting.Value = "Evening. Ask away."
+	d.Lines[0].Text.Value = "Evening. Ask away."
 	if err := w.UpdateDialogue(clerkFile, d); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := w.Dialogue(clerkFile)
-	if p := got.GetGreeting().GetProvenance(); p.GetAuthor() != "Geoff" || p.GetOrigin() != worldpb.Origin_ORIGIN_HUMAN {
-		t.Fatalf("greeting provenance = %v", p)
+	if p := got.GetLines()[0].GetText().GetProvenance(); p.GetAuthor() != "Geoff" || p.GetOrigin() != worldpb.Origin_ORIGIN_HUMAN {
+		t.Fatalf("line provenance = %v", p)
 	}
-	if p := got.GetFallback().GetProvenance(); p.GetAuthor() == "Geoff" {
-		t.Fatal("unchanged fallback was stamped")
+	if p := got.GetLines()[1].GetText().GetProvenance(); p.GetAuthor() == "Geoff" {
+		t.Fatal("unchanged line was stamped")
 	}
 	if s, _ := w.State(); !s.Dirty || s.Problem != "" {
 		t.Fatalf("dirty %v, problem %q", s.Dirty, s.Problem)
@@ -59,20 +59,19 @@ func TestDialogueEditIsStampedCheckedAndSaved(t *testing.T) {
 	}
 }
 
-// The loader checks dialogue edits like entity edits: a question that sets
-// a flag nothing uses is fine, but a broken pattern is a load problem.
+// The loader checks dialogue edits like entity edits.
 func TestBrokenDialogueIsNotSaved(t *testing.T) {
 	dir := hotel(t)
 	w := open(t, dir)
 	before, _ := os.ReadFile(filepath.Join(dir, clerkFile))
 	d, _ := w.Dialogue(clerkFile)
-	d.Questions = append(d.Questions, proto.Clone(d.Questions[0]).(*worldpb.Question))
+	d.Lines = append(d.Lines, &worldpb.Line{Topic: "nobody", Text: &worldpb.Text{Value: "Who?"}})
 	if err := w.UpdateDialogue(clerkFile, d); err != nil {
 		t.Fatal(err)
 	}
 	s, _ := w.State()
 	if s.Problem == "" {
-		t.Fatal("a duplicate question id loaded")
+		t.Fatal("a line about a missing entity loaded")
 	}
 	if err := w.Save(); err == nil {
 		t.Fatal("saved a world that doesn't load")
@@ -101,7 +100,7 @@ func TestSaveRefusesDialogueChangedOnDisk(t *testing.T) {
 	dir := hotel(t)
 	w := open(t, dir)
 	d, _ := w.Dialogue(clerkFile)
-	d.Greeting.Value = "Hello."
+	d.Lines[0].Text.Value = "Hello."
 	if err := w.UpdateDialogue(clerkFile, d); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +122,7 @@ func TestRestoreDialogueKeepsProvenance(t *testing.T) {
 	w := open(t, hotel(t))
 	before, _ := w.Dialogue(clerkFile)
 	d := proto.Clone(before).(*worldpb.Dialogue)
-	d.Greeting.Value = "Hi."
+	d.Lines[0].Text.Value = "Hi."
 	if err := w.UpdateDialogue(clerkFile, d); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +158,8 @@ func TestAPIDialogueRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(body, &got); err != nil {
 		t.Fatal(err)
 	}
-	got.Dialogue["fallback"] = map[string]any{"value": "Ask me about the key."}
+	lines := got.Dialogue["lines"].([]any)
+	lines[0].(map[string]any)["text"] = map[string]any{"value": "Ask me about the key."}
 	if code, body = call("PUT", "/api/dialogue", map[string]any{"file": clerkFile, "dialogue": got.Dialogue}); code != 200 {
 		t.Fatalf("put: %d %s", code, body)
 	}
