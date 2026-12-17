@@ -16,11 +16,11 @@ describe("dialogue flags and topics", () => {
   const d = {
     lines: [
       { topic: "key", text: { value: "Ask about the {lounge}." }, when: { flags: ["a"], not_flags: ["b"] }, sets: "c" },
-      { on: "LINE_ON_GREETING", text: { value: "Hello." }, again: { value: "The {manager}." } },
+      { on: "LINE_ON_GREETING", text: { value: "Hello." }, again: { value: "The {manager}." }, overheard: { value: "A word about the {bell}." } },
     ],
     questions: [{ id: "q", reply: { value: "x" }, sets: "d", cases: [{ when_flag: "e" }] }],
   };
   it("finds every flag tested or set", () => expect(dialogueFlags(d)).toEqual(["a", "b", "c", "d", "e"]));
-  it("finds topics answered and mentioned", () => expect(dialogueTopics(d)).toEqual(["key", "lounge", "manager"]));
+  it("finds topics answered and mentioned", () => expect(dialogueTopics(d)).toEqual(["bell", "key", "lounge", "manager"]));
   it("toggles sorted", () => expect(toggle(["b"], "a", true)).toEqual(["a", "b"]));
 });

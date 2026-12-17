@@ -53,7 +53,7 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
   // Each file's chat, kept while the workspace is open.
   const [chats, setChats] = useState<Record<string, Chat>>({});
   // A line to show in the Lines view, picked from the chat.
-  const [focus, setFocus] = useState<{ line: number }>();
+  const [focus, setFocus] = useState<{ file: string; line: number }>();
   const [text, setText] = useState("");
 
   // Read the file again after every change: an edit, an undo or a revert.
@@ -156,7 +156,7 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
           chat={chat}
           onChat={(c) => setChats({ ...chats, [file]: c })}
           head={head}
-          onLine={(d.lines as unknown[] | undefined)?.length ? (line) => { setFocus({ line }); setView("questions"); } : undefined}
+          onLine={(d.lines as unknown[] | undefined)?.length ? (line) => { setFocus({ file, line }); setView("questions"); } : undefined}
         />
       </>
     );
@@ -165,7 +165,7 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
     return (
       <>
         {files}
-        <LinesPanes d={d} state={state} ctx={ctx} onShow={onShow} selves={who} focus={focus} head={head} text={view === "text" ? textView : undefined} />
+        <LinesPanes d={d} state={state} ctx={ctx} onShow={onShow} selves={who} focus={focus?.file === file ? focus : undefined} head={head} text={view === "text" ? textView : undefined} />
       </>
     );
   }

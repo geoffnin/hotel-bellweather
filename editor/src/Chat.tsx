@@ -36,7 +36,9 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
 
   const flags = useMemo(() => [...new Set([...state.flags, ...dialogueFlags(d), ...chat.setup.flags])].sort(), [state.flags, d, chat.setup.flags]);
   const topics = useMemo(() => [...new Set([...dialogueTopics(d), ...chat.setup.topics])].sort(), [d, chat.setup.topics]);
-  const portable = useMemo(() => state.entities.filter((r) => r.components.includes("portable")), [state]);
+  // Things chosen earlier stay listed, so one that is no longer portable
+  // (or was reverted away) can be unticked.
+  const portable = useMemo(() => [...new Set([...state.entities.filter((r) => r.components.includes("portable")).map((r) => r.id), ...chat.setup.carrying])], [state, chat.setup.carrying]);
 
   // Replay after every change to the chat, its setup or the world.
   const req = JSON.stringify({ ...chat.setup, npc, typed: chat.typed });
@@ -123,7 +125,8 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
             <span className="caret">&gt;</span>
             <input
               value={input}
-              disabled={!npc || mode === "talk"}
+              disabled={!npc}
+              readOnly={mode === "talk"}
               autoFocus
               placeholder={mode === "talk" ? "Press Enter to greet" : mode === "show" ? "a thing you carry" : mode === "command" ? "any command, such as look" : "about the key"}
               onChange={(e) => setInput(e.target.value)}
@@ -161,7 +164,7 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
             </label>
           )}
           <Checks title="Flags set" all={flags} on={chat.setup.flags} show={(f) => f} onChange={(f) => setup({ flags: f })} empty="No flags in this world." />
-          <Checks title="Carrying" all={portable.map((r) => r.id)} on={chat.setup.carrying} show={name} onChange={(c) => setup({ carrying: c })} empty="Nothing in this world can be carried." />
+          <Checks title="Carrying" all={portable} on={chat.setup.carrying} show={name} onChange={(c) => setup({ carrying: c })} empty="Nothing in this world can be carried." />
           {topicChat && <Checks title="Topics already heard of" all={topics} on={chat.setup.topics} show={name} onChange={(t) => setup({ topics: t })} empty="No topics yet." />}
           {after && (
             <div className="after">

@@ -54,7 +54,7 @@ export function dialogueTopics(d: Json): string[] {
   const out = new Set<string>();
   for (const l of (d.lines as Json[] | undefined) ?? []) {
     if (l.topic) out.add(String(l.topic));
-    for (const f of ["text", "again"]) {
+    for (const f of ["text", "again", "overheard"]) {
       const v = (l[f] as Json | undefined)?.value;
       if (typeof v === "string") for (const m of v.matchAll(/\{([a-z][a-z0-9_-]*)\}/g)) out.add(m[1]);
     }
