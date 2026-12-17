@@ -128,6 +128,8 @@ export interface PlayEntry {
   typed?: string;
   message?: PlayMessage;
   error?: { code: string; message: string };
+  /** Who a message went to, when the editor only watches the game. */
+  to?: string[];
 }
 
 /** A message as the game sends it to a client (internal/protocol). */
@@ -138,8 +140,41 @@ export interface PlayItem {
   name: string;
 }
 
+/** A picture of the running game (internal/game.Snapshot). */
+export interface PlaySnapshot {
+  now: number;
+  elapsedMs: number;
+  started: boolean;
+  ending?: string;
+  won?: boolean;
+  /** Each placed entity and the entity it is in. */
+  locations: Record<string, string>;
+  players: { id: string; name: string; connected: boolean }[];
+  flags: string[];
+  /** States that hold, as "entity.state". */
+  states: string[];
+  runs: { owner: string; fibers: { id: number; steps: string[]; waiting?: string }[] }[];
+  queued: Record<string, string[]>;
+  timers: { at: number; entity: string; what: string }[];
+  rapport: Record<string, number>;
+  /** When the clock next has something to do, or 0. */
+  next?: number;
+}
+
+/** One change the game made, and what caused it. */
+export interface PlayHistory {
+  seq: number;
+  label: string;
+  now: number;
+  elapsedMs: number;
+  /** subject is what a breakpoint watches: an entity id, flag:<name> or player:<id>. */
+  changes: { subject: string; text: string }[];
+  hit?: string[];
+}
+
 export interface PlayStatus {
   running: boolean;
+  paused: boolean;
   /** Counts games started, so a new game's log replaces the old one's. */
   generation: number;
   world?: string;
@@ -154,7 +189,34 @@ export interface PlayStatus {
     items: PlayItem[] | null;
     inventory: PlayItem[] | null;
   };
+  state?: PlaySnapshot;
+  /** The game clock now, Unix milliseconds. */
+  clock?: number;
   entries: PlayEntry[];
+  history: PlayHistory[];
+  breakpoints: string[];
+  /** The history entry a breakpoint paused on, or -1. */
+  hit: number;
+  /** The game's invite code, and where the Godot client joins it. */
+  code?: string;
+  server?: string;
+  /** The command that opens the Godot client (BELLWEATHER_CLIENT), or "". */
+  client: string;
+  /** The game is played in the Godot client; watching once the editor's
+   * own player has left it to the client. */
+  spectate: boolean;
+  watching: boolean;
+}
+
+/** A change to the running game (not the world file). */
+export interface PlayEdit {
+  flag?: string;
+  on?: boolean;
+  entity?: string;
+  set?: string;
+  clear?: string;
+  moveTo?: string;
+  remove?: boolean;
 }
 
 /** A run file in the repository's playtest/runs folder. */
@@ -276,9 +338,15 @@ export const api = {
   dialogueText: (file: string) => call<string>("GET", `/api/dialogue/text?file=${encodeURIComponent(file)}`),
   save: () => call<State>("POST", "/api/save"),
   /** The game being playtested, and its log after seq. */
-  playtest: (after: number) => call<PlayStatus>("GET", `/api/playtest?after=${after}`),
+  playtest: (after: number, history: number) => call<PlayStatus>("GET", `/api/playtest?after=${after}&history=${history}`),
   /** Starts a game of the working copy, unsaved edits included. */
-  playStart: (name: string) => call<PlayStatus>("POST", "/api/playtest/start", { name }),
+  playStart: (name: string, breakpoints: string[], how: { paused?: boolean; lobby?: boolean } = {}) => call<PlayStatus>("POST", "/api/playtest/start", { name, breakpoints, ...how }),
+  /** Opens the Godot client, joined to the game. */
+  playClient: (name: string) => call<PlayStatus>("POST", "/api/playtest/client", { name }),
+  playPause: (paused: boolean) => call<PlayStatus>("POST", "/api/playtest/pause", { paused }),
+  playStep: () => call<PlayStatus>("POST", "/api/playtest/step"),
+  playEdit: (edit: PlayEdit) => call<PlayStatus>("POST", "/api/playtest/edit", edit),
+  playBreakpoints: (breakpoints: string[]) => call<PlayStatus>("PUT", "/api/playtest/breakpoints", { breakpoints }),
   playCommand: (text: string) => call<{ ok: boolean }>("POST", "/api/playtest/command", { text }),
   playStop: () => call<PlayStatus>("POST", "/api/playtest/stop"),
   /** LLM bot runs: setup, and the current run with feed lines after seq. */

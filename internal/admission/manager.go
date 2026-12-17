@@ -14,6 +14,8 @@ import (
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -69,12 +71,89 @@ type Manager struct {
 	// Unshare, if set, is told when a shared game ends, so it can take it
 	// off the relay. Set it before serving.
 	Unshare func(game string)
-	sharing sync.Mutex // Serializes share, relay call included.
+	// Observe, if set, is told what a game looks like after each change
+	// that succeeds (a command, a clock tick, a player joining), with a
+	// label for what caused it. The world editor's debugger sets it; set it
+	// before serving.
+	Observe func(game, label string, snapshot game.Snapshot)
+	// Hold, if set, can refuse players' commands, as when the world
+	// editor's debugger has paused the game. Set it before serving.
+	Hold func(game string) error
+	// Overhear, if set, gets a copy of every message a game sends, with
+	// who it is for, as the world editor's debugger shows the messages of
+	// the players it watches. Set it before serving.
+	Overhear func(game.Delivery)
+	sharing  sync.Mutex // Serializes share, relay call included.
 	// shared maps each online code to its game's code.
 	shared   map[string]string
 	draining bool
 	deadline time.Time // When a drain gives up and the server stops, ending every game.
 	closed   bool
+}
+
+// do runs op on a game and, when Observe is set and op succeeds, pictures
+// the game as op left it and tells Observe.
+func (m *Manager) do(ctx context.Context, session *game.Session, code, label string, op game.Operation) (any, error) {
+	if m.Observe == nil {
+		return session.Do(ctx, op)
+	}
+	var snap game.Snapshot
+	value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
+		value, out, err := op(s, now)
+		if err == nil {
+			snap = s.Snapshot()
+		}
+		return value, out, err
+	})
+	if err == nil {
+		m.Observe(code, label, snap)
+	}
+	return value, err
+}
+
+// Games lists the codes of the games being played.
+func (m *Manager) Games() []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return slices.Sorted(maps.Keys(m.games))
+}
+
+// Debug runs op on a game for the world editor's debugger, as a command
+// would run, and tells Observe what changed.
+func (m *Manager) Debug(ctx context.Context, code, label string, op game.Operation) (any, error) {
+	m.mu.RLock()
+	session := m.games[code]
+	m.mu.RUnlock()
+	if session == nil {
+		return nil, protocol.Fail("NO_GAME", "No game has that code.")
+	}
+	return m.do(ctx, session, code, label, op)
+}
+
+// Withdraw takes the peer's player out of its game before the game starts,
+// for the world editor's debugger: it seats a player to create a game, then
+// leaves the game to the players it watches. The next player becomes host.
+func (m *Manager) Withdraw(ctx context.Context, peer Peer) error {
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
+	c, session, err := m.lookup(peer)
+	if err != nil {
+		return err
+	}
+	if session == nil {
+		return protocol.Fail("NOT_IN_GAME", "Start a game or join one with an invite code first.")
+	}
+	_, err = m.do(ctx, session, c.identity.GameCode, c.identity.Name+" leaves the lobby", func(s *game.State, now int64) (any, []game.Delivery, error) {
+		out, err := s.DebugWithdraw(c.identity.ID)
+		return nil, out, err
+	})
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.setGame(c.identity.ID, "")
+	m.mu.Unlock()
+	return nil
 }
 
 // IdentityTTL is how long an identity without a seat (never seated, or whose game expired)
@@ -143,6 +222,9 @@ func (m *Manager) setGame(id, code string) {
 // nothing from it may reach them in their next game.
 func (m *Manager) publish(out []game.Delivery) {
 	for _, d := range out {
+		if m.Overhear != nil {
+			m.Overhear(d)
+		}
 		for _, id := range d.Recipients {
 			m.mu.RLock()
 			peer := m.online[id]
@@ -211,6 +293,11 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 		}
 		return protocol.SessionView{}, protocol.Fail("NOT_IN_GAME", "Start a game or join one with an invite code first.")
 	}
+	if r.Op == "command" && m.Hold != nil {
+		if err := m.Hold(c.identity.GameCode); err != nil {
+			return protocol.SessionView{}, err
+		}
+	}
 	if r.Op == "leave" {
 		return m.leave(ctx, peer, c, session)
 	}
@@ -219,7 +306,11 @@ func (m *Manager) Handle(ctx context.Context, peer Peer, r protocol.Request) (pr
 		turn            world.Turn
 	}
 	var turns []spoken
-	value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
+	label := r.Op
+	if r.Op == "command" {
+		label = "> " + r.Text
+	}
+	value, err := m.do(ctx, session, c.identity.GameCode, label, func(s *game.State, now int64) (any, []game.Delivery, error) {
 		turns = turns[:0]
 		// Replacement tokens invalidate old connections even if a command was queued earlier.
 		m.mu.RLock()
@@ -295,7 +386,7 @@ func (m *Manager) authenticate(ctx context.Context, peer Peer, r protocol.Reques
 	}
 	var view *protocol.GameView
 	if session != nil {
-		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
+		value, err := m.do(ctx, session, identity.GameCode, identity.Name+" reconnects", func(s *game.State, now int64) (any, []game.Delivery, error) {
 			if !s.SetConnected(identity.ID, true, now) {
 				return nil, nil, fmt.Errorf("identity has no seat in its game")
 			}
@@ -381,6 +472,9 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		m.setGame(c.identity.ID, code)
 		m.mu.Unlock()
 		view = s.View(c.identity.ID)
+		if m.Observe != nil {
+			m.Observe(code, c.identity.Name+" starts the game", s.Snapshot())
+		}
 		m.publish(arrival)
 	} else {
 		m.mu.RLock()
@@ -400,7 +494,7 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		m.mu.Lock()
 		m.setGame(c.identity.ID, r.Code)
 		m.mu.Unlock()
-		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
+		value, err := m.do(ctx, session, r.Code, c.identity.Name+" joins", func(s *game.State, now int64) (any, []game.Delivery, error) {
 			if err := s.Add(c.identity.ID, c.identity.Name); err != nil {
 				return nil, nil, err
 			}
@@ -477,7 +571,7 @@ func (m *Manager) Offline(online string) {
 func (m *Manager) leave(ctx context.Context, peer Peer, c connection, session *game.Session) (protocol.SessionView, error) {
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
-	_, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
+	_, err := m.do(ctx, session, c.identity.GameCode, c.identity.Name+" leaves", func(s *game.State, now int64) (any, []game.Delivery, error) {
 		m.mu.RLock()
 		current := m.online[c.identity.ID]
 		m.mu.RUnlock()
@@ -521,7 +615,7 @@ func (m *Manager) Disconnect(peer Peer) error {
 	if session == nil {
 		return nil
 	}
-	_, err := session.Do(context.Background(), func(s *game.State, now int64) (any, []game.Delivery, error) {
+	_, err := m.do(context.Background(), session, c.identity.GameCode, c.identity.Name+" disconnects", func(s *game.State, now int64) (any, []game.Delivery, error) {
 		s.SetConnected(c.identity.ID, false, now)
 		return nil, nil, nil
 	})
@@ -543,7 +637,7 @@ func (m *Manager) Tick(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return errors.Join(failures, ctx.Err())
 		}
-		value, err := session.Do(ctx, func(s *game.State, now int64) (any, []game.Delivery, error) {
+		value, err := m.do(ctx, session, code, "clock", func(s *game.State, now int64) (any, []game.Delivery, error) {
 			m.mu.RLock()
 			defer m.mu.RUnlock()
 			// A player who left a finished game is online, but not here.
