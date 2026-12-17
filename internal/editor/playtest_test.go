@@ -239,7 +239,7 @@ func TestGameClientJoinsTheLobby(t *testing.T) {
 	// Once the client joins, the editor's player leaves the lobby to it:
 	// the debugger only watches.
 	for range 100 {
-		if _, s = call("GET", "/api/playtest", nil); s.Watching && len(s.State.Players) == 1 {
+		if _, s = call("GET", "/api/playtest", nil); s.Watching && len(s.State.Players) == 1 && s.Game == nil {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
