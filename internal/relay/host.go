@@ -197,8 +197,14 @@ func (h *Hosted) control(ctx context.Context, conn *ws.Conn) {
 				log.Printf("relay: guest %s: %v", m.ID, err)
 				return
 			}
+			// Close the pipe when ctx ends, and in any case once Serve is done:
+			// Serve can see ctx end and return before the AfterFunc runs, and
+			// stop would then cancel it and leave the guest connected.
 			stop := context.AfterFunc(ctx, func() { _ = pipe.Close() })
-			defer stop()
+			defer func() {
+				stop()
+				_ = pipe.Close()
+			}()
 			h.client.Serve(ctx, pipe)
 		}()
 	}

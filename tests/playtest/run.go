@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"log"
 	mathrand "math/rand/v2"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -34,6 +35,26 @@ type Options struct {
 	Commit string
 	// NewMind overrides how minds are made; tests use it.
 	NewMind func(p *playtestpb.Persona, c *playtestpb.ModelChoice) (Mind, error)
+	// World, if set, is played instead of loading the run's world folder,
+	// such as the world editor's working copy with unsaved edits.
+	World *world.World
+	// Progress, if set, is called as bots play: after each event a bot
+	// records and when it stops. Calls come from many goroutines at once.
+	Progress func(Progress)
+}
+
+// Progress is one step of a bot's play, for showing a run as it happens.
+type Progress struct {
+	Group   int
+	Bot     string
+	Persona string
+	Model   string // provider/model
+	// Line says what happened, in a few words: a plan, a command, a note.
+	Line string
+	// Stats so far; they can trail Line by a step.
+	Stats Stats
+	// Done is set when the bot has stopped; Stats.Stopped says why.
+	Done bool
 }
 
 // Result is what a finished run reports.
@@ -76,9 +97,12 @@ func Run(ctx context.Context, cfg *Config, opts Options) (*Result, error) {
 		seed = binary.LittleEndian.Uint64(b[:]) | 1
 	}
 	worldDir := filepath.Join(opts.Root, cfg.Run.World)
-	w, err := world.Load(worldDir)
-	if err != nil {
-		return nil, err
+	w := opts.World
+	if w == nil {
+		var err error
+		if w, err = world.Load(worldDir); err != nil {
+			return nil, err
+		}
 	}
 	wallCtx, cancel := context.WithTimeout(ctx, time.Duration(cfg.Run.Limits.MaxWallMinutes)*time.Minute)
 	defer cancel()
@@ -178,8 +202,12 @@ func (g *group) play(ctx context.Context, dir string, seed uint64) error {
 		return err
 	}
 	defer g.events.Close()
-	server, err := app.Start(app.Config{WorldDirectory: r.worldDir, Address: "127.0.0.1:0", Clock: g.clock,
-		Embedder: r.opts.Embedder, TelemetryDir: filepath.Join(dir, "events")})
+	config := app.Config{WorldDirectory: r.worldDir, Address: "127.0.0.1:0", Clock: g.clock,
+		Embedder: r.opts.Embedder, TelemetryDir: filepath.Join(dir, "events")}
+	if r.opts.World != nil {
+		config.WorldDirectory, config.World = "", r.opts.World
+	}
+	server, err := app.Start(config)
 	if err != nil {
 		return err
 	}
@@ -260,7 +288,24 @@ func (g *group) seat(ctx context.Context, url string) error {
 func (r *run) newMind() func(*playtestpb.Persona, *playtestpb.ModelChoice) (Mind, error) {
 	var once sync.Once
 	var anthropicSlots chan struct{}
+	var mu sync.Mutex
+	slots := map[string]chan struct{}{}
+	pacers := map[string]*Pacer{}
+	httpClient := &http.Client{Timeout: 5 * time.Minute}
 	return func(p *playtestpb.Persona, c *playtestpb.ModelChoice) (Mind, error) {
+		if prov := r.cfg.provider(c.Provider); prov != nil {
+			if env := prov.ApiKeyEnv; env != "" && os.Getenv(env) == "" {
+				return nil, fmt.Errorf("%s is not set for provider %s (put it in .env for make playtest)", env, prov.Name)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if slots[prov.Name] == nil {
+				slots[prov.Name] = make(chan struct{}, r.cfg.Run.Limits.MaxConcurrentCalls)
+				pacers[prov.Name] = NewPacer(prov.RequestsPerMinute)
+			}
+			return &OpenAI{Provider: prov, Model: c.Model, Effort: c.Effort, MaxOutput: int64(r.cfg.Run.Limits.MaxOutputTokens),
+				Price: r.cfg.price(c.Provider, c.Model), HTTP: httpClient, Slots: slots[prov.Name], Pace: pacers[prov.Name]}, nil
+		}
 		switch c.Provider {
 		case ProviderScript:
 			return &Scripted{Commands: p.Script}, nil
