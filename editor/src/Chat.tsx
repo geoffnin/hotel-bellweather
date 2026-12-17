@@ -4,13 +4,13 @@
 // every message replays the whole chat on a fresh game of the working copy,
 // so an edit to a line, or a change to the setup, shows at once.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, type Json, type State, type TalkResult } from "./api";
-import { compose, dialogueFlags, dialogueTopics, MODES, toggle, type Chat, type Mode } from "./chatmodel";
+import { api, type AssistProposal, type AssistResult, type Json, type ProbeResult, type State, type TalkResult } from "./api";
+import { compose, dialogueFlags, gap, dialogueTopics, MODES, toggle, type Chat, type Mode } from "./chatmodel";
 import { Icon } from "./icons";
 import { label } from "./model";
 import { BANDS } from "./linesmodel";
 
-export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
+export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file, onAccept }: {
   d: Json;
   state: State;
   /** The NPCs who speak this file. */
@@ -20,6 +20,9 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
   head: ReactNode;
   /** Shows a line of the file (topic dialogue) by index. */
   onLine?: (index: number) => void;
+  file: string;
+  /** Accepts an AI proposal, as one undoable step. */
+  onAccept: (p: AssistProposal, revision: number) => void;
 }) {
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
   const name = (id: string) => label(rows.get(id), rows) || id;
@@ -32,6 +35,9 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  // AI help: the message being worked on, and the probe's findings.
+  const [fix, setFix] = useState<{ turn: number; typed: string }>();
+  const [probe, setProbe] = useState<{ busy: boolean; result?: ProbeResult; error?: string }>();
   const topicChat = ((d.lines as unknown[] | undefined)?.length ?? 0) > 0;
 
   const flags = useMemo(() => [...new Set([...state.flags, ...dialogueFlags(d), ...chat.setup.flags])].sort(), [state.flags, d, chat.setup.flags]);
@@ -64,8 +70,17 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
     };
   }, [req, state.revision, npc]);
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [result]);
+    if (!fix) end.current?.scrollIntoView({ block: "end" });
+  }, [result, fix]);
+  const fixing = fix && chat.typed[fix.turn] === fix.typed ? fix.turn : -1;
+  const setupReq = { ...chat.setup, npc };
+  const runProbe = () => {
+    setProbe({ busy: true });
+    api.probe({ ...setupReq, file }).then(
+      (r) => setProbe({ busy: false, result: r }),
+      (e: Error) => setProbe({ busy: false, error: e.message }),
+    );
+  };
 
   const setup = (s: Partial<Chat["setup"]>) => onChat({ ...chat, setup: { ...chat.setup, npc, ...s } });
   const command = compose(mode, npcName, input);
@@ -88,9 +103,46 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
                 You stand beside {name(npc) || "the NPC"} with the setup on the right. Pick how to speak, type what a player would, and the game answers. The chat replays from the start after every edit, so change a line or the setup and the answers change with it.
               </p>
             )}
+            {probe && (
+              <div className="probe">
+                <div className="lh">
+                  What players might say
+                  <button className="iconbtn" title="Close" onClick={() => setProbe(undefined)}><Icon name="x" /></button>
+                </div>
+                {probe.busy && <p className="sys">Asking the AI what players would try, then playing each…</p>}
+                {probe.error && <p className="error">{probe.error}</p>}
+                {probe.result && (
+                  <>
+                    <p className="sys">
+                      {probe.result.lines.filter((l) => l.gap).length} of {probe.result.lines.length} fall through · {probe.result.model}
+                    </p>
+                    {[...probe.result.lines].sort((a, b) => Number(!!b.gap) - Number(!!a.gap)).map((l, i) => (
+                      <div key={i} className={`pline ${l.gap ? "gap" : ""}`}>
+                        <div>
+                          <span className="typed">&gt; {l.typed}</span>
+                          <span className="muted"> · {l.why}</span>
+                        </div>
+                        <div className="npc">{l.reply}</div>
+                        {l.gap && <span className="badge">{l.gap}</span>}
+                        <button className="btn sm" onClick={() => onChat({ setup: setupReq, typed: [...chat.typed, l.typed] })}>Add to chat</button>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
             {(result?.turns ?? []).map((t, i) => (
-              <div key={i} className="turn">
-                <p className="typed">&gt; {t.typed}</p>
+              <div key={i} className={`turn ${fixing === i ? "fixing" : ""}`}>
+                <p className="typed">
+                  &gt; {t.typed}
+                  {topicChat && gap(t) && <span className="badge">no topic matched</span>}
+                  {topicChat && (
+                    <button className={`flag ${gap(t) ? "hot" : ""}`} onClick={() => setFix(fixing === i ? undefined : { turn: i, typed: t.typed })} title="Ask AI help for a better reply">
+                      <Icon name="sparkle" />
+                      Needs work
+                    </button>
+                  )}
+                </p>
                 {t.error && <p className="error">{t.error.message}</p>}
                 {t.said.map((e, j) => (
                   <p key={j} className={e.kind === "dialogue" ? "npc" : e.stream === "world" ? "world" : e.kind === "topics" ? "tnote" : "other"}>
@@ -103,6 +155,7 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
                     )}
                   </p>
                 ))}
+                {fixing === i && <Assist req={{ ...setupReq, typed: chat.typed, file, turn: i }} onAccept={(p, r) => { onAccept(p, r); setFix(undefined); }} onClose={() => setFix(undefined)} />}
                 {t.heard && !topicChat && (
                   <p className="why">
                     {t.heard.outcome === "answer" ? `matched ${t.heard.question}` : t.heard.outcome === "clarify" ? `unsure: ${t.heard.choices?.join(" or ")}` : "not understood"}
@@ -120,6 +173,12 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
             ))}
             <span className="muted mono preview">{command ? `> ${command}` : mode === "show" ? "name a thing to show" : "type a command"}</span>
             {busy && <span className="muted">…</span>}
+            {topicChat && (
+              <button className="btn sm probebtn" disabled={probe?.busy} onClick={runProbe} title="AI help writes what players might say to this NPC, and the game answers each">
+                <Icon name="sparkle" />
+                Probe for gaps
+              </button>
+            )}
           </div>
           <div className="prompt">
             <span className="caret">&gt;</span>
@@ -178,6 +237,69 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
         </div>
       </div>
     </>
+  );
+}
+
+/** AI help for one reply: a note, then proposals to accept. */
+function Assist({ req, onAccept, onClose }: {
+  req: Parameters<typeof api.assist>[0] extends infer R ? Omit<R, "note"> : never;
+  onAccept: (p: AssistProposal, revision: number) => void;
+  onClose: () => void;
+}) {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<AssistResult>();
+  const [error, setError] = useState("");
+  const ask = () => {
+    setBusy(true);
+    setError("");
+    api.assist({ ...req, note }).then(
+      (r) => {
+        setRes(r);
+        setBusy(false);
+      },
+      (e: Error) => {
+        setError(e.message);
+        setBusy(false);
+      },
+    );
+  };
+  return (
+    <div className="assist">
+      <div className="lh">
+        Make this reply better
+        <button className="iconbtn" title="Close" onClick={onClose}><Icon name="x" /></button>
+      </div>
+      <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="What should happen instead? (optional) For example: he says they're full, apart from a room nobody books." rows={2} />
+      <div className="row">
+        <button className="btn sm pri" disabled={busy} onClick={ask}>
+          <Icon name="sparkle" />
+          {busy ? "Asking…" : res ? "Ask again" : "Ask AI"}
+        </button>
+        <span className="muted">Sends this NPC's dialogue, the world's names, the writing rules and the chat so far.</span>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {res && (
+        <>
+          <p className="sys">{res.diagnosis} <span className="mono">· {res.model}</span></p>
+          {res.proposals.map((p, i) => (
+            <div key={i} className={`proposal ${p.problem ? "bad" : ""}`}>
+              <div className="ptitle">{p.title}</div>
+              {p.why && <div className="muted">{p.why}</div>}
+              <ul>
+                {p.changes.map((c, j) => <li key={j}>{c}</li>)}
+              </ul>
+              {p.reply && <div className="preview">With this: <span className="npc">{p.reply}</span></div>}
+              {p.problem && <p className="error">Can't use it: {p.problem}</p>}
+              <button className="btn sm pri" disabled={!!p.problem} onClick={() => onAccept(p, res.revision)}>
+                <Icon name="check" />
+                Accept
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
   );
 }
 

@@ -166,6 +166,37 @@ func (w *Workspace) Playable() (*world.World, int, error) {
 	return pw, w.revision, nil
 }
 
+// playableWith loads the working copy with a change it doesn't keep: a
+// dialogue file's new version, entities added, and words added to
+// entities' aliases. AI help tries its proposals this way.
+func (w *Workspace) playableWith(file string, d *worldpb.Dialogue, add []*worldpb.Entity, aliases map[string][]string) (*world.World, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	table := proto.Clone(w.table).(*worldpb.Collection)
+	for _, e := range table.Entities {
+		if words := aliases[e.GetId()]; len(words) > 0 {
+			if e.Aliases == nil {
+				e.Aliases = &worldpb.Aliases{}
+			}
+			e.Aliases.Words = append(e.Aliases.Words, words...)
+		}
+	}
+	table.Entities = append(table.Entities, add...)
+	file = path.Clean(file)
+	return world.LoadFrom(func(f string) ([]byte, error) {
+		switch {
+		case f == world.ManifestFile:
+			return world.MarshalFile(table)
+		case path.Clean(f) == file:
+			return world.MarshalFile(d)
+		}
+		if t := w.talk[path.Clean(f)]; t != nil {
+			return world.MarshalFile(t.msg)
+		}
+		return w.readDisk(f)
+	}, nil)
+}
+
 // find returns the index of an entity, or -1.
 func (w *Workspace) find(id string) int {
 	return slices.IndexFunc(w.table.GetEntities(), func(e *worldpb.Entity) bool { return e.GetId() == id })

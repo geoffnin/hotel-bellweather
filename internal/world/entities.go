@@ -200,7 +200,9 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 				kind = c
 			}
 		}
-		if len(l.components) == 0 {
+		// A name, perhaps with aliases, and nothing else is a topic people
+		// can talk about, not a thing in the world.
+		if len(l.components) == 0 || slices.Equal(l.components, []string{"aliases"}) {
 			kind = ""
 		}
 		plotID = kind + " " + id

@@ -233,8 +233,12 @@ func (x *Run) GetProvidersFile() string {
 // with json_schema structured output, such as Gemini, Groq, OpenRouter,
 // Cerebras or a local Ollama.
 type Providers struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Providers     []*Provider            `protobuf:"bytes,1,rep,name=providers,proto3" json:"providers,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Providers []*Provider            `protobuf:"bytes,1,rep,name=providers,proto3" json:"providers,omitempty"`
+	// Models the world editor's AI help writes with, in order of preference:
+	// it uses the first whose provider has a key. Only providers from this
+	// file (OpenAI-compatible) can write.
+	Writers       []*ModelChoice `protobuf:"bytes,2,rep,name=writers,proto3" json:"writers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -272,6 +276,13 @@ func (*Providers) Descriptor() ([]byte, []int) {
 func (x *Providers) GetProviders() []*Provider {
 	if x != nil {
 		return x.Providers
+	}
+	return nil
+}
+
+func (x *Providers) GetWriters() []*ModelChoice {
+	if x != nil {
+		return x.Writers
 	}
 	return nil
 }
@@ -944,9 +955,10 @@ const file_bellweather_playtest_v1_playtest_proto_rawDesc = "" +
 	" \x01(\tR\x05brief\x12\x1f\n" +
 	"\vprices_file\x18\v \x01(\tR\n" +
 	"pricesFile\x12%\n" +
-	"\x0eproviders_file\x18\f \x01(\tR\rprovidersFile\"L\n" +
+	"\x0eproviders_file\x18\f \x01(\tR\rprovidersFile\"\x8c\x01\n" +
 	"\tProviders\x12?\n" +
-	"\tproviders\x18\x01 \x03(\v2!.bellweather.playtest.v1.ProviderR\tproviders\"\xb2\x01\n" +
+	"\tproviders\x18\x01 \x03(\v2!.bellweather.playtest.v1.ProviderR\tproviders\x12>\n" +
+	"\awriters\x18\x02 \x03(\v2$.bellweather.playtest.v1.ModelChoiceR\awriters\"\xb2\x01\n" +
 	"\bProvider\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x19\n" +
 	"\bbase_url\x18\x02 \x01(\tR\abaseUrl\x12\x1e\n" +
@@ -1042,16 +1054,17 @@ var file_bellweather_playtest_v1_playtest_proto_depIdxs = []int32{
 	5,  // 1: bellweather.playtest.v1.Run.personas:type_name -> bellweather.playtest.v1.Persona
 	7,  // 2: bellweather.playtest.v1.Run.limits:type_name -> bellweather.playtest.v1.Limits
 	3,  // 3: bellweather.playtest.v1.Providers.providers:type_name -> bellweather.playtest.v1.Provider
-	0,  // 4: bellweather.playtest.v1.Persona.experience:type_name -> bellweather.playtest.v1.Experience
-	6,  // 5: bellweather.playtest.v1.Persona.models:type_name -> bellweather.playtest.v1.ModelChoice
-	9,  // 6: bellweather.playtest.v1.Prices.models:type_name -> bellweather.playtest.v1.ModelPrice
-	10, // 7: bellweather.playtest.v1.ModelPrice.rates:type_name -> bellweather.playtest.v1.Rates
-	10, // 8: bellweather.playtest.v1.ModelPrice.long_rates:type_name -> bellweather.playtest.v1.Rates
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	6,  // 4: bellweather.playtest.v1.Providers.writers:type_name -> bellweather.playtest.v1.ModelChoice
+	0,  // 5: bellweather.playtest.v1.Persona.experience:type_name -> bellweather.playtest.v1.Experience
+	6,  // 6: bellweather.playtest.v1.Persona.models:type_name -> bellweather.playtest.v1.ModelChoice
+	9,  // 7: bellweather.playtest.v1.Prices.models:type_name -> bellweather.playtest.v1.ModelPrice
+	10, // 8: bellweather.playtest.v1.ModelPrice.rates:type_name -> bellweather.playtest.v1.Rates
+	10, // 9: bellweather.playtest.v1.ModelPrice.long_rates:type_name -> bellweather.playtest.v1.Rates
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_playtest_v1_playtest_proto_init() }

@@ -260,7 +260,7 @@ A dialogue file holds one NPC's dialogue in one of two forms: topic lines (a tri
 
 ### Topic lines (trial)
 
-Players put a topic to the NPC: `ask clerk about the key`, `charm clerk about the key`, `press clerk about the key`, `show key to clerk`, or just `talk clerk` for a greeting. A topic is any entity: a thing, a room, a person, or an entity with only a name that stands for an idea, such as the hotel's `manager`. Free text works too: "ask clerk where did you leave the key?" finds the key in the sentence. "Who are you" is about the NPC.
+Players put a topic to the NPC: `ask clerk about the key`, `charm clerk about the key`, `press clerk about the key`, `show key to clerk`, or just `talk clerk` for a greeting. A topic is any entity: a thing, a room, a person, or an entity with only a name that stands for an idea, such as the hotel's `manager`. Such a topic can have `aliases` too, for the other words players use for it ("room", "bed" and "vacancy" for a room for the night). Free text works too: "ask clerk where did you leave the key?" finds the key in the sentence. "Who are you" is about the NPC.
 
 Each `lines` entry is one thing the NPC can say:
 

@@ -129,6 +129,10 @@ func Compile(w *world.World) *Definitions {
 	for id, name := range w.Names {
 		d.names[entity(id)] = name
 	}
+	// Things' aliases, and those of topics that are only a name.
+	for id, n := range w.Naming {
+		d.naming[entity(id)] = n
+	}
 	for id, desc := range w.Descriptions {
 		d.descriptions[entity(id)] = desc
 	}

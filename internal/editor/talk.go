@@ -82,6 +82,11 @@ func (w *Workspace) Chat(req talkRequest) (talkResponse, error) {
 	if err != nil {
 		return talkResponse{}, err
 	}
+	return chatOn(pw, req)
+}
+
+// chatOn replays a chat on a loaded world.
+func chatOn(pw *world.World, req talkRequest) (talkResponse, error) {
 	s, err := game.Compile(pw).Rehearse(game.Rehearsal{NPC: req.NPC, Flags: req.Flags, Carrying: req.Carrying, Rapport: req.Rapport, Topics: req.Topics})
 	if err != nil {
 		return talkResponse{}, err

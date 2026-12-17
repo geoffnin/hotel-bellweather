@@ -33,3 +33,17 @@ providers: {
   requests_per_minute: 10
   response_format: "json_object"
 }
+# The world editor's AI help (Dialogue > Chat) writes with the first of these
+# whose provider has a key.
+writers: {
+  provider: "openrouter"
+  model: "openai/gpt-oss-120b:free"
+}
+writers: {
+  provider: "gemini"
+  model: "gemini-3.5-flash"
+}
+writers: {
+  provider: "groq"
+  model: "openai/gpt-oss-120b"
+}

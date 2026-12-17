@@ -4,7 +4,7 @@
 // selection with the same schema forms as the Inspector. Edits go to the
 // dialogue file's working copy and are saved with the world.
 import { useEffect, useMemo, useState } from "react";
-import { api, type Json, type Schema, type State } from "./api";
+import { api, type AssistProposal, type Json, type Schema, type State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
 import { APPEND, edit, label, Removal } from "./model";
@@ -38,12 +38,14 @@ function withParts(schema: Schema): Schema {
 
 const base = (file: string) => file.split("/").pop() ?? file;
 
-export function DialogueView({ state, schema, file, onFile, onChange, onShow }: {
+export function DialogueView({ state, schema, file, onFile, onChange, onAccept, onShow }: {
   state: State;
   schema: Schema;
   file: string;
   onFile: (file: string) => void;
   onChange: (file: string, mutate: (d: Json) => Json) => void;
+  /** Accepts an AI proposal for a file, as one undoable step. */
+  onAccept: (file: string, p: AssistProposal, revision: number) => void;
   /** Shows an entity in the Data workspace. */
   onShow: (id: string) => void;
 }) {
@@ -155,6 +157,8 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
           speakers={who}
           chat={chat}
           onChat={(c) => setChats({ ...chats, [file]: c })}
+          file={file}
+          onAccept={(p, revision) => onAccept(file, p, revision)}
           head={head}
           onLine={(d.lines as unknown[] | undefined)?.length ? (line) => { setFocus({ file, line }); setView("questions"); } : undefined}
         />

@@ -1,7 +1,7 @@
 // The Dialogue workspace's chat: what the author sets up, how a message in
 // the chat box becomes the command a player would type, and the flags and
 // topics a dialogue file can use. The game itself answers (POST /api/talk).
-import type { Json } from "./api";
+import type { Json, TalkTurn } from "./api";
 
 /** How a chat message is said: a tone the game knows, or a raw command. */
 export type Mode = "talk" | "ask" | "charm" | "press" | "show" | "command";
@@ -56,7 +56,7 @@ export function dialogueTopics(d: Json): string[] {
     if (l.topic) out.add(String(l.topic));
     for (const f of ["text", "again", "overheard"]) {
       const v = (l[f] as Json | undefined)?.value;
-      if (typeof v === "string") for (const m of v.matchAll(/\{([a-z][a-z0-9_-]*)\}/g)) out.add(m[1]);
+      if (typeof v === "string") for (const m of v.matchAll(/\{([a-z][a-z0-9_-]*)\}/g)) if (m[1] !== "asker") out.add(m[1]);
     }
   }
   return [...out].sort();
@@ -68,4 +68,10 @@ export function toggle(list: string[], x: string, on: boolean): string[] {
   if (on) s.add(x);
   else s.delete(x);
   return [...s].sort();
+}
+
+/** Whether a reply fell back: a topic-line NPC answered with no topic. */
+export function gap(t: TalkTurn): boolean {
+  if (/^talk\b/.test(t.typed)) return false;
+  return t.said.some((e) => e.kind === "dialogue" && typeof e.data?.line === "number" && !e.data.topic);
 }

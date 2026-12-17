@@ -622,3 +622,29 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .modal.settings .keyform input{flex:1;min-width:0;font-size:12px}
 .modal.settings .keyform a{font-size:12px;white-space:nowrap}
 .linkbtn{background:none;border:0;padding:0;color:var(--acc);font:inherit;cursor:pointer;text-decoration:underline}
+/* dialogue chat: AI help */
+.chat .badge{display:inline-block;margin-left:8px;font:500 10.5px Inter,system-ui,sans-serif;color:var(--amber);border:1px solid var(--amber);border-radius:999px;padding:0 6px}
+.chat .flag{margin-left:8px;display:inline-flex;gap:4px;align-items:center;font:11px Inter,system-ui,sans-serif;color:var(--mute);opacity:.6}
+.chat .flag svg{width:12px;height:12px}
+.chat .turn:hover .flag,.chat .flag.hot,.chat .turn.fixing .flag{opacity:1}
+.chat .flag:hover,.chat .flag.hot{color:var(--acc)}
+.chat .turn.fixing{border-left:2px solid var(--acc);padding-left:10px;margin-left:-12px}
+.chat .assist,.chat .probe{border:1px solid var(--line2);border-radius:10px;background:var(--panel);padding:10px 12px;margin:6px 0 10px;font:12.5px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:8px}
+.chat .assist .lh,.chat .probe .lh{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.08em;color:var(--mute);font-weight:600;text-transform:uppercase}
+.chat .assist textarea{width:100%;box-sizing:border-box;resize:vertical;padding:6px 8px;border-radius:7px;border:1px solid var(--line2);background:var(--bg);color:var(--text);font:inherit}
+.chat .assist .row{display:flex;gap:10px;align-items:center}
+.chat .assist p{margin:0}
+.chat .proposal{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;background:var(--bg)}
+.chat .proposal.bad{opacity:.7}
+.chat .proposal .ptitle{font-weight:600;color:var(--text)}
+.chat .proposal ul{margin:2px 0;padding-left:18px;color:var(--dim)}
+.chat .proposal .preview{color:var(--dim)}
+.chat .proposal .preview .npc{color:var(--text)}
+.chat .probe .pline{display:grid;grid-template-columns:1fr auto auto;gap:2px 8px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
+.chat .probe .pline>div:first-child{grid-column:1}
+.chat .probe .pline .npc{grid-column:1;color:var(--dim)}
+.chat .probe .pline .badge{grid-row:1;grid-column:2}
+.chat .probe .pline .btn{grid-row:1 / span 2;grid-column:3}
+.chat .probe .pline.gap .npc{color:var(--text)}
+.chat .probebtn{margin-left:auto;display:inline-flex;gap:4px;align-items:center}
+.chat .probebtn svg{width:12px;height:12px}
