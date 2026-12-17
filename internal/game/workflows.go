@@ -133,14 +133,18 @@ func (s *State) handle(e entity, ev event) []Delivery {
 }
 
 // find works out a workflow's query against the game as it is now: where
-// things are comes from the game, the rest from the world file.
+// things and moving rooms are comes from the game, the rest from the world
+// file.
 func (s *State) find(query world.Query, args map[string]string) []string {
 	return s.findIn(query, args, func(id, component, field string) (string, bool) {
 		if component != "location" || field != "in" {
 			return "", false
 		}
+		// Only things and moving rooms have a location the game keeps, empty
+		// while they are offstage. Fixed rooms and docks keep the world
+		// file's.
 		e, ok := s.authored[id]
-		if !ok {
+		if !ok || !s.isThing(e) && !slices.Contains(s.moving, e) {
 			return "", false
 		}
 		return string(s.parent(e)), true

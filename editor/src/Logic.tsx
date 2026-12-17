@@ -25,7 +25,10 @@ const kinds: [WireKind, string][] = [["send", "Sends"], ["engine", "Engine event
 
 export function LogicView({ state, schema, selected, onSelect, onClear }: { state: State; schema: Schema; selected: string[]; onSelect: (id: string, how?: "only" | "toggle") => void; onClear: () => void }) {
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
-  const all = useMemo(() => wiring(state), [state]);
+  // Queries read fields the editor left out as their zero values, which
+  // takes the schema.
+  const known = useMemo(() => ({ ...state, schema }), [state, schema]);
+  const all = useMemo(() => wiring(known), [known]);
   const [shown, setShown] = useState<Set<WireKind>>(new Set(["send", "engine"]));
   // Overview: who talks to whom. Flow: one workflow's flow graph.
   const [mode, setMode] = useState<"overview" | "flow">("overview");
@@ -205,7 +208,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
           )}
         </div>
         <div className="behaviour">
-          {focus && rows.get(focus) ? <Behaviour row={rows.get(focus)!} state={state} rows={rows} wires={all} onSelect={onSelect} /> : <div className="empty">Select an entity in the graph, or anywhere else, to read what it does.</div>}
+          {focus && rows.get(focus) ? <Behaviour row={rows.get(focus)!} state={known} rows={rows} wires={all} onSelect={onSelect} /> : <div className="empty">Select an entity in the graph, or anywhere else, to read what it does.</div>}
         </div>
       </div>
     </div>

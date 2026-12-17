@@ -337,6 +337,16 @@ func (w *World) Find(query Query, args map[string]string) []string {
 // FindLive is Find with some field values coming from a running game:
 // live, when it reports ok, gives an entity's value of component.field.
 func (w *World) FindLive(query Query, args map[string]string, live func(id, component, field string) (string, bool)) []string {
+	// Filtering and select read a field the same way: live when the game
+	// has it, else from the world file.
+	value := func(id string, m protoreflect.Message, component, field string) string {
+		if live != nil {
+			if v, ok := live(id, component, field); ok {
+				return v
+			}
+		}
+		return fieldValue(m, component, field)
+	}
 	var out []string
 	for _, id := range w.entityOrder {
 		m := w.entities[id].ProtoReflect()
@@ -353,21 +363,15 @@ func (w *World) FindLive(query Query, args map[string]string, live func(id, comp
 			if p, ok := strings.CutPrefix(want, "$"); ok {
 				want = args[p]
 			}
-			value := fieldValue(m, cond.Component, cond.Field)
-			if live != nil {
-				if v, ok := live(id, cond.Component, cond.Field); ok {
-					value = v
-				}
-			}
-			match = (value == want) != cond.Not
+			match = (value(id, m, cond.Component, cond.Field) == want) != cond.Not
 		}
 		if !match {
 			continue
 		}
 		if query.Select == "" {
 			out = append(out, id)
-		} else if c, f, _ := strings.Cut(query.Select, "."); fieldValue(m, c, f) != "" {
-			out = append(out, fieldValue(m, c, f))
+		} else if c, f, _ := strings.Cut(query.Select, "."); value(id, m, c, f) != "" {
+			out = append(out, value(id, m, c, f))
 		}
 	}
 	return out

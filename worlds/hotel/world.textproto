@@ -1192,7 +1192,21 @@ entities: {
       conditions: {
         entity: "panel"
         state: "powered"
+        unset: true
       }
+      run: {
+        say: {
+          text: {
+            value: "The button clicks, but nothing changes."
+          }
+        }
+      }
+      from: {
+        entity: "b-button"
+      }
+    }
+    handlers: {
+      event: "pressed"
       run: {
         sequence: {
           steps: {
@@ -1210,21 +1224,6 @@ entities: {
                 value: "$value"
               }
             }
-          }
-        }
-      }
-      from: {
-        query: {
-          query: "car-buttons"
-        }
-      }
-    }
-    handlers: {
-      event: "pressed"
-      run: {
-        say: {
-          text: {
-            value: "The button clicks, but nothing changes."
           }
         }
       }
