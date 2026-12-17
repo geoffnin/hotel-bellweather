@@ -58,9 +58,13 @@ Conditions, queries and new handlers are still edited in the Inspector.
 
 ![Flow graph](../editor/docs/screenshots/flow.png)
 
-The other workspaces are placeholders that describe what is planned: Dialogue and Playtest.
+The Dialogue workspace edits NPC dialogue files (`dialogue/<npc>.textproto`, any file with the Dialogue header). Pick a file on the left; the middle lists its greeting and fallback, then every question with its label, reply, how many phrasings, examples and near misses it has, and which lines hint at it. A word in a line is highlighted when it is one of another question's keywords (the words of its phrasings and label, minus common words and plural s), since that is how players learn what to ask. A question no greeting, fallback or reply hints at is marked "not hinted": players can only find it by guessing. Select the greeting box, a question or Clarifications to edit it on the right with the same schema forms as the Inspector; Add question and the bin icon add and delete questions. Edits go to a working copy of the file: the loader checks them like entity edits, undo and redo work, the Textproto tab shows the file as Save will write it, and Save writes only the files that changed, refusing if any changed on disk. Saving rewrites a dialogue file in the editor's own layout (one field per line). Rapport and topic markup aren't in the game yet, so there is nothing for them here. Dialogue test files (`tests/`) are not edited here yet.
 
-Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue files.
+![Dialogue workspace](../editor/docs/screenshots/dialogue.png)
+
+The Playtest workspace is a placeholder that describes what is planned.
+
+Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue test files.
 
 ## Developing the UI
 

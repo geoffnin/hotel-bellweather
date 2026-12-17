@@ -374,3 +374,20 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .fwire.t-list{stroke:#a78bfa}
 .fwire.t-text{stroke:#f472b6}
 .fwire.t-number{stroke:#fbbf24}
+/* Dialogue workspace */
+.tree .row.dfile{width:100%;text-align:left}
+.tree .row.dfile svg{width:15px;height:15px;color:var(--pink);flex:none}
+.talk{padding:12px;display:flex;flex-direction:column;gap:12px}
+.talk .lines{display:block;width:100%;text-align:left;border:1px solid var(--line2);border-radius:9px;padding:10px 12px;background:var(--panel2)}
+.talk .lines.sel{border-color:var(--acc);box-shadow:0 0 0 3px rgba(139,92,246,.18)}
+.talk .lh{font-size:11px;letter-spacing:.08em;color:var(--mute);font-weight:600;text-transform:uppercase;margin-bottom:6px}
+.talk .line{display:grid;grid-template-columns:70px 1fr;gap:8px;margin:3px 0;line-height:1.45}
+.talk .who{color:var(--dim);font-size:12px}
+.sheet.qs{width:100%;border-collapse:collapse;border:1px solid var(--line)}
+.sheet.qs td{white-space:normal;height:auto;padding:7px 9px;vertical-align:top;max-width:none;cursor:pointer}
+.sheet.qs td.reply{line-height:1.45}
+.sheet.qs .chip{margin:0 4px 4px 0}
+.chip.warn{color:var(--amber);border-color:rgba(245,158,11,.45)}
+.said mark{background:rgba(236,72,153,.16);color:#f9a8d4;border-radius:3px;padding:0 2px}
+.qfoot{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn.on{border-color:var(--acc);background:var(--accbg)}

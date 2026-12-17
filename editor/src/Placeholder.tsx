@@ -8,12 +8,6 @@ export interface Planned {
 }
 
 export const planned: Record<string, Planned> = {
-  Dialogue: {
-    icon: "speech",
-    title: "Dialogue",
-    summary: "Topics as shared entities, responses as rows inside each NPC's Speech, grouped by behaviour set.",
-    points: ["Conversation grid: topics by behaviour set, gaps marked", "Topic view: phrasings, near misses, keywords and who answers", "Sentence tester using the real matcher", "Inbox of unmatched and wrong turns from play and bots"],
-  },
   Playtest: {
     icon: "play",
     title: "Playtest",
