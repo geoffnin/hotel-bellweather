@@ -157,6 +157,85 @@ export interface PlayStatus {
   entries: PlayEntry[];
 }
 
+/** A run file in the repository's playtest/runs folder. */
+export interface BotRunFile {
+  file: string;
+  name: string;
+  groups: number;
+  budget: number;
+  speed: number;
+  personas: string[];
+  problem?: string;
+  /** Some persona has a model to play with: a script, or a provider whose key is set. */
+  ready: boolean;
+}
+
+export interface BotRow {
+  group: number;
+  name: string;
+  persona: string;
+  /** provider/model */
+  model: string;
+  turns: number;
+  commands: number;
+  refused: number;
+  interrupts: number;
+  notes: number;
+  cost: number;
+  stopped?: string;
+  /** The bot's newest line. */
+  last?: string;
+}
+
+export interface BotFeedLine {
+  seq: number;
+  /** Milliseconds since the run started. */
+  at: number;
+  group: number;
+  bot: string;
+  line: string;
+}
+
+export interface BotRun {
+  id: number;
+  file: string;
+  started: string;
+  /** The revision of the working copy the run plays. */
+  revision: number;
+  running: boolean;
+  budget: number;
+  spent: number;
+  /** Models left out because their key isn't set. */
+  skipped?: string[];
+  bots: BotRow[];
+  feed: BotFeedLine[];
+  /** The results folder, once the run has finished. */
+  dir?: string;
+  /** report.md, once the run has finished. */
+  report?: string;
+  error?: string;
+}
+
+export interface BotStatus {
+  setup: {
+    /** The playtest folder found above the world, if any. */
+    folder?: string;
+    runs: BotRunFile[];
+    /** Whether each provider's key is set; keys themselves never leave the editor. */
+    providers: { name: string; keyEnv: string; hasKey: boolean }[];
+    problem?: string;
+  };
+  run?: BotRun;
+}
+
+export interface BotStart {
+  file: string;
+  /** 0 keeps the run file's value. */
+  groups: number;
+  budget: number;
+  speed: number;
+}
+
 export const api = {
   schema: () => call<Schema>("GET", "/api/schema"),
   state: () => call<State>("GET", "/api/state"),
@@ -185,5 +264,11 @@ export const api = {
   playStart: (name: string) => call<PlayStatus>("POST", "/api/playtest/start", { name }),
   playCommand: (text: string) => call<{ ok: boolean }>("POST", "/api/playtest/command", { text }),
   playStop: () => call<PlayStatus>("POST", "/api/playtest/stop"),
+  /** LLM bot runs: setup, and the current run with feed lines after seq. */
+  bots: (after: number) => call<BotStatus>("GET", `/api/bots?after=${after}`),
+  /** Starts bots playing the working copy, unsaved edits included. */
+  botsStart: (req: BotStart) => call<BotStatus>("POST", "/api/bots/start", req),
+  /** Stops the run; it still writes its report. */
+  botsStop: () => call<BotStatus>("POST", "/api/bots/stop"),
   revert: () => call<State>("POST", "/api/revert"),
 };

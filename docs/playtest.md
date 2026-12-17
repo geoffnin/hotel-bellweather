@@ -1,6 +1,6 @@
 # LLM playtests
 
-`make playtest` runs groups of LLM-driven players through a world and records what they read, plan, type and notice. It is for learning how a world plays, not for grading it. Runs only start by hand. They never run in CI, and nothing calls a model except this command.
+`make playtest` runs groups of LLM-driven players through a world and records what they read, plan, type and notice. It is for learning how a world plays, not for grading it. Runs only start by hand. They never run in CI, and nothing calls a model except this command, the Playtest workflow and the world editor's Bots tab.
 
 ```sh
 echo 'GEMINI_API_KEY=...' >> .env               # once; .env is git-ignored
@@ -17,6 +17,14 @@ The command prints the report's path and the run's cost. Results go to `playtest
 | `group-NN/<bot>.md` | A bot's transcript: what it read each turn, its goal and want, its plan, the commands it typed, interrupts and notes |
 | `group-NN/events/` | The group's event log, `bellweather.telemetry.v1.Event` records from the server (dialogue turns) and the harness (`BotRun`, `BotTurn`, `BotCommand`, `BotInterrupt`, `ModelCall`) |
 | `run.textproto` | The run config as it ran, with defaults filled in and the seed, so `-seed` can repeat its groups |
+
+## Running from the world editor
+
+The world editor's Playtest workspace has a **Bots** tab beside **You**. It lists the run files in `playtest/runs/`, lets you override groups, budget and speed, and shows which providers have a key. **Run bots** plays the world as it is in the editor, unsaved edits included, in the editor's own process. While the bots play, a table shows each bot's turns, commands, refusals, notes and cost, and a feed shows their plans, commands and notes as they happen; click a bot to see only its lines. When the run ends, the Report tab shows `report.md`. Results go to the same `playtest-results/` folder as `make playtest`.
+
+The editor reads keys from its environment, or from `.env` in the repository root, the same file `make playtest` uses. Keys stay in the editor process; the page only learns whether each one is set. Models without a key are skipped, and **Run bots** stays off until the chosen run has a model to play with. A run whose personas only follow scripts (`provider: "script"`) needs no key. Only one bot run goes at a time, and **Stop** ends it early, still writing the report.
+
+![Bots tab during a scripted run](../editor/docs/screenshots/playtest-bots.png)
 
 ## Running on GitHub
 
