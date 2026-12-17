@@ -22,6 +22,11 @@ export interface State {
   dirty: boolean;
   entities: EntityRow[];
   dialogues: string[];
+  textTables?: string[];
+  dialogueViews?: Record<string, {
+    questions?: { id: string; reply?: { value: string }; variant?: { when_flag: string; reply?: { value: string } }; sets?: string }[];
+    clarifications?: { questions?: string[]; phrasings?: { value: string }[] }[];
+  }>;
   flags: string[];
 }
 

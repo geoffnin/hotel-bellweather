@@ -22,14 +22,16 @@ var (
 
 // State is a snapshot of the working copy.
 type State struct {
-	World     string        `json:"world"`
-	Author    string        `json:"author"`
-	Revision  int           `json:"revision"`
-	Problem   string        `json:"problem"`
-	Dirty     bool          `json:"dirty"`
-	Entities  []EntityState `json:"entities"`
-	Dialogues []string      `json:"dialogues"`
-	Flags     []string      `json:"flags"`
+	World         string                     `json:"world"`
+	Author        string                     `json:"author"`
+	Revision      int                        `json:"revision"`
+	Problem       string                     `json:"problem"`
+	Dirty         bool                       `json:"dirty"`
+	Entities      []EntityState              `json:"entities"`
+	TextTables    []string                   `json:"textTables"`
+	DialogueViews map[string]json.RawMessage `json:"dialogueViews"`
+	Dialogues     []string                   `json:"dialogues"`
+	Flags         []string                   `json:"flags"`
 }
 
 // EntityState is one row of the entity table.
@@ -49,17 +51,36 @@ func (w *Workspace) State() (State, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	s := State{
-		World:     filepath.Base(w.root.Name()),
-		Author:    w.author,
-		Revision:  w.revision,
-		Problem:   w.problem,
-		Dirty:     w.dirty,
-		Entities:  []EntityState{},
-		Dialogues: append([]string{}, w.dialogues()...),
-		Flags:     []string{},
+		World:         filepath.Base(w.root.Name()),
+		Author:        w.author,
+		Revision:      w.revision,
+		Problem:       w.problem,
+		Dirty:         w.dirty,
+		Entities:      []EntityState{},
+		TextTables:    append([]string{}, w.filesOfType(&worldpb.TextTable{})...),
+		DialogueViews: map[string]json.RawMessage{},
+		Dialogues:     append([]string{}, w.dialogues()...),
+		Flags:         []string{},
 	}
 	flags := map[string]bool{}
 	for _, e := range w.table.GetEntities() {
+		// Preview only referenced dialogues. Invalid drafts still need to open.
+		if path := e.GetSpeech().GetDialogue(); path != "" && s.DialogueViews[path] == nil {
+			d, err := world.ReadDialogue(func(file string, m proto.Message) error {
+				b, err := w.readDisk(file)
+				if err != nil {
+					return err
+				}
+				return world.DecodeFile(file, b, m)
+			}, path)
+			if err == nil {
+				view, err := marshal.Marshal(d)
+				if err != nil {
+					return State{}, err
+				}
+				s.DialogueViews[path] = view
+			}
+		}
 		data, err := marshal.Marshal(e)
 		if err != nil {
 			return State{}, err

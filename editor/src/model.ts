@@ -45,7 +45,7 @@ export function addable(row: { components: string[] }, schema: Schema): string[]
 /** Components a ref field accepts (an entity with any of them), or [] for
  * flag and dialogue refs. */
 export function refAccepts(ref: string | undefined): string[] {
-  if (!ref || ref === "flag" || ref === "dialogue") return [];
+  if (!ref || ref === "flag" || ref === "dialogue" || ref === "text_table") return [];
   return ref.split(",");
 }
 

@@ -1,6 +1,6 @@
-// The on-disk format for authored worlds, version 2. A world is one table of
-// entities. Each entity has an id and a name, and is whatever its components
-// make it: a zone, a room, an exit, an item, an NPC, or the world itself.
+// The on-disk format for authored worlds, version 2. A world has one collection
+// of entities and can reference typed data tables. An entity has
+// an id, a name and components that determine its role, such as a zone, a room, an exit, an item, an NPC, or the world itself.
 // World files are text-format protobuf (.textproto) written by the world
 // editor; each starts with a `# proto-message:` line naming its message type.
 // cmd/world-migrate converts v1 worlds to this version.
@@ -1509,7 +1509,10 @@ type Intro struct {
 	// line at a time, picked at random, every `waiting_ms` to twice that.
 	Waiting []*Text `protobuf:"bytes,5,rep,name=waiting,proto3" json:"waiting,omitempty"`
 	// Milliseconds between waiting lines. 0 means the default, 20000.
-	WaitingMs     int32 `protobuf:"varint,6,opt,name=waiting_ms,json=waitingMs,proto3" json:"waiting_ms,omitempty"`
+	WaitingMs int32 `protobuf:"varint,6,opt,name=waiting_ms,json=waitingMs,proto3" json:"waiting_ms,omitempty"`
+	// World-relative TextTable files instead of the corresponding inline lists.
+	LinesTable    string `protobuf:"bytes,7,opt,name=lines_table,json=linesTable,proto3" json:"lines_table,omitempty"`
+	WaitingTable  string `protobuf:"bytes,8,opt,name=waiting_table,json=waitingTable,proto3" json:"waiting_table,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1570,6 +1573,20 @@ func (x *Intro) GetWaitingMs() int32 {
 		return x.WaitingMs
 	}
 	return 0
+}
+
+func (x *Intro) GetLinesTable() string {
+	if x != nil {
+		return x.LinesTable
+	}
+	return ""
+}
+
+func (x *Intro) GetWaitingTable() string {
+	if x != nil {
+		return x.WaitingTable
+	}
+	return ""
 }
 
 // Spawn says where players appear and how a game begins. World entity only.
@@ -3715,9 +3732,11 @@ type Dialogue struct {
 	ClarifyMargin float32 `protobuf:"fixed32,6,opt,name=clarify_margin,json=clarifyMargin,proto3" json:"clarify_margin,omitempty"`
 	// Lines this NPC should not understand at all (asking for a room, the
 	// weather): a player's line closest to one of these is not understood.
-	OffTopic      []*Text `protobuf:"bytes,7,rep,name=off_topic,json=offTopic,proto3" json:"off_topic,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OffTopic []*Text `protobuf:"bytes,7,rep,name=off_topic,json=offTopic,proto3" json:"off_topic,omitempty"`
+	// World-relative QuestionTable file instead of inline questions.
+	QuestionsTable string `protobuf:"bytes,8,opt,name=questions_table,json=questionsTable,proto3" json:"questions_table,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Dialogue) Reset() {
@@ -3797,6 +3816,13 @@ func (x *Dialogue) GetOffTopic() []*Text {
 		return x.OffTopic
 	}
 	return nil
+}
+
+func (x *Dialogue) GetQuestionsTable() string {
+	if x != nil {
+		return x.QuestionsTable
+	}
+	return ""
 }
 
 type Question struct {
@@ -4135,6 +4161,95 @@ func (x *DialogueCase) GetSet() CaseSet {
 	return CaseSet_CASE_SET_UNSPECIFIED
 }
 
+// Each table file holds one ordered list. Consumers decide how to select rows.
+type TextTable struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rows          []*Text                `protobuf:"bytes,1,rep,name=rows,proto3" json:"rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TextTable) Reset() {
+	*x = TextTable{}
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TextTable) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TextTable) ProtoMessage() {}
+
+func (x *TextTable) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TextTable.ProtoReflect.Descriptor instead.
+func (*TextTable) Descriptor() ([]byte, []int) {
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *TextTable) GetRows() []*Text {
+	if x != nil {
+		return x.Rows
+	}
+	return nil
+}
+
+type QuestionTable struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rows          []*Question            `protobuf:"bytes,1,rep,name=rows,proto3" json:"rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QuestionTable) Reset() {
+	*x = QuestionTable{}
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[54]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QuestionTable) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QuestionTable) ProtoMessage() {}
+
+func (x *QuestionTable) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[54]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QuestionTable.ProtoReflect.Descriptor instead.
+func (*QuestionTable) Descriptor() ([]byte, []int) {
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{54}
+}
+
+func (x *QuestionTable) GetRows() []*Question {
+	if x != nil {
+		return x.Rows
+	}
+	return nil
+}
+
 var file_bellweather_world_v2_world_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.FieldOptions)(nil),
@@ -4256,13 +4371,18 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x06Detail\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\x12.\n" +
 	"\x04text\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04text\"\b\n" +
-	"\x06Player\"\xc2\x01\n" +
+	"\x06Player\"\xa8\x02\n" +
 	"\x05Intro\x120\n" +
 	"\x05lines\x18\x01 \x03(\v2\x1a.bellweather.world.v2.TextR\x05lines\x12\x17\n" +
 	"\apace_ms\x18\x02 \x01(\x05R\x06paceMs\x124\n" +
 	"\awaiting\x18\x05 \x03(\v2\x1a.bellweather.world.v2.TextR\awaiting\x12\x1d\n" +
 	"\n" +
-	"waiting_ms\x18\x06 \x01(\x05R\twaitingMsJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\x04rideR\aride_ms\"\x8f\x01\n" +
+	"waiting_ms\x18\x06 \x01(\x05R\twaitingMs\x12/\n" +
+	"\vlines_table\x18\a \x01(\tB\x0e\x8a\xb5\x18\n" +
+	"text_tableR\n" +
+	"linesTable\x123\n" +
+	"\rwaiting_table\x18\b \x01(\tB\x0e\x8a\xb5\x18\n" +
+	"text_tableR\fwaitingTableJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\x04rideR\aride_ms\"\x8f\x01\n" +
 	"\x05Spawn\x12\x1e\n" +
 	"\x05start\x18\x01 \x01(\tB\b\x8a\xb5\x18\x04roomR\x05start\x12\x1e\n" +
 	"\x05entry\x18\x02 \x01(\tB\b\x8a\xb5\x18\x04roomR\x05entry\x12%\n" +
@@ -4415,7 +4535,7 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x03run\x18\x02 \x01(\v2\x1a.bellweather.world.v2.StepR\x03run\"V\n" +
 	"\x06Effect\x12\x1c\n" +
 	"\x04room\x18\x01 \x01(\tB\b\x8a\xb5\x18\x04roomR\x04room\x12.\n" +
-	"\x04text\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04text\"\x83\x03\n" +
+	"\x04text\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04text\"\xac\x03\n" +
 	"\bDialogue\x126\n" +
 	"\bgreeting\x18\x01 \x01(\v2\x1a.bellweather.world.v2.TextR\bgreeting\x126\n" +
 	"\bfallback\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\bfallback\x12<\n" +
@@ -4423,7 +4543,8 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x0eclarifications\x18\x04 \x03(\v2#.bellweather.world.v2.ClarificationR\x0eclarifications\x12\x1c\n" +
 	"\tthreshold\x18\x05 \x01(\x02R\tthreshold\x12%\n" +
 	"\x0eclarify_margin\x18\x06 \x01(\x02R\rclarifyMargin\x127\n" +
-	"\toff_topic\x18\a \x03(\v2\x1a.bellweather.world.v2.TextR\boffTopic\"\x84\x03\n" +
+	"\toff_topic\x18\a \x03(\v2\x1a.bellweather.world.v2.TextR\boffTopic\x12'\n" +
+	"\x0fquestions_table\x18\b \x01(\tR\x0equestionsTable\"\x84\x03\n" +
 	"\bQuestion\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x128\n" +
 	"\tphrasings\x18\x02 \x03(\v2\x1a.bellweather.world.v2.TextR\tphrasings\x120\n" +
@@ -4446,7 +4567,11 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x04says\x18\x01 \x01(\v2\x1a.bellweather.world.v2.TextR\x04says\x12\x1a\n" +
 	"\bquestion\x18\x02 \x01(\tR\bquestion\x12'\n" +
 	"\x0fclarify_between\x18\x03 \x03(\tR\x0eclarifyBetween\x12/\n" +
-	"\x03set\x18\x04 \x01(\x0e2\x1d.bellweather.world.v2.CaseSetR\x03set*[\n" +
+	"\x03set\x18\x04 \x01(\x0e2\x1d.bellweather.world.v2.CaseSetR\x03set\";\n" +
+	"\tTextTable\x12.\n" +
+	"\x04rows\x18\x01 \x03(\v2\x1a.bellweather.world.v2.TextR\x04rows\"C\n" +
+	"\rQuestionTable\x122\n" +
+	"\x04rows\x18\x01 \x03(\v2\x1e.bellweather.world.v2.QuestionR\x04rows*[\n" +
 	"\x06Origin\x12\x16\n" +
 	"\x12ORIGIN_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fORIGIN_HUMAN\x10\x01\x12\r\n" +
@@ -4479,7 +4604,7 @@ func file_bellweather_world_v2_world_proto_rawDescGZIP() []byte {
 }
 
 var file_bellweather_world_v2_world_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_bellweather_world_v2_world_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
+var file_bellweather_world_v2_world_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
 var file_bellweather_world_v2_world_proto_goTypes = []any{
 	(Origin)(0),                       // 0: bellweather.world.v2.Origin
 	(Verb)(0),                         // 1: bellweather.world.v2.Verb
@@ -4538,7 +4663,9 @@ var file_bellweather_world_v2_world_proto_goTypes = []any{
 	(*Clarification)(nil),             // 54: bellweather.world.v2.Clarification
 	(*DialogueTests)(nil),             // 55: bellweather.world.v2.DialogueTests
 	(*DialogueCase)(nil),              // 56: bellweather.world.v2.DialogueCase
-	(*descriptorpb.FieldOptions)(nil), // 57: google.protobuf.FieldOptions
+	(*TextTable)(nil),                 // 57: bellweather.world.v2.TextTable
+	(*QuestionTable)(nil),             // 58: bellweather.world.v2.QuestionTable
+	(*descriptorpb.FieldOptions)(nil), // 59: google.protobuf.FieldOptions
 }
 var file_bellweather_world_v2_world_proto_depIdxs = []int32{
 	0,   // 0: bellweather.world.v2.Provenance.origin:type_name -> bellweather.world.v2.Origin
@@ -4649,12 +4776,14 @@ var file_bellweather_world_v2_world_proto_depIdxs = []int32{
 	56,  // 105: bellweather.world.v2.DialogueTests.cases:type_name -> bellweather.world.v2.DialogueCase
 	5,   // 106: bellweather.world.v2.DialogueCase.says:type_name -> bellweather.world.v2.Text
 	3,   // 107: bellweather.world.v2.DialogueCase.set:type_name -> bellweather.world.v2.CaseSet
-	57,  // 108: bellweather.world.v2.ref:extendee -> google.protobuf.FieldOptions
-	109, // [109:109] is the sub-list for method output_type
-	109, // [109:109] is the sub-list for method input_type
-	109, // [109:109] is the sub-list for extension type_name
-	108, // [108:109] is the sub-list for extension extendee
-	0,   // [0:108] is the sub-list for field type_name
+	5,   // 108: bellweather.world.v2.TextTable.rows:type_name -> bellweather.world.v2.Text
+	52,  // 109: bellweather.world.v2.QuestionTable.rows:type_name -> bellweather.world.v2.Question
+	59,  // 110: bellweather.world.v2.ref:extendee -> google.protobuf.FieldOptions
+	111, // [111:111] is the sub-list for method output_type
+	111, // [111:111] is the sub-list for method input_type
+	111, // [111:111] is the sub-list for extension type_name
+	110, // [110:111] is the sub-list for extension extendee
+	0,   // [0:110] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_world_v2_world_proto_init() }
@@ -4689,7 +4818,7 @@ func file_bellweather_world_v2_world_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_world_v2_world_proto_rawDesc), len(file_bellweather_world_v2_world_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   53,
+			NumMessages:   55,
 			NumExtensions: 1,
 			NumServices:   0,
 		},

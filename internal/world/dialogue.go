@@ -2,7 +2,6 @@ package world
 
 import (
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -36,11 +35,8 @@ func (w *World) readDialogue(read func(string, proto.Message) error, flags map[s
 	files := map[string]*worldpb.Dialogue{}
 	for _, id := range Keys(w.Speech) {
 		npc := w.Speech[id]
-		if !filepath.IsLocal(npc.Dialogue) {
-			return nil, fmt.Errorf("npc %s: dialogue must be a relative file within the world: %q", id, npc.Dialogue)
-		}
-		file := &worldpb.Dialogue{}
-		if err := read(npc.Dialogue, file); err != nil {
+		file, err := ReadDialogue(read, npc.Dialogue)
+		if err != nil {
 			return nil, fmt.Errorf("npc %s: %w", id, err)
 		}
 		for _, q := range file.GetQuestions() {

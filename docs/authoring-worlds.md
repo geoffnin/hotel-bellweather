@@ -8,9 +8,32 @@ A world is a directory of typed text-format protobuf files (`.textproto`). The s
 
 The normal way to change these files is the [world editor](world-editor.md): `make editor WORLD=path/to/world`. You can also edit them by hand and check them with `make check WORLD=path/to/world`. The loader rejects unknown fields, a missing or wrong first line, and broken references, and reports the file and line where it can.
 
+## Data tables
+
+A table is a world-relative file containing an ordered list of protobuf messages of one type. The path identifies the table. Several consumers can reference the same file. Tables have no components or behavior.
+
+| Reference | File message | Row | How the game uses it |
+|---|---|---|---|
+| `intro.lines_table` | `TextTable` | `Text` | Plays in order |
+| `intro.waiting_table` | `TextTable` | `Text` | Picks a random line |
+| `Dialogue.questions_table` | `QuestionTable` | `Question` | Matches a player's question |
+
+For example, set `waiting_table: "tables/waiting.textproto"` in the intro and put this in the referenced file.
+
+```textproto
+# proto-message: bellweather.world.v2.TextTable
+
+rows: { value: "The tires hum over a stretch of grooved concrete." }
+rows: { value: "The wipers squeak once on a dry patch of glass." }
+```
+
+Use either a table or the corresponding inline list (`lines`, `waiting`, or `questions`). The loader rejects both together. Keep pacing on the intro and greetings, fallback, matching thresholds and clarifications in the dialogue file. Clarifications use question IDs from the resolved rows. See [the clerk](../worlds/hotel/dialogue/clerk.textproto) and [the question rows](../worlds/hotel/tables/clerk.textproto).
+
+The editor can select text tables and preview dialogue under Speech. Edit table rows in the textproto files and reload the editor to refresh the preview.
+
 ## One table of entities
 
-Everything in a world is an entity: the world itself, its zones, rooms, exits, items and characters. An entity has an `id`, unique across the whole world, a `name`, and components. A component is a field that is either set or not. An entity has no type of its own; what it does follows from its components.
+The entity collection holds the objects in play, including the world itself, its zones, rooms, exits, items and characters. An entity has an `id`, unique across the whole world, a `name`, and components. A component is a field that is either set or not. An entity has no type of its own; what it does follows from its components.
 
 The engine still treats a few components very differently, so the loader checks that an entity's components combine in ways it supports. The rules belong to components, not to kinds of entity:
 

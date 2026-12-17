@@ -220,10 +220,19 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			w.KeepPositions = e.GetSpawn().GetKeepPositions()
 			w.Entry = e.GetSpawn().GetEntry()
 			w.StartingRoom = e.GetSpawn().GetStart()
-			for _, line := range e.GetIntro().GetLines() {
+			intro := e.GetIntro()
+			lines, err := resolveRows(read, "lines", intro.GetLinesTable(), intro.GetLines(), &worldpb.TextTable{})
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", where, err)
+			}
+			waiting, err := resolveRows(read, "waiting", intro.GetWaitingTable(), intro.GetWaiting(), &worldpb.TextTable{})
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", where, err)
+			}
+			for _, line := range lines {
 				w.Opening = append(w.Opening, text(line))
 			}
-			for _, line := range e.GetIntro().GetWaiting() {
+			for _, line := range waiting {
 				w.Waiting = append(w.Waiting, text(line))
 			}
 			w.OpeningPaceMS = int64(e.GetIntro().GetPaceMs())

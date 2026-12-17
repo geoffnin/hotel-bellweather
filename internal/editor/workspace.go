@@ -490,9 +490,13 @@ func (w *Workspace) Placement() map[string]Cell {
 // header names the Dialogue message, which is what the loader accepts for a
 // speech component, wherever it sits.
 func (w *Workspace) dialogues() []string {
+	return w.filesOfType(&worldpb.Dialogue{})
+}
+
+func (w *Workspace) filesOfType(message proto.Message) []string {
 	// The loader compares the first line with spaces trimmed, so CRLF and
 	// trailing blanks pass there and must pass here.
-	header := "# proto-message: " + string((&worldpb.Dialogue{}).ProtoReflect().Descriptor().FullName())
+	header := "# proto-message: " + string(message.ProtoReflect().Descriptor().FullName())
 	var out []string
 	_ = fs.WalkDir(w.root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
 		switch {
