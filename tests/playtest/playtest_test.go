@@ -76,6 +76,12 @@ func TestLimitsAreCapped(t *testing.T) {
 		"plain http": func(c *Config) {
 			c.Providers = []*playtestpb.Provider{{Name: "p", BaseUrl: "http://example.com"}}
 		},
+		"http to another host behind localhost@": func(c *Config) {
+			c.Providers = []*playtestpb.Provider{{Name: "p", BaseUrl: "http://localhost@example.com/v1"}}
+		},
+		"http to a host that starts with 127.0.0.1": func(c *Config) {
+			c.Providers = []*playtestpb.Provider{{Name: "p", BaseUrl: "http://127.0.0.1.example.com/v1"}}
+		},
 		"bad format": func(c *Config) {
 			c.Providers = []*playtestpb.Provider{{Name: "p", BaseUrl: "https://example.com", ResponseFormat: "xml"}}
 		},
@@ -122,6 +128,14 @@ func TestParsePlanEnforcesLimits(t *testing.T) {
 	}
 	if _, err := parsePlan("not json"); err == nil {
 		t.Error("want an error for a reply that isn't a plan")
+	}
+	if _, err := parsePlan(`{"command":"look"}`); err == nil {
+		t.Error("want an error for JSON that isn't a whole plan")
+	}
+	for base, ok := range map[string]bool{"https://api.example.com/v1": true, "http://localhost:8080/v1": true, "http://127.0.0.1:9/v1": true, "http://[::1]:9": true, "http://example.com": false, "https://u:p@example.com": false} {
+		if secureBaseURL(base) != ok {
+			t.Errorf("secureBaseURL(%q) = %v", base, !ok)
+		}
 	}
 }
 

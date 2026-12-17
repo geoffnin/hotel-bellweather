@@ -29,6 +29,8 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
 
   const take = useCallback((s: BotStatus) => {
     const id = s.run?.id ?? -1;
+    // Run ids only grow, so a late answer about an older run is stale.
+    if (id < runId.current) return;
     if (id !== runId.current) {
       runId.current = id;
       last.current = -1;
@@ -138,9 +140,12 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
   const shown = useMemo(() => (only ? feed.filter((l) => botKey(l) === only) : feed), [feed, only]);
   const sum = totals(run?.bots ?? []);
   const feedEnd = useRef<HTMLDivElement>(null);
+  // Follow the newest line, also once the feed is at its cap (its length
+  // stops changing then) and on coming back from the report.
+  const newest = shown.at(-1)?.seq;
   useEffect(() => {
     feedEnd.current?.scrollIntoView({ block: "end" });
-  }, [shown.length]);
+  }, [newest, view]);
 
   const number = (value: string, set: (v: string) => void, placeholder: number | undefined, label: string, step: string) => (
     <label className="field" title={`${label}; blank uses the run file's ${placeholder ?? ""}`}>

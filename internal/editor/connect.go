@@ -134,10 +134,17 @@ func (c *connector) finish(state, code string) (string, error) {
 	return p.provider, nil
 }
 
+// envMu serializes reading and writing .env and the keys in the editor's
+// environment: two saves must not rewrite .env from the same snapshot, and
+// a load must not bring back a key removed while it read.
+var envMu sync.Mutex
+
 // saveKey sets a provider's key in .env and the editor's environment, or
 // removes it from both when key is empty. A removed key stays valid at the
 // provider until revoked there.
 func saveKey(envFile, keyEnv, key string) error {
+	envMu.Lock()
+	defer envMu.Unlock()
 	key = strings.TrimSpace(key)
 	if len(key) > 1024 || strings.ContainsAny(key, " \t\r\n\"'#") {
 		return errors.New("that doesn't look like an API key: keys are one word, with no spaces or quotes")

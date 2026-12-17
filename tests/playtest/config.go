@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"hotel-bellweather/tests/playtest/playtestpb"
 	"math"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,7 +136,7 @@ func (c *Config) Check() error {
 			return fmt.Errorf("provider names must be set and unique, and can't be %q or %q", ProviderAnthropic, ProviderScript)
 		}
 		names[p.Name] = true
-		if !strings.HasPrefix(p.BaseUrl, "https://") && !strings.HasPrefix(p.BaseUrl, "http://localhost") && !strings.HasPrefix(p.BaseUrl, "http://127.0.0.1") {
+		if !secureBaseURL(p.BaseUrl) {
 			return fmt.Errorf("provider %s: base_url must be https (or http on localhost)", p.Name)
 		}
 		switch p.ResponseFormat {
@@ -318,4 +320,23 @@ func (c *Config) DropUnavailable() ([]string, error) {
 	}
 	c.Personas = personas
 	return dropped, nil
+}
+
+// secureBaseURL says whether a provider's key may be sent to base: over
+// https, or over http only to this machine. The URL is parsed, so tricks
+// like http://localhost@example.com don't pass.
+func secureBaseURL(base string) bool {
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" || u.User != nil {
+		return false
+	}
+	switch u.Scheme {
+	case "https":
+		return true
+	case "http":
+		host := u.Hostname()
+		ip := net.ParseIP(host)
+		return host == "localhost" || ip != nil && ip.IsLoopback()
+	}
+	return false
 }

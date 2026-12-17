@@ -2,6 +2,8 @@ package relay
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -101,7 +103,7 @@ func TestHostServesGuestsAndCloses(t *testing.T) {
 		}
 	}
 	_ = guest.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if _, _, err := guest.ReadMessage(); err == nil {
+	if _, _, err := guest.ReadMessage(); err == nil || isTimeout(err) {
 		t.Fatal("the guest's pipe stayed open after Close")
 	}
 }
@@ -224,4 +226,11 @@ func TestARelayThatDropsAtOnceGetsBackoff(t *testing.T) {
 	if n := dials.Load(); n > 10 {
 		t.Errorf("%d control dials in 600 ms", n)
 	}
+}
+
+// isTimeout says whether err is a read deadline passing, which means the
+// connection stayed open.
+func isTimeout(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
 }

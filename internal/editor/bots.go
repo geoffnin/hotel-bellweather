@@ -134,6 +134,8 @@ func findPlaytest(worldDir string) (string, bool) {
 // loadDotEnv sets variables from a KEY=value .env file that aren't set
 // already, as `make playtest` reads .env. Only the names asked for are read.
 func loadDotEnv(file string, names map[string]bool) {
+	envMu.Lock() // A key saved or removed meanwhile must not come back.
+	defer envMu.Unlock()
 	f, err := os.Open(file)
 	if err != nil {
 		return
@@ -287,9 +289,9 @@ func (b *bots) start(w *Workspace, worldDir string, req botStart) error {
 			if data, err := os.ReadFile(filepath.Join(res.Dir, "report.md")); err == nil {
 				run.Report = string(data)
 			}
-			for _, group := range res.Groups {
+			for i, group := range res.Groups {
 				for _, bot := range group {
-					row := run.row(bot.Name, 0)
+					row := run.row(bot.Name, i+1) // Groups are numbered from 1, in order.
 					if row == nil {
 						continue
 					}
@@ -373,8 +375,9 @@ func (b *bots) status(worldDir string, after int) botStatus {
 func (b *bots) stop() {
 	b.mu.Lock()
 	run := b.run
+	running := run != nil && run.Running
 	b.mu.Unlock()
-	if run == nil || !run.Running {
+	if !running {
 		return
 	}
 	run.cancel()
