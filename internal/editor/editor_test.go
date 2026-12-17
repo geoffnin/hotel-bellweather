@@ -125,8 +125,8 @@ func TestEditStampsChangedTextAndSaves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Rooms["foyer"].Description != "A taller clock now." {
-		t.Errorf("saved description = %q", loaded.Rooms["foyer"].Description)
+	if loaded.Descriptions["foyer"].Text != "A taller clock now." {
+		t.Errorf("saved description = %q", loaded.Descriptions["foyer"].Text)
 	}
 }
 
@@ -276,7 +276,7 @@ func TestSchemaCarriesRefs(t *testing.T) {
 	for _, f := range s.Messages["bellweather.world.v2.Exit"].Fields {
 		refs[f.Name] = f.Ref
 	}
-	if refs["from"] != "room" || refs["to"] != "room" || refs["requires"] != "flag" {
+	if refs["from"] != "room,dock" || refs["to"] != "room,dock" || refs["requires"] != "flag" {
 		t.Errorf("exit refs = %v", refs)
 	}
 	if r := s.Rules["intro"]; len(r.Requires) != 1 || r.Requires[0] != "world" {
@@ -802,18 +802,18 @@ func TestPlacementSuggestsWithoutChanging(t *testing.T) {
 
 func TestCreateFromTheMap(t *testing.T) {
 	w := open(t, hotel(t))
-	room, err := w.Create(NewEntity{Template: "room", ID: "attic", Name: "Attic", In: "ground", Plot: &Cell{X: 0, Y: -3}})
+	room, err := w.Create(NewEntity{Template: "room", ID: "attic", Name: "Attic", In: "ground", Plot: &Cell{X: -1, Y: -2}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := room.GetPlot(); p == nil || p.GetY() != -3 {
+	if p := room.GetPlot(); p == nil || p.GetY() != -2 {
 		t.Fatalf("plot %v", p)
 	}
-	exit, err := w.Create(NewEntity{Template: "exit", ID: "lounge-north", In: "lounge", Exit: &NewExit{To: "attic", Direction: "north", Back: "south"}})
+	exit, err := w.Create(NewEntity{Template: "exit", ID: "lounge-west", In: "lounge", Exit: &NewExit{To: "attic", Direction: "west", Back: "east"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if x := exit.GetExit(); x.GetFrom() != "lounge" || x.GetTo() != "attic" || x.GetBack() != "south" {
+	if x := exit.GetExit(); x.GetFrom() != "lounge" || x.GetTo() != "attic" || x.GetBack() != "east" {
 		t.Fatalf("exit %v", x)
 	}
 	if w.problem != "" {

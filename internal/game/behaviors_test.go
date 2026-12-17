@@ -133,7 +133,7 @@ func TestAuthoredPartyAndSound(t *testing.T) {
 	if text, _ := find(apply(t, s, "b", "start", 0), "b", "command", "started"); text != "All aboard!" {
 		t.Fatal(text)
 	}
-	if err := s.Add("c", "Cal"); err != nil || s.parent(playerID("c")) != roomID("platform") {
+	if err := s.Add("c", "Cal"); err != nil || s.parent(playerID("c")) != entity("platform") {
 		t.Fatal(err)
 	}
 	hasCode(t, s.Add("d", "Dee"), "FULL")
@@ -188,7 +188,7 @@ func TestKeepPositionsLateJoin(t *testing.T) {
 		t.Fatal(err)
 	}
 	for id, want := range map[string]string{"a": "platform", "b": "platform", "c": "hall"} {
-		if got := s.parent(playerID(id)); got != roomID(want) {
+		if got := s.parent(playerID(id)); got != entity(want) {
 			t.Errorf("%s is in %v, want %s", id, got, want)
 		}
 	}
@@ -227,8 +227,8 @@ func TestHotelLocalState(t *testing.T) {
 func TestRollbackOnContainerCycle(t *testing.T) {
 	s := stationGame(t)
 	// A dynamic cycle can only be detected at the point of the move.
-	s.containers[itemID("ticket")] = true
-	s.actions[roomID("platform")]["test"] = world.Action{State: "used", Changes: []world.Change{
+	s.containers[entity("ticket")] = true
+	s.actions[entity("platform")]["test"] = world.Action{State: "used", Changes: []world.Change{
 		{Entity: "guide", MoveTo: "platform"}, {Entity: "guide", MoveTo: "ticket"},
 	}}
 	s.verbs["test"] = true
@@ -243,7 +243,7 @@ func TestRollbackOnContainerCycle(t *testing.T) {
 		t.Fatal("cycle committed")
 	}
 	value, err := session.Do(context.Background(), func(candidate *State, _ int64) (any, []Delivery, error) {
-		return len(candidate.states) == 0 && candidate.parent(npcID("guide")) == (entity{}), nil, nil
+		return len(candidate.states) == 0 && candidate.parent(entity("guide")) == (entity("")), nil, nil
 	})
 	if err != nil || value != true {
 		t.Fatal("failed operation leaked", err)
@@ -257,10 +257,8 @@ func TestStartingInPlaceAndForgettingVisits(t *testing.T) {
 	w.SayHops = 1
 	r := w.Rooms["atrium"]
 	r.ForgetOnExit = true
-	r.Plot = &world.Plot{}
-	gallery := w.Rooms["gallery"]
-	gallery.Plot = &world.Plot{Y: -1}
-	w.Rooms["gallery"] = gallery
+	w.Plots["atrium"] = &world.Plot{}
+	w.Plots["gallery"] = &world.Plot{Y: -1}
 	x := r.Exits["north"]
 	x.BeforeStart = true
 	r.Exits["north"] = x
@@ -272,13 +270,13 @@ func TestStartingInPlaceAndForgettingVisits(t *testing.T) {
 	s.Arrival("a", false)
 	apply(t, s, "a", "north", 0)
 	apply(t, s, "a", "start", 0)
-	if s.parent(playerID("a")) != roomID("gallery") || s.parent(playerID("b")) != roomID("atrium") {
+	if s.parent(playerID("a")) != entity("gallery") || s.parent(playerID("b")) != entity("atrium") {
 		t.Fatal("start moved players")
 	}
 	if _, ok := find(apply(t, s, "a", "say hello", 0), "b", "world", "speech"); !ok {
 		t.Fatal("one-hop speech failed")
 	}
-	if slices.Contains(s.visited[playerID("a")], roomID("atrium")) {
+	if slices.Contains(s.visited[playerID("a")], entity("atrium")) {
 		t.Fatal("remembered atrium")
 	}
 	if node := s.MapPane("a").Nodes["atrium"]; node.State != "remembered" || node.Name != "" {
@@ -289,7 +287,7 @@ func TestStartingInPlaceAndForgettingVisits(t *testing.T) {
 			t.Fatalf("forgotten destination = %q", exit.To)
 		}
 	}
-	if text, _ := find(apply(t, s, "a", "south", 0), "a", "command", "moved"); !strings.Contains(text, w.Rooms["atrium"].Description) {
+	if text, _ := find(apply(t, s, "a", "south", 0), "a", "command", "moved"); !strings.Contains(text, w.Descriptions["atrium"].Text) {
 		t.Fatal(text)
 	}
 }

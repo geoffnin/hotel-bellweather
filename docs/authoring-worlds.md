@@ -30,6 +30,10 @@ The loader classifies an entity with `speech` as a character. Actions and clocks
 
 The world editor offers templates, such as Room or Item, that start a new entity with a useful set of components. They are only starting points.
 
+## Writing prose
+
+All text players read follows [review-guidelines.md](review-guidelines.md): no commands in prose, no feelings put on the player, shared text that speaks to everyone, and things that show their state when looked at.
+
 ## Files
 
 - Every entity lives in `world.textproto`, a `Collection` of `entities`. There are no other entity files and no `include`.
@@ -116,6 +120,68 @@ changes: { entity: "signal" set: "lit" }
 ```
 
 Use `clear` to reset a state. `remove` moves an entity offstage. `move_to` accepts a room or, for portable entities, a container. `give_to_actor: true` moves a portable entity directly into the player's inventory. Changes can target distant entities. To hand out a ticket only while the guide holds it, combine `conditions: { entity: "ticket" in: "guide" }` with `changes: { entity: "ticket" give_to_actor: true }`.
+
+## Workflows
+
+A `workflow` component gives an entity behaviour of its own, such as an elevator that answers calls. Its `handlers` react to events sent to the entity. The first handler for the event whose `conditions` hold runs its `run` step.
+
+A step is one node. Flow nodes hold other steps:
+
+- `sequence` runs its steps one after another.
+- `parallel` runs them all at once, and ends when the slowest ends.
+- `for_each` runs a step for each entity a target finds, binding it to `$each`, or to the name in `as`. The steps run all at once, or `in_turn` with an optional `gap_ms`.
+- `when` runs `then` or `otherwise`, by conditions.
+- `call` runs one of the workflow's `activities`: a named step with `params`, shared by its handlers.
+
+Action nodes do one thing. `set` and `clear` change a state of the workflow's own entity, and `move` moves it (`to`) or takes it `offstage`. `say` gives text to the players in the entity's room, or in the rooms a target finds. `send` raises an event at the entities a target finds. `wait_ms` pauses the branch for that much game time.
+
+A target is `self`, an `entity` id, an `arg`, or a `query`. A query is a node of the workflow, listed in its `queries`. It finds the entities that have all the components in `with` and whose fields match `where`, such as exits whose `exit.to` is `$dock`. It can also return the entity a field names (`select: "exit.from"`). A query keeps no state, and it is worked out each time a step asks.
+
+Only an entity's own workflow changes it. An action can't change an entity that has a workflow. Instead it uses `send`, after its own result. An event can carry `args`. In a step, condition or query argument, `$name` stands for the argument of that name. The loader checks what each direct sender gives against the handlers it reaches. The engine raises `docked` and `undocked`, with `$dock`, at a room that docks or leaves a dock.
+
+A workflow does one run at a time. With `overlap: OVERLAP_DROP`, the default, events from elsewhere that arrive mid-run are ignored. With `OVERLAP_QUEUE` they are handled in turn after the run. Engine events about the entity's own changes are always handled at once. Any condition can test `running: "elevator"` to check whether a run is under way.
+
+```textproto
+entities: {
+  id: "elevator"
+  room: {}
+  workflow: {
+    queries: {
+      name: "shaft-grilles"
+      with: "exit"
+      where: { field: "exit.to" equals: "$dock" }
+      params: "dock"
+    }
+    handlers: {
+      event: "call"
+      run: {
+        sequence: {
+          steps: { move: { offstage: true } }
+          steps: { wait_ms: 4000 }
+          steps: { move: { to: "$dock" } }
+        }
+      }
+    }
+    handlers: {
+      event: "docked"
+      run: { send: { to: { query: { query: "shaft-grilles" args: { name: "dock" value: "$dock" } } } event: "open" } }
+    }
+  }
+}
+entities: {
+  id: "button"
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: { value: "You press the call button. Somewhere in the shaft, chains clatter." }
+      observation: { value: "calls the elevator." }
+      conditions: { running: "elevator" unset: true }
+      blocked: { value: "The button clicks, but nothing changes." }
+      send: { to: { entity: "elevator" } event: "call" args: { name: "dock" value: "shaft-g" } }
+    }
+  }
+}
+```
 
 ## Ending a game
 

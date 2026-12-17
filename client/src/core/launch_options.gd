@@ -134,9 +134,7 @@ static func play_url(relay_url: String, code: String) -> String:
 	return "%s/v1/play/%s" % [base, code]
 
 
+## The name to play under when none was given: never the computer's
+## account name, which players didn't choose to show.
 static func default_name() -> String:
-	for v in ["USER", "USERNAME"]:
-		var n := OS.get_environment(v).strip_edges()
-		if n != "":
-			return n.left(32)
 	return "Guest"

@@ -364,8 +364,8 @@ func TestPlacePlotsEveryRoomOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, r := range w.Rooms {
-		if r.Plot == nil {
+	for id := range w.Rooms {
+		if w.Plots[id] == nil {
 			t.Errorf("room %s has no plot", id)
 		}
 	}

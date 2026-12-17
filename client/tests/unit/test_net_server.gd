@@ -277,3 +277,9 @@ func test_without_a_listener_a_refused_join_is_shown():
 	n.receive_text(JSON.stringify({"type": "result", "id": n.sent[1].id,
 		"error": {"code": "NO_GAME", "message": "No game has that code."}}))
 	assert_true(shown.any(func(m): return m.get("kind") == "error" and m.get("text") == "No game has that code."))
+
+
+func test_this_computer_reads_as_localhost():
+	assert_eq(autofree(Wire.new("ws://127.0.0.1:54321/ws", "Zoe")).host(), "localhost:54321")
+	assert_eq(autofree(Wire.new("ws://[::1]:3000/ws", "Zoe")).host(), "localhost:3000")
+	assert_eq(autofree(Wire.new("wss://play.example.com/ws", "Zoe")).host(), "play.example.com")

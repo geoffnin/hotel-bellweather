@@ -18,13 +18,13 @@ func TestPartyReport(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.started = true
-			if err := s.move(s.host, roomID("throne-room")); err != nil {
+			if err := s.move(s.host, entity("throne-room")); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := s.Apply("a", "use "+choice, 0, nil); err != nil || s.ending != "" {
 				t.Fatalf("expected blocked choice, got %v", err)
 			}
-			if err := s.move(itemID("ring"), s.host); err != nil {
+			if err := s.move(entity("ring"), s.host); err != nil {
 				t.Fatal(err)
 			}
 			if !won {

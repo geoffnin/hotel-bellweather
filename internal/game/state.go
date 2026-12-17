@@ -37,6 +37,18 @@ type State struct {
 	// way) and when it is due.
 	openingNext int
 	openingAt   int64
+	// pending are actions' later steps, in the order they are due.
+	pending []pending
+	// runs are the workflow runs under way, by owner, and queued the
+	// events waiting for a run to end. depth counts nested sends while an
+	// operation runs.
+	runs   map[entity]*run
+	queued map[entity][]event
+	depth  int
+	// draining marks owners whose queue an end is draining right now.
+	draining map[entity]bool
+	// firing is the time a timer was due while it runs; 0 otherwise.
+	firing int64
 
 	Code       string
 	host       entity
@@ -61,7 +73,7 @@ func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
 		Definitions: d, Code: code, host: playerID(id), LastTime: now,
 		players: map[entity]player{}, locations: maps.Clone(d.spawn),
 		visited: map[entity][]entity{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{}, states: map[property]bool{},
-		seen: map[entity]map[entity]roomMemory{}, openingNext: -1, waitingLast: -1, rng: seed(code),
+		seen: map[entity]map[entity]roomMemory{}, runs: map[entity]*run{}, queued: map[entity][]event{}, openingNext: -1, waitingLast: -1, rng: seed(code),
 	}
 	if err := s.Add(id, name); err != nil {
 		return nil, err
@@ -87,6 +99,10 @@ func (s *State) Clone() *State {
 	for e, rooms := range n.seen {
 		n.seen[e] = maps.Clone(rooms)
 	}
+	n.pending = slices.Clone(s.pending)
+	n.runs = cloneRuns(s.runs)
+	n.queued = cloneQueues(s.queued)
+	n.draining = nil
 	n.Flags = maps.Clone(s.Flags)
 	n.states = maps.Clone(s.states)
 	if s.EmptySince != nil {
@@ -99,9 +115,9 @@ func (s *State) Clone() *State {
 // Finished is whether an action has ended the game.
 func (s *State) Finished() bool { return s.ending != "" }
 
-// joinError says why nobody new can join: the game has started (and the
-// world doesn't let players join late), or it is full.
-func (s *State) joinError() error {
+// JoinError says why nobody new can join: the game is over, has started
+// (and the world doesn't let players join late), or is full.
+func (s *State) JoinError() error {
 	if s.ending != "" {
 		return protocol.Fail("FINISHED", "This game is over.")
 	}
@@ -115,7 +131,7 @@ func (s *State) joinError() error {
 }
 
 func (s *State) Add(id, name string) error {
-	if err := s.joinError(); err != nil {
+	if err := s.JoinError(); err != nil {
 		return err
 	}
 	e := playerID(id)
@@ -128,7 +144,7 @@ func (s *State) Add(id, name string) error {
 	if s.started && s.openingNext < 0 && s.manifest.Entry != "" {
 		room = s.manifest.Entry
 	}
-	if err := s.move(e, roomID(room)); err != nil {
+	if err := s.move(e, entity(room)); err != nil {
 		delete(s.players, e)
 		return err
 	}
@@ -173,7 +189,7 @@ func (s *State) checkEmpty(now int64) {
 // RefreshPresence reconciles the roster with live connections and reports expiry.
 func (s *State) RefreshPresence(online func(string) bool, now int64) bool {
 	for e, p := range s.players {
-		p.connected = online(e.id)
+		p.connected = online(e.clientID())
 		s.players[e] = p
 	}
 	s.checkEmpty(now)

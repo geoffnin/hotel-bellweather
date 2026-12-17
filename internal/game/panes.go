@@ -10,10 +10,7 @@ import (
 
 // mapOf is the map a room is drawn on: its floor, or its zone when the zone
 // has no floors.
-func (s *State) mapOf(room entity) string {
-	r := s.rooms[room]
-	return cmp.Or(r.Floor, r.Zone)
-}
+func (s *State) mapOf(room entity) string { return s.place(room).mapID }
 
 // MapPane is what the player knows of the map they are on. The map is only a
 // drawing: exits go wherever the author says, and an exit between rooms that
@@ -22,36 +19,36 @@ func (s *State) mapOf(room entity) string {
 func (s *State) MapPane(id string) *protocol.MapPane {
 	self := playerID(id)
 	here := s.parent(self)
-	if !s.plotted || s.rooms[here].Name == "" {
+	if !s.plotted || s.names[here] == "" {
 		return nil
 	}
 	current := s.mapOf(here)
 	visited := s.visited[self]
-	pane := &protocol.MapPane{Type: "map", Map: current, Here: here.id, Nodes: map[string]protocol.MapNode{}, Edges: [][]string{}}
-	r := s.rooms[here]
-	pane.Floor = s.zones[r.Zone]
-	if f, ok := s.floors[r.Floor]; ok {
+	pane := &protocol.MapPane{Type: "map", Map: current, Here: here.clientID(), Nodes: map[string]protocol.MapNode{}, Edges: [][]string{}}
+	r := s.place(here)
+	pane.Floor = s.names[entity(r.zone)]
+	if f, ok := s.floors[r.floor]; ok {
 		pane.Floor = f.Name
 	}
-	pane.Zone = &protocol.MapZone{ID: r.Zone, Name: s.zones[r.Zone]}
-	for _, f := range s.zoneFloors[r.Zone] {
+	pane.Zone = &protocol.MapZone{ID: r.zone, Name: s.names[entity(r.zone)]}
+	for _, f := range s.zoneFloors[r.zone] {
 		state := "known"
-		if f == r.Floor {
+		if f == r.floor {
 			state = "here"
-		} else if slices.ContainsFunc(visited, func(v entity) bool { return s.rooms[v].Floor == f }) {
+		} else if slices.ContainsFunc(visited, func(v entity) bool { return s.place(v).floor == f }) {
 			state = "visited"
 		}
 		pane.Zone.Floors = append(pane.Zone.Floors, protocol.MapFloor{ID: f, Map: f, Name: s.floors[f].Name, Label: s.floors[f].Label, State: state})
 	}
-	onMap := func(room entity) bool { return s.rooms[room].Plot != nil && s.mapOf(room) == current }
+	onMap := func(room entity) bool { return s.place(room).plot != nil && s.mapOf(room) == current }
 	node := func(room entity) protocol.MapNode {
-		p := s.rooms[room].Plot
-		n, ok := pane.Nodes[room.id]
+		p := s.place(room).plot
+		n, ok := pane.Nodes[room.clientID()]
 		if !ok {
 			n = protocol.MapNode{At: [2]int{p.X, p.Y}, State: "remembered"}
 		}
 		if slices.Contains(visited, room) {
-			n.State, n.Name, n.Fill, n.Icon, n.IconColor = "visited", s.rooms[room].Name, p.Fill, p.Icons, p.IconColor
+			n.State, n.Name, n.Fill, n.Icon, n.IconColor = "visited", s.names[room], p.Fill, p.Icons, p.IconColor
 		}
 		return n
 	}
@@ -60,25 +57,33 @@ func (s *State) MapPane(id string) *protocol.MapPane {
 		if !onMap(v) {
 			continue
 		}
-		pane.Nodes[v.id] = node(v)
+		pane.Nodes[v.clientID()] = node(v)
 		exits := s.exits(v)
 		for _, dir := range world.Keys(exits) {
-			to := roomID(exits[dir].To)
+			if exits[dir].To == "" {
+				continue // an empty dock: nothing behind the door to draw
+			}
+			to := entity(exits[dir].To)
+			locked := !s.matches(exits[dir].TraverseIf)
 			if !onMap(to) {
-				n := pane.Nodes[v.id]
-				n.Links = append(n.Links, protocol.MapLink{Kind: linkKind(dir)})
-				pane.Nodes[v.id] = n
+				n := pane.Nodes[v.clientID()]
+				n.Links = append(n.Links, protocol.MapLink{Kind: s.linkKind(v, to, dir), Side: sides[dir],
+					Seen: slices.Contains(visited, to), Locked: locked})
+				pane.Nodes[v.clientID()] = n
 				continue
 			}
-			pane.Nodes[to.id] = node(to)
-			a, b := min(v.id, to.id), max(v.id, to.id)
+			pane.Nodes[to.clientID()] = node(to)
+			a, b := min(v.clientID(), to.clientID()), max(v.clientID(), to.clientID())
 			kind := ""
-			if !adjacent(s.rooms[v].Plot, s.rooms[to].Plot) {
+			switch {
+			case !adjacent(s.place(v).plot, s.place(to).plot):
 				kind = "named"
-			} else if !slices.Contains(visited, to) {
+			case locked:
+				kind = "locked"
+			case !slices.Contains(visited, to):
 				kind = "fade"
 			}
-			if old, seen := edges[[2]string{a, b}]; !seen || old == "fade" {
+			if old, seen := edges[[2]string{a, b}]; !seen || old == "fade" || kind == "locked" {
 				edges[[2]string{a, b}] = kind
 			}
 		}
@@ -98,7 +103,22 @@ func (s *State) MapPane(id string) *protocol.MapPane {
 	return pane
 }
 
-func linkKind(dir string) string {
+// sides are where a compass exit leaves its room on the map.
+var sides = map[string]string{"north": "n", "east": "e", "south": "s", "west": "w"}
+
+// linkKind is how a way off the map is marked. Stairs are walked in a compass
+// direction, so whether a way goes up or down comes from the floors: a floor
+// with a lower order is higher up.
+func (s *State) linkKind(from, to entity, dir string) string {
+	a, b := s.place(from), s.place(to)
+	if fa, ok := s.floors[a.floor]; ok && a.zone == b.zone {
+		if fb, ok := s.floors[b.floor]; ok && fa.Order != fb.Order {
+			if fb.Order < fa.Order {
+				return "up"
+			}
+			return "down"
+		}
+	}
 	if dir == "up" || dir == "down" {
 		return dir
 	}
@@ -115,16 +135,15 @@ func adjacent(a, b *world.Plot) bool {
 func (s *State) RoomPane(id string) *protocol.RoomPane {
 	self := playerID(id)
 	here := s.parent(self)
-	r, ok := s.rooms[here]
-	if !ok {
+	if _, ok := s.rooms[here]; !ok {
 		return nil
 	}
-	pane := &protocol.RoomPane{Type: "room", Name: r.Name, Exits: []protocol.RoomExit{}, People: []protocol.RoomThing{}, Things: []protocol.RoomThing{}, Party: []protocol.RoomMate{}}
+	pane := &protocol.RoomPane{Type: "room", Name: s.names[here], Exits: []protocol.RoomExit{}, People: []protocol.RoomThing{}, Things: []protocol.RoomThing{}, Party: []protocol.RoomMate{}}
 	exits := s.exits(here)
 	for _, dir := range world.Keys(exits) {
 		e := protocol.RoomExit{Dir: dir}
-		if to := roomID(exits[dir].To); slices.Contains(s.visited[self], to) {
-			e.To = s.rooms[to].Name
+		if to := entity(exits[dir].To); slices.Contains(s.visited[self], to) {
+			e.To = s.names[to]
 		}
 		pane.Exits = append(pane.Exits, e)
 	}
@@ -133,7 +152,7 @@ func (s *State) RoomPane(id string) *protocol.RoomPane {
 			pane.People = append(pane.People, protocol.RoomThing{Name: s.players[e].name})
 		}
 	}
-	for e := range s.at(here, s.npcOrder) {
+	for e := range s.at(here, s.speakers) {
 		pane.People = append(pane.People, protocol.RoomThing{Name: capitalize(s.name(e))})
 	}
 	for _, e := range s.loose(here) {
@@ -143,7 +162,7 @@ func (s *State) RoomPane(id string) *protocol.RoomPane {
 		p := s.players[e]
 		mate := protocol.RoomMate{Name: p.name, Online: p.connected, Self: e == self}
 		if s.parent(e) == here {
-			mate.Where = r.Name
+			mate.Where = s.names[here]
 		}
 		pane.Party = append(pane.Party, mate)
 	}
@@ -161,13 +180,13 @@ func (s *State) Refresh() []Delivery {
 			continue
 		}
 		panes := map[string]any{}
-		if p := s.MapPane(e.id); p != nil {
+		if p := s.MapPane(e.clientID()); p != nil {
 			panes["map"] = p
 		}
-		if p := s.RoomPane(e.id); p != nil {
+		if p := s.RoomPane(e.clientID()); p != nil {
 			panes["room"] = p
 		}
-		if p := s.VocabPane(e.id); p != nil {
+		if p := s.VocabPane(e.clientID()); p != nil {
 			panes["vocab"] = p
 		}
 		if s.ending != "" {
@@ -190,7 +209,7 @@ func (s *State) Refresh() []Delivery {
 				s.sent[e] = map[string]string{}
 			}
 			s.sent[e][kind] = string(raw)
-			out = append(out, Delivery{[]string{e.id}, protocol.Message{Type: kind, Game: s.Code, Pane: pane}})
+			out = append(out, Delivery{[]string{e.clientID()}, protocol.Message{Type: kind, Game: s.Code, Pane: pane}})
 		}
 	}
 	return out

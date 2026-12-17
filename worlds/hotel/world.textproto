@@ -172,12 +172,21 @@ entities: {
     text: {
       value: "A plastic latch, a little loose. Something inside shifts on every curve."
     }
+    additions: {
+      text: {
+        value: "It hangs open."
+      }
+      conditions: {
+        entity: "glove-compartment"
+        state: "open"
+      }
+    }
   }
   usable: {
     actions: {
       verb: VERB_OPEN
       result: {
-        value: "You open the glove compartment. Inside: the registration in a plastic sleeve, a pile of gas receipts, a folded road map and a small first aid kit. Nothing you need."
+        value: "You open the glove compartment. Inside: the registration in a plastic sleeve, a pile of gas receipts, a folded road map and a small first aid kit."
       }
       observation: {
         value: "opens the glove compartment."
@@ -200,6 +209,25 @@ entities: {
   description: {
     text: {
       value: "An old dashboard radio with a green-lit dial, worn smooth around the local stations."
+    }
+    additions: {
+      text: {
+        value: "It is on, playing low."
+      }
+      conditions: {
+        entity: "radio"
+        state: "on"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is off."
+      }
+      conditions: {
+        entity: "radio"
+        state: "on"
+        unset: true
+      }
     }
   }
   usable: {
@@ -232,6 +260,15 @@ entities: {
   description: {
     text: {
       value: "An old parking receipt is tucked behind the visor."
+    }
+    additions: {
+      text: {
+        value: "It is flipped down."
+      }
+      conditions: {
+        entity: "visor"
+        state: "open"
+      }
     }
   }
   usable: {
@@ -310,7 +347,7 @@ entities: {
     }
     additions: {
       text: {
-        value: "The clerk slips you a scrap of paper. “If you’d like to see how it ends, look at the lining of box 12 in the vault.”"
+        value: "The clerk slides a scrap of paper across the desk. “If you’d like to see how it ends, look at the lining of box 12 in the vault.”"
       }
       conditions: {
         entity: "phone"
@@ -319,7 +356,7 @@ entities: {
     }
     additions: {
       text: {
-        value: "Across the guest book a hand has scrawled: PLEASE WAKE MY SISTER IN ROOM 12. She’s been asleep since the flood. Try LOOK DESK. — Nell"
+        value: "Across the guest book a hand has scrawled: PLEASE WAKE MY SISTER IN ROOM 12. She’s been asleep since the flood. The clerk wrote down what to do in the margin. — Nell"
       }
       conditions: {
         entity: "phone"
@@ -382,15 +419,15 @@ entities: {
   }
   description: {
     text: {
-      value: "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare. A porcelain button beside the west grille reads USE BUTTON FOR ELEVATOR."
+      value: "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare. At the west end, a brass grille closes off an elevator shaft, with a porcelain call button beside it."
     }
     additions: {
       text: {
-        value: "The elevator is open to the west."
+        value: "The elevator car waits behind the west grille."
       }
       conditions: {
-        entity: "button"
-        state: "called"
+        entity: "elevator"
+        in: "shaft-g"
       }
     }
     additions: {
@@ -439,7 +476,7 @@ entities: {
   }
   description: {
     text: {
-      value: "Cold tea sits beside a fireplace. Rain taps the windows."
+      value: "Cold tea sits beside a fireplace. Rain taps the windows. A staircase climbs north to the first floor."
     }
     summary: {
       value: "The fire smoulders; rain taps the glass."
@@ -564,7 +601,7 @@ entities: {
     }
     additions: {
       text: {
-        value: "A little paper strip extends from the phone: CALL ROUTED TO KIT. USE PHONE."
+        value: "A little paper strip extends from the phone: CALL ROUTED TO KIT. The receiver trembles on its hook."
       }
       conditions: {
         entity: "board"
@@ -613,7 +650,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A narrow kitchen behind the foyer. A kettle sits on a cold stove, and a door in the floor stands propped open on a stair going down."
+      value: "A narrow kitchen behind the foyer. A kettle sits on a cold stove. In the west wall, a door stands propped open on a stair going down."
     }
     summary: {
       value: "The kettle on the cold stove."
@@ -646,7 +683,7 @@ entities: {
   }
   description: {
     text: {
-      value: "A low brick cellar that smells of coal and damp. Old luggage is stacked against one wall, each piece tagged and waiting. Steam curls out of the laundry to the east."
+      value: "A low brick cellar that smells of coal and damp. Old luggage is stacked against one wall, each piece tagged and waiting. Steam curls out of the laundry to the west. The kitchen stairs climb to the east."
     }
     summary: {
       value: "Luggage stacked in the damp."
@@ -672,7 +709,7 @@ entities: {
   }
   description: {
     text: {
-      value: "The stairs open onto a long landing. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar."
+      value: "A long landing runs from the top of the lounge stairs, which lead down to the south. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar. At the west end, a brass grille closes off the elevator shaft, with a call button beside it."
     }
     summary: {
       value: "The red runner and the door left ajar."
@@ -769,18 +806,18 @@ entities: {
   id: "kitchen-down"
   exit: {
     from: "kitchen"
-    direction: "down"
+    direction: "west"
     to: "cellar"
-    back: "up"
+    back: "east"
   }
 }
 entities: {
   id: "hallway-up"
   exit: {
-    from: "hallway"
-    direction: "up"
+    from: "lounge"
+    direction: "north"
     to: "landing"
-    back: "down"
+    back: "south"
     sound: true
   }
 }
@@ -984,16 +1021,16 @@ entities: {
     }
   }
   plot: {
-    x: 1
+    x: -1
   }
 }
 entities: {
   id: "cellar-east"
   exit: {
     from: "cellar"
-    direction: "east"
+    direction: "west"
     to: "laundry"
-    back: "west"
+    back: "east"
     sound: true
   }
 }
@@ -1007,14 +1044,23 @@ entities: {
   }
   description: {
     text: {
-      value: "Carry the luggage tag from the cellar and USE PRESS."
+      value: "A cast-iron press with a slot the size of a luggage tag. A brass plate reads: ALL LUGGAGE TO BE REGISTERED."
+    }
+    additions: {
+      text: {
+        value: "Kit’s tag sits clamped in its jaws."
+      }
+      conditions: {
+        entity: "press"
+        state: "registered"
+      }
     }
   }
   usable: {
     actions: {
       verb: VERB_USE
       result: {
-        value: "The press bites down on the tag. A tube whistles overhead. A receipt drops out: KIT / 12 / REGISTERED. Find her line symbols on the ticket in Room 12."
+        value: "The press bites down on the tag. A tube whistles overhead. A receipt drops out: KIT / 12 / REGISTERED. On the back, in pencil: her lines are punched in her ticket, Room 12."
       }
       observation: {
         value: "registers Kit’s tag with a sharp clack."
@@ -1031,9 +1077,14 @@ entities: {
       state: "registered"
       requires_item: "luggage-tag"
       blocked: {
-        value: "The slot takes a luggage tag. Check the cellar to the west or ask who took it."
+        value: "The slot is empty. It’s sized for a luggage tag, like the ones on the cellar trunks to the east."
       }
     }
+  }
+  aliases: {
+    words: "slot"
+    words: "brass plate"
+    words: "plate"
   }
 }
 entities: {
@@ -1043,40 +1094,67 @@ entities: {
   }
   room: {}
   location: {
-    in: "ground"
+    in: "shaft-b"
   }
   description: {
     text: {
-      value: "A folding grille closes behind you. E for exit to the hallway, DOWN for the basement exchange. A keyhole sits below the buttons. Someone has stuck a photograph to the mirror."
+      value: "A cage of brass lattice just big enough for a laundry cart, with a folding grille. A column of round buttons, B, G and 1, sits above a keyhole. Someone has stuck a photograph to the mirror."
     }
     additions: {
       text: {
-        value: "USE PANEL with the lounge key to enable the basement ride."
+        value: "Through the grille, a duckboard runs out over black water."
       }
       conditions: {
-        entity: "panel"
-        state: "powered"
+        entity: "elevator"
+        in: "shaft-b"
+      }
+    }
+    additions: {
+      text: {
+        value: "Through the grille, the hallway's faded roses."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-g"
+      }
+    }
+    additions: {
+      text: {
+        value: "Through the grille, a red runner and a row of numbered doors."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-1"
+      }
+    }
+    additions: {
+      text: {
+        value: "Brick and dripping pipes slide past the grille."
+      }
+      conditions: {
+        entity: "elevator"
         unset: true
-      }
-    }
-    additions: {
-      text: {
-        value: "The motor hums. DOWN is lit."
+        in: "shaft-b"
       }
       conditions: {
-        entity: "panel"
-        state: "powered"
+        entity: "elevator"
+        unset: true
+        in: "shaft-g"
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-1"
       }
     }
     summary: {
       value: "The cage creaks on its chains."
     }
     details: {
-      names: "buttons"
-      names: "keyhole"
       names: "grille"
+      names: "lattice"
       text: {
-        value: "The basement button has a brass collar. The staff key turns it on for everyone."
+        value: "Brass diamonds that fold like a paper fan."
       }
     }
     details: {
@@ -1088,9 +1166,145 @@ entities: {
       }
     }
   }
+  workflow: {
+    overlap: OVERLAP_DROP
+    handlers: {
+      event: "ride"
+      run: {
+        call: {
+          activity: "ride-to"
+          args: {
+            name: "dock"
+            value: "$dock"
+          }
+        }
+      }
+    }
+    handlers: {
+      event: "call"
+      run: {
+        sequence: {
+          steps: {
+            say: {
+              text: {
+                value: "The grille rattles shut on its own, and the car starts to move."
+              }
+            }
+          }
+          steps: {
+            call: {
+              activity: "ride-to"
+              args: {
+                name: "dock"
+                value: "$dock"
+              }
+            }
+          }
+        }
+      }
+    }
+    handlers: {
+      event: "docked"
+      run: {
+        send: {
+          to: {
+            query: {
+              query: "shaft-grilles"
+              args: {
+                name: "dock"
+                value: "$dock"
+              }
+            }
+          }
+          event: "open"
+        }
+      }
+    }
+    handlers: {
+      event: "undocked"
+      run: {
+        send: {
+          to: {
+            query: {
+              query: "shaft-grilles"
+              args: {
+                name: "dock"
+                value: "$dock"
+              }
+            }
+          }
+          event: "shut"
+        }
+      }
+    }
+    queries: {
+      name: "shaft-grilles"
+      with: "exit"
+      where: {
+        field: "exit.to"
+        equals: "$dock"
+      }
+      params: "dock"
+    }
+    activities: {
+      name: "ride-to"
+      params: "dock"
+      run: {
+        sequence: {
+          steps: {
+            move: {
+              offstage: true
+            }
+          }
+          steps: {
+            wait_ms: 4000
+          }
+          steps: {
+            move: {
+              to: "$dock"
+            }
+          }
+          steps: {
+            say: {
+              text: {
+                value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+entities: {
+  id: "shaft-b"
+  dock: {}
+  location: {
+    in: "cellar-floor"
+  }
+  plot: {
+    y: -1
+  }
+}
+entities: {
+  id: "shaft-g"
+  dock: {}
+  location: {
+    in: "ground"
+  }
   plot: {
     x: -1
     y: -1
+  }
+}
+entities: {
+  id: "shaft-1"
+  dock: {}
+  location: {
+    in: "first-floor"
+  }
+  plot: {
+    x: -1
   }
 }
 entities: {
@@ -1098,58 +1312,403 @@ entities: {
   exit: {
     from: "hallway"
     direction: "west"
-    to: "elevator"
+    to: "shaft-g"
     back: "east"
-    conditions: {
-      entity: "button"
-      state: "called"
+    blocked: {
+      value: "The grille won't budge. Behind it, cables sway in an empty shaft."
+    }
+  }
+  workflow: {
+    handlers: {
+      event: "open"
+      run: {
+        say: {
+          text: {
+            value: "A bell chimes, and the elevator grille folds open."
+          }
+          to: {
+            entity: "hallway"
+          }
+        }
+      }
+    }
+    handlers: {
+      event: "shut"
+      run: {
+        say: {
+          text: {
+            value: "The elevator grille rattles shut, and chains clank away up the shaft."
+          }
+          to: {
+            entity: "hallway"
+          }
+        }
+      }
+    }
+  }
+}
+entities: {
+  id: "exchange-east"
+  exit: {
+    from: "exchange"
+    direction: "east"
+    to: "shaft-b"
+    back: "west"
+    blocked: {
+      value: "The grille is shut. Far above, chains creak in the dark."
+    }
+  }
+  workflow: {
+    handlers: {
+      event: "open"
+      run: {
+        say: {
+          text: {
+            value: "A bell chimes, and the elevator grille folds open."
+          }
+          to: {
+            entity: "exchange"
+          }
+        }
+      }
+    }
+    handlers: {
+      event: "shut"
+      run: {
+        say: {
+          text: {
+            value: "The elevator grille rattles shut, and chains clank away up the shaft."
+          }
+          to: {
+            entity: "exchange"
+          }
+        }
+      }
+    }
+  }
+}
+entities: {
+  id: "landing-west"
+  exit: {
+    from: "landing"
+    direction: "west"
+    to: "shaft-1"
+    back: "east"
+    blocked: {
+      value: "The grille won't budge. Behind it, cables sway in an empty shaft."
+    }
+  }
+  workflow: {
+    handlers: {
+      event: "open"
+      run: {
+        say: {
+          text: {
+            value: "A bell chimes, and the elevator grille folds open."
+          }
+          to: {
+            entity: "landing"
+          }
+        }
+      }
+    }
+    handlers: {
+      event: "shut"
+      run: {
+        say: {
+          text: {
+            value: "The elevator grille rattles shut, and chains clank away up the shaft."
+          }
+          to: {
+            entity: "landing"
+          }
+        }
+      }
     }
   }
 }
 entities: {
   id: "panel"
   name: {
-    value: "lift panel"
+    value: "keyhole"
   }
   location: {
     in: "elevator"
   }
   description: {
     text: {
-      value: "USE PANEL with the brass staff key."
+      value: "A small brass keyhole under the buttons, stamped OFF on one side and ON on the other."
+    }
+    additions: {
+      text: {
+        value: "It is turned to OFF."
+      }
+      conditions: {
+        entity: "panel"
+        state: "powered"
+        unset: true
+      }
+    }
+    additions: {
+      text: {
+        value: "It is turned to ON, and the motor hums behind it."
+      }
+      conditions: {
+        entity: "panel"
+        state: "powered"
+      }
     }
   }
   usable: {
     actions: {
       verb: VERB_USE
       result: {
-        value: "You turn the key. The cage shudders and the DOWN button lights up."
+        value: "The key turns with a clunk. Behind the buttons, a motor hums awake."
       }
       observation: {
-        value: "turns on the elevator."
+        value: "turns a key in the elevator panel. A motor hums."
       }
       repeat: {
-        value: "The motor is already humming. Take DOWN to the exchange."
+        value: "The key is already turned to ON."
       }
       state: "powered"
       requires_item: "key"
       blocked: {
-        value: "Staff key required. Try the lounge, north of the hallway."
+        value: "The keyhole won't turn on its own. It wants a small brass key, the kind the staff carry."
       }
     }
   }
+  aliases: {
+    words: "lift panel"
+    words: "panel"
+    words: "lock"
+  }
 }
 entities: {
-  id: "lift-down"
-  exit: {
-    from: "elevator"
-    direction: "down"
-    to: "exchange"
-    back: "up"
-    traverse_if: {
-      entity: "panel"
-      state: "powered"
+  id: "b-button"
+  name: {
+    value: "B button"
+  }
+  location: {
+    in: "elevator"
+  }
+  description: {
+    text: {
+      value: "A round ivory button marked B, ringed with a brass collar."
     }
+    additions: {
+      text: {
+        value: "It is lit."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-b"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is dark."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-b"
+      }
+    }
+    additions: {
+      text: {
+        value: "The keyhole below it is turned to OFF."
+      }
+      conditions: {
+        entity: "panel"
+        state: "powered"
+        unset: true
+      }
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "You press B. The grille rattles shut, and the car sinks."
+      }
+      observation: {
+        value: "presses B. The grille rattles shut, and the car sinks."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-b"
+      }
+      conditions: {
+        unset: true
+        running: "elevator"
+      }
+      conditions: {
+        entity: "panel"
+        state: "powered"
+      }
+      blocked: {
+        value: "The B button clicks, but nothing changes."
+      }
+      send: {
+        to: {
+          entity: "elevator"
+        }
+        event: "ride"
+        args: {
+          name: "dock"
+          value: "shaft-b"
+        }
+      }
+    }
+  }
+  aliases: {
+    words: "b"
+    words: "basement button"
+    words: "basement"
+  }
+}
+entities: {
+  id: "g-button"
+  name: {
+    value: "G button"
+  }
+  location: {
+    in: "elevator"
+  }
+  description: {
+    text: {
+      value: "A round ivory button marked G."
+    }
+    additions: {
+      text: {
+        value: "It is lit."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-g"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is dark."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-g"
+      }
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "You press G. The grille rattles shut, and the car moves."
+      }
+      observation: {
+        value: "presses G. The grille rattles shut, and the car moves."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-g"
+      }
+      conditions: {
+        unset: true
+        running: "elevator"
+      }
+      blocked: {
+        value: "The G button clicks, but nothing changes."
+      }
+      send: {
+        to: {
+          entity: "elevator"
+        }
+        event: "ride"
+        args: {
+          name: "dock"
+          value: "shaft-g"
+        }
+      }
+    }
+  }
+  aliases: {
+    words: "g"
+    words: "ground button"
+    words: "ground"
+  }
+}
+entities: {
+  id: "first-button"
+  name: {
+    value: "1 button"
+  }
+  location: {
+    in: "elevator"
+  }
+  description: {
+    text: {
+      value: "A round ivory button marked 1."
+    }
+    additions: {
+      text: {
+        value: "It is lit."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-1"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is dark."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-1"
+      }
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "You press 1. The grille rattles shut, and the car climbs."
+      }
+      observation: {
+        value: "presses 1. The grille rattles shut, and the car climbs."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-1"
+      }
+      conditions: {
+        unset: true
+        running: "elevator"
+      }
+      blocked: {
+        value: "The 1 button clicks, but nothing changes."
+      }
+      send: {
+        to: {
+          entity: "elevator"
+        }
+        event: "ride"
+        args: {
+          name: "dock"
+          value: "shaft-1"
+        }
+      }
+    }
+  }
+  aliases: {
+    words: "1"
+    words: "first floor button"
+    words: "first"
   }
 }
 entities: {
@@ -1163,11 +1722,11 @@ entities: {
   }
   description: {
     text: {
-      value: "The cage jolts to a stop above black water. A duckboard leads to a switchboard with four ivory switches. USE a symbol to toggle its line, then USE BOARD with just Kit’s two lines lit. Check the ticket in Room 12 or the lining of box 12 in the vault."
+      value: "A duckboard runs over black water from the elevator grille to a switchboard with four ivory switches, each under a small symbol. A card pinned to the board reads: TWO LINES PER GUEST, AS PUNCHED IN THEIR TICKET. SPARE DIAGRAM IN VAULT BOX 12."
     }
     additions: {
       text: {
-        value: "CALL ROUTED. Use the bell in reception, then the phone east of the hallway."
+        value: "The register card reads CALL ROUTED. The line rings in a room off the hallway that only the reception bell can find."
       }
       conditions: {
         entity: "board"
@@ -1212,7 +1771,7 @@ entities: {
     }
     additions: {
       text: {
-        value: "REGISTER EMPTY. Take the cellar tag to the laundry east of the cellar, down from the kitchen."
+        value: "The register slot is empty. A card beside it reads: GUESTS ARE REGISTERED AT THE LAUNDRY, WEST OF THE CELLAR."
       }
       conditions: {
         entity: "press"
@@ -1255,7 +1814,26 @@ entities: {
   }
   description: {
     text: {
-      value: "A worn ivory toggle. USE MOON to change its setting."
+      value: "A worn ivory toggle under a little moon."
+    }
+    additions: {
+      text: {
+        value: "It is up, and its lamp is lit."
+      }
+      conditions: {
+        entity: "moon"
+        state: "lit"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is down, and its lamp is dark."
+      }
+      conditions: {
+        entity: "moon"
+        state: "lit"
+        unset: true
+      }
     }
   }
   usable: {
@@ -1295,7 +1873,26 @@ entities: {
   }
   description: {
     text: {
-      value: "A worn ivory toggle. USE PINE to change its setting."
+      value: "A worn ivory toggle under a little pine tree."
+    }
+    additions: {
+      text: {
+        value: "It is up, and its lamp is lit."
+      }
+      conditions: {
+        entity: "pine"
+        state: "lit"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is down, and its lamp is dark."
+      }
+      conditions: {
+        entity: "pine"
+        state: "lit"
+        unset: true
+      }
     }
   }
   usable: {
@@ -1335,7 +1932,26 @@ entities: {
   }
   description: {
     text: {
-      value: "A worn ivory toggle. USE TROUT to change its setting."
+      value: "A worn ivory toggle under a little leaping trout."
+    }
+    additions: {
+      text: {
+        value: "It is up, and its lamp is lit."
+      }
+      conditions: {
+        entity: "trout"
+        state: "lit"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is down, and its lamp is dark."
+      }
+      conditions: {
+        entity: "trout"
+        state: "lit"
+        unset: true
+      }
     }
   }
   usable: {
@@ -1375,7 +1991,26 @@ entities: {
   }
   description: {
     text: {
-      value: "A worn ivory toggle. USE CROWN to change its setting."
+      value: "A worn ivory toggle under a little crown."
+    }
+    additions: {
+      text: {
+        value: "It is up, and its lamp is lit."
+      }
+      conditions: {
+        entity: "crown"
+        state: "lit"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is down, and its lamp is dark."
+      }
+      conditions: {
+        entity: "crown"
+        state: "lit"
+        unset: true
+      }
     }
   }
   usable: {
@@ -1415,25 +2050,34 @@ entities: {
   }
   description: {
     text: {
-      value: "Two lines per guest. Only lit symbols show when you LOOK."
+      value: "A panel of brass jacks under four symbol lamps. A heavy lever at the side puts through whatever lines are lit."
+    }
+    additions: {
+      text: {
+        value: "The lever is down, and the call is through."
+      }
+      conditions: {
+        entity: "board"
+        state: "live"
+      }
     }
   }
   usable: {
     actions: {
       verb: VERB_USE
       result: {
-        value: "The switches snap into place. A girl whispers, “Nell?” Use the reception bell, then go east from the hallway and USE PHONE."
+        value: "The switches snap into place. Down the line, a girl whispers, “Nell?” Somewhere upstairs, a telephone starts to ring."
       }
       observation: {
         value: "connects Kit’s lines. A phone rings upstairs."
       }
       repeat: {
-        value: "Call routed. Use the phone east of the hallway."
+        value: "The call is already through. Faintly, upstairs, a telephone rings."
       }
       effect: {
         room: "hidden-room"
         text: {
-          value: "The telephone rings. USE PHONE to answer!"
+          value: "The telephone rings and rings."
         }
       }
       state: "live"
@@ -1460,9 +2104,13 @@ entities: {
         state: "lit"
       }
       blocked: {
-        value: "No connection. LOOK to check the register and lit symbols. Only the two shapes punched in Kit’s ticket should be lit."
+        value: "The lever clunks, and nothing connects. The register has to show the guest, and only the two symbols punched in her ticket can be lit."
       }
     }
+  }
+  aliases: {
+    words: "lever"
+    words: "jacks"
   }
 }
 entities: {
@@ -1475,7 +2123,16 @@ entities: {
   }
   description: {
     text: {
-      value: "A black receiver at just the right height for a child in the chair. USE PHONE to answer Kit’s call."
+      value: "A black receiver at just the right height for a child in the chair."
+    }
+    additions: {
+      text: {
+        value: "The receiver hangs quiet on its hook."
+      }
+      conditions: {
+        entity: "phone"
+        state: "answered"
+      }
     }
   }
   usable: {
@@ -1493,7 +2150,7 @@ entities: {
       effect: {
         room: "foyer"
         text: {
-          value: "The clock strikes dawn. Mr. Alder rules a line through Room 12. You’ve won!"
+          value: "The clock strikes dawn. Mr. Alder rules a line through Room 12. You’ve won."
         }
       }
       state: "answered"
@@ -1502,7 +2159,7 @@ entities: {
         state: "live"
       }
       blocked: {
-        value: "Only a dial tone. Route Kit’s call at the exchange. Take the elevator west of the hall."
+        value: "Only a dial tone. Nobody has put the call through at the basement exchange, down the elevator west of the hall."
       }
     }
   }
@@ -1517,23 +2174,201 @@ entities: {
   }
   description: {
     text: {
-      value: "A little arrow points west."
+      value: "A porcelain call button beside the west grille."
+    }
+    additions: {
+      text: {
+        value: "It is lit."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-g"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is dark."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-g"
+      }
     }
   }
   usable: {
     actions: {
       verb: VERB_USE
       result: {
-        value: "Chains clatter behind the plaster. The elevator opens to the west."
+        value: "You press the call button. Somewhere in the shaft, chains clatter."
       }
       observation: {
-        value: "calls the elevator to the west grille."
+        value: "calls the elevator."
       }
-      repeat: {
-        value: "The elevator waits to the west."
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-g"
       }
-      state: "called"
+      conditions: {
+        unset: true
+        running: "elevator"
+      }
+      blocked: {
+        value: "The button clicks, but nothing changes."
+      }
+      send: {
+        to: {
+          entity: "elevator"
+        }
+        event: "call"
+        args: {
+          name: "dock"
+          value: "shaft-g"
+        }
+      }
     }
+  }
+  aliases: {
+    words: "call button"
+  }
+}
+entities: {
+  id: "exchange-call"
+  name: {
+    value: "call button"
+  }
+  location: {
+    in: "exchange"
+  }
+  description: {
+    text: {
+      value: "A brass call button on a post by the grille, green with damp."
+    }
+    additions: {
+      text: {
+        value: "It is lit."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-b"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is dark."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-b"
+      }
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "You press the call button. Overhead, chains clatter."
+      }
+      observation: {
+        value: "calls the elevator."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-b"
+      }
+      conditions: {
+        unset: true
+        running: "elevator"
+      }
+      blocked: {
+        value: "The button clicks, but nothing changes."
+      }
+      send: {
+        to: {
+          entity: "elevator"
+        }
+        event: "call"
+        args: {
+          name: "dock"
+          value: "shaft-b"
+        }
+      }
+    }
+  }
+  aliases: {
+    words: "elevator button"
+  }
+}
+entities: {
+  id: "landing-call"
+  name: {
+    value: "call button"
+  }
+  location: {
+    in: "landing"
+  }
+  description: {
+    text: {
+      value: "A porcelain call button beside the west grille."
+    }
+    additions: {
+      text: {
+        value: "It is lit."
+      }
+      conditions: {
+        entity: "elevator"
+        in: "shaft-1"
+      }
+    }
+    additions: {
+      text: {
+        value: "It is dark."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-1"
+      }
+    }
+  }
+  usable: {
+    actions: {
+      verb: VERB_USE
+      result: {
+        value: "You press the call button. Somewhere in the shaft, chains clatter."
+      }
+      observation: {
+        value: "calls the elevator."
+      }
+      conditions: {
+        entity: "elevator"
+        unset: true
+        in: "shaft-1"
+      }
+      conditions: {
+        unset: true
+        running: "elevator"
+      }
+      blocked: {
+        value: "The button clicks, but nothing changes."
+      }
+      send: {
+        to: {
+          entity: "elevator"
+        }
+        event: "call"
+        args: {
+          name: "dock"
+          value: "shaft-1"
+        }
+      }
+    }
+  }
+  aliases: {
+    words: "elevator button"
   }
 }
 entities: {
@@ -1635,7 +2470,16 @@ entities: {
   }
   description: {
     text: {
-      value: "A switchboard diagram! From left to right: moon, pine, trout, crown. A pencilled note says: Twins always book the two outside lines. See the suitcase upstairs for which twin got which pair. Under the lining, in smaller letters: KNOCK for the picture show."
+      value: "A switchboard diagram. From left to right: moon, pine, trout, crown. A pencilled note says: Twins always book the two outside lines. See the suitcase upstairs for which twin got which pair. Under the lining, in smaller letters: for the picture show, knock twice."
+    }
+    additions: {
+      text: {
+        value: "Behind it, the bank of boxes stands open."
+      }
+      conditions: {
+        entity: "box-12"
+        state: "matinee"
+      }
     }
   }
   usable: {
