@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"google.golang.org/protobuf/proto"
+
 	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
