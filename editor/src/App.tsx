@@ -271,12 +271,17 @@ export function App() {
     });
   }, [enqueue, commitState]);
 
-  const revert = () =>
+  // Revert drops every unsaved edit and the undo history with them, so it
+  // asks first when there is anything to lose.
+  const [confirmRevert, setConfirmRevert] = useState(false);
+  const revert = () => {
+    setConfirmRevert(false);
     enqueue(async () => {
       commitState(await api.revert());
       commitHistory(empty);
       setToast({ text: "Reloaded the world from disk. Unsaved edits were dropped." });
     });
+  };
 
   const dirty = !!state?.dirty;
   const broken = useMemo(() => (state?.problem ? mentioned(state.problem, state) : []), [state]);
@@ -458,10 +463,11 @@ export function App() {
         <div className="grow" />
         <button className="iconbtn" disabled={!history.done.length} onClick={() => undo()} title={history.done.length ? `Undo ${describe(history.done.at(-1)!)} (Ctrl+Z)` : "Nothing to undo"}><Icon name="undo" /></button>
         <button className="iconbtn" disabled={!history.undone.length} onClick={redo} title={history.undone.length ? `Redo ${describe(history.undone.at(-1)!)} (Ctrl+Shift+Z)` : "Nothing to redo"}><Icon name="redo" /></button>
-        <button className="btn" onClick={revert} title="Drop unsaved edits and read the files again"><Icon name="reload" />Revert</button>
+        <button className="btn" onClick={() => (dirty ? setConfirmRevert(true) : revert())} title={dirty ? "Drop unsaved edits and read the files again" : "Read the files again, to pick up changes made outside the editor"}><Icon name="reload" />Revert</button>
         <button className="btn pri" disabled={!dirty || !!state?.problem} onClick={save} title={state?.problem ? "Fix the load error first" : dirty ? "Save (Ctrl+S)" : "No unsaved changes"}><Icon name="save" />Save</button>
         <button className="iconbtn" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings"><Icon name="gear" /></button>
       </header>
+      {confirmRevert && <ConfirmRevert onRevert={revert} onCancel={() => setConfirmRevert(false)} />}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} onError={showError} />}
 
       {!state || !schema ? (
@@ -558,4 +564,29 @@ function TextView({ ids, revision }: { ids: string[]; revision: number }) {
 function commitFocused() {
   const el = document.activeElement;
   if (el instanceof HTMLElement && el.closest("input,textarea,select")) el.blur();
+}
+
+/** Asks before Revert throws away unsaved edits, which Undo can't bring back. */
+function ConfirmRevert({ onRevert, onCancel }: { onRevert: () => void; onCancel: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onCancel]);
+  return (
+    <div className="modal-bg" onMouseDown={onCancel}>
+      <div className="modal" onMouseDown={(e) => e.stopPropagation()} role="alertdialog" aria-modal="true" aria-labelledby="revert-title" aria-describedby="revert-body">
+        <h2 id="revert-title">Drop unsaved edits?</h2>
+        <div className="body" id="revert-body">
+          Revert reads the world from disk again. Your unsaved edits will be lost, and Undo can't bring them back.
+        </div>
+        <div className="foot">
+          <button className="btn" autoFocus onClick={onCancel}>Keep editing</button>
+          <button className="btn danger" onClick={onRevert}><Icon name="reload" />Drop edits and revert</button>
+        </div>
+      </div>
+    </div>
+  );
 }

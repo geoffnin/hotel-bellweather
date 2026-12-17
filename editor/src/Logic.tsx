@@ -99,7 +99,10 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
             </button>
           ))}
         </div>}
-        <span className="r muted hint">{mode === "overview" ? "Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · double-click a workflow for its flow" : "Control wires run in the order steps happen · coloured wires carry values · select a unit, then + adds after it · click an input to type · drag a value output onto an input"}</span>
+        {(() => {
+          const hint = mode === "overview" ? "Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · double-click a workflow for its flow" : "Control wires run in the order steps happen · coloured wires carry values · select a unit, then + adds after it · click an input to type · drag a value output onto an input";
+          return <span className="r muted hint" title={hint}>{hint}</span>;
+        })()}
       </div>
       <div className="logicsplit">
         <div className="graph" onPointerDown={(e) => e.target === e.currentTarget && onClear()}>

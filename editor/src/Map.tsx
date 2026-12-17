@@ -259,7 +259,7 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
       <div className="ahead">
         <MapPicker all={all} current={current} rows={rows} state={state} onPick={setMapId} />
         <span className="r">
-          <span className="muted hint">Double-click for a room · drag a room's + to another for an exit · drag dots to move things</span>
+          <span className="muted hint" title="Double-click for a room · drag a room's + to another for an exit · drag dots to move things">Double-click for a room · drag a room's + to another for an exit · drag dots to move things</span>
           <button className="btn sm" onClick={fit} title="Fit the map in view"><Icon name="expand" />Fit</button>
         </span>
       </div>

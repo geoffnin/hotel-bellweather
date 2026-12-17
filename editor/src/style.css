@@ -536,3 +536,9 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 /* Secondary text on a selected row keeps 4.5:1 against the selection tint. */
 .sel .muted,.on .muted,.sel .who{color:var(--dim)}
 .lnode.sel .lsub{fill:var(--dim)}
+/* A disabled primary button reads as unavailable, not as a faded call to action. */
+.btn.pri:disabled{background:var(--panel2);border-color:var(--line2);color:var(--dim);opacity:1;font-weight:500}
+.btn.danger:hover:not(:disabled){border-color:var(--red);background:rgba(248,113,113,.1)}
+/* Toolbar hints stay on one line; the full text is in the tooltip. */
+.ahead .hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;display:block}
+.logicws .mapchips{flex:none}
