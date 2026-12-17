@@ -28,6 +28,8 @@ type npcDialogue struct {
 	Labels   map[string]string
 	matcher  *dialogue.Matcher
 	index    *dialogue.Index
+	// Lines is topic dialogue; when set, the rest is unused.
+	Lines []Line
 }
 
 // readDialogue reads each NPC's dialogue file and adds the flags its
@@ -54,6 +56,14 @@ func (w *World) readDialogue(read func(string, proto.Message) error, flags map[s
 				flags[f] = true
 			}
 		}
+		for _, l := range file.GetLines() {
+			if f := l.GetSets(); f != "" {
+				if !identifier.MatchString(f) || f == WonFlag || f == LostFlag {
+					return nil, fmt.Errorf("npc %s: %s: a line sets %q, which isn't a flag a line can set", id, npc.Dialogue, f)
+				}
+				flags[f] = true
+			}
+		}
 		files[id] = file
 	}
 	return files, nil
@@ -62,6 +72,19 @@ func (w *World) readDialogue(read func(string, proto.Message) error, flags map[s
 func (w *World) compileDialogue(files map[string]*worldpb.Dialogue, flags map[string]bool, embedder dialogue.Embedder) error {
 	for _, id := range Keys(w.Speech) {
 		npc := w.Speech[id]
+		if lines := files[id].GetLines(); len(lines) > 0 {
+			ids := map[string]bool{}
+			for e := range w.entities {
+				ids[e] = true
+			}
+			compiled, err := compileLines(npc.Dialogue, lines, ids, flags)
+			if err != nil {
+				return fmt.Errorf("npc %s: %w", id, err)
+			}
+			npc.dialogue = &npcDialogue{Lines: compiled}
+			w.Speech[id] = npc
+			continue
+		}
 		bundle, err := compileNPCDialogue(npc.Dialogue, files[id], flags, embedder)
 		if err != nil {
 			return fmt.Errorf("npc %s: %w", id, err)
