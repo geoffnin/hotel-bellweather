@@ -129,6 +129,10 @@ export function summary(entity: Entity, component: string, rows?: Map<string, En
       return String(v.dialogue ?? "");
     case "usable":
       return ((v.actions as Json[]) ?? []).map((a) => String(a.command || a.verb || "").replace(/^VERB_/, "").toLowerCase()).join(", ");
+    case "button":
+      return String(v.value ?? "");
+    case "workflow":
+      return ((v.handlers as Json[]) ?? []).map((h) => `on ${h.event}`).join(", ");
     case "clock":
       return String(get(v, "near", "value") ?? "");
     case "intro":

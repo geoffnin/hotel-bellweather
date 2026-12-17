@@ -97,6 +97,7 @@ message Entity {
   Aliases aliases = 32;
   Introduction introduction = 33;
   Workflow workflow = 34;
+  Button button = 35;
 }
 
 // Aliases are more words players can use for a thing or character, besides
@@ -304,6 +305,19 @@ message Scenery {}
 // Portable things can be picked up and carried.
 message Portable {}
 
+// Button is a thing players press (`press`, `push` or `use`). It has no
+// behaviour of its own: pressing it raises `pressed` at every workflow
+// handler whose `from` finds it, with the arguments `button` (its id) and
+// `value`, so one handler can serve a whole panel of buttons.
+message Button {
+  // What this button stands for, such as the floor it calls.
+  string value = 1;
+  // The button works only while these hold, such as a keyhole turned. Its
+  // pressed event says so in `$works`: "true" or "false". The workflow
+  // that hears it decides what a press that doesn't work does.
+  repeated Condition works_if = 2;
+}
+
 // Holds portable entities. Contents are reachable through authored actions.
 message Container {}
 
@@ -352,6 +366,11 @@ message Condition {
   // Instead of entity: holds while this entity's workflow has a run under
   // way, such as an elevator on its way to a floor.
   string running = 5 [(ref) = "workflow"];
+  // Compare, only in a workflow: holds when value is the same as equals,
+  // once each `$name` is filled in from the event, such as value "$from"
+  // and equals "$value". Unset makes it hold when they differ.
+  string value = 6;
+  string equals = 7;
 }
 
 // Apply one operation to the named entity.
@@ -446,6 +465,10 @@ message Handler {
   string event = 1;
   repeated Condition conditions = 2;
   Step run = 3;
+  // For an event raised by other entities, such as a button's `pressed`:
+  // the entities this handler listens to. A query here finds them once,
+  // from the world file, with no params.
+  Target from = 4;
 }
 
 // Step is one node of a workflow: an action, or a flow node that runs
@@ -472,7 +495,66 @@ message Step {
     SendEvent send = 10;
     // Action: pause this branch for this much game time.
     int32 wait_ms = 11;
+    // Action: ask the entities a target finds to do something, and wait
+    // for every one to answer: then run done, or refused if any refused.
+    Ask ask = 12;
+    // Action: answer the ask that started this run: done, or refused with
+    // a reason. A run that ends without answering answers done.
+    bool done = 13;
+    string refuse = 14;
+    // Action: text for particular players, or for the rooms of things.
+    Tell tell = 15;
+    // Value: work out a value and give it a name for the steps after it.
+    Let let = 16;
+    // Action: pause this branch for a number of milliseconds given as a
+    // value, such as `$time`.
+    string wait = 17;
   }
+}
+
+message Ask {
+  Target to = 1;
+  string event = 2;
+  repeated Arg args = 3;
+  // What runs when every entity asked answered done, before the steps
+  // after the ask.
+  Step done = 4;
+  // What runs instead of the rest of the branch when any of them refused,
+  // didn't handle the event, or was busy; it hears `$why`, the first
+  // reason given. Without it, the branch stops there.
+  Step refused = 5;
+}
+
+message Tell {
+  // `{name}` in the text is replaced by the name of the entity the
+  // argument `name` holds, such as `{by}` for the player who pressed.
+  Text text = 1;
+  // Who hears it: a player hears it alone; for anything else, everyone
+  // in its room does.
+  Target to = 2;
+  // Players who don't hear it, such as `$by` when the room is told.
+  Target except = 3;
+}
+
+message Let {
+  // The name the value goes by, used as `$as` afterwards.
+  string as = 1;
+  oneof of {
+    // Where the first entity the target finds is: its location.
+    Target where = 2;
+    // The order of the floor an entity is on, such as a dock: `$from`.
+    string level = 3;
+    // How far apart two numbers are, never negative.
+    Pair difference = 4;
+    // Two numbers multiplied.
+    Pair product = 5;
+  }
+}
+
+// Pair is two values, each a number or an argument such as `$floors`.
+message Pair {
+  string a = 1;
+  string b = 2;
 }
 
 message Steps {
@@ -572,6 +654,8 @@ message Query {
 message Match {
   string field = 1;
   string equals = 2;
+  // Match when the field differs from the value instead.
+  bool not = 3;
 }
 
 // Activity is a named step that a workflow's handlers share, run with

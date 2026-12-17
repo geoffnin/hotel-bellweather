@@ -16,11 +16,60 @@ export interface Ctx {
 export function MessageFields({ message, value, path, ctx }: { message: string; value: Json; path: (string | number)[]; ctx: Ctx }) {
   const shape = ctx.schema.messages[message];
   if (!shape || shape.fields.length === 0) return <div className="muted">No settings. Having this component is what counts.</div>;
+  // Fields of a oneof share one row: a picker for which one is set, then
+  // that field alone, so a workflow step shows what it is, not every kind
+  // it could be.
+  const done = new Set<string>();
   return (
     <>
-      {shape.fields.map((f) => (
-        <FieldRow key={f.name} field={f} value={value?.[f.name]} path={[...path, f.name]} ctx={ctx} />
-      ))}
+      {shape.fields.map((f) => {
+        if (!f.oneof) return <FieldRow key={f.name} field={f} value={value?.[f.name]} path={[...path, f.name]} ctx={ctx} />;
+        if (done.has(f.oneof)) return null;
+        done.add(f.oneof);
+        return <OneofRow key={f.oneof} fields={shape.fields.filter((g) => g.oneof === f.oneof)} value={value ?? {}} path={path} ctx={ctx} />;
+      })}
+    </>
+  );
+}
+
+/** The value a oneof field starts with when picked: present, so a bool is
+ * true and the choice sticks. */
+function picked(f: Field, schema: Schema): unknown {
+  if (f.type === "bool") return true;
+  return blank(f, schema);
+}
+
+function OneofRow({ fields, value, path, ctx }: { fields: Field[]; value: Json; path: (string | number)[]; ctx: Ctx }) {
+  const on = fields.find((f) => value[f.name] !== undefined);
+  const id = `f-${[...path, fields[0].oneof!].join("-")}`;
+  const choose = (name: string) => {
+    const next: Json = { ...value };
+    for (const f of fields) delete next[f.name];
+    const f = fields.find((g) => g.name === name);
+    if (f) next[f.name] = picked(f, ctx.schema);
+    ctx.set(path, next);
+  };
+  return (
+    <>
+      <div className="f">
+        <label htmlFor={id}>{title(fields[0].oneof!)}</label>
+        <div className="v">
+          <select id={id} value={on?.name ?? ""} onChange={(e) => choose(e.target.value)}>
+            <option value="">— none —</option>
+            {fields.map((f) => (
+              <option key={f.name} value={f.name}>{title(f.name)}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {on && on.type === "message" && on.message !== TEXT && !on.repeated ? (
+        <div className="sub">
+          <div className="subh">{title(on.name)}</div>
+          <MessageFields message={on.message!} value={value[on.name] as Json} path={[...path, on.name]} ctx={ctx} />
+        </div>
+      ) : on && on.type !== "bool" ? (
+        <FieldRow field={on} value={value[on.name]} path={[...path, on.name]} ctx={ctx} />
+      ) : null}
     </>
   );
 }

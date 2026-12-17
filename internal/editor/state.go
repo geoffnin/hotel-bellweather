@@ -136,6 +136,9 @@ type Field struct {
 	Enum     string `json:"enum,omitempty"`
 	// Ref is the schema's (ref) option: components, "flag" or "dialogue".
 	Ref string `json:"ref,omitempty"`
+	// Oneof names the oneof the field belongs to, if any: at most one of
+	// its fields is set, such as the kind of a workflow step.
+	Oneof string `json:"oneof,omitempty"`
 }
 
 // BuildSchema describes worldpb.Entity.
@@ -164,6 +167,9 @@ func BuildSchema() Schema {
 			out := Field{Name: string(f.Name()), Repeated: f.IsList(), Optional: f.HasOptionalKeyword()}
 			if opts := f.Options(); opts != nil {
 				out.Ref, _ = proto.GetExtension(opts, worldpb.E_Ref).(string)
+			}
+			if o := f.ContainingOneof(); o != nil && !o.IsSynthetic() {
+				out.Oneof = string(o.Name())
 			}
 			switch f.Kind() {
 			case protoreflect.StringKind:

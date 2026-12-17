@@ -70,7 +70,7 @@ var templates = []template{
 		},
 	},
 	{
-		Name: "dock", Label: "Dock", Icon: "room", Match: []string{"dock"}, Create: true,
+		Name: "dock", Label: "Dock", Icon: "dock", Match: []string{"dock"}, Create: true,
 		In: "floor,zone", InLabel: "Zone or floor",
 		Hint: "A slot on the map that a moving room, such as an elevator car, attaches to. Exits lead to it; nobody stands in it.",
 		build: func(in string, _ []string) *worldpb.Entity {
@@ -106,6 +106,21 @@ var templates = []template{
 			}
 			if len(dialogues) > 0 {
 				e.Speech.Dialogue = dialogues[0]
+			}
+			return e
+		},
+	},
+	{
+		Name: "button", Label: "Button", Icon: "button", Match: []string{"button"}, Create: true,
+		In: "room", InLabel: "Room",
+		Hint: "Something players press. A workflow listening to it decides what happens.",
+		build: func(in string, _ []string) *worldpb.Entity {
+			e := &worldpb.Entity{
+				Description: &worldpb.Description{Text: placeholder("Describe it up close.")},
+				Button:      &worldpb.Button{},
+			}
+			if in != "" {
+				e.Location = &worldpb.Location{In: in}
 			}
 			return e
 		},

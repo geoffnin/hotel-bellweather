@@ -59,6 +59,8 @@ export interface Field {
   message?: string;
   enum?: string;
   ref?: string;
+  /** The oneof the field belongs to: at most one of its fields is set. */
+  oneof?: string;
 }
 
 export interface Schema {

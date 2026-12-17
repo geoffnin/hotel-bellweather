@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Entity, EntityRow, NewEntityRequest, State } from "./api";
 import { Icon } from "./icons";
 import { get, label, slug } from "./model";
-import { adjacent, chip, heading, key, links, mapOf, maps, moveCells, plotOf, withPlot, wordsUsed, type Cell, type Link } from "./mapmodel";
+import { adjacent, chip, heading, key, links, mapOf, maps, moveCells, plotOf, withPlot, wordsUsed, type Cell, type Link, type MapDef } from "./mapmodel";
 
 // Grid pitch and room box size, in map units (pixels at zoom 1).
 const W = 220;
@@ -50,12 +50,13 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
   // Open the map of the selected room, else the first.
   const [mapId, setMapId] = useState(() => {
-    const r = rows.get(selected[0] ?? "");
-    const m = r?.components.includes("room") ? mapOf(r) : "";
+    const m = mapFor(rows, selected[0] ?? "");
     return all.some((d) => d.id === m) ? m : (all[0]?.id ?? "");
   });
   const current = all.find((m) => m.id === mapId) ?? all[0];
-  const rooms = state.entities.filter((r) => r.components.includes("room") && current && mapOf(r) === current.id);
+  // Docks are drawn like rooms: a slot that a moving room, such as an
+  // elevator car, fills while it is there.
+  const rooms = state.entities.filter((r) => (r.components.includes("room") || r.components.includes("dock")) && current && mapOf(r) === current.id);
   const placed = rooms.filter((r) => plotOf(r));
   const unplaced = rooms.filter((r) => !plotOf(r));
   const allLinks = useMemo(() => links(state), [state]);
@@ -86,8 +87,8 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
   // Follow a room selected elsewhere onto its map.
   const firstSel = selected[0];
   useEffect(() => {
-    const r = rows.get(firstSel ?? "");
-    if (r?.components.includes("room") && all.some((m) => m.id === mapOf(r))) setMapId(mapOf(r));
+    const m = mapFor(rows, firstSel ?? "");
+    if (m && all.some((d) => d.id === m)) setMapId(m);
   }, [firstSel, rows, all]);
 
   const toMap = (e: { clientX: number; clientY: number }) => {
@@ -123,6 +124,15 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
       const c = center(plotOf(r)!);
       return Math.abs(p.x - c.x) <= BW / 2 && Math.abs(p.y - c.y) <= BH / 2;
     });
+  /** The room docked in dock, if a point of the map is on the car drawn
+   * inside it (the box at 12..BW-12 across, 28..52 down). */
+  const carAt = (dock: EntityRow, p: { x: number; y: number }) => {
+    const c = center(plotOf(dock)!);
+    const x = p.x - (c.x - BW / 2);
+    const y = p.y - (c.y - BH / 2);
+    if (x < 12 || x > BW - 12 || y < 28 || y > 52) return undefined;
+    return state.entities.find((o) => o.components.includes("room") && get(o.entity, "location", "in") === dock.id);
+  };
   const downPull = (e: React.PointerEvent, kind: Pull["kind"], id: string) => {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -133,12 +143,18 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
     const p = pull!;
     setPull(undefined);
     if (!p.moved) return onSelect(p.id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
-    const target = roomAt(toMap(e));
+    const at = toMap(e);
+    let target = roomAt(at);
     if (p.kind === "thing") {
       const from = get(rows.get(p.id)?.entity, "location", "in");
+      // Dropped on the car drawn in a dock, it goes in the car.
+      if (target?.components.includes("dock")) target = carAt(target, at) ?? target;
       if (!target || target.id === from) return;
+      // A dock holds only a moving room, never things.
+      if (target.components.includes("dock")) return onError(`${label(target)} is a dock: only a room such as an elevator car can be there. Drop it in a room, or on the car drawn in the dock.`);
+      const to = target.id;
       onSelect(p.id);
-      onChangeMany([p.id], (en) => ({ ...en, location: { ...((en.location as object) ?? {}), in: target.id } }));
+      onChangeMany([p.id], (en) => ({ ...en, location: { ...((en.location as object) ?? {}), in: to } }));
       return;
     }
     const from = rows.get(p.id)!;
@@ -231,8 +247,8 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
     }
   }
   const goTo = (id: string) => {
-    const r = rows.get(id);
-    if (r && all.some((m) => m.id === mapOf(r))) setMapId(mapOf(r));
+    const m = mapFor(rows, id);
+    if (m && all.some((d) => d.id === m)) setMapId(m);
     onSelect(id);
   };
 
@@ -241,11 +257,7 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
   return (
     <div className="area mapws">
       <div className="ahead">
-        <div className="mapchips">
-          {all.map((m) => (
-            <button key={m.id} className={`chip ${m.id === current.id ? "on" : ""}`} onClick={() => setMapId(m.id)}>{m.label}</button>
-          ))}
-        </div>
+        <MapPicker all={all} current={current} rows={rows} state={state} onPick={setMapId} />
         <span className="r">
           <span className="muted hint">Double-click for a room · drag a room's + to another for an exit · drag dots to move things</span>
           <button className="btn sm" onClick={fit} title="Fit the map in view"><Icon name="expand" />Fit</button>
@@ -274,6 +286,28 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
               const icons = (get(r.entity, "plot", "icons") as string[] | undefined) ?? [];
               const n = things(r.id);
               const ex = exitsOf(r.id);
+              if (r.components.includes("dock")) {
+                const docked = state.entities.filter((o) => o.components.includes("room") && get(o.entity, "location", "in") === r.id);
+                return (
+                  <g key={r.id} className={`mroom mdock ${sel ? "sel" : ""} ${moving ? "moving" : ""} ${moving && blocked ? "blocked" : ""}`} transform={`translate(${c.x - BW / 2} ${c.y - BH / 2})`} onPointerDown={(e) => downRoom(e, r.id)} data-id={r.id}>
+                    <title>{`${label(r)}: a dock. ${docked.length ? `${docked.map((d) => label(d)).join(", ")} is here at the start.` : "Empty at the start."} Exits into it lead to whatever room is docked.`}</title>
+                    <rect width={BW} height={BH} rx={9} className="mbox" />
+                    <text x={BW / 2} y={20} className="msub">{clip(label(r), 20)} · dock</text>
+                    {docked.length ? docked.slice(0, 1).map((d) => (
+                      <g key={d.id} className={selected.includes(d.id) ? "sel" : ""} onPointerDown={(e) => { e.stopPropagation(); onSelect(d.id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only"); }}>
+                        <rect x={12} y={28} width={BW - 24} height={24} rx={6} className="mcar" />
+                        <text x={BW / 2} y={44} className="mcartext">{clip(label(d), 18)}</text>
+                      </g>
+                    )) : <text x={BW / 2} y={44} className="msub">empty</text>}
+                    {(marks.get(r.id) ?? []).map((m, i) => (
+                      <g key={m.l.exit.id + m.dir} className="mmark" transform={`translate(0 ${-14 - i * 20})`} onPointerDown={(e) => { e.stopPropagation(); }} onClick={() => goTo(m.other)}>
+                        <rect x={0} y={-9} width={markText(m.dir, rows.get(m.other)).length * 6.2 + 14} height={17} rx={8.5} />
+                        <text x={7} y={4}>{markText(m.dir, rows.get(m.other))}</text>
+                      </g>
+                    ))}
+                  </g>
+                );
+              }
               return (
                 <g key={r.id} className={`mroom ${sel ? "sel" : ""} ${moving ? "moving" : ""} ${moving && blocked ? "blocked" : ""}`} transform={`translate(${c.x - BW / 2} ${c.y - BH / 2})`} onPointerDown={(e) => downRoom(e, r.id)} data-id={r.id}>
                   <rect width={BW} height={BH} rx={9} className="mbox" />
@@ -399,6 +433,45 @@ function ExitLine({ l, a, b, others, selected, onSelect }: { l: Link; a: Cell; b
       </g>
     </g>
   );
+}
+
+/** Picks the map to show: one list grouped by zone, however many there
+ * are, with steps up and down through a zone's floors. */
+function MapPicker({ all, current, rows, state, onPick }: { all: MapDef[]; current: MapDef; rows: Map<string, EntityRow>; state: State; onPick: (id: string) => void }) {
+  const zones = [...new Set(all.map((m) => m.zone))];
+  const floors = all.filter((m) => m.zone === current.zone);
+  const at = floors.findIndex((m) => m.id === current.id);
+  const count = (id: string) => state.entities.filter((r) => (r.components.includes("room") || r.components.includes("dock")) && mapOf(r) === id).length;
+  const short = (m: MapDef) => (m.floor ? label(rows.get(m.floor)) : "Whole zone");
+  return (
+    <div className="mappick">
+      <select aria-label="Map" value={current.id} onChange={(e) => onPick(e.target.value)}>
+        {zones.map((z) => (
+          <optgroup key={z} label={label(rows.get(z))}>
+            {all.filter((m) => m.zone === z).map((m) => (
+              <option key={m.id} value={m.id}>{`${short(m)} · ${count(m.id)}`}</option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      {floors.length > 1 && (
+        <>
+          <button className="iconbtn" disabled={at <= 0} onClick={() => onPick(floors[at - 1].id)} title={at > 0 ? `Up to ${short(floors[at - 1])}` : "Top floor"}>▲</button>
+          <button className="iconbtn" disabled={at >= floors.length - 1} onClick={() => onPick(floors[at + 1].id)} title={at < floors.length - 1 ? `Down to ${short(floors[at + 1])}` : "Bottom floor"}>▼</button>
+          <span className="muted">{label(rows.get(current.zone))} · floor {at + 1} of {floors.length}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The map an entity is drawn on: a room's or dock's location, or for a
+ * room docked somewhere (an elevator car), its dock's. */
+function mapFor(rows: Map<string, EntityRow>, id: string): string {
+  const r = rows.get(id);
+  if (!r || !(r.components.includes("room") || r.components.includes("dock"))) return "";
+  const at = rows.get(mapOf(r));
+  return at?.components.includes("dock") ? mapOf(at) : mapOf(r);
 }
 
 function clip(s: string, n: number) {

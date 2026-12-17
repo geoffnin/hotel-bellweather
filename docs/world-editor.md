@@ -36,7 +36,29 @@ The Map workspace draws each map (a floor, or a zone without floors) from the ro
 
 ![Map workspace](../editor/docs/screenshots/map.png)
 
-The other workspaces are placeholders that describe what is planned: Logic, Dialogue and Playtest.
+Docks are drawn as dashed slots on their floor's map, with the room docked there at the start (such as the elevator car) inside; click the car to inspect it, and exits into a dock are drawn like any other.
+
+The Logic workspace shows how entities work together. The graph draws an arrow for each event one entity sends another: buttons, whose `pressed` reaches a workflow that listens through a query (drawn as a dashed box with its rule, such as `location.in = elevator`, and what it finds in the world file now; the engine runs it again at each press), actions that `send`, workflow steps that `send` (the car telling the grilles to open), and the engine's `docked` and `undocked`. Turn on Moves and Says in to also see where workflows move their entity and which rooms they speak in. A dashed arrow means "one of these": the target is an argument or a query, and the editor works out every entity it could be from the values the world sends. Select an entity, in the graph or any other workspace, and the pane below writes out what it does: the events it receives and from whom, each handler and activity as plain steps (`When pressed arrives from what elevator-buttons finds: Do ride-to with dock = $value`), and what each query can find. Edit it in the Inspector beside it, where a step shows one picker for its kind (Sequence, Call, Say, Send, Wait…) and only the fields of the kind chosen.
+
+![Logic workspace](../editor/docs/screenshots/logic.png)
+
+Switch to Flow, or double-click a workflow in the overview, to see that workflow as a flow graph in the manner of Bolt. Each handler starts at an event unit (`On pressed`) whose outputs are the event's arguments; a handler listening through a query has that query's unit wired into its `from` input. White control wires run from step to step in the order they happen, through `If` units for conditions and `For each` units for loops, and parallel steps branch onto rows of their own. Coloured value wires carry arguments to the inputs that use them (`$value` into the `dock` of `Do ride-to`); a literal value is written on its input. Activities are chains of their own, starting at an `Activity` unit. `Ask` units have two control outputs, `done` and `refused`; a `refused` nothing is wired to is drawn faded, since the run stops there if it happens. `Let` steps are value units (`Where is`, `Level of`, `Difference`, `Multiply`) whose output is the value's name, wired on to whatever uses it.
+
+The flow graph edits the workflow in place, like any other edit (undo, Save and the loader's check all apply):
+
+- Select a unit, then press **+** beside one of its control outputs to open the unit finder; type to filter and press Enter or pick one. The new unit goes after that output: after the step, into an `If` branch, a loop body, or an ask's refused branch.
+- **Delete unit** (or the Delete key) removes the selected unit and everything inside it.
+- Click an input to type its value: a literal, `$name` for a value, or `self`. A wait's seconds become milliseconds.
+- Drag from a value output (an event's argument, a loop's item, a `Let`'s value, an activity's param) onto an input to wire it; this writes `$name` there.
+- Click a value output's name to rename it; uses of the old name aren't renamed, and the loader will say where.
+
+Conditions, queries and new handlers are still edited in the Inspector.
+
+![Adding a unit after Wait](../editor/docs/screenshots/flow-edit.png)
+
+![Flow graph](../editor/docs/screenshots/flow.png)
+
+The other workspaces are placeholders that describe what is planned: Dialogue and Playtest.
 
 Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue files.
 
