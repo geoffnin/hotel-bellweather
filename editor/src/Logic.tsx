@@ -1,9 +1,9 @@
 // The Logic workspace: a wiring graph of who sends what to whom, and the
 // selected entity's behaviour written out as steps. The graph is a view of
-// the same entities as every other workspace; edits go through the
-// Inspector beside it.
+// the same entities as every other workspace; the Flow view edits a
+// workflow in place, and the Inspector beside it edits anything.
 import { useMemo, useState } from "react";
-import type { EntityRow, Json, State } from "./api";
+import type { Entity, EntityRow, Json, State } from "./api";
 import { FlowView } from "./Flow";
 import { Icon } from "./icons";
 import { get, iconOf, label } from "./model";
@@ -23,7 +23,7 @@ const PAD = 24;
 
 const kinds: [WireKind, string][] = [["send", "Sends"], ["engine", "Engine events"], ["move", "Moves"], ["say", "Says in"]];
 
-export function LogicView({ state, schema, selected, onSelect, onClear }: { state: State; schema: Schema; selected: string[]; onSelect: (id: string, how?: "only" | "toggle") => void; onClear: () => void }) {
+export function LogicView({ state, schema, selected, onSelect, onClear, onChange }: { state: State; schema: Schema; selected: string[]; onSelect: (id: string, how?: "only" | "toggle") => void; onClear: () => void; onChange?: (id: string, mutate: (e: Entity) => Entity) => void }) {
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
   const all = useMemo(() => wiring(state), [state]);
   const [shown, setShown] = useState<Set<WireKind>>(new Set(["send", "engine"]));
@@ -96,13 +96,13 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
             </button>
           ))}
         </div>}
-        <span className="r muted hint">{mode === "overview" ? "Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · double-click a workflow for its flow" : "Control wires run in the order steps happen · coloured wires carry values · edit in the Inspector"}</span>
+        <span className="r muted hint">{mode === "overview" ? "Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · double-click a workflow for its flow" : "Control wires run in the order steps happen · coloured wires carry values · select a unit, then + adds after it · click an input to type · drag a value output onto an input"}</span>
       </div>
       <div className="logicsplit">
         <div className="graph" onPointerDown={(e) => e.target === e.currentTarget && onClear()}>
           {mode === "flow" ? (
             focus && rows.get(focus) && get(rows.get(focus)!.entity, "workflow") ? (
-              <FlowView row={rows.get(focus)!} onSelect={(id) => rows.has(id) && onSelect(id)} />
+              <FlowView row={rows.get(focus)!} onSelect={(id) => rows.has(id) && onSelect(id)} onChange={onChange && ((m) => onChange(focus, m))} />
             ) : (
               <div className="mapempty">Select an entity with a workflow to see its flow graph.</div>
             )

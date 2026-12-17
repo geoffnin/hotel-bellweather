@@ -45,6 +45,8 @@ export function steps(step: Step | undefined, out: Step[] = []): Step[] {
   steps(get(step, "for_each", "each") as Step | undefined, out);
   steps(get(step, "when", "then") as Step | undefined, out);
   steps(get(step, "when", "otherwise") as Step | undefined, out);
+  steps(get(step, "ask", "done") as Step | undefined, out);
+  steps(get(step, "ask", "refused") as Step | undefined, out);
   return out;
 }
 
@@ -146,7 +148,8 @@ function sends(state: State): RawSend[] {
     }
     for (const t of trees(r))
       for (const st of steps(t.run)) {
-        const s = st.send as Json | undefined;
+        // An ask is a send that waits for its answer.
+        const s = (st.send ?? st.ask) as Json | undefined;
         if (s) out.push({ owner: r.id, where: t.where, to: target(s.to as Json, r.id), event: String(s.event ?? ""), args: s.args });
       }
   }
@@ -264,7 +267,7 @@ export function wiring(state: State): Wire[] {
         if (m && !m.offstage && typeof m.to === "string" && m.to) {
           for (const id of valuesFor(state, r, "", m.to)) if (rows.has(id)) push({ kind: "move", from: r.id, to: id, event: "moves to", args: [], where: t.where, maybe: m.to.startsWith("$") });
         }
-        const say = st.say as Json | undefined;
+        const say = (st.say ?? st.tell) as Json | undefined;
         if (say?.to) {
           const { ids, maybe } = resolve(r, target(say.to as Json, r.id));
           for (const id of ids) if (id !== r.id) push({ kind: "say", from: r.id, to: id, event: "says in", args: [], where: t.where, maybe });
@@ -381,8 +384,39 @@ export function describe(step: Step | undefined, rows: Map<string, EntityRow>, d
     const t = targetText(s.to as Json, rows, "nobody");
     const a = args(s.args);
     line(`Send ${s.event} to ${t.text}${a.length ? ` with ${a.join(", ")}` : ""}`, t.ids);
+  } else if (step.ask) {
+    const s = step.ask as Json;
+    const t = targetText(s.to as Json, rows, "nobody");
+    const a = args(s.args);
+    line(`Ask ${t.text} to ${s.event}${a.length ? ` with ${a.join(", ")}` : ""}`, t.ids);
+    if (s.done) {
+      line("When done:");
+      describe(s.done as Step, rows, depth + 1, out);
+    }
+    if (s.refused) {
+      line("If refused ($why), instead:");
+      describe(s.refused as Step, rows, depth + 1, out);
+    } else line("If refused, stop.");
+  } else if (step.tell) {
+    const s = step.tell as Json;
+    const t = targetText(s.to as Json, rows, "nobody");
+    const x = s.except ? targetText(s.except as Json, rows, "") : undefined;
+    line(`Tell ${t.text}${x ? `, except ${x.text},` : ""} “${get(s, "text", "value") ?? ""}”`, [...t.ids, ...(x?.ids ?? [])]);
+  } else if (step.let) {
+    const l = step.let as Json;
+    const v = (o: unknown) => String(o ?? "");
+    if (l.where) line(`Let $${l.as} = where ${targetText(l.where as Json, rows, "nothing").text} is`);
+    else if (l.level !== undefined) line(`Let $${l.as} = the level of ${v(l.level)}`);
+    else if (l.product) line(`Let $${l.as} = ${v(get(l, "product", "a"))} × ${v(get(l, "product", "b"))}`);
+    else line(`Let $${l.as} = how far apart ${v(get(l, "difference", "a"))} and ${v(get(l, "difference", "b"))} are`);
+  } else if (step.done !== undefined) {
+    line("Answer: done");
+  } else if (step.refuse !== undefined) {
+    line(`Refuse: “${step.refuse}”, and stop`);
   } else if (step.wait_ms !== undefined) {
     line(`Wait ${ms(step.wait_ms)}`);
+  } else if (step.wait !== undefined) {
+    line(`Wait ${step.wait} ms`);
   } else {
     line("(empty step)");
   }
