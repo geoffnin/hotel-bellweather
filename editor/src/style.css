@@ -266,3 +266,45 @@ pre.text{margin:0;padding:14px 16px;font:12px/1.6 "JetBrains Mono","DejaVu Sans 
 .rubber .target{fill:none;stroke:var(--teal);stroke-width:2}
 .rubber.thing .target{stroke:var(--amber)}
 .mapsvg.pulling{cursor:crosshair}
+
+/* Logic workspace */
+.logicws{position:relative}
+.logicws .hint{font-size:11.5px}
+.logicsplit{flex:1;min-height:0;display:grid;grid-template-rows:minmax(200px,1fr) minmax(180px,42%)}
+.logicws .graph{overflow:auto;position:relative;border-bottom:1px solid var(--line);background:var(--bg)}
+.logicws .chip .swatch{width:10px;height:3px;border-radius:2px;background:currentColor}
+.chip.w-send{color:var(--acc)} .chip.w-engine{color:var(--amber)} .chip.w-move{color:var(--teal)} .chip.w-say{color:var(--pink)}
+.chip.w-send:not(.on),.chip.w-engine:not(.on),.chip.w-move:not(.on),.chip.w-say:not(.on){opacity:.55}
+.wire path{fill:none;stroke-width:1.6}
+.wire.w-send path{stroke:var(--acc)} .wire.w-engine path{stroke:var(--amber)} .wire.w-move path{stroke:var(--teal)} .wire.w-say path{stroke:var(--pink)}
+.ah.w-send{fill:var(--acc)} .ah.w-engine{fill:var(--amber)} .ah.w-move{fill:var(--teal)} .ah.w-say{fill:var(--pink)}
+.wire.maybe path{stroke-dasharray:5 4}
+.wire.dim{opacity:.16}
+.wire rect{fill:var(--panel2);stroke:var(--line2)}
+.wire text{fill:var(--text);font-size:11px;text-anchor:middle;font-family:ui-monospace,monospace}
+.lnode{cursor:pointer}
+.lnode rect{fill:var(--panel2);stroke:var(--line2)}
+.lnode.flow rect{stroke:var(--accline)}
+.lnode.engine rect{fill:rgba(245,158,11,.1);stroke:rgba(245,158,11,.5)}
+.lnode.sel rect{stroke:var(--acc);stroke-width:2;fill:var(--accbg)}
+.lnode foreignObject svg{width:16px;height:16px;color:var(--dim)}
+.lnode .lname{fill:var(--text);font-size:12.5px;font-weight:600}
+.lnode .lsub{fill:var(--mute);font-size:10.5px}
+.behaviour{overflow:auto;padding:12px 16px}
+.bview .bhead{font-size:14px;margin-bottom:6px}
+.bview section{margin:10px 0 14px}
+.bview h4{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+.bview .bblock{margin:6px 0 10px}
+.bline{padding:2px 0;line-height:1.5}
+.bline code{font-family:ui-monospace,monospace;color:var(--amber);margin-right:4px}
+.bline.d1{padding-left:18px} .bline.d2{padding-left:36px} .bline.d3{padding-left:54px} .bline.d4{padding-left:72px} .bline.d5{padding-left:90px} .bline.d6{padding-left:108px}
+.bline .refs{margin-left:6px;display:inline-flex;gap:2px;vertical-align:middle}
+.bline .ref{background:none;border:0;padding:0 2px;color:var(--mute);cursor:pointer}
+.bline .ref:hover{color:var(--acc)}
+.bline .ref svg{width:13px;height:13px}
+button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
+
+/* Docks on the map: a slot a moving room fills */
+.mdock .mbox{fill:none;stroke-dasharray:6 4}
+.mdock .mcar{fill:var(--accbg);stroke:var(--accline)}
+.mdock .mcartext{fill:#ddd6fe;font-size:11.5px;text-anchor:middle;font-weight:600}

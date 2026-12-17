@@ -70,7 +70,7 @@ var templates = []template{
 		},
 	},
 	{
-		Name: "dock", Label: "Dock", Icon: "room", Match: []string{"dock"}, Create: true,
+		Name: "dock", Label: "Dock", Icon: "dock", Match: []string{"dock"}, Create: true,
 		In: "floor,zone", InLabel: "Zone or floor",
 		Hint: "A slot on the map that a moving room, such as an elevator car, attaches to. Exits lead to it; nobody stands in it.",
 		build: func(in string, _ []string) *worldpb.Entity {

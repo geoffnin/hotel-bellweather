@@ -1,0 +1,325 @@
+// Pure helpers for the Logic workspace: who sends which events to whom, and
+// each workflow written out as plain steps. Nothing here runs a workflow;
+// it reads the world data the way the engine would.
+import type { EntityRow, Json, State } from "./api";
+import { get, label } from "./model";
+
+/** The engine, as the sender of events such as `docked`. */
+export const ENGINE = "@engine";
+
+/** Events the engine raises at a room's workflow, with their arguments. */
+export const engineEvents: Record<string, string[]> = { docked: ["dock"], undocked: ["dock"] };
+
+export type WireKind = "send" | "engine" | "move" | "say";
+
+/** One arrow of the wiring graph. */
+export interface Wire {
+  kind: WireKind;
+  from: string;
+  to: string;
+  /** The event sent, or for move and say a short word. */
+  event: string;
+  /** Arguments as written, such as `dock = shaft-b`. */
+  args: string[];
+  /** Where it is written: `usable` for an action, else the handler's or
+   * activity's name. */
+  where: string;
+  /** The target could be one of several entities (an argument or a query
+   * with unknown values), not this one for sure. */
+  maybe: boolean;
+}
+
+type Step = Json;
+
+const args = (list: unknown) => ((list as Json[] | undefined) ?? []).map((a) => `${a.name ?? ""} = ${a.value ?? ""}`);
+
+/** Every step in a step tree, depth first. */
+export function steps(step: Step | undefined, out: Step[] = []): Step[] {
+  if (!step) return out;
+  out.push(step);
+  for (const k of ["sequence", "parallel"]) for (const s of (get(step, k, "steps") as Step[] | undefined) ?? []) steps(s, out);
+  steps(get(step, "for_each", "each") as Step | undefined, out);
+  steps(get(step, "when", "then") as Step | undefined, out);
+  steps(get(step, "when", "otherwise") as Step | undefined, out);
+  return out;
+}
+
+/** The values an event argument can take on arrival at an entity: literal
+ * values sent for it anywhere, and for engine events the docks. */
+export function argValues(state: State, to: string, name: string): string[] {
+  const out = new Set<string>();
+  for (const s of sends(state)) {
+    if (s.to.kind !== "entity" || s.to.id !== to) continue;
+    for (const a of (s.args as Json[] | undefined) ?? []) {
+      const v = String(a.value ?? "");
+      if (a.name === name && v && !v.startsWith("$")) out.add(v);
+    }
+  }
+  const row = state.entities.find((r) => r.id === to);
+  if (row && get(row.entity, "workflow")) {
+    for (const [event, names] of Object.entries(engineEvents)) {
+      if (!names.includes(name) || !handlers(row).some((h) => h.event === event)) continue;
+      for (const d of state.entities) if (d.components.includes("dock")) out.add(d.id);
+    }
+  }
+  return [...out].sort();
+}
+
+interface RawSend {
+  owner: string;
+  where: string;
+  to: { kind: "self" | "entity" | "arg" | "query" | "none"; id: string; args?: Json[] };
+  event: string;
+  args: unknown;
+}
+
+function target(t: Json | undefined, owner: string): RawSend["to"] {
+  if (!t) return { kind: "none", id: "" };
+  if (t.self) return { kind: "entity", id: owner };
+  if (typeof t.entity === "string" && t.entity) return { kind: "entity", id: t.entity };
+  if (typeof t.arg === "string" && t.arg) return { kind: "arg", id: t.arg };
+  const q = t.query as Json | undefined;
+  if (q) return { kind: "query", id: String(q.query ?? ""), args: (q.args as Json[]) ?? [] };
+  return { kind: "none", id: "" };
+}
+
+export interface Handler {
+  event: string;
+  conditions: Json[];
+  run?: Step;
+}
+
+export const handlers = (row: EntityRow): Handler[] =>
+  ((get(row.entity, "workflow", "handlers") as Json[] | undefined) ?? []).map((h) => ({ event: String(h.event ?? ""), conditions: (h.conditions as Json[]) ?? [], run: h.run as Step | undefined }));
+
+const activities = (row: EntityRow) => (get(row.entity, "workflow", "activities") as Json[] | undefined) ?? [];
+const queriesOf = (row: EntityRow) => (get(row.entity, "workflow", "queries") as Json[] | undefined) ?? [];
+
+/** Each place a step tree lives in a workflow, with its name. */
+function trees(row: EntityRow): { where: string; run?: Step }[] {
+  return [
+    ...handlers(row).map((h) => ({ where: `on ${h.event}`, run: h.run })),
+    ...activities(row).map((a) => ({ where: String(a.name ?? ""), run: a.run as Step | undefined })),
+  ];
+}
+
+function sends(state: State): RawSend[] {
+  const out: RawSend[] = [];
+  for (const r of state.entities) {
+    for (const a of (get(r.entity, "usable", "actions") as Json[] | undefined) ?? []) {
+      const s = a.send as Json | undefined;
+      if (s) out.push({ owner: r.id, where: "usable", to: target(s.to as Json, r.id), event: String(s.event ?? ""), args: s.args });
+    }
+    for (const t of trees(r))
+      for (const st of steps(t.run)) {
+        const s = st.send as Json | undefined;
+        if (s) out.push({ owner: r.id, where: t.where, to: target(s.to as Json, r.id), event: String(s.event ?? ""), args: s.args });
+      }
+  }
+  return out;
+}
+
+/** The entities a workflow's query finds. A `$param` matches any value the
+ * param could take, as far as the world shows; given values narrow it. */
+export function runQuery(state: State, owner: EntityRow, name: string, given: Record<string, string[]> = {}): string[] {
+  const q = queriesOf(owner).find((x) => x.name === name);
+  if (!q) return [];
+  const withs = (q.with as string[] | undefined) ?? [];
+  const where = (q.where as Json[] | undefined) ?? [];
+  const select = String(q.select ?? "");
+  const out = new Set<string>();
+  for (const r of state.entities) {
+    if (!withs.every((c) => r.components.includes(c))) continue;
+    const ok = where.every((m) => {
+      const v = String(get(r.entity, ...String(m.field ?? "").split(".")) ?? "");
+      const want = String(m.equals ?? "");
+      if (!want.startsWith("$")) return v === want;
+      const vals = given[want.slice(1)];
+      return vals ? vals.includes(v) : v !== "";
+    });
+    if (!ok) continue;
+    if (select) {
+      const v = get(r.entity, ...select.split("."));
+      if (typeof v === "string" && v) out.add(v);
+    } else out.add(r.id);
+  }
+  return [...out];
+}
+
+/** Values an argument of a handler or activity can take, following `$x`
+ * through calls by name. */
+function valuesFor(state: State, row: EntityRow, name: string, value: string): string[] {
+  if (!value.startsWith("$")) return [value];
+  return argValues(state, row.id, value.slice(1).split(".")[0] || name);
+}
+
+/** The wiring graph: sends between entities, engine events, moves and
+ * things said in other rooms. */
+export function wiring(state: State): Wire[] {
+  const rows = new Map(state.entities.map((r) => [r.id, r]));
+  const out: Wire[] = [];
+  const push = (w: Wire) => {
+    if (!out.some((o) => o.kind === w.kind && o.from === w.from && o.to === w.to && o.event === w.event && o.where === w.where)) out.push(w);
+  };
+  const resolve = (owner: EntityRow, t: RawSend["to"]): { ids: string[]; maybe: boolean } => {
+    if (t.kind === "entity") return { ids: [t.id], maybe: false };
+    if (t.kind === "arg") return { ids: argValues(state, owner.id, t.id), maybe: true };
+    if (t.kind === "query") {
+      const given: Record<string, string[]> = {};
+      for (const a of t.args ?? []) given[String(a.name ?? "")] = valuesFor(state, owner, String(a.name ?? ""), String(a.value ?? ""));
+      return { ids: runQuery(state, owner, t.id, given), maybe: true };
+    }
+    return { ids: [], maybe: false };
+  };
+  for (const s of sends(state)) {
+    const owner = rows.get(s.owner)!;
+    const { ids, maybe } = resolve(owner, s.to);
+    for (const id of ids) push({ kind: "send", from: s.owner, to: id, event: s.event, args: args(s.args), where: s.where, maybe });
+  }
+  for (const r of state.entities) {
+    if (!get(r.entity, "workflow")) continue;
+    for (const h of handlers(r)) if (engineEvents[h.event]) push({ kind: "engine", from: ENGINE, to: r.id, event: h.event, args: engineEvents[h.event].map((a) => `${a} = …`), where: `on ${h.event}`, maybe: false });
+    for (const t of trees(r))
+      for (const st of steps(t.run)) {
+        const m = st.move as Json | undefined;
+        if (m && !m.offstage && typeof m.to === "string" && m.to) {
+          for (const id of valuesFor(state, r, "", m.to)) if (rows.has(id)) push({ kind: "move", from: r.id, to: id, event: "moves to", args: [], where: t.where, maybe: m.to.startsWith("$") });
+        }
+        const say = st.say as Json | undefined;
+        if (say?.to) {
+          const { ids, maybe } = resolve(r, target(say.to as Json, r.id));
+          for (const id of ids) if (id !== r.id) push({ kind: "say", from: r.id, to: id, event: "says in", args: [], where: t.where, maybe });
+        }
+      }
+  }
+  return out;
+}
+
+/** Columns for the graph: each entity one column right of the furthest
+ * sender into it, the engine and pure senders first. Cycles are cut. */
+export function layers(nodes: string[], wires: Wire[]): Map<string, number> {
+  const depth = new Map<string, number>(nodes.map((n) => [n, 0]));
+  const flow = wires.filter((w) => w.kind === "send" || w.kind === "engine");
+  for (let pass = 0; pass < nodes.length; pass++) {
+    let changed = false;
+    for (const w of flow) {
+      const d = (depth.get(w.from) ?? 0) + 1;
+      if (w.from !== w.to && d > (depth.get(w.to) ?? 0) && d < nodes.length) {
+        depth.set(w.to, d);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  // Rooms moved to or spoken in sit one right of the workflow that does it.
+  for (const w of wires) if ((w.kind === "move" || w.kind === "say") && !flow.some((f) => f.to === w.to || f.from === w.to)) depth.set(w.to, Math.max(depth.get(w.to) ?? 0, (depth.get(w.from) ?? 0) + 1));
+  return depth;
+}
+
+/** A line of a workflow written out: words, with entity ids to link. */
+export interface Line {
+  depth: number;
+  text: string;
+  /** Entity ids mentioned in the line. */
+  ids: string[];
+}
+
+const ms = (n: unknown) => {
+  const v = Number(n ?? 0);
+  return v % 1000 === 0 ? `${v / 1000} s` : `${v} ms`;
+};
+
+/** A condition in words, such as `Service elevator is in shaft-b`. */
+export function condition(c: Json, rows: Map<string, EntityRow>): Line {
+  const name = (id: string) => (id.startsWith("$") ? id : label(rows.get(id)) || id);
+  const not = c.unset ? " not" : "";
+  if (c.running) return { depth: 0, text: `${name(String(c.running))} is${not} busy with a run`, ids: [String(c.running)] };
+  const who = String(c.entity ?? "") || "this";
+  const ids = c.entity ? [String(c.entity)] : [];
+  if (c.in) return { depth: 0, text: `${name(who === "this" ? "" : who) || "this"} is${not} in ${name(String(c.in))}`, ids: [...ids, String(c.in)] };
+  if (c.state) return { depth: 0, text: `${who === "this" ? "this" : name(who)} is${not} ${c.state}`, ids };
+  return { depth: 0, text: "always", ids };
+}
+
+function targetText(t: Json | undefined, rows: Map<string, EntityRow>, fallback: string): { text: string; ids: string[] } {
+  if (!t) return { text: fallback, ids: [] };
+  if (t.self) return { text: "itself", ids: [] };
+  if (t.entity) return { text: label(rows.get(String(t.entity))) || String(t.entity), ids: [String(t.entity)] };
+  if (t.arg) return { text: `the entity in $${t.arg}`, ids: [] };
+  const q = t.query as Json | undefined;
+  if (q) return { text: `what ${q.query}${(q.args as Json[] | undefined)?.length ? `(${args(q.args).join(", ")})` : ""} finds`, ids: [] };
+  return { text: fallback, ids: [] };
+}
+
+/** A step tree as indented lines. */
+export function describe(step: Step | undefined, rows: Map<string, EntityRow>, depth = 0, out: Line[] = []): Line[] {
+  if (!step) return out;
+  const line = (text: string, ids: string[] = []) => out.push({ depth, text, ids });
+  const seq = get(step, "sequence", "steps") as Step[] | undefined;
+  const par = get(step, "parallel", "steps") as Step[] | undefined;
+  if (step.sequence) {
+    line("In order:");
+    for (const s of seq ?? []) describe(s, rows, depth + 1, out);
+  } else if (step.parallel) {
+    line("All at once:");
+    for (const s of par ?? []) describe(s, rows, depth + 1, out);
+  } else if (step.for_each) {
+    const f = step.for_each as Json;
+    const t = targetText(f.over as Json, rows, "nothing");
+    const each = f.as ? `$${f.as}` : "$each";
+    line(`For each ${each} in ${t.text}${f.in_turn ? `, one at a time${f.gap_ms ? `, ${ms(f.gap_ms)} apart` : ""}` : ", all at once"}:`, t.ids);
+    describe(f.each as Step, rows, depth + 1, out);
+  } else if (step.when) {
+    const w = step.when as Json;
+    const cs = ((w.conditions as Json[]) ?? []).map((c) => condition(c, rows));
+    line(`If ${cs.map((c) => c.text).join(" and ") || "always"}:`, cs.flatMap((c) => c.ids));
+    describe(w.then as Step, rows, depth + 1, out);
+    if (w.otherwise) {
+      line("Otherwise:");
+      describe(w.otherwise as Step, rows, depth + 1, out);
+    }
+  } else if (step.call) {
+    const c = step.call as Json;
+    const a = args(c.args);
+    line(`Do ${c.activity}${a.length ? ` with ${a.join(", ")}` : ""}`);
+  } else if (step.set !== undefined) {
+    line(`Become ${step.set}`);
+  } else if (step.clear !== undefined) {
+    line(`Stop being ${step.clear}`);
+  } else if (step.move) {
+    const m = step.move as Json;
+    if (m.offstage) line("Leave, going offstage");
+    else {
+      const to = String(m.to ?? "");
+      line(`Move to ${to.startsWith("$") ? to : label(rows.get(to)) || to}`, to.startsWith("$") ? [] : [to]);
+    }
+  } else if (step.say) {
+    const s = step.say as Json;
+    const t = targetText(s.to as Json, rows, "its own room");
+    line(`Say “${get(s, "text", "value") ?? ""}” in ${t.text}`, t.ids);
+  } else if (step.send) {
+    const s = step.send as Json;
+    const t = targetText(s.to as Json, rows, "nobody");
+    const a = args(s.args);
+    line(`Send ${s.event} to ${t.text}${a.length ? ` with ${a.join(", ")}` : ""}`, t.ids);
+  } else if (step.wait_ms !== undefined) {
+    line(`Wait ${ms(step.wait_ms)}`);
+  } else {
+    line("(empty step)");
+  }
+  return out;
+}
+
+/** An action's send, in words. */
+export function actionSends(row: EntityRow, rows: Map<string, EntityRow>): Line[] {
+  const out: Line[] = [];
+  for (const a of (get(row.entity, "usable", "actions") as Json[] | undefined) ?? []) {
+    const s = a.send as Json | undefined;
+    if (!s) continue;
+    const verb = String(a.command || a.verb || "use").replace(/^VERB_/, "").toLowerCase();
+    const cs = ((a.conditions as Json[]) ?? []).map((c) => condition(c, rows));
+    out.push({ depth: 0, text: `On ${verb}${cs.length ? `, if ${cs.map((c) => c.text).join(" and ")}` : ""}:`, ids: cs.flatMap((c) => c.ids) });
+    describe({ send: s }, rows, 1, out);
+  }
+  return out;
+}

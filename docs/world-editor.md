@@ -36,7 +36,13 @@ The Map workspace draws each map (a floor, or a zone without floors) from the ro
 
 ![Map workspace](../editor/docs/screenshots/map.png)
 
-The other workspaces are placeholders that describe what is planned: Logic, Dialogue and Playtest.
+Docks are drawn as dashed slots on their floor's map, with the room docked there at the start (such as the elevator car) inside; click the car to inspect it, and exits into a dock are drawn like any other.
+
+The Logic workspace shows how entities work together. The graph draws an arrow for each event one entity sends another: actions that `send` (a button telling the elevator which floor), workflow steps that `send` (the car telling the grilles to open), and the engine's `docked` and `undocked`. Turn on Moves and Says in to also see where workflows move their entity and which rooms they speak in. A dashed arrow means "one of these": the target is an argument or a query, and the editor works out every entity it could be from the values the world sends. Select an entity, in the graph or any other workspace, and the pane below writes out what it does: the events it receives and from whom, each handler and activity as plain steps (`When ride arrives: Do ride-to with dock = $dock`), and what each query can find. Edit it in the Inspector beside it, where a step shows one picker for its kind (Sequence, Call, Say, Send, Wait…) and only the fields of the kind chosen.
+
+![Logic workspace](../editor/docs/screenshots/logic.png)
+
+The other workspaces are placeholders that describe what is planned: Dialogue and Playtest.
 
 Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue files.
 
