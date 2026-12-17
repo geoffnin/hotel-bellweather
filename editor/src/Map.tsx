@@ -138,6 +138,8 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
     if (p.kind === "thing") {
       const from = get(rows.get(p.id)?.entity, "location", "in");
       if (!target || target.id === from) return;
+      // A dock holds only a moving room, never things.
+      if (target.components.includes("dock")) return onError(`${label(target)} is a dock: only a room such as an elevator car can be there. Drop it in a room.`);
       onSelect(p.id);
       onChangeMany([p.id], (en) => ({ ...en, location: { ...((en.location as object) ?? {}), in: target.id } }));
       return;

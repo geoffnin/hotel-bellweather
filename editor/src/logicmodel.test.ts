@@ -77,6 +77,34 @@ group("buttons", () => {
     expect(wires.filter((w) => w.kind === "member").map((w) => [w.from, w.to, w.args[0]])).toEqual([["b1", "car#panel", "value = dock-a"], ["b2", "car#panel", "value = dock-b"]]);
     expect(wires.filter((w) => w.event === "pressed").map((w) => [w.from, w.to])).toEqual([["car#panel", "car"]]);
   });
+  it("gives a pressed handler the buttons and values it hears", () => {
+    expect(argValues(listening, "car", "button")).toEqual(["b1", "b2"]);
+    expect(argValues(listening, "car", "value")).toEqual(["dock-a", "dock-b"]);
+  });
+});
+
+group("forwarded values", () => {
+  // The lobby forwards a floor to the car under a new name, and the car's
+  // handler passes it on to its activity under another.
+  const forwarding: State = {
+    ...state,
+    entities: [
+      row("dock-a", { dock: {} }),
+      row("dock-c", { dock: {} }),
+      row("desk", { usable: { actions: [{ verb: "VERB_USE", send: { to: { entity: "lobby" }, event: "go", args: [{ name: "floor", value: "dock-c" }] } }] } }),
+      row("lobby", { workflow: { handlers: [{ event: "go", run: { send: { to: { entity: "car" }, event: "ride", args: [{ name: "where", value: "$floor" }] } } }] } }),
+      row("car", { room: {}, workflow: {
+        handlers: [{ event: "ride", run: { call: { activity: "ride-to", args: [{ name: "dock", value: "$where" }] } } }],
+        activities: [{ name: "ride-to", params: ["dock"], run: { move: { to: "$dock" } } }],
+      } }),
+    ],
+  };
+  it("follows a value sent on through another entity", () => {
+    expect(argValues(forwarding, "car", "where")).toEqual(["dock-c"]);
+  });
+  it("follows renamed call arguments into an activity", () => {
+    expect(wiring(forwarding).filter((w) => w.kind === "move").map((w) => w.to)).toEqual(["dock-c"]);
+  });
 });
 
 group("argValues", () => {
@@ -93,6 +121,11 @@ group("runQuery", () => {
   });
   it("narrows by given values", () => {
     expect(runQuery(state, car, "grilles", { dock: ["dock-b"] })).toEqual(["grille-b"]);
+  });
+  it("negates a param match when any of its values differs", () => {
+    const not = row("car", { workflow: { queries: [{ name: "others", with: ["exit"], where: [{ field: "exit.to", equals: "$dock", not: true }], params: ["dock"] }] } });
+    expect(runQuery(state, not, "others", { dock: ["dock-a"] })).toEqual(["grille-b"]);
+    expect(runQuery(state, not, "others", { dock: ["dock-a", "dock-b"] })).toEqual(["grille-a", "grille-b"]);
   });
 });
 

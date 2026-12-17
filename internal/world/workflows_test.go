@@ -28,6 +28,7 @@ func TestWorkflowsAreChecked(t *testing.T) {
 		{"a pressed handler using another argument", "value: \"$value\"", "value: \"$floor\"", "carry only $button and $value"},
 		{"from that finds nothing", carButtons, strings.Replace(carButtons, "elevator", "lounge", 1), "from finds no button"},
 		{"an action changing an entity with a workflow", "      state: \"powered\"\n      requires_item: \"key\"", "      state: \"powered\"\n      requires_item: \"key\"\n      changes: {\n        entity: \"elevator\"\n        remove: true\n      }", "send it an event instead"},
+		{"a direct send of pressed", "      state: \"powered\"\n      requires_item: \"key\"", "      state: \"powered\"\n      requires_item: \"key\"\n      send: {\n        to: {\n          entity: \"elevator\"\n        }\n        event: \"pressed\"\n      }", "no workflow handler for it"},
 		{"a non-positive wait", "wait_ms: 4000", "wait_ms: -1", "wait_ms must be positive"},
 		{"running on an entity without a workflow", "        entity: \"panel\"\n        state: \"powered\"\n      }\n      run:", "        running: \"panel\"\n      }\n      run:", "running condition"},
 		{"an argument outside a workflow", "in: \"shaft-g\"", "in: \"$dock\"", "invalid location condition"},

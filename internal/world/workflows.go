@@ -673,6 +673,11 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 					return fmt.Errorf("%s: %w", where, err)
 				}
 			}
+			if h.From != nil {
+				// Only a button's press reaches it: a direct send must
+				// find a handler without from.
+				continue
+			}
 			needs[[2]string{id, h.Event}] = append(needs[[2]string{id, h.Event}], handlerUse{c.free, c.moves, c.parents})
 		}
 	}

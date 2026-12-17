@@ -48,22 +48,41 @@ export function steps(step: Step | undefined, out: Step[] = []): Step[] {
   return out;
 }
 
-/** The values an event argument can take on arrival at an entity: literal
- * values sent for it anywhere, and for engine events the docks. */
-export function argValues(state: State, to: string, name: string): string[] {
+/** The values an event argument can take on arrival at an entity: values
+ * sent for it anywhere (following `$x` back through the sender), the
+ * docks for engine events, and the buttons a pressed handler hears. */
+export function argValues(state: State, to: string, name: string, seen: Set<string> = new Set()): string[] {
+  const key = `${to}\u0000${name}`;
+  if (seen.has(key)) return [];
+  seen.add(key);
   const out = new Set<string>();
+  const rows = new Map(state.entities.map((r) => [r.id, r]));
   for (const s of sends(state)) {
     if (s.to.kind !== "entity" || s.to.id !== to) continue;
     for (const a of (s.args as Json[] | undefined) ?? []) {
       const v = String(a.value ?? "");
-      if (a.name === name && v && !v.startsWith("$")) out.add(v);
+      if (a.name !== name || !v) continue;
+      if (!v.startsWith("$")) out.add(v);
+      else for (const x of valuesFor(state, rows.get(s.owner)!, name, v, seen)) out.add(x);
     }
   }
-  const row = state.entities.find((r) => r.id === to);
+  const row = rows.get(to);
   if (row && get(row.entity, "workflow")) {
     for (const [event, names] of Object.entries(engineEvents)) {
       if (!names.includes(name) || !handlers(row).some((h) => h.event === event)) continue;
       for (const d of state.entities) if (d.components.includes("dock")) out.add(d.id);
+    }
+    if (name === "button" || name === "value") {
+      for (const h of handlers(row)) {
+        if (h.event !== "pressed") continue;
+        for (const id of sources(state, row, h)) {
+          if (name === "button") out.add(id);
+          else {
+            const v = get(rows.get(id)?.entity ?? {}, "button", "value");
+            if (typeof v === "string" && v) out.add(v);
+          }
+        }
+      }
     }
   }
   return [...out].sort();
@@ -148,12 +167,12 @@ export function runQuery(state: State, owner: EntityRow, name: string, given: Re
     const ok = where.every((m) => {
       const v = String(get(r.entity, ...String(m.field ?? "").split(".")) ?? "");
       const want = String(m.equals ?? "");
-      const hit = (() => {
-        if (!want.startsWith("$")) return v === want;
-        const vals = given[want.slice(1)];
-        return vals ? vals.includes(v) : v !== "";
-      })();
-      return m.not ? !hit : hit;
+      if (!want.startsWith("$")) return m.not ? v !== want : v === want;
+      // A param could take any of its values, so a negated match holds
+      // when any one of them differs.
+      const vals = given[want.slice(1)];
+      if (!vals) return v !== "" || !!m.not;
+      return m.not ? vals.some((x) => x !== v) : vals.includes(v);
     });
     if (!ok) continue;
     if (select) {
@@ -164,11 +183,27 @@ export function runQuery(state: State, owner: EntityRow, name: string, given: Re
   return [...out];
 }
 
-/** Values an argument of a handler or activity can take, following `$x`
- * through calls by name. */
-function valuesFor(state: State, row: EntityRow, name: string, value: string): string[] {
+/** Values an argument of a handler or activity can take: a `$x` is what
+ * arrives for x at the entity, or what callers pass for an activity's
+ * param x, followed through renames such as dock = $destination. */
+function valuesFor(state: State, row: EntityRow, name: string, value: string, seen: Set<string> = new Set()): string[] {
   if (!value.startsWith("$")) return [value];
-  return argValues(state, row.id, value.slice(1).split(".")[0] || name);
+  const ref = value.slice(1).split(".")[0] || name;
+  const out = new Set(argValues(state, row.id, ref, seen));
+  for (const a of activities(row)) {
+    if (!((a.params as string[] | undefined) ?? []).includes(ref)) continue;
+    const key = `${row.id}\u0000${a.name}\u0000${ref}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const t of trees(row))
+      for (const st of steps(t.run)) {
+        const c = st.call as Json | undefined;
+        if (!c || c.activity !== a.name) continue;
+        for (const x of (c.args as Json[] | undefined) ?? [])
+          if (x.name === ref) for (const v of valuesFor(state, row, ref, String(x.value ?? ""), seen)) out.add(v);
+      }
+  }
+  return [...out];
 }
 
 /** The wiring graph: sends between entities, engine events, moves and

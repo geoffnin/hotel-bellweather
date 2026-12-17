@@ -261,6 +261,9 @@ func (c *command) act(verb string, e entity) error {
 // and whatever listens decides what happens.
 func (c *command) pressButton(e entity) error {
 	name := c.name(e)
+	if lower := strings.ToLower(name); lower != bare(lower) {
+		name = name[len(name)-len(bare(lower)):]
+	}
 	c.direct("interaction", "You press the "+name+".", nil)
 	c.observe(c.parent(c.actor), "interaction", c.players[c.actor].name+" presses the "+name+".")
 	c.out = append(c.out, c.press(e, c.actor)...)

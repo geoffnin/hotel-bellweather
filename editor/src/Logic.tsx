@@ -146,7 +146,9 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
                   const n = wires.filter((w) => w.kind === "member" && w.to === id).length;
                   return (
                     <g key={id} className={`lnode query ${selected.includes(owner) ? "sel" : ""}`} transform={`translate(${p.x} ${p.y})`} data-id={id}
-                      onPointerDown={(e) => { e.stopPropagation(); onSelect(owner); }}>
+                      role="button" tabIndex={0} aria-label={`Query ${q} of ${nodeName(rows, owner)}`}
+                      onPointerDown={(e) => { e.stopPropagation(); onSelect(owner); }}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(owner); } }}>
                       <title>{`Query ${q} of ${nodeName(rows, owner)}: what it finds is one input to the workflow`}</title>
                       <rect width={NW} height={NH} rx={NH / 2} />
                       <foreignObject x={10} y={10} width={18} height={18}><Icon name="search" /></foreignObject>
@@ -159,9 +161,15 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
                 const hasFlow = !!get(r?.entity, "workflow");
                 return (
                   <g key={id} className={`lnode ${selected.includes(id) ? "sel" : ""} ${id === ENGINE ? "engine" : ""} ${hasFlow ? "flow" : ""}`} transform={`translate(${p.x} ${p.y})`} data-id={id}
+                    role={id === ENGINE ? undefined : "button"} tabIndex={id === ENGINE ? undefined : 0} aria-label={id === ENGINE ? undefined : nodeName(rows, id)}
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       if (id !== ENGINE) onSelect(id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
+                    }}
+                    onKeyDown={(e) => {
+                      if (id === ENGINE || (e.key !== "Enter" && e.key !== " ")) return;
+                      e.preventDefault();
+                      onSelect(id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
                     }}>
                     <title>{id === ENGINE ? "The engine raises docked and undocked when a room arrives at or leaves a dock" : `${nodeName(rows, id)} · ${id}${hasFlow ? " · has a workflow" : ""}`}</title>
                     <rect width={NW} height={NH} rx={8} />
@@ -262,7 +270,7 @@ function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; stat
               <h4>Queries</h4>
               {queries.map((q, i) => {
                 const found = runQuery(state, row, String(q.name ?? ""));
-                const where = ((q.where as Json[] | undefined) ?? []).map((m) => `${m.field} = ${m.equals}`);
+                const where = ((q.where as Json[] | undefined) ?? []).map((m) => `${m.field} ${m.not ? "!=" : "="} ${m.equals}`);
                 return (
                   <div key={i} className="bblock">
                     <div className="bline">
