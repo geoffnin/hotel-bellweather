@@ -14,12 +14,6 @@ export const planned: Record<string, Planned> = {
     summary: "Topics as shared entities, responses as rows inside each NPC's Speech, grouped by behaviour set.",
     points: ["Conversation grid: topics by behaviour set, gaps marked", "Topic view: phrasings, near misses, keywords and who answers", "Sentence tester using the real matcher", "Inbox of unmatched and wrong turns from play and bots"],
   },
-  Playtest: {
-    icon: "play",
-    title: "Playtest",
-    summary: "Start a game server on the world being edited and play it in a panel next to the editor, with the event log alongside.",
-    points: ["Uses unsaved edits", "Jump from an event to the entity that caused it", "Bot runs and their reports"],
-  },
 };
 
 export function Placeholder({ view }: { view: Planned }) {

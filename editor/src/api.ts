@@ -119,6 +119,44 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+/** One line of a playtest's log: a command the player typed, a message the
+ * game sent them, or why the game refused the command before it. */
+export interface PlayEntry {
+  seq: number;
+  /** Milliseconds since the game started. */
+  at: number;
+  typed?: string;
+  message?: PlayMessage;
+  error?: { code: string; message: string };
+}
+
+/** A message as the game sends it to a client (internal/protocol). */
+export type PlayMessage = Json & { type: string; stream?: string; kind?: string; text?: string };
+
+export interface PlayItem {
+  id: string;
+  name: string;
+}
+
+export interface PlayStatus {
+  running: boolean;
+  /** Counts games started, so a new game's log replaces the old one's. */
+  generation: number;
+  world?: string;
+  /** The revision of the working copy the game was started from. */
+  revision?: number;
+  game?: {
+    phase: string;
+    elapsedMs: number;
+    self: { name: string };
+    players: { id: string; name: string; room?: string }[];
+    room: { id: string };
+    items: PlayItem[] | null;
+    inventory: PlayItem[] | null;
+  };
+  entries: PlayEntry[];
+}
+
 export const api = {
   schema: () => call<Schema>("GET", "/api/schema"),
   state: () => call<State>("GET", "/api/state"),
@@ -135,5 +173,11 @@ export const api = {
   /** Suggested plots for unplaced rooms, from their exits. Changes nothing. */
   placement: () => call<{ plots: Record<string, { x: number; y: number }> }>("GET", "/api/placement"),
   save: () => call<State>("POST", "/api/save"),
+  /** The game being playtested, and its log after seq. */
+  playtest: (after: number) => call<PlayStatus>("GET", `/api/playtest?after=${after}`),
+  /** Starts a game of the working copy, unsaved edits included. */
+  playStart: (name: string) => call<PlayStatus>("POST", "/api/playtest/start", { name }),
+  playCommand: (text: string) => call<{ ok: boolean }>("POST", "/api/playtest/command", { text }),
+  playStop: () => call<PlayStatus>("POST", "/api/playtest/stop"),
   revert: () => call<State>("POST", "/api/revert"),
 };

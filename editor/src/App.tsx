@@ -12,6 +12,7 @@ import { Sheet } from "./Sheet";
 import { Left } from "./Tree";
 import { MapView } from "./Map";
 import { LogicView } from "./Logic";
+import { PlaytestView } from "./Playtest";
 import { withPlot } from "./mapmodel";
 
 const workspaces: [string, string][] = [["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Playtest", "play"]];
@@ -43,6 +44,8 @@ export function App() {
   // create in Godot.
   const [renaming, setRenaming] = useState("");
 
+
+  const showError = useCallback((text: string) => setToast({ text, error: true }), []);
 
   useEffect(() => {
     if (!toast || toast.error) return;
@@ -424,7 +427,7 @@ export function App() {
             <button key={name} className={name === ws ? "on" : ""} onClick={() => setWs(name)}>
               <Icon name={icon} />
               {name}
-              {name !== "Data" && name !== "Map" && name !== "Logic" && <span className="soon">soon</span>}
+              {name === "Dialogue" && <span className="soon">soon</span>}
             </button>
           ))}
         </nav>
@@ -451,6 +454,11 @@ export function App() {
       ) : ws === "Logic" ? (
         <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
           <LogicView state={state} schema={schema} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChange={change} />
+          {inspectorArea}
+        </div>
+      ) : ws === "Playtest" ? (
+        <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
+          <PlaytestView state={state} onSelect={(id) => select(id)} onError={showError} />
           {inspectorArea}
         </div>
       ) : (
