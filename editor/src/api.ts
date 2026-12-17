@@ -94,7 +94,7 @@ function noteRevision(data: unknown) {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const entityChange = method !== "GET" && path.startsWith("/api/entities");
+  const entityChange = method !== "GET" && (path.startsWith("/api/entities") || path.startsWith("/api/dialogue"));
   const res = await fetch(path, {
     method,
     headers: {
@@ -172,6 +172,12 @@ export const api = {
   text: (ids: string[]) => call<string>("GET", `/api/text?${ids.map((id) => `id=${encodeURIComponent(id)}`).join("&")}`),
   /** Suggested plots for unplaced rooms, from their exits. Changes nothing. */
   placement: () => call<{ plots: Record<string, { x: number; y: number }> }>("GET", "/api/placement"),
+  /** A dialogue file's working copy. */
+  dialogue: (file: string) => call<{ dialogue: Json }>("GET", `/api/dialogue?file=${encodeURIComponent(file)}`),
+  /** Replaces a dialogue file's working copy; restore puts back an exact
+   * earlier version (undo, redo). */
+  updateDialogue: (file: string, dialogue: Json, restore = false) => call<State>("PUT", "/api/dialogue", { file, dialogue, restore }),
+  dialogueText: (file: string) => call<string>("GET", `/api/dialogue/text?file=${encodeURIComponent(file)}`),
   save: () => call<State>("POST", "/api/save"),
   /** The game being playtested, and its log after seq. */
   playtest: (after: number) => call<PlayStatus>("GET", `/api/playtest?after=${after}`),

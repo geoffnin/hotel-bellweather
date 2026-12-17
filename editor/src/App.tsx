@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, type Entity, type NewEntityRequest, type Schema, type State } from "./api";
+import { api, ApiError, type Entity, type Json, type NewEntityRequest, type Schema, type State } from "./api";
 import { Batch } from "./Batch";
 import { drafts } from "./fields";
 import { describe, empty, push, touched, type History, type Step } from "./history";
@@ -13,6 +13,7 @@ import { Left } from "./Tree";
 import { MapView } from "./Map";
 import { LogicView } from "./Logic";
 import { PlaytestView } from "./Playtest";
+import { DialogueView } from "./Dialogue";
 import { withPlot } from "./mapmodel";
 
 const workspaces: [string, string][] = [["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Playtest", "play"]];
@@ -43,6 +44,8 @@ export function App() {
   // The entity whose name is being edited in the hierarchy, as after a
   // create in Godot.
   const [renaming, setRenaming] = useState("");
+  // The dialogue file open in the Dialogue workspace.
+  const [talkFile, setTalkFile] = useState("");
 
 
   const showError = useCallback((text: string) => setToast({ text, error: true }), []);
@@ -119,6 +122,11 @@ export function App() {
         case "update":
           commitState(await api.restoreVersions(fwd ? s.after : s.before));
           break;
+        case "dialogue":
+          commitState(await api.updateDialogue(s.file, fwd ? s.after : s.before, true));
+          // Entity selection stays as it was; show the file that changed.
+          setTalkFile(s.file);
+          return;
         case "create":
           if (fwd) {
             // Bring back the entity that was made, provenance and all,
@@ -174,6 +182,20 @@ export function App() {
     [enqueue, commitState, record],
   );
   const change = useCallback((id: string, mutate: (e: Entity) => Entity) => changeMany([id], mutate), [changeMany]);
+
+  /** Edits a dialogue file as one step, from its newest working copy. */
+  const changeDialogue = useCallback(
+    (file: string, mutate: (d: Json) => Json) =>
+      enqueue(async () => {
+        const before = (await api.dialogue(file)).dialogue;
+        const after = mutate(before);
+        if (JSON.stringify(after) === JSON.stringify(before)) return;
+        commitState(await api.updateDialogue(file, after));
+        // Record what the server kept, provenance stamps included.
+        record({ type: "dialogue", file, before, after: (await api.dialogue(file)).dialogue });
+      }),
+    [enqueue, commitState, record],
+  );
 
   const create = (req: NewEntityRequest) => {
     setCreating(false);
@@ -242,7 +264,7 @@ export function App() {
       if (failures.current !== mark) return;
       const dirty = stateRef.current?.dirty;
       commitState(await api.save());
-      setToast({ text: dirty ? "Saved world.textproto." : "Nothing new to save." });
+      setToast({ text: dirty ? "Saved." : "Nothing new to save." });
     });
   }, [enqueue, commitState]);
 
@@ -427,7 +449,6 @@ export function App() {
             <button key={name} className={name === ws ? "on" : ""} onClick={() => setWs(name)}>
               <Icon name={icon} />
               {name}
-              {name === "Dialogue" && <span className="soon">soon</span>}
             </button>
           ))}
         </nav>
@@ -460,6 +481,10 @@ export function App() {
         <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
           <PlaytestView state={state} onSelect={(id) => select(id)} onError={showError} />
           {inspectorArea}
+        </div>
+      ) : ws === "Dialogue" ? (
+        <div className="main" style={{ gridTemplateColumns: "240px 1fr 440px" }}>
+          <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onChange={changeDialogue} onShow={(id) => { showOne(id); setWs("Data"); }} />
         </div>
       ) : (
         <div className="main"><Placeholder view={planned[ws]} /></div>

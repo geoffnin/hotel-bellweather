@@ -15,7 +15,8 @@ import "google/protobuf/descriptor.proto";
 // ref tells the world editor what a string field points at, so it can offer
 // a picker and find what uses an entity: components separated by commas,
 // meaning an entity that has any of them ("room", "zone,room"), "flag" for a
-// flag name, or "dialogue" for a dialogue file in the world. The loader still does all validation.
+// flag name, "dialogue" for a dialogue file in the world, or "entity" for any
+// entity. The loader still does all validation.
 extend google.protobuf.FieldOptions {
   string ref = 50001;
 }
@@ -691,6 +692,63 @@ message Dialogue {
   // Lines this NPC should not understand at all (asking for a room, the
   // weather): a player's line closest to one of these is not understood.
   repeated Text off_topic = 7;
+  // Topic dialogue (trial). When a file has lines, the NPC answers by topic
+  // and the fields above other than the thresholds are not used: players
+  // ask, charm or press the NPC about a topic, or show it a thing, and of
+  // the lines whose conditions hold, the most specific is said.
+  repeated Line lines = 8;
+}
+
+// Line is one thing an NPC can say. In its text, {id} names an entity as a
+// topic: players read the entity's name, and the party learns it as a
+// topic it can ask about.
+message Line {
+  // When the line is said. Unset means a reply about topic.
+  LineOn on = 1;
+  // The entity the line is about: a thing, a room, a person, or an entity
+  // with only a name that stands for a rumour or idea.
+  string topic = 2 [(ref) = "entity"];
+  Text text = 3;
+  // All must hold for the line to be said. Each condition set makes the
+  // line more specific, and the most specific line wins.
+  LineWhen when = 4;
+  // How the party's rapport with this NPC changes when the line is said.
+  int32 rapport = 5;
+  // A flag the line sets.
+  string sets = 6 [(ref) = "flag"];
+  // Said instead of text when the party has heard this line before.
+  Text again = 7;
+  // What others in the room hear, such as "He whispers to {asker}." Empty:
+  // they hear the line itself if the NPC's replies are public.
+  Text overheard = 8;
+}
+
+enum LineOn {
+  // A reply about the line's topic.
+  LINE_ON_UNSPECIFIED = 0;
+  // Said when a player talks to the NPC without a topic.
+  LINE_ON_GREETING = 1;
+  // Said when no line about the topic holds, or the NPC doesn't know it.
+  LINE_ON_ANYTHING = 2;
+}
+
+message LineWhen {
+  optional int32 rapport_at_least = 1;
+  optional int32 rapport_at_most = 2;
+  repeated string flags = 3 [(ref) = "flag"];
+  repeated string not_flags = 4 [(ref) = "flag"];
+  // Only when the player speaks in one of these tones. Empty means any.
+  repeated Tone tones = 5;
+}
+
+// How a player puts a topic to an NPC: ask, charm or press it, or show it a
+// thing they carry.
+enum Tone {
+  TONE_UNSPECIFIED = 0;
+  TONE_ASK = 1;
+  TONE_CHARM = 2;
+  TONE_PRESS = 3;
+  TONE_SHOW = 4;
 }
 
 message Question {

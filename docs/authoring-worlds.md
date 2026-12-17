@@ -256,7 +256,26 @@ over. `leave` takes a player back to the lobby to start or join another game.
 
 ## Dialogue
 
-A dialogue file has a `greeting`, a `fallback` for questions it doesn't understand (name a question or two worth asking), and `questions`. Each question has an `id`, the `phrasings` players might type, and a `reply`. A question can have one `variant` whose reply replaces the default once its `when_flag` is set.
+A dialogue file holds one NPC's dialogue in one of two forms: topic lines (a trial, used by the hotel's clerk) or questions with phrasings (used by Kings Road's steward).
+
+### Topic lines (trial)
+
+Players put a topic to the NPC: `ask clerk about the key`, `charm clerk about the key`, `press clerk about the key`, `show key to clerk`, or just `talk clerk` for a greeting. A topic is any entity: a thing, a room, a person, or an entity with only a name that stands for an idea, such as the hotel's `manager`. Free text works too: "ask clerk where did you leave the key?" finds the key in the sentence. "Who are you" is about the NPC.
+
+Each `lines` entry is one thing the NPC can say:
+
+- `on`: unset for a reply about `topic`; `LINE_ON_GREETING` for `talk`; `LINE_ON_ANYTHING` when no line about the topic holds, or the player names nothing the NPC can take up. Every file needs a greeting and an anything line with no conditions.
+- `when`: conditions that must all hold: `rapport_at_least`, `rapport_at_most`, `flags`, `not_flags`, and `tones` (`TONE_ASK`, `TONE_CHARM`, `TONE_PRESS`, `TONE_SHOW`). Of the lines that hold, the one with the most conditions wins; a tie goes to the line the party has heard least, then to the first.
+- `rapport`: how the party's rapport with this NPC changes the first time the party hears the line. Rapport starts at 0.
+- `sets`: a flag the line sets.
+- `again`: said instead of `text` once the party has heard the line, so repeats aren't word for word.
+- `overheard`: what others in the room hear, such as "Mr. Alder leans close and murmurs something to {asker}." Without it, others hear the line itself only if the NPC's `public_replies` is set.
+
+In `text`, `again` and `overheard`, `{id}` names an entity: players read its name, highlighted, and the party learns it as a topic ("New topic: manager."). Naming topics in lines is how players find out what to ask; the editor's Dialogue tab shows which topics nothing mentions. A player can still guess a topic the NPC has lines about.
+
+### Questions and phrasings
+
+A question-style file has a `greeting`, a `fallback` for questions it doesn't understand (name a question or two worth asking), and `questions`. Each question has an `id`, the `phrasings` players might type, and a `reply`. A question can have one `variant` whose reply replaces the default once its `when_flag` is set.
 
 Phrasings are lowercase patterns: `(where is|have you seen)` for alternatives, `[please]` for optional words (up to 16 per phrasing) and `*` for a wildcard. The best-matching phrasing wins, and the same phrasing can't appear twice in one file. When a phrase could mean two questions, add a `clarifications` entry with its phrasings and the question ids to choose between, and the NPC asks the player which they meant. Common contractions such as “where’s” are matched as “where is”.
 

@@ -13,7 +13,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -33,7 +35,8 @@ import (
 const maxFile = world.MaxFileSize
 
 // Workspace is the working copy of one world directory: its entity table,
-// world.textproto. Its methods are safe for concurrent use.
+// world.textproto, and the dialogue files opened for editing. Its methods
+// are safe for concurrent use.
 type Workspace struct {
 	mu     sync.Mutex
 	root   *os.Root
@@ -47,6 +50,17 @@ type Workspace struct {
 	// problem is the loader's error for the working copy, or "".
 	problem  string
 	revision int
+	// talk holds the dialogue files read for editing, by path. Files not
+	// in it are read from disk.
+	talk map[string]*talkCopy
+}
+
+// talkCopy is the working copy of one dialogue file.
+type talkCopy struct {
+	msg *worldpb.Dialogue
+	// disk is the file's hash when read or last saved.
+	disk  [sha256.Size]byte
+	dirty bool
 }
 
 // Open reads the world's entity table.
@@ -103,6 +117,7 @@ func (w *Workspace) load() error {
 		return err
 	}
 	w.table, w.disk, w.dirty = c, sha256.Sum256(data), false
+	w.talk = map[string]*talkCopy{}
 	w.check()
 	return nil
 }
@@ -127,6 +142,9 @@ func (w *Workspace) loadCopy() (*world.World, error) {
 				err = fmt.Errorf("world file exceeds %d bytes: %s", maxFile, file)
 			}
 			return data, err
+		}
+		if t := w.talk[path.Clean(file)]; t != nil {
+			return world.MarshalFile(t.msg)
 		}
 		return w.readDisk(file)
 	}, nil)
@@ -373,56 +391,128 @@ func (w *Workspace) nextFloor(zone string) (string, int32) {
 	return strconv.Itoa(n), order + 1
 }
 
-// Save writes world.textproto, but only when the whole world loads and the
-// file hasn't changed on disk since it was read.
+// unsaved reports whether anything differs from disk.
+func (w *Workspace) unsaved() bool {
+	if w.dirty {
+		return true
+	}
+	for _, t := range w.talk {
+		if t.dirty {
+			return true
+		}
+	}
+	return false
+}
+
+// write is one file Save replaces.
+type write struct {
+	file string
+	data []byte
+	// disk is the hash the file must still have on disk.
+	disk [sha256.Size]byte
+	tmp  string
+}
+
+// Save writes world.textproto and every edited dialogue file, but only when
+// the whole world loads and none of them changed on disk since it was read.
 func (w *Workspace) Save() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	current, err := w.readDisk(world.ManifestFile)
-	if err != nil {
+	unchanged := func(file string, want [sha256.Size]byte) error {
+		current, err := w.readDisk(file)
+		if err != nil {
+			return fmt.Errorf("reading %s again failed, so nothing was saved: %w", file, err)
+		}
+		if sha256.Sum256(current) != want {
+			return fmt.Errorf("%s changed on disk since the editor read it; revert to load it, then redo your edits", file)
+		}
+		return nil
+	}
+	if err := unchanged(world.ManifestFile, w.disk); err != nil {
 		return err
 	}
-	if sha256.Sum256(current) != w.disk {
-		return fmt.Errorf("%s changed on disk since the editor read it; revert to load it, then redo your edits", world.ManifestFile)
+	for _, file := range slices.Sorted(maps.Keys(w.talk)) {
+		if t := w.talk[file]; t.dirty {
+			if err := unchanged(file, t.disk); err != nil {
+				return err
+			}
+		}
 	}
-	// Check again now: other files, such as dialogue, may have changed since
-	// the last edit.
+	// Check again now: files the editor hasn't opened may have changed
+	// since the last edit.
 	w.check()
 	if w.problem != "" {
 		return fmt.Errorf("the world doesn't load, so nothing was saved: %s", w.problem)
 	}
-	if !w.dirty {
+	if !w.unsaved() {
 		return nil
 	}
-	data, err := world.MarshalFile(w.table)
-	if err != nil {
-		return err
+	var writes []*write
+	if w.dirty {
+		data, err := world.MarshalFile(w.table)
+		if err != nil {
+			return err
+		}
+		writes = append(writes, &write{file: world.ManifestFile, data: data, disk: w.disk})
 	}
-	// Write beside the file, then rename over it, so the file is always
-	// either the old table or the new one.
-	tmp, err := w.stage(world.ManifestFile, data)
-	if err != nil {
-		return err
+	for _, file := range slices.Sorted(maps.Keys(w.talk)) {
+		if t := w.talk[file]; t.dirty {
+			data, err := world.MarshalFile(t.msg)
+			if err != nil {
+				return err
+			}
+			writes = append(writes, &write{file: file, data: data, disk: t.disk})
+		}
+	}
+	// Write beside each file, then rename over it, so each file is always
+	// either the old version or the new one.
+	discard := func() {
+		for _, x := range writes {
+			if x.tmp != "" {
+				_ = w.root.Remove(x.tmp)
+			}
+		}
+	}
+	for _, x := range writes {
+		tmp, err := w.stage(x.file, x.data)
+		if err != nil {
+			discard()
+			return err
+		}
+		x.tmp = tmp
 	}
 	if testHookStaged != nil {
 		testHookStaged()
 	}
-	// Look again right before replacing: the load and the write above take
+	// Look again right before replacing: the load and the writes above take
 	// time, and another program (or editor) may have saved meanwhile.
-	if current, err := w.readDisk(world.ManifestFile); err != nil || sha256.Sum256(current) != w.disk {
-		_ = w.root.Remove(tmp)
-		if err != nil {
-			return fmt.Errorf("reading %s again failed, so nothing was saved: %w", world.ManifestFile, err)
+	for _, x := range writes {
+		if err := unchanged(x.file, x.disk); err != nil {
+			discard()
+			return err
 		}
-		return fmt.Errorf("%s changed on disk since the editor read it; revert to load it, then redo your edits", world.ManifestFile)
 	}
-	if err := w.root.Rename(tmp, world.ManifestFile); err != nil {
-		_ = w.root.Remove(tmp)
-		return fmt.Errorf("saving %s failed, so nothing was saved: %w", world.ManifestFile, err)
+	for _, x := range writes {
+		if err := w.root.Rename(x.tmp, x.file); err != nil {
+			discard()
+			return fmt.Errorf("saving %s failed, so it and the files after it were not saved: %w", x.file, err)
+		}
+		x.tmp = ""
+		w.saved(x.file, x.data)
 	}
-	w.disk, w.dirty = sha256.Sum256(data), false
 	w.revision++
 	return nil
+}
+
+// saved records that file now holds data on disk.
+func (w *Workspace) saved(file string, data []byte) {
+	if file == world.ManifestFile {
+		w.disk, w.dirty = sha256.Sum256(data), false
+		return
+	}
+	if t := w.talk[file]; t != nil {
+		t.disk, t.dirty = sha256.Sum256(data), false
+	}
 }
 
 // testHookStaged runs after the new file is staged, before it replaces the

@@ -2490,3 +2490,9 @@ entities: {
     words: "symbols"
   }
 }
+entities: {
+  id: "manager"
+  name: {
+    value: "manager"
+  }
+}
