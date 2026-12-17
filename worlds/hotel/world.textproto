@@ -1170,55 +1170,6 @@ entities: {
     overlap: OVERLAP_DROP
     handlers: {
       event: "pressed"
-      conditions: {
-        entity: "elevator"
-        in: "$value"
-      }
-      run: {
-        call: {
-          activity: "nothing-happens"
-          args: {
-            name: "button"
-            value: "$button"
-          }
-          args: {
-            name: "by"
-            value: "$by"
-          }
-        }
-      }
-      from: {
-        query: {
-          query: "car-buttons"
-        }
-      }
-    }
-    handlers: {
-      event: "pressed"
-      conditions: {
-        entity: "panel"
-        state: "powered"
-        unset: true
-      }
-      run: {
-        call: {
-          activity: "nothing-happens"
-          args: {
-            name: "button"
-            value: "$button"
-          }
-          args: {
-            name: "by"
-            value: "$by"
-          }
-        }
-      }
-      from: {
-        entity: "b-button"
-      }
-    }
-    handlers: {
-      event: "pressed"
       run: {
         sequence: {
           steps: {
@@ -1230,103 +1181,111 @@ entities: {
             }
           }
           steps: {
-            tell: {
-              text: {
-                value: "The grille rattles shut, and the car starts to move."
-              }
-              to: {
-                self: true
-              }
-            }
-          }
-          steps: {
-            call: {
-              activity: "ride"
-              args: {
-                name: "from"
-                value: "$from"
-              }
-              args: {
-                name: "to"
-                value: "$value"
-              }
-            }
-          }
-        }
-      }
-      from: {
-        query: {
-          query: "car-buttons"
-        }
-      }
-    }
-    handlers: {
-      event: "pressed"
-      conditions: {
-        entity: "elevator"
-        in: "$value"
-      }
-      run: {
-        call: {
-          activity: "nothing-happens"
-          args: {
-            name: "button"
-            value: "$button"
-          }
-          args: {
-            name: "by"
-            value: "$by"
-          }
-        }
-      }
-      from: {
-        query: {
-          query: "call-buttons"
-        }
-      }
-    }
-    handlers: {
-      event: "pressed"
-      run: {
-        sequence: {
-          steps: {
             let: {
-              as: "from"
+              as: "at"
               where: {
-                self: true
-              }
-            }
-          }
-          steps: {
-            tell: {
-              text: {
-                value: "Somewhere in the shaft, chains clatter."
-              }
-              to: {
                 arg: "button"
               }
             }
           }
           steps: {
-            tell: {
-              text: {
-                value: "The grille rattles shut on its own, and the car starts to move."
-              }
-              to: {
-                self: true
-              }
-            }
-          }
-          steps: {
-            call: {
-              activity: "ride"
-              args: {
-                name: "from"
+            when: {
+              conditions: {
                 value: "$from"
+                equals: "$value"
               }
-              args: {
-                name: "to"
-                value: "$value"
+              then: {
+                call: {
+                  activity: "nothing-happens"
+                  args: {
+                    name: "button"
+                    value: "$button"
+                  }
+                  args: {
+                    name: "by"
+                    value: "$by"
+                  }
+                }
+              }
+              otherwise: {
+                when: {
+                  conditions: {
+                    value: "$works"
+                    equals: "false"
+                  }
+                  then: {
+                    call: {
+                      activity: "nothing-happens"
+                      args: {
+                        name: "button"
+                        value: "$button"
+                      }
+                      args: {
+                        name: "by"
+                        value: "$by"
+                      }
+                    }
+                  }
+                  otherwise: {
+                    sequence: {
+                      steps: {
+                        when: {
+                          conditions: {
+                            value: "$at"
+                            equals: "elevator"
+                          }
+                          then: {
+                            tell: {
+                              text: {
+                                value: "The grille rattles shut, and the car starts to move."
+                              }
+                              to: {
+                                self: true
+                              }
+                            }
+                          }
+                          otherwise: {
+                            sequence: {
+                              steps: {
+                                tell: {
+                                  text: {
+                                    value: "Somewhere in the shaft, chains clatter."
+                                  }
+                                  to: {
+                                    arg: "button"
+                                  }
+                                }
+                              }
+                              steps: {
+                                tell: {
+                                  text: {
+                                    value: "The grille rattles shut on its own, and the car starts to move."
+                                  }
+                                  to: {
+                                    self: true
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                      steps: {
+                        call: {
+                          activity: "ride"
+                          args: {
+                            name: "from"
+                            value: "$from"
+                          }
+                          args: {
+                            name: "to"
+                            value: "$value"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -1334,7 +1293,7 @@ entities: {
       }
       from: {
         query: {
-          query: "call-buttons"
+          query: "elevator-buttons"
         }
       }
     }
@@ -1356,23 +1315,8 @@ entities: {
       }
     }
     queries: {
-      name: "car-buttons"
+      name: "elevator-buttons"
       with: "button"
-      with: "location"
-      where: {
-        field: "location.in"
-        equals: "elevator"
-      }
-    }
-    queries: {
-      name: "call-buttons"
-      with: "button"
-      with: "location"
-      where: {
-        field: "location.in"
-        equals: "elevator"
-        not: true
-      }
     }
     queries: {
       name: "shaft-grilles"
@@ -1750,6 +1694,10 @@ entities: {
   }
   button: {
     value: "shaft-b"
+    works_if: {
+      entity: "panel"
+      state: "powered"
+    }
   }
 }
 entities: {

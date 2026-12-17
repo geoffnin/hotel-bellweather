@@ -362,6 +362,7 @@ const ms = (n: unknown) => {
 export function condition(c: Json, rows: Map<string, EntityRow>): Line {
   const name = (id: string) => (id.startsWith("$") ? id : label(rows.get(id)) || id);
   const not = c.unset ? " not" : "";
+  if (c.value || c.equals) return { depth: 0, text: `${name(String(c.value ?? ""))} is${not} ${name(String(c.equals ?? ""))}`, ids: [] };
   if (c.running) return { depth: 0, text: `${name(String(c.running))} is${not} busy with a run`, ids: [String(c.running)] };
   const who = String(c.entity ?? "") || "this";
   const ids = c.entity ? [String(c.entity)] : [];

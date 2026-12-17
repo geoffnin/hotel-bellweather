@@ -147,11 +147,13 @@ Only an entity's own workflow changes it. An action can't change an entity that 
 
 A workflow does one run at a time. With `overlap: OVERLAP_DROP`, the default, events from elsewhere that arrive mid-run are ignored. With `OVERLAP_QUEUE` they are handled in turn after the run. Engine events about the entity's own changes are always handled at once. Any condition can test `running: "elevator"` to check whether a run is under way.
 
+A condition in a workflow can also compare two values: `value` and `equals`, each a literal or a `$name`, such as `value: "$from" equals: "$value"`. It holds when they are the same, or with `unset: true` when they differ. In the Flow view, its two values are inputs of the If unit, so a `let`'s output can be wired into them.
+
 ### Buttons
 
-A `button` component makes a thing players press (`press`, `push` or `use`). The engine tells the player and the room that it was pressed, and nothing else: what happens is up to the workflows listening. A button has a `value`, what it stands for, such as the dock a floor button calls.
+A `button` component makes a thing players press (`press`, `push` or `use`). The engine tells the player and the room that it was pressed, and nothing else: what happens is up to the workflows listening. A button has a `value`, what it stands for, such as the dock a floor button calls. `works_if` lists conditions the button needs, such as a keyhole turned; they don't stop the press, but the event says whether they held.
 
-A handler for `pressed` names what it listens to in `from`: one entity, or a query of the workflow, which then finds every button it matches. So one handler serves a whole panel, and adding a floor is adding a button. The event carries `$button`, the button pressed, `$value`, its value, and `$by`, the player who pressed it. The query runs at each press, against where things are at that moment, so a button carried or moved into the car during play counts as a car button. A query compares `location.in` with where the entity is now; other fields come from the world file. The loader also checks every button the query finds in the world file against the handler, so a value the handler can't move to is caught before the game runs. A `where` match with `not: true` matches when the field differs.
+A handler for `pressed` names what it listens to in `from`: one entity, or a query of the workflow, which then finds every button it matches. So one handler serves a whole panel, and adding a floor is adding a button. The event carries `$button`, the button pressed, `$value`, its value, `$works`, `"true"` or `"false"` by the button's `works_if`, and `$by`, the player who pressed it. So one handler can work out everything from the event: which button, where it is, whether it works and who pressed it. The query runs at each press, against where things are at that moment, so a button carried or moved into the car during play counts as a car button. A query compares `location.in` with where the entity is now; other fields come from the world file. The loader also checks every button the query finds in the world file against the handler, so a value the handler can't move to is caught before the game runs. A `where` match with `not: true` matches when the field differs.
 
 ```textproto
 entities: {
@@ -159,10 +161,8 @@ entities: {
   room: {}
   workflow: {
     queries: {
-      name: "car-buttons"
+      name: "elevator-buttons"
       with: "button"
-      with: "location"
-      where: { field: "location.in" equals: "elevator" }
     }
     queries: {
       name: "shaft-grilles"
@@ -189,30 +189,31 @@ entities: {
         }
       }
     }
-    # The first handler whose conditions hold runs: already here, then
-    # B without the key, then any other floor.
+    # One handler for every button, inside the car or on a landing.
     handlers: {
       event: "pressed"
-      from: { query: { query: "car-buttons" } }
-      conditions: { entity: "elevator" in: "$value" }
-      run: { sequence: {
-        steps: { tell: { text: { value: "The button clicks, but nothing changes." } to: { arg: "by" } } }
-        steps: { tell: { text: { value: "The button clicks under {by}'s finger, but nothing changes." } to: { arg: "button" } except: { arg: "by" } } }
-      } }
-    }
-    # Only B needs the key.
-    handlers: {
-      event: "pressed"
-      from: { entity: "b-button" }
-      conditions: { entity: "panel" state: "powered" unset: true }
-      run: { tell: { text: { value: "The button clicks, but nothing changes." } to: { arg: "by" } } }
-    }
-    handlers: {
-      event: "pressed"
-      from: { query: { query: "car-buttons" } }
+      from: { query: { query: "elevator-buttons" } }
       run: { sequence: {
         steps: { let: { as: "from" where: { self: true } } }
-        steps: { call: { activity: "ride" args: { name: "from" value: "$from" } args: { name: "to" value: "$value" } } }
+        steps: { let: { as: "at" where: { arg: "button" } } }
+        steps: { when: {
+          # Already there, or a button that doesn't work: nothing happens.
+          conditions: { value: "$from" equals: "$value" }
+          then: { tell: { text: { value: "The button clicks, but nothing changes." } to: { arg: "by" } } }
+          otherwise: { when: {
+            conditions: { value: "$works" equals: "false" }
+            then: { tell: { text: { value: "The button clicks, but nothing changes." } to: { arg: "by" } } }
+            otherwise: { sequence: {
+              # A button in the car, or one on a landing.
+              steps: { when: {
+                conditions: { value: "$at" equals: "elevator" }
+                then: { tell: { text: { value: "The grille rattles shut, and the car starts to move." } to: { self: true } } }
+                otherwise: { tell: { text: { value: "Somewhere in the shaft, chains clatter." } to: { arg: "button" } } }
+              } }
+              steps: { call: { activity: "ride" args: { name: "from" value: "$from" } args: { name: "to" value: "$value" } } }
+            } }
+          } }
+        } }
       } }
     }
     handlers: {
@@ -225,7 +226,8 @@ entities: {
   id: "b-button"
   name: { value: "B button" }
   location: { in: "elevator" }
-  button: { value: "shaft-b" }
+  # Only B needs the key.
+  button: { value: "shaft-b" works_if: { entity: "panel" state: "powered" } }
 }
 ```
 

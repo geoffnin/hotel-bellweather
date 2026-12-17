@@ -107,7 +107,10 @@ type Condition struct {
 	// Running, instead of Entity, holds while that entity's workflow has a
 	// run under way.
 	Running string
-	Unset   bool
+	// Value and Equals, only in a workflow, compare two values once `$name`
+	// arguments are filled in.
+	Value, Equals string
+	Unset         bool
 }
 type Change struct {
 	Entity, Set, Clear, MoveTo string
@@ -188,8 +191,10 @@ type Area struct {
 	Scenery  map[string]bool
 	// Buttons are things players press, with the value each stands for.
 	Buttons map[string]string
-	Speech  map[string]Speech
-	Naming  map[string]Naming
+	// ButtonWorksIf holds the conditions under which a button works.
+	ButtonWorksIf map[string][]Condition
+	Speech        map[string]Speech
+	Naming        map[string]Naming
 }
 type Clock struct {
 	IntervalMS int64
