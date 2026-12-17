@@ -158,6 +158,16 @@ export interface PlayStatus {
 }
 
 /** A run file in the repository's playtest/runs folder. */
+export interface BotProvider {
+  name: string;
+  keyEnv: string;
+  hasKey: boolean;
+  /** The key can come from a Connect button (OAuth) instead of .env. */
+  connect?: boolean;
+  /** The user is approving a Connect in the browser now. */
+  connecting?: boolean;
+}
+
 export interface BotRunFile {
   file: string;
   name: string;
@@ -222,7 +232,7 @@ export interface BotStatus {
     folder?: string;
     runs: BotRunFile[];
     /** Whether each provider's key is set; keys themselves never leave the editor. */
-    providers: { name: string; keyEnv: string; hasKey: boolean }[];
+    providers: BotProvider[];
     problem?: string;
   };
   run?: BotRun;
@@ -270,5 +280,10 @@ export const api = {
   botsStart: (req: BotStart) => call<BotStatus>("POST", "/api/bots/start", req),
   /** Stops the run; it still writes its report. */
   botsStop: () => call<BotStatus>("POST", "/api/bots/stop"),
+  /** Starts a provider's Connect flow: the URL where the user approves it,
+   * and whether the editor (the desktop app) already opened it. */
+  botsConnect: (provider: string) => call<{ url: string; opened: boolean }>("POST", "/api/bots/connect", { provider }),
+  /** Removes a connected key from .env and the editor. */
+  botsDisconnect: (provider: string) => call<BotStatus>("POST", "/api/bots/disconnect", { provider }),
   revert: () => call<State>("POST", "/api/revert"),
 };

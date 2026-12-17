@@ -55,6 +55,32 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
     return () => clearInterval(t);
   }, [running, poll]);
 
+  // While the user approves a Connect in the browser, watch for the key.
+  const connecting = !!status?.setup.providers.some((p) => p.connecting);
+  useEffect(() => {
+    if (!connecting) return;
+    const t = setInterval(() => poll().catch(() => {}), 2000);
+    return () => clearInterval(t);
+  }, [connecting, poll]);
+  const [approveURL, setApproveURL] = useState("");
+  const connect = async (provider: string) => {
+    try {
+      const res = await api.botsConnect(provider);
+      if (!res.opened) window.open(res.url, "_blank", "noopener");
+      setApproveURL(res.url);
+      await poll();
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  };
+  const disconnect = async (provider: string) => {
+    try {
+      take(await api.botsDisconnect(provider));
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  };
+
   const runs = useMemo(() => status?.setup.runs ?? [], [status?.setup.runs]);
   useEffect(() => {
     if (!file && runs.length) setFile(defaultRun(runs));
@@ -183,12 +209,35 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
                 <li key={p.name} className={p.hasKey ? "ok" : ""}>
                   <Icon name={p.hasKey ? "check" : "x"} />
                   <span>{p.name}</span>
-                  <span className="mono muted">{p.keyEnv}</span>
+                  {p.connect ? (
+                    p.connecting ? (
+                      <span className="muted small">Waiting for approval…</span>
+                    ) : p.hasKey ? (
+                      <button className="btn sm" disabled={running} onClick={() => disconnect(p.name)} title={`Remove ${p.keyEnv} from .env`}>
+                        Disconnect
+                      </button>
+                    ) : (
+                      <button className="btn sm" onClick={() => connect(p.name)} title={`Sign in to ${p.name} in your browser; the key it hands back goes into .env as ${p.keyEnv}`}>
+                        Connect
+                      </button>
+                    )
+                  ) : (
+                    <span className="mono muted">{p.keyEnv}</span>
+                  )}
                 </li>
               ))}
             </ul>
+            {connecting && approveURL && (
+              <p className="muted small">
+                Approve in the browser tab that opened. No tab?{" "}
+                <a href={approveURL} target="_blank" rel="noopener noreferrer">
+                  Open the approval page
+                </a>
+                .
+              </p>
+            )}
             <p className="muted small">
-              Keys come from the environment or <span className="mono">.env</span> beside the playtest folder, and never leave the editor. Models without a key are skipped.
+              Keys come from the environment or <span className="mono">.env</span> beside the playtest folder, and never leave the editor. Connect signs in with your browser and saves the key there for you. Models without a key are skipped.
             </p>
             {!!run?.skipped?.length && <p className="muted small">Skipped this run: {run.skipped.join("; ")}</p>}
             {run?.dir && (
@@ -204,7 +253,7 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
                 <Icon name="npc" />
                 <h1>Let bots play the world you're editing</h1>
                 <p>Run bots starts LLM players on the world as it is in the editor, unsaved edits included. Each group gets its own game. You'll see each bot's plans, commands and notes here as they play, then the run's report.</p>
-                <p className="muted">{ready ? (withKey.length ? `Keys set: ${withKey.map((p) => p.name).join(", ")}.` : "This run needs no keys: its bots follow scripts.") : "None of this run's models has a key yet. Set one first, such as GEMINI_API_KEY (free from Google AI Studio)."}</p>
+                <p className="muted">{ready ? (withKey.length ? `Keys set: ${withKey.map((p) => p.name).join(", ")}.` : "This run needs no keys: its bots follow scripts.") : "None of this run's models has a key yet. Press Connect beside openrouter, or put a key such as GEMINI_API_KEY (free from Google AI Studio) in .env."}</p>
               </div>
             </div>
           ) : (

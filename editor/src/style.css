@@ -510,3 +510,4 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .botsbody .feed .stopped .text{color:var(--mute);font-style:italic}
 .botsbody .feed .pad{padding:12px}
 .botsbody .report{flex:1;overflow:auto;margin:0;padding:14px 18px;font-size:12px;line-height:1.55;white-space:pre-wrap}
+.botsbody aside a{color:var(--acc)}

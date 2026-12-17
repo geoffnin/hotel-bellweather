@@ -55,3 +55,8 @@ models: {
   model: "openai/gpt-oss-120b"
   free: true
 }
+models: {
+  provider: "openrouter"
+  model: "openai/gpt-oss-120b:free"
+  free: true
+}

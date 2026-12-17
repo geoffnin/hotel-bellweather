@@ -22,3 +22,14 @@ providers: {
   api_key_env: "GROQ_API_KEY"
   requests_per_minute: 2
 }
+# OpenRouter: one key for many providers. The world editor's Bots tab can
+# connect it with a button (OAuth), which writes OPENROUTER_API_KEY to .env.
+# Free models (":free") allow about 20 requests a minute and 50 a day, or
+# 1,000 a day once the account has bought $10 of credits.
+providers: {
+  name: "openrouter"
+  base_url: "https://openrouter.ai/api/v1"
+  api_key_env: "OPENROUTER_API_KEY"
+  requests_per_minute: 10
+  response_format: "json_object"
+}

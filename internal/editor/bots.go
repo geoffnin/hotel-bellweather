@@ -25,6 +25,7 @@ type bots struct {
 	mu   sync.Mutex
 	run  *botRun
 	next int // Run counter, so the page can tell runs apart.
+	conn connector
 }
 
 type botRun struct {
@@ -104,6 +105,10 @@ type botProvider struct {
 	Name   string `json:"name"`
 	KeyEnv string `json:"keyEnv"`
 	HasKey bool   `json:"hasKey"`
+	// Connect says the key can come from a Connect button (OAuth) instead
+	// of .env, and Connecting that the user is approving it now.
+	Connect    bool `json:"connect,omitempty"`
+	Connecting bool `json:"connecting,omitempty"`
 }
 
 // findPlaytest walks up from the world folder to the folder holding
@@ -189,6 +194,8 @@ func (b *bots) setup(worldDir string) botSetup {
 	loadDotEnv(filepath.Join(filepath.Dir(folder), ".env"), keys)
 	for i := range s.Providers {
 		s.Providers[i].HasKey = s.Providers[i].KeyEnv == "" || os.Getenv(s.Providers[i].KeyEnv) != ""
+		_, s.Providers[i].Connect = b.conn.endpointsFor(s.Providers[i].Name)
+		s.Providers[i].Connecting = s.Providers[i].Connect && b.conn.connecting() == s.Providers[i].Name
 	}
 	for i, cfg := range cfgs {
 		_, err := cfg.DropUnavailable()
@@ -397,6 +404,53 @@ func (b *bots) routes(mux *http.ServeMux, w *Workspace) {
 				code = http.StatusConflict
 			}
 			fail(rw, code, err)
+			return
+		}
+		writeJSON(rw, http.StatusOK, b.status(worldDir(), -1))
+	})
+	// Connect: the page asks for the approval URL (opened in the system
+	// browser by the desktop app), the provider sends the browser back to
+	// the callback, and the editor swaps the code for a key.
+	provider := func(rw http.ResponseWriter, r *http.Request) (botProvider, string, bool) {
+		var req struct {
+			Provider string `json:"provider"`
+		}
+		if !decode(rw, r, &req) {
+			return botProvider{}, "", false
+		}
+		setup := b.setup(worldDir())
+		for _, p := range setup.Providers {
+			if p.Name == req.Provider && setup.Folder != "" {
+				return p, filepath.Join(filepath.Dir(setup.Folder), ".env"), true
+			}
+		}
+		fail(rw, http.StatusNotFound, fmt.Errorf("no provider named %q in the playtest folder", req.Provider))
+		return botProvider{}, "", false
+	}
+	mux.HandleFunc("POST /api/bots/connect", func(rw http.ResponseWriter, r *http.Request) {
+		p, envFile, ok := provider(rw, r)
+		if !ok {
+			return
+		}
+		u, err := b.conn.begin(r.Host, p.Name, p.KeyEnv, envFile)
+		if err != nil {
+			fail(rw, http.StatusUnprocessableEntity, err)
+			return
+		}
+		opened := OpenBrowser != nil && OpenBrowser(u) == nil
+		writeJSON(rw, http.StatusOK, map[string]any{"url": u, "opened": opened})
+	})
+	mux.HandleFunc("GET /api/bots/connect/callback", func(rw http.ResponseWriter, r *http.Request) {
+		name, err := b.conn.finish(r.URL.Query().Get("state"), r.URL.Query().Get("code"))
+		connectPage(rw, name, err)
+	})
+	mux.HandleFunc("POST /api/bots/disconnect", func(rw http.ResponseWriter, r *http.Request) {
+		p, envFile, ok := provider(rw, r)
+		if !ok {
+			return
+		}
+		if err := b.conn.disconnect(p.Name, p.KeyEnv, envFile); err != nil {
+			fail(rw, http.StatusUnprocessableEntity, err)
 			return
 		}
 		writeJSON(rw, http.StatusOK, b.status(worldDir(), -1))
