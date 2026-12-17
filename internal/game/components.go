@@ -93,8 +93,10 @@ type Definitions struct {
 	// buttons are things players press, with their values, and listeners
 	// the workflows with a handler that listens for presses, in id order.
 	// Which button each one hears is worked out at the press.
-	buttons   map[entity]string
-	listeners []entity
+	buttons map[entity]string
+	// buttonWorksIf holds when each button works.
+	buttonWorksIf map[entity][]world.Condition
+	listeners     []entity
 	// findIn works out a workflow's query; see State.find.
 	findIn func(query world.Query, args map[string]string, live func(id, component, field string) (string, bool)) []string
 }
@@ -113,7 +115,7 @@ func Compile(w *world.World) *Definitions {
 		zones: w.Zones, floors: w.Floors, zoneFloors: map[string][]string{},
 		playerDescription: w.PlayerDescription, naming: map[entity]world.Naming{},
 		workflows: map[entity]world.Workflow{}, findIn: w.FindLive,
-		buttons: map[entity]string{},
+		buttons: map[entity]string{}, buttonWorksIf: map[entity][]world.Condition{},
 	}
 	if d.manifest.StartText == "" {
 		d.manifest.StartText = "The game begins."
@@ -191,6 +193,9 @@ func Compile(w *world.World) *Definitions {
 	}
 	for id, value := range w.Buttons {
 		d.buttons[d.authored[id]] = value
+		if list := w.ButtonWorksIf[id]; len(list) > 0 {
+			d.buttonWorksIf[d.authored[id]] = list
+		}
 		d.verbs["use"] = true
 	}
 	for _, id := range world.Keys(w.Workflows) {

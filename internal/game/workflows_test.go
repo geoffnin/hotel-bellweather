@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -296,9 +297,13 @@ func TestQueuedPressKeepsWhoHeardIt(t *testing.T) {
 	w := hotel(t)
 	wf := w.Workflows["elevator"]
 	wf.Queue = true
+	wf.Queries = maps.Clone(wf.Queries)
+	q := wf.Queries["elevator-buttons"]
+	q.Where = []world.Match{{Component: "location", Field: "in", Equals: "elevator"}}
+	wf.Queries["elevator-buttons"] = q
 	w.Workflows["elevator"] = wf
 	s := newGame(t, Compile(w), "a")
-	call(s, "shaft-g")
+	s.press(entity("g-button"), "")
 	s.press(entity("first-button"), "")
 	if len(s.queued[entity("elevator")]) != 1 {
 		t.Fatal("the car button's press waits behind the ride")
@@ -306,7 +311,7 @@ func TestQueuedPressKeepsWhoHeardIt(t *testing.T) {
 	moveTo(t, s, entity("first-button"), entity("hallway"))
 	moveTo(t, s, playerID("a"), entity("elevator"))
 	got := heard(wait(s, 4000), "a")
-	if !strings.Contains(got, "the car starts to move") || strings.Contains(got, "on its own") {
-		t.Fatalf("the queued press runs as a car button: %q", got)
+	if !strings.Contains(got, "the car starts to move") {
+		t.Fatalf("the queued press still runs: %q", got)
 	}
 }

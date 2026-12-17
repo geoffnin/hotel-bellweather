@@ -95,6 +95,7 @@ export const templates: Template[] = [
   { name: "Level of", group: "Value", hint: "The order of the floor an entity is on", step: ({ fresh }) => ({ let: { as: fresh("level"), level: "" } }) },
   { name: "Difference", group: "Value", hint: "How far apart two numbers are", step: ({ fresh }) => ({ let: { as: fresh("difference"), difference: { a: "0", b: "0" } } }) },
   { name: "Multiply", group: "Value", hint: "Two numbers multiplied", step: ({ fresh }) => ({ let: { as: fresh("product"), product: { a: "1", b: "1" } } }) },
+  { name: "Compare", group: "Flow", hint: "Run steps when two values are the same, such as $from and $value", step: () => ({ when: { conditions: [{ value: "a", equals: "b" }], then: { sequence: {} } } }) },
   { name: "If", group: "Flow", hint: "Run steps when conditions hold (edit conditions in the Inspector)", step: () => ({ when: { then: { sequence: {} } } }) },
   { name: "For each", group: "Flow", hint: "Run steps for every entity a target finds", step: ({ fresh }) => ({ for_each: { as: fresh("item"), each: { sequence: {} } } }) },
   { name: "Parallel", group: "Flow", hint: "Run branches side by side", step: () => ({ parallel: {} }) },

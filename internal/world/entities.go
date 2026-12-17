@@ -137,7 +137,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	w := &World{Area: Area{
 		Names: map[string]string{}, Zones: map[string]bool{}, Floors: map[string]Floor{}, Rooms: map[string]Room{}, Docks: map[string]Dock{},
 		Things: map[string]bool{}, Plots: map[string]*Plot{}, Exits: map[string]bool{}, Descriptions: map[string]Description{}, Spawn: map[string]string{},
-		Portable: map[string]bool{}, Scenery: map[string]bool{}, Buttons: map[string]string{}, Speech: map[string]Speech{}, Naming: map[string]Naming{},
+		Portable: map[string]bool{}, Scenery: map[string]bool{}, Buttons: map[string]string{}, ButtonWorksIf: map[string][]Condition{}, Speech: map[string]Speech{}, Naming: map[string]Naming{},
 	}}
 	w.Actions = map[string]map[string]Action{}
 	w.Containers = map[string]bool{}
@@ -336,6 +336,9 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 		}
 		if b := e.GetButton(); b != nil {
 			w.Buttons[id] = b.GetValue()
+			if list := conditions(b.GetWorksIf()); len(list) > 0 {
+				w.ButtonWorksIf[id] = list
+			}
 		}
 		if speech := e.GetSpeech(); speech != nil {
 			w.Speech[id] = Speech{Dialogue: speech.GetDialogue(), PublicReplies: speech.GetPublicReplies(), Clarification: text(speech.GetClarification())}

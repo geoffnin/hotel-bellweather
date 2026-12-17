@@ -63,3 +63,28 @@ describe("flow captions and ports", () => {
     expect(named("Query grilles").inputs.find((p) => p.id === "dock")!.value).toBe("dock-a");
   });
 });
+
+describe("compare", () => {
+  const lift: EntityRow = {
+    id: "lift", template: "", components: ["workflow"],
+    entity: {
+      id: "lift",
+      workflow: {
+        handlers: [{ event: "go", run: { sequence: { steps: [
+          { let: { as: "from", where: { self: true } } },
+          { when: { conditions: [{ value: "$from", equals: "$to", unset: true }], then: { wait_ms: 1000 } } },
+        ] } } }],
+      },
+    },
+  };
+  const { units, wires } = flow(lift);
+  const iff = units.find((u) => u.title === "If")!;
+  it("reads as two values", () => {
+    expect(iff.sub).toBe("$from is not $to");
+  });
+  it("takes a let's output as an input", () => {
+    const where = units.find((u) => u.title === "Where is")!;
+    expect(wires).toContainEqual({ from: where.id, out: "v:from", to: iff.id, in: "c0:value", type: "entity" });
+    expect(iff.inputs.find((p) => p.id === "c0:equals")).toMatchObject({ name: "is not", edit: { path: ["workflow", "handlers", 0, "run", "sequence", "steps", 1, "when", "conditions", 0, "equals"] } });
+  });
+});

@@ -245,7 +245,9 @@ func (s *State) press(button, actor entity) []Delivery {
 	var out []Delivery
 	for _, e := range s.listeners {
 		if heard := s.heardBy(e, button); len(heard) > 0 {
-			ev := event{name: world.PressedEvent, actor: actor, source: button, heard: heard, args: map[string]string{"button": string(button), "value": s.buttons[button]}}
+			ev := event{name: world.PressedEvent, actor: actor, source: button, heard: heard, args: map[string]string{
+				"button": string(button), "value": s.buttons[button], world.WorksArg: strconv.FormatBool(s.matches(s.buttonWorksIf[button])),
+			}}
 			out = append(out, s.send(e, ev)...)
 		}
 	}
@@ -772,12 +774,16 @@ func arg(value string, args map[string]string) string {
 
 // matchesWith is matches with `$name` locations filled in from args.
 func (s *State) matchesWith(conditions []world.Condition, args map[string]string) bool {
-	if !slices.ContainsFunc(conditions, func(c world.Condition) bool { return strings.HasPrefix(c.In, "$") }) {
+	if !slices.ContainsFunc(conditions, func(c world.Condition) bool {
+		return strings.HasPrefix(c.In, "$") || strings.HasPrefix(c.Value, "$") || strings.HasPrefix(c.Equals, "$")
+	}) {
 		return s.matches(conditions)
 	}
 	filled := slices.Clone(conditions)
 	for i := range filled {
 		filled[i].In = arg(filled[i].In, args)
+		filled[i].Value = arg(filled[i].Value, args)
+		filled[i].Equals = arg(filled[i].Equals, args)
 	}
 	return s.matches(filled)
 }

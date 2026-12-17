@@ -1746,7 +1746,11 @@ func (*Portable) Descriptor() ([]byte, []int) {
 type Button struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What this button stands for, such as the floor it calls.
-	Value         string `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	Value string `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	// The button works only while these hold, such as a keyhole turned. Its
+	// pressed event says so in `$works`: "true" or "false". The workflow
+	// that hears it decides what a press that doesn't work does.
+	WorksIf       []*Condition `protobuf:"bytes,2,rep,name=works_if,json=worksIf,proto3" json:"works_if,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1786,6 +1790,13 @@ func (x *Button) GetValue() string {
 		return x.Value
 	}
 	return ""
+}
+
+func (x *Button) GetWorksIf() []*Condition {
+	if x != nil {
+		return x.WorksIf
+	}
+	return nil
 }
 
 // Holds portable entities. Contents are reachable through authored actions.
@@ -2086,7 +2097,12 @@ type Condition struct {
 	In string `protobuf:"bytes,4,opt,name=in,proto3" json:"in,omitempty"`
 	// Instead of entity: holds while this entity's workflow has a run under
 	// way, such as an elevator on its way to a floor.
-	Running       string `protobuf:"bytes,5,opt,name=running,proto3" json:"running,omitempty"`
+	Running string `protobuf:"bytes,5,opt,name=running,proto3" json:"running,omitempty"`
+	// Compare, only in a workflow: holds when value is the same as equals,
+	// once each `$name` is filled in from the event, such as value "$from"
+	// and equals "$value". Unset makes it hold when they differ.
+	Value         string `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`
+	Equals        string `protobuf:"bytes,7,opt,name=equals,proto3" json:"equals,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2152,6 +2168,20 @@ func (x *Condition) GetIn() string {
 func (x *Condition) GetRunning() string {
 	if x != nil {
 		return x.Running
+	}
+	return ""
+}
+
+func (x *Condition) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *Condition) GetEquals() string {
+	if x != nil {
+		return x.Equals
 	}
 	return ""
 }
@@ -4780,9 +4810,10 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"maxPlayers\"\t\n" +
 	"\aScenery\"\n" +
 	"\n" +
-	"\bPortable\"\x1e\n" +
+	"\bPortable\"Z\n" +
 	"\x06Button\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05value\"\v\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\x12:\n" +
+	"\bworks_if\x18\x02 \x03(\v2\x1f.bellweather.world.v2.ConditionR\aworksIf\"\v\n" +
 	"\tContainer\"@\n" +
 	"\x06Usable\x126\n" +
 	"\aactions\x18\x01 \x03(\v2\x1c.bellweather.world.v2.ActionR\aactions\"\x9b\x01\n" +
@@ -4806,13 +4837,15 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x04text\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04text\x12?\n" +
 	"\n" +
 	"conditions\x18\x03 \x03(\v2\x1f.bellweather.world.v2.ConditionR\n" +
-	"conditions\"\xc2\x01\n" +
+	"conditions\"\xf0\x01\n" +
 	"\tCondition\x128\n" +
 	"\x06entity\x18\x01 \x01(\tB \x8a\xb5\x18\x1croom,exit,description,speechR\x06entity\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x14\n" +
 	"\x05unset\x18\x03 \x01(\bR\x05unset\x12'\n" +
 	"\x02in\x18\x04 \x01(\tB\x17\x8a\xb5\x18\x13room,container,dockR\x02in\x12&\n" +
-	"\arunning\x18\x05 \x01(\tB\f\x8a\xb5\x18\bworkflowR\arunning\"\xd8\x01\n" +
+	"\arunning\x18\x05 \x01(\tB\f\x8a\xb5\x18\bworkflowR\arunning\x12\x14\n" +
+	"\x05value\x18\x06 \x01(\tR\x05value\x12\x16\n" +
+	"\x06equals\x18\a \x01(\tR\x06equals\"\xd8\x01\n" +
 	"\x06Change\x128\n" +
 	"\x06entity\x18\x01 \x01(\tB \x8a\xb5\x18\x1croom,exit,description,speechR\x06entity\x12\x10\n" +
 	"\x03set\x18\x02 \x01(\tR\x03set\x12\x14\n" +
@@ -5128,94 +5161,95 @@ var file_bellweather_world_v2_world_proto_depIdxs = []int32{
 	5,   // 38: bellweather.world.v2.Detail.text:type_name -> bellweather.world.v2.Text
 	5,   // 39: bellweather.world.v2.Intro.lines:type_name -> bellweather.world.v2.Text
 	5,   // 40: bellweather.world.v2.Intro.waiting:type_name -> bellweather.world.v2.Text
-	33,  // 41: bellweather.world.v2.Usable.actions:type_name -> bellweather.world.v2.Action
-	5,   // 42: bellweather.world.v2.Speech.clarification:type_name -> bellweather.world.v2.Text
-	5,   // 43: bellweather.world.v2.Clock.near:type_name -> bellweather.world.v2.Text
-	5,   // 44: bellweather.world.v2.Clock.far:type_name -> bellweather.world.v2.Text
-	31,  // 45: bellweather.world.v2.Clock.conditions:type_name -> bellweather.world.v2.Condition
-	5,   // 46: bellweather.world.v2.Addition.text:type_name -> bellweather.world.v2.Text
-	31,  // 47: bellweather.world.v2.Addition.conditions:type_name -> bellweather.world.v2.Condition
-	1,   // 48: bellweather.world.v2.Action.verb:type_name -> bellweather.world.v2.Verb
-	5,   // 49: bellweather.world.v2.Action.result:type_name -> bellweather.world.v2.Text
-	5,   // 50: bellweather.world.v2.Action.observation:type_name -> bellweather.world.v2.Text
-	5,   // 51: bellweather.world.v2.Action.repeat:type_name -> bellweather.world.v2.Text
-	55,  // 52: bellweather.world.v2.Action.effect:type_name -> bellweather.world.v2.Effect
-	5,   // 53: bellweather.world.v2.Action.undo:type_name -> bellweather.world.v2.Text
-	5,   // 54: bellweather.world.v2.Action.undo_observation:type_name -> bellweather.world.v2.Text
-	31,  // 55: bellweather.world.v2.Action.conditions:type_name -> bellweather.world.v2.Condition
-	5,   // 56: bellweather.world.v2.Action.blocked:type_name -> bellweather.world.v2.Text
-	32,  // 57: bellweather.world.v2.Action.changes:type_name -> bellweather.world.v2.Change
-	32,  // 58: bellweather.world.v2.Action.undo_changes:type_name -> bellweather.world.v2.Change
-	34,  // 59: bellweather.world.v2.Action.later:type_name -> bellweather.world.v2.Later
-	48,  // 60: bellweather.world.v2.Action.send:type_name -> bellweather.world.v2.SendEvent
-	32,  // 61: bellweather.world.v2.Later.changes:type_name -> bellweather.world.v2.Change
-	55,  // 62: bellweather.world.v2.Later.effect:type_name -> bellweather.world.v2.Effect
-	2,   // 63: bellweather.world.v2.Workflow.overlap:type_name -> bellweather.world.v2.Overlap
-	36,  // 64: bellweather.world.v2.Workflow.handlers:type_name -> bellweather.world.v2.Handler
-	52,  // 65: bellweather.world.v2.Workflow.queries:type_name -> bellweather.world.v2.Query
-	54,  // 66: bellweather.world.v2.Workflow.activities:type_name -> bellweather.world.v2.Activity
-	31,  // 67: bellweather.world.v2.Handler.conditions:type_name -> bellweather.world.v2.Condition
-	37,  // 68: bellweather.world.v2.Handler.run:type_name -> bellweather.world.v2.Step
-	49,  // 69: bellweather.world.v2.Handler.from:type_name -> bellweather.world.v2.Target
-	42,  // 70: bellweather.world.v2.Step.sequence:type_name -> bellweather.world.v2.Steps
-	42,  // 71: bellweather.world.v2.Step.parallel:type_name -> bellweather.world.v2.Steps
-	43,  // 72: bellweather.world.v2.Step.for_each:type_name -> bellweather.world.v2.ForEach
-	44,  // 73: bellweather.world.v2.Step.when:type_name -> bellweather.world.v2.When
-	45,  // 74: bellweather.world.v2.Step.call:type_name -> bellweather.world.v2.Call
-	46,  // 75: bellweather.world.v2.Step.move:type_name -> bellweather.world.v2.Move
-	47,  // 76: bellweather.world.v2.Step.say:type_name -> bellweather.world.v2.Say
-	48,  // 77: bellweather.world.v2.Step.send:type_name -> bellweather.world.v2.SendEvent
-	38,  // 78: bellweather.world.v2.Step.ask:type_name -> bellweather.world.v2.Ask
-	39,  // 79: bellweather.world.v2.Step.tell:type_name -> bellweather.world.v2.Tell
-	40,  // 80: bellweather.world.v2.Step.let:type_name -> bellweather.world.v2.Let
-	49,  // 81: bellweather.world.v2.Ask.to:type_name -> bellweather.world.v2.Target
-	51,  // 82: bellweather.world.v2.Ask.args:type_name -> bellweather.world.v2.Arg
-	37,  // 83: bellweather.world.v2.Ask.done:type_name -> bellweather.world.v2.Step
-	37,  // 84: bellweather.world.v2.Ask.refused:type_name -> bellweather.world.v2.Step
-	5,   // 85: bellweather.world.v2.Tell.text:type_name -> bellweather.world.v2.Text
-	49,  // 86: bellweather.world.v2.Tell.to:type_name -> bellweather.world.v2.Target
-	49,  // 87: bellweather.world.v2.Tell.except:type_name -> bellweather.world.v2.Target
-	49,  // 88: bellweather.world.v2.Let.where:type_name -> bellweather.world.v2.Target
-	41,  // 89: bellweather.world.v2.Let.difference:type_name -> bellweather.world.v2.Pair
-	41,  // 90: bellweather.world.v2.Let.product:type_name -> bellweather.world.v2.Pair
-	37,  // 91: bellweather.world.v2.Steps.steps:type_name -> bellweather.world.v2.Step
-	49,  // 92: bellweather.world.v2.ForEach.over:type_name -> bellweather.world.v2.Target
-	37,  // 93: bellweather.world.v2.ForEach.each:type_name -> bellweather.world.v2.Step
-	31,  // 94: bellweather.world.v2.When.conditions:type_name -> bellweather.world.v2.Condition
-	37,  // 95: bellweather.world.v2.When.then:type_name -> bellweather.world.v2.Step
-	37,  // 96: bellweather.world.v2.When.otherwise:type_name -> bellweather.world.v2.Step
-	51,  // 97: bellweather.world.v2.Call.args:type_name -> bellweather.world.v2.Arg
-	5,   // 98: bellweather.world.v2.Say.text:type_name -> bellweather.world.v2.Text
-	49,  // 99: bellweather.world.v2.Say.to:type_name -> bellweather.world.v2.Target
-	49,  // 100: bellweather.world.v2.SendEvent.to:type_name -> bellweather.world.v2.Target
-	51,  // 101: bellweather.world.v2.SendEvent.args:type_name -> bellweather.world.v2.Arg
-	50,  // 102: bellweather.world.v2.Target.query:type_name -> bellweather.world.v2.QueryCall
-	51,  // 103: bellweather.world.v2.QueryCall.args:type_name -> bellweather.world.v2.Arg
-	53,  // 104: bellweather.world.v2.Query.where:type_name -> bellweather.world.v2.Match
-	37,  // 105: bellweather.world.v2.Activity.run:type_name -> bellweather.world.v2.Step
-	5,   // 106: bellweather.world.v2.Effect.text:type_name -> bellweather.world.v2.Text
-	5,   // 107: bellweather.world.v2.Dialogue.greeting:type_name -> bellweather.world.v2.Text
-	5,   // 108: bellweather.world.v2.Dialogue.fallback:type_name -> bellweather.world.v2.Text
-	57,  // 109: bellweather.world.v2.Dialogue.questions:type_name -> bellweather.world.v2.Question
-	59,  // 110: bellweather.world.v2.Dialogue.clarifications:type_name -> bellweather.world.v2.Clarification
-	5,   // 111: bellweather.world.v2.Dialogue.off_topic:type_name -> bellweather.world.v2.Text
-	5,   // 112: bellweather.world.v2.Question.phrasings:type_name -> bellweather.world.v2.Text
-	5,   // 113: bellweather.world.v2.Question.reply:type_name -> bellweather.world.v2.Text
-	58,  // 114: bellweather.world.v2.Question.variant:type_name -> bellweather.world.v2.Variant
-	5,   // 115: bellweather.world.v2.Question.examples:type_name -> bellweather.world.v2.Text
-	5,   // 116: bellweather.world.v2.Question.near_misses:type_name -> bellweather.world.v2.Text
-	5,   // 117: bellweather.world.v2.Question.label:type_name -> bellweather.world.v2.Text
-	5,   // 118: bellweather.world.v2.Variant.reply:type_name -> bellweather.world.v2.Text
-	5,   // 119: bellweather.world.v2.Clarification.phrasings:type_name -> bellweather.world.v2.Text
-	61,  // 120: bellweather.world.v2.DialogueTests.cases:type_name -> bellweather.world.v2.DialogueCase
-	5,   // 121: bellweather.world.v2.DialogueCase.says:type_name -> bellweather.world.v2.Text
-	3,   // 122: bellweather.world.v2.DialogueCase.set:type_name -> bellweather.world.v2.CaseSet
-	62,  // 123: bellweather.world.v2.ref:extendee -> google.protobuf.FieldOptions
-	124, // [124:124] is the sub-list for method output_type
-	124, // [124:124] is the sub-list for method input_type
-	124, // [124:124] is the sub-list for extension type_name
-	123, // [123:124] is the sub-list for extension extendee
-	0,   // [0:123] is the sub-list for field type_name
+	31,  // 41: bellweather.world.v2.Button.works_if:type_name -> bellweather.world.v2.Condition
+	33,  // 42: bellweather.world.v2.Usable.actions:type_name -> bellweather.world.v2.Action
+	5,   // 43: bellweather.world.v2.Speech.clarification:type_name -> bellweather.world.v2.Text
+	5,   // 44: bellweather.world.v2.Clock.near:type_name -> bellweather.world.v2.Text
+	5,   // 45: bellweather.world.v2.Clock.far:type_name -> bellweather.world.v2.Text
+	31,  // 46: bellweather.world.v2.Clock.conditions:type_name -> bellweather.world.v2.Condition
+	5,   // 47: bellweather.world.v2.Addition.text:type_name -> bellweather.world.v2.Text
+	31,  // 48: bellweather.world.v2.Addition.conditions:type_name -> bellweather.world.v2.Condition
+	1,   // 49: bellweather.world.v2.Action.verb:type_name -> bellweather.world.v2.Verb
+	5,   // 50: bellweather.world.v2.Action.result:type_name -> bellweather.world.v2.Text
+	5,   // 51: bellweather.world.v2.Action.observation:type_name -> bellweather.world.v2.Text
+	5,   // 52: bellweather.world.v2.Action.repeat:type_name -> bellweather.world.v2.Text
+	55,  // 53: bellweather.world.v2.Action.effect:type_name -> bellweather.world.v2.Effect
+	5,   // 54: bellweather.world.v2.Action.undo:type_name -> bellweather.world.v2.Text
+	5,   // 55: bellweather.world.v2.Action.undo_observation:type_name -> bellweather.world.v2.Text
+	31,  // 56: bellweather.world.v2.Action.conditions:type_name -> bellweather.world.v2.Condition
+	5,   // 57: bellweather.world.v2.Action.blocked:type_name -> bellweather.world.v2.Text
+	32,  // 58: bellweather.world.v2.Action.changes:type_name -> bellweather.world.v2.Change
+	32,  // 59: bellweather.world.v2.Action.undo_changes:type_name -> bellweather.world.v2.Change
+	34,  // 60: bellweather.world.v2.Action.later:type_name -> bellweather.world.v2.Later
+	48,  // 61: bellweather.world.v2.Action.send:type_name -> bellweather.world.v2.SendEvent
+	32,  // 62: bellweather.world.v2.Later.changes:type_name -> bellweather.world.v2.Change
+	55,  // 63: bellweather.world.v2.Later.effect:type_name -> bellweather.world.v2.Effect
+	2,   // 64: bellweather.world.v2.Workflow.overlap:type_name -> bellweather.world.v2.Overlap
+	36,  // 65: bellweather.world.v2.Workflow.handlers:type_name -> bellweather.world.v2.Handler
+	52,  // 66: bellweather.world.v2.Workflow.queries:type_name -> bellweather.world.v2.Query
+	54,  // 67: bellweather.world.v2.Workflow.activities:type_name -> bellweather.world.v2.Activity
+	31,  // 68: bellweather.world.v2.Handler.conditions:type_name -> bellweather.world.v2.Condition
+	37,  // 69: bellweather.world.v2.Handler.run:type_name -> bellweather.world.v2.Step
+	49,  // 70: bellweather.world.v2.Handler.from:type_name -> bellweather.world.v2.Target
+	42,  // 71: bellweather.world.v2.Step.sequence:type_name -> bellweather.world.v2.Steps
+	42,  // 72: bellweather.world.v2.Step.parallel:type_name -> bellweather.world.v2.Steps
+	43,  // 73: bellweather.world.v2.Step.for_each:type_name -> bellweather.world.v2.ForEach
+	44,  // 74: bellweather.world.v2.Step.when:type_name -> bellweather.world.v2.When
+	45,  // 75: bellweather.world.v2.Step.call:type_name -> bellweather.world.v2.Call
+	46,  // 76: bellweather.world.v2.Step.move:type_name -> bellweather.world.v2.Move
+	47,  // 77: bellweather.world.v2.Step.say:type_name -> bellweather.world.v2.Say
+	48,  // 78: bellweather.world.v2.Step.send:type_name -> bellweather.world.v2.SendEvent
+	38,  // 79: bellweather.world.v2.Step.ask:type_name -> bellweather.world.v2.Ask
+	39,  // 80: bellweather.world.v2.Step.tell:type_name -> bellweather.world.v2.Tell
+	40,  // 81: bellweather.world.v2.Step.let:type_name -> bellweather.world.v2.Let
+	49,  // 82: bellweather.world.v2.Ask.to:type_name -> bellweather.world.v2.Target
+	51,  // 83: bellweather.world.v2.Ask.args:type_name -> bellweather.world.v2.Arg
+	37,  // 84: bellweather.world.v2.Ask.done:type_name -> bellweather.world.v2.Step
+	37,  // 85: bellweather.world.v2.Ask.refused:type_name -> bellweather.world.v2.Step
+	5,   // 86: bellweather.world.v2.Tell.text:type_name -> bellweather.world.v2.Text
+	49,  // 87: bellweather.world.v2.Tell.to:type_name -> bellweather.world.v2.Target
+	49,  // 88: bellweather.world.v2.Tell.except:type_name -> bellweather.world.v2.Target
+	49,  // 89: bellweather.world.v2.Let.where:type_name -> bellweather.world.v2.Target
+	41,  // 90: bellweather.world.v2.Let.difference:type_name -> bellweather.world.v2.Pair
+	41,  // 91: bellweather.world.v2.Let.product:type_name -> bellweather.world.v2.Pair
+	37,  // 92: bellweather.world.v2.Steps.steps:type_name -> bellweather.world.v2.Step
+	49,  // 93: bellweather.world.v2.ForEach.over:type_name -> bellweather.world.v2.Target
+	37,  // 94: bellweather.world.v2.ForEach.each:type_name -> bellweather.world.v2.Step
+	31,  // 95: bellweather.world.v2.When.conditions:type_name -> bellweather.world.v2.Condition
+	37,  // 96: bellweather.world.v2.When.then:type_name -> bellweather.world.v2.Step
+	37,  // 97: bellweather.world.v2.When.otherwise:type_name -> bellweather.world.v2.Step
+	51,  // 98: bellweather.world.v2.Call.args:type_name -> bellweather.world.v2.Arg
+	5,   // 99: bellweather.world.v2.Say.text:type_name -> bellweather.world.v2.Text
+	49,  // 100: bellweather.world.v2.Say.to:type_name -> bellweather.world.v2.Target
+	49,  // 101: bellweather.world.v2.SendEvent.to:type_name -> bellweather.world.v2.Target
+	51,  // 102: bellweather.world.v2.SendEvent.args:type_name -> bellweather.world.v2.Arg
+	50,  // 103: bellweather.world.v2.Target.query:type_name -> bellweather.world.v2.QueryCall
+	51,  // 104: bellweather.world.v2.QueryCall.args:type_name -> bellweather.world.v2.Arg
+	53,  // 105: bellweather.world.v2.Query.where:type_name -> bellweather.world.v2.Match
+	37,  // 106: bellweather.world.v2.Activity.run:type_name -> bellweather.world.v2.Step
+	5,   // 107: bellweather.world.v2.Effect.text:type_name -> bellweather.world.v2.Text
+	5,   // 108: bellweather.world.v2.Dialogue.greeting:type_name -> bellweather.world.v2.Text
+	5,   // 109: bellweather.world.v2.Dialogue.fallback:type_name -> bellweather.world.v2.Text
+	57,  // 110: bellweather.world.v2.Dialogue.questions:type_name -> bellweather.world.v2.Question
+	59,  // 111: bellweather.world.v2.Dialogue.clarifications:type_name -> bellweather.world.v2.Clarification
+	5,   // 112: bellweather.world.v2.Dialogue.off_topic:type_name -> bellweather.world.v2.Text
+	5,   // 113: bellweather.world.v2.Question.phrasings:type_name -> bellweather.world.v2.Text
+	5,   // 114: bellweather.world.v2.Question.reply:type_name -> bellweather.world.v2.Text
+	58,  // 115: bellweather.world.v2.Question.variant:type_name -> bellweather.world.v2.Variant
+	5,   // 116: bellweather.world.v2.Question.examples:type_name -> bellweather.world.v2.Text
+	5,   // 117: bellweather.world.v2.Question.near_misses:type_name -> bellweather.world.v2.Text
+	5,   // 118: bellweather.world.v2.Question.label:type_name -> bellweather.world.v2.Text
+	5,   // 119: bellweather.world.v2.Variant.reply:type_name -> bellweather.world.v2.Text
+	5,   // 120: bellweather.world.v2.Clarification.phrasings:type_name -> bellweather.world.v2.Text
+	61,  // 121: bellweather.world.v2.DialogueTests.cases:type_name -> bellweather.world.v2.DialogueCase
+	5,   // 122: bellweather.world.v2.DialogueCase.says:type_name -> bellweather.world.v2.Text
+	3,   // 123: bellweather.world.v2.DialogueCase.set:type_name -> bellweather.world.v2.CaseSet
+	62,  // 124: bellweather.world.v2.ref:extendee -> google.protobuf.FieldOptions
+	125, // [125:125] is the sub-list for method output_type
+	125, // [125:125] is the sub-list for method input_type
+	125, // [125:125] is the sub-list for extension type_name
+	124, // [124:125] is the sub-list for extension extendee
+	0,   // [0:124] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_world_v2_world_proto_init() }

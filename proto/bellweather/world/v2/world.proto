@@ -312,6 +312,10 @@ message Portable {}
 message Button {
   // What this button stands for, such as the floor it calls.
   string value = 1;
+  // The button works only while these hold, such as a keyhole turned. Its
+  // pressed event says so in `$works`: "true" or "false". The workflow
+  // that hears it decides what a press that doesn't work does.
+  repeated Condition works_if = 2;
 }
 
 // Holds portable entities. Contents are reachable through authored actions.
@@ -362,6 +366,11 @@ message Condition {
   // Instead of entity: holds while this entity's workflow has a run under
   // way, such as an elevator on its way to a floor.
   string running = 5 [(ref) = "workflow"];
+  // Compare, only in a workflow: holds when value is the same as equals,
+  // once each `$name` is filled in from the event, such as value "$from"
+  // and equals "$value". Unset makes it hold when they differ.
+  string value = 6;
+  string equals = 7;
 }
 
 // Apply one operation to the named entity.

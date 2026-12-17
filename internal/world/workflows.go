@@ -519,6 +519,17 @@ func (c *stepCheck) name(value string, bound map[string]bool) (string, bool) {
 func (c *stepCheck) conditions(list []Condition, bound map[string]bool) error {
 	var rest []Condition
 	for _, cond := range list {
+		if cond.Value != "" || cond.Equals != "" {
+			if cond.Value == "" || cond.Equals == "" || cond.Entity != "" || cond.State != "" || cond.In != "" || cond.Running != "" {
+				return fmt.Errorf("a compare condition needs value and equals, and nothing else")
+			}
+			for _, v := range []string{cond.Value, cond.Equals} {
+				if name, ok := c.name(v, bound); ok && !identifier.MatchString(name) {
+					return fmt.Errorf("compare: invalid argument %s", v)
+				}
+			}
+			continue
+		}
 		name, ok := c.name(cond.In, bound)
 		if !ok {
 			rest = append(rest, cond)
@@ -763,6 +774,10 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 // ByArg is the argument every event carries: the entity that caused it.
 const ByArg = "by"
 
+// WorksArg is the argument a pressed event carries to say whether the
+// button's works_if conditions hold: "true" or "false".
+const WorksArg = "works"
+
 // WhyArg is what an ask's refused branch hears: the reason given.
 const WhyArg = "why"
 
@@ -981,8 +996,8 @@ func (w *World) checkPressed(owner string, h Handler, c *stepCheck) error {
 		return fmt.Errorf("from finds no button")
 	}
 	for name := range c.free {
-		if name != "button" && name != "value" {
-			return fmt.Errorf("%s events carry only $button and $value, not $%s", PressedEvent, name)
+		if name != "button" && name != "value" && name != WorksArg {
+			return fmt.Errorf("%s events carry only $button, $value and $%s, not $%s", PressedEvent, WorksArg, name)
 		}
 	}
 	for _, b := range sources {

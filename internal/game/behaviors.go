@@ -13,9 +13,12 @@ func (s *State) matches(conditions []world.Condition) bool {
 	for _, c := range conditions {
 		e := s.authored[c.Entity]
 		match := s.states[property{e, c.State}]
-		if c.Running != "" {
+		switch {
+		case c.Value != "" || c.Equals != "":
+			match = c.Value == c.Equals
+		case c.Running != "":
 			_, match = s.runs[s.authored[c.Running]]
-		} else if c.In != "" {
+		case c.In != "":
 			match = s.parent(e) == s.authored[c.In]
 		}
 		if match == c.Unset {

@@ -13,20 +13,20 @@ func TestWorkflowsAreChecked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if wf := w.Workflows["elevator"]; len(wf.Handlers) != 6 || wf.Queue {
+	if wf := w.Workflows["elevator"]; len(wf.Handlers) != 2 || wf.Queue {
 		t.Fatalf("elevator workflow = %+v", wf)
 	}
-	if w.Buttons["button"] != "shaft-g" || len(w.Sources("elevator", w.Workflows["elevator"].Handlers[0])) != 3 {
+	if w.Buttons["button"] != "shaft-g" || len(w.Sources("elevator", w.Workflows["elevator"].Handlers[0])) != 6 {
 		t.Fatalf("buttons = %v", w.Buttons)
 	}
 	const query = "with: \"exit\""
 	const bValue = "button: {\n    value: \"shaft-b\""
-	const carButtons = "field: \"location.in\"\n        equals: \"elevator\"\n      }\n    }"
+	const allButtons = "name: \"elevator-buttons\"\n      with: \"button\""
 	for _, tc := range []struct{ name, old, new, want string }{
 		{"a button value the handler can't move to", bValue, strings.Replace(bValue, "shaft-b", "lounge", 1), "button b-button"},
-		{"a pressed handler without from", "      from: {\n        query: {\n          query: \"car-buttons\"\n        }\n      }\n", "", "needs from exactly when"},
-		{"a pressed handler using another argument", "value: \"$value\"", "value: \"$floor\"", "carry only $button and $value"},
-		{"from that finds nothing", carButtons, strings.Replace(carButtons, "elevator", "lounge", 1), "from finds no button"},
+		{"a pressed handler without from", "      from: {\n        query: {\n          query: \"elevator-buttons\"\n        }\n      }\n", "", "needs from exactly when"},
+		{"a pressed handler using another argument", "value: \"$value\"", "value: \"$floor\"", "carry only $button, $value and $works"},
+		{"from that finds nothing", allButtons, allButtons + "\n      where: { field: \"button.value\" equals: \"lounge\" }", "from finds no button"},
 		{"an action changing an entity with a workflow", "      state: \"powered\"\n      requires_item: \"key\"", "      state: \"powered\"\n      requires_item: \"key\"\n      changes: {\n        entity: \"elevator\"\n        remove: true\n      }", "send it an event instead"},
 		{"a direct send of pressed", "      state: \"powered\"\n      requires_item: \"key\"", "      state: \"powered\"\n      requires_item: \"key\"\n      send: {\n        to: {\n          entity: \"elevator\"\n        }\n        event: \"pressed\"\n      }", "no workflow handler for it"},
 		{"a non-positive wait", "wait: \"$ms\"", "wait_ms: -1", "wait_ms must be positive"},
@@ -37,7 +37,12 @@ func TestWorkflowsAreChecked(t *testing.T) {
 		{"a tell naming an unknown argument", "{by}'s finger", "{who}'s finger", "uses $who"},
 		{"a level of an unknown entity", "level: \"$from\"", "level: \"attic\"", "level of unknown entity"},
 		{"an ask straight to an entity without the handler", "wait: \"$ms\"", "ask: { to: { entity: \"panel\" } event: \"shut\" }", "no workflow handler"},
-		{"running on an entity without a workflow", "        entity: \"panel\"\n        state: \"powered\"\n        unset: true\n      }\n      run:", "        running: \"panel\"\n      }\n      run:", "running condition"},
+		{"running on an entity without a workflow", "wait: \"$ms\"", "when: { conditions: { running: \"panel\" } then: { wait_ms: 4000 } }", "running condition"},
+		{"a compare with one side", "wait: \"$ms\"", "when: { conditions: { value: \"$to\" } then: { wait_ms: 4000 } }", "needs value and equals"},
+		{"a compare that also names an entity", "wait: \"$ms\"", "when: { conditions: { entity: \"panel\" value: \"$to\" equals: \"x\" } then: { wait_ms: 4000 } }", "needs value and equals"},
+		{"a compare of an unknown argument", "wait: \"$ms\"", "when: { conditions: { value: \"$floor\" equals: \"x\" } then: { wait_ms: 4000 } }", "uses $floor"},
+		{"a compare outside a workflow", "in: \"shaft-g\"", "value: \"a\"\n        equals: \"b\"", "only a workflow can compare"},
+		{"a button that works on an unknown state", "works_if: {\n      entity: \"panel\"\n      state: \"powered\"", "works_if: {\n      entity: \"panel\"\n      state: \"lit\"", "unknown state panel.lit"},
 		{"an argument outside a workflow", "in: \"shaft-g\"", "in: \"$dock\"", "invalid location condition"},
 		{"an unknown query field", "field: \"exit.to\"", "field: \"exit.toward\"", "can be compared"},
 		{"a query field outside with", "field: \"exit.to\"", "field: \"room.forget_on_exit\"", "component in with"},

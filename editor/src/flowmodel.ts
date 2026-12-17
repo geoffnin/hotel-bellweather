@@ -97,6 +97,7 @@ function refs(step: Json | undefined, out: string[] = []): string[] {
 const condText = (c: Json) => {
   const who = String(c.entity ?? "");
   const not = c.unset ? "not " : "";
+  if (c.value || c.equals) return `${c.value ?? "?"} is ${not}${c.equals ?? "?"}`;
   if (c.running) return `${c.running} is ${not}running`;
   if (c.in) return `${who} ${not}in ${c.in}`;
   if (c.state) return `${who} ${c.unset ? "not " : ""}${c.state}`;
@@ -236,6 +237,14 @@ export function flow(row: EntityRow): Flow {
     if (when) {
       const u = unit("branch", "If", col, row, path, ((when.conditions as Json[] | undefined) ?? []).map(condText).join(" and ") || "no conditions yet");
       link(after, u);
+      // A compare takes its two values as inputs, so a let's output can
+      // be wired into it.
+      ((when.conditions as Json[] | undefined) ?? []).forEach((c, i) => {
+        if (!c.value && !c.equals) return;
+        const at = [...path, "when", "conditions", i];
+        input(scope, u, `c${i}:value`, "value", c.value as string | undefined, [...at, "value"]);
+        input(scope, u, `c${i}:equals`, c.unset ? "is not" : "equals", c.equals as string | undefined, [...at, "equals"]);
+      });
       const thenPath = [...path, "when", "then"];
       const elsePath = [...path, "when", "otherwise"];
       const t = control(u, "true", "true", before(thenPath, when.then as Json));
