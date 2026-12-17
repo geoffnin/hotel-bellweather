@@ -9,6 +9,8 @@ import { MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
 import { APPEND, edit, label, Removal } from "./model";
 import { LinesPanes } from "./Lines";
+import { ChatPanes } from "./Chat";
+import type { Chat } from "./chatmodel";
 import { count, hintedBy, lines, questions, speakers, spans, type Question } from "./dialoguemodel";
 
 const DIALOGUE = "bellweather.world.v2.Dialogue";
@@ -47,7 +49,11 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
 }) {
   const [doc, setDoc] = useState<{ file: string; dialogue: Json } | { file: string; error: string }>();
   const [pick, setPick] = useState<Pick>("settings");
-  const [view, setView] = useState<"questions" | "text">("questions");
+  const [view, setView] = useState<"questions" | "chat" | "text">("questions");
+  // Each file's chat, kept while the workspace is open.
+  const [chats, setChats] = useState<Record<string, Chat>>({});
+  // A line to show in the Lines view, picked from the chat.
+  const [focus, setFocus] = useState<{ line: number }>();
   const [text, setText] = useState("");
 
   // Read the file again after every change: an edit, an undo or a revert.
@@ -101,6 +107,7 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
           <span className="t mono">{file}</span>
           <div className="tabs" role="tablist" style={{ marginLeft: 12 }}>
             <button role="tab" aria-selected={view === "questions"} className={view === "questions" ? "on" : ""} onClick={() => setView("questions")}><Icon name="speech" />{(d?.lines as unknown[] | undefined)?.length ? "Lines" : "Questions"}</button>
+            <button role="tab" aria-selected={view === "chat"} className={view === "chat" ? "on" : ""} onClick={() => setView("chat")}><Icon name="play" />Chat</button>
             <button role="tab" aria-selected={view === "text"} className={view === "text" ? "on" : ""} onClick={() => setView("text")}><Icon name="copy" />Textproto</button>
           </div>
           <span className="r">
@@ -136,11 +143,29 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
         </div>
       </div>
   );
+  const who = speakers(state.entities, file).map((r) => r.id);
+  if (d && view === "chat") {
+    const chat = chats[file] ?? { setup: { npc: "", rapport: 0, flags: [], carrying: [], topics: [] }, typed: [] };
+    return (
+      <>
+        {files}
+        <ChatPanes
+          d={d}
+          state={state}
+          speakers={who}
+          chat={chat}
+          onChat={(c) => setChats({ ...chats, [file]: c })}
+          head={head}
+          onLine={(d.lines as unknown[] | undefined)?.length ? (line) => { setFocus({ line }); setView("questions"); } : undefined}
+        />
+      </>
+    );
+  }
   if (d && ((d.lines as unknown[] | undefined)?.length ?? 0) > 0) {
     return (
       <>
         {files}
-        <LinesPanes d={d} state={state} ctx={ctx} onShow={onShow} selves={speakers(state.entities, file).map((r) => r.id)} head={head} text={view === "text" ? textView : undefined} />
+        <LinesPanes d={d} state={state} ctx={ctx} onShow={onShow} selves={who} focus={focus} head={head} text={view === "text" ? textView : undefined} />
       </>
     );
   }

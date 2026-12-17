@@ -467,3 +467,35 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .compete .s{font-family:monospace;color:var(--acc)}
 .play .tryrow select{width:auto;flex:none}
 .qfoot select{width:auto}
+/* dialogue chat */
+.chat{display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.chat .lines{flex:1;overflow-y:auto;padding:14px 18px;font-size:14px;line-height:1.55}
+.chat .lines p{margin:0 0 7px;white-space:pre-wrap}
+.chat .turn{margin-bottom:12px}
+.chat .typed{color:var(--acc);font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:12.5px}
+.chat .npc{color:var(--text)}
+.chat .world{color:var(--teal)}
+.chat .tnote,.chat .sys,.chat .other{color:var(--dim)}
+.chat .error{color:var(--red)}
+.chat .topic{color:#f0c95e;text-decoration:underline;text-underline-offset:3px}
+.chat .why{color:var(--mute);font-size:11px;margin-left:8px;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
+.chat p.why{margin-left:0}
+.chat button.why:hover{color:var(--acc)}
+.chat .modes{display:flex;gap:4px;align-items:center;padding:8px 12px 0;border-top:1px solid var(--line);background:var(--panel)}
+.chat .modes button{padding:3px 10px;border-radius:999px;border:1px solid var(--line2);font-size:12px;color:var(--dim)}
+.chat .modes button.on{background:var(--accbg);border-color:var(--accline);color:var(--text)}
+.chat .modes .preview{margin-left:10px;font-size:12px}
+.chat .prompt{display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--panel)}
+.chat .prompt .caret{color:var(--acc);font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
+.chat .prompt input{flex:1;padding:7px 9px;border-radius:7px;border:1px solid var(--line2);background:var(--bg);color:var(--text);font:13px "JetBrains Mono","DejaVu Sans Mono",monospace}
+.chat .prompt input:focus{outline:none;border-color:var(--accline)}
+.setup{padding:12px 14px!important;display:flex;flex-direction:column;gap:14px;font-size:12.5px}
+.setup p{margin:0}
+.setup .lh{font-size:11px;letter-spacing:.08em;color:var(--mute);font-weight:600;text-transform:uppercase;margin-bottom:4px}
+.setup .fld{display:flex;gap:8px;align-items:center}
+.setup .fld>span:first-child{width:72px;color:var(--dim)}
+.setup .fld input,.setup .fld select{width:auto}
+.setup .fld input[type=number]{width:64px}
+.setup .checks{display:flex;flex-direction:column;gap:3px}
+.setup .checks label{display:flex;gap:6px;align-items:center}
+.setup .after{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;color:var(--dim)}

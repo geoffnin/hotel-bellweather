@@ -1,0 +1,193 @@
+// The Dialogue workspace's chat: talk to an NPC as a player standing next to
+// them would, from a setup the author picks (rapport, flags, things carried,
+// topics already heard), without playing up to that point. The game answers:
+// every message replays the whole chat on a fresh game of the working copy,
+// so an edit to a line, or a change to the setup, shows at once.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, type Json, type State, type TalkResult } from "./api";
+import { compose, dialogueFlags, dialogueTopics, MODES, toggle, type Chat, type Mode } from "./chatmodel";
+import { Icon } from "./icons";
+import { label } from "./model";
+import { BANDS } from "./linesmodel";
+
+export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
+  d: Json;
+  state: State;
+  /** The NPCs who speak this file. */
+  speakers: string[];
+  chat: Chat;
+  onChat: (c: Chat) => void;
+  head: ReactNode;
+  /** Shows a line of the file (topic dialogue) by index. */
+  onLine?: (index: number) => void;
+}) {
+  const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
+  const name = (id: string) => label(rows.get(id), rows) || id;
+  const npc = chat.setup.npc && speakers.includes(chat.setup.npc) ? chat.setup.npc : speakers[0] ?? "";
+  // The name a player would type: "a clerk" is typed "clerk".
+  const npcName = name(npc).toLowerCase().replace(/^(a|an|the) /, "");
+  const [mode, setMode] = useState<Mode>("ask");
+  const [input, setInput] = useState("");
+  const [result, setResult] = useState<TalkResult>();
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  const topicChat = ((d.lines as unknown[] | undefined)?.length ?? 0) > 0;
+
+  const flags = useMemo(() => [...new Set([...state.flags, ...dialogueFlags(d), ...chat.setup.flags])].sort(), [state.flags, d, chat.setup.flags]);
+  const topics = useMemo(() => [...new Set([...dialogueTopics(d), ...chat.setup.topics])].sort(), [d, chat.setup.topics]);
+  const portable = useMemo(() => state.entities.filter((r) => r.components.includes("portable")), [state]);
+
+  // Replay after every change to the chat, its setup or the world.
+  const req = JSON.stringify({ ...chat.setup, npc, typed: chat.typed });
+  useEffect(() => {
+    if (!npc) return;
+    let live = true;
+    setBusy(true);
+    api.talk(JSON.parse(req)).then(
+      (r) => {
+        if (!live) return;
+        setResult(r);
+        setProblem("");
+        setBusy(false);
+      },
+      (e: Error) => {
+        if (!live) return;
+        setProblem(e.message);
+        setBusy(false);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [req, state.revision, npc]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [result]);
+
+  const setup = (s: Partial<Chat["setup"]>) => onChat({ ...chat, setup: { ...chat.setup, npc, ...s } });
+  const command = compose(mode, npcName, input);
+  const send = () => {
+    if (!command) return;
+    onChat({ setup: { ...chat.setup, npc }, typed: [...chat.typed, command] });
+    setInput("");
+  };
+  const band = BANDS.find((b) => chat.setup.rapport >= b.min && chat.setup.rapport <= b.max);
+  const after = result?.state;
+
+  return (
+    <>
+      <div className="area">
+        {head}
+        <div className="abody chat">
+          <div className="lines">
+            {chat.typed.length === 0 && (
+              <p className="sys">
+                You stand beside {name(npc) || "the NPC"} with the setup on the right. Pick how to speak, type what a player would, and the game answers. The chat replays from the start after every edit, so change a line or the setup and the answers change with it.
+              </p>
+            )}
+            {(result?.turns ?? []).map((t, i) => (
+              <div key={i} className="turn">
+                <p className="typed">&gt; {t.typed}</p>
+                {t.error && <p className="error">{t.error.message}</p>}
+                {t.said.map((e, j) => (
+                  <p key={j} className={e.kind === "dialogue" ? "npc" : e.stream === "world" ? "world" : e.kind === "topics" ? "tnote" : "other"}>
+                    {e.runs?.length ? e.runs.map((r, k) => (r.style === "topic" ? <span key={k} className="topic">{r.text}</span> : <span key={k}>{r.text}</span>)) : e.text}
+                    {e.kind === "dialogue" && typeof e.data?.line === "number" && onLine && (
+                      <button className="why" onClick={() => onLine(e.data!.line as number)} title="Show this line">
+                        line {(e.data.line as number) + 1}
+                        {e.data.topic ? ` · ${name(String(e.data.topic))}` : ""}
+                      </button>
+                    )}
+                  </p>
+                ))}
+                {t.heard && !topicChat && (
+                  <p className="why">
+                    {t.heard.outcome === "answer" ? `matched ${t.heard.question}` : t.heard.outcome === "clarify" ? `unsure: ${t.heard.choices?.join(" or ")}` : "not understood"}
+                    {!!t.heard.candidates?.length && ` · ${t.heard.candidates.slice(0, 3).map((c) => `${c.question} ${c.score.toFixed(2)}`).join(", ")}`}
+                  </p>
+                )}
+              </div>
+            ))}
+            {problem && <p className="error">{problem}</p>}
+            <div ref={end} />
+          </div>
+          <div className="modes" role="radiogroup" aria-label="How to speak">
+            {MODES.filter((m) => topicChat || !["charm", "press", "show"].includes(m)).map((m) => (
+              <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{m}</button>
+            ))}
+            <span className="muted mono preview">{command ? `> ${command}` : mode === "show" ? "name a thing to show" : "type a command"}</span>
+            {busy && <span className="muted">…</span>}
+          </div>
+          <div className="prompt">
+            <span className="caret">&gt;</span>
+            <input
+              value={input}
+              disabled={!npc || mode === "talk"}
+              autoFocus
+              placeholder={mode === "talk" ? "Press Enter to greet" : mode === "show" ? "a thing you carry" : mode === "command" ? "any command, such as look" : "about the key"}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && send()}
+              aria-label="Say"
+            />
+            <button className="btn sm pri" disabled={!command} onClick={send}>Say</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="area insp">
+        <div className="ahead">
+          <span className="t">Setup</span>
+          <span className="r">
+            <button className="iconbtn" title="Take back the last message" disabled={!chat.typed.length} onClick={() => onChat({ ...chat, typed: chat.typed.slice(0, -1) })}><Icon name="undo" /></button>
+            <button className="iconbtn" title="Clear the chat" disabled={!chat.typed.length} onClick={() => onChat({ ...chat, typed: [] })}><Icon name="trash" /></button>
+          </span>
+        </div>
+        <div className="abody setup">
+          <p className="muted">What is true before the first message. Changing it replays the chat.</p>
+          {speakers.length > 1 && (
+            <label className="fld">
+              <span>Talking to</span>
+              <select value={npc} onChange={(e) => setup({ npc: e.target.value })}>
+                {speakers.map((s) => <option key={s} value={s}>{name(s)}</option>)}
+              </select>
+            </label>
+          )}
+          {topicChat && (
+            <label className="fld">
+              <span>Rapport</span>
+              <input type="number" value={chat.setup.rapport} onChange={(e) => setup({ rapport: Number(e.target.value) || 0 })} />
+              <span className="muted">{band?.name ?? ""}</span>
+            </label>
+          )}
+          <Checks title="Flags set" all={flags} on={chat.setup.flags} show={(f) => f} onChange={(f) => setup({ flags: f })} empty="No flags in this world." />
+          <Checks title="Carrying" all={portable.map((r) => r.id)} on={chat.setup.carrying} show={name} onChange={(c) => setup({ carrying: c })} empty="Nothing in this world can be carried." />
+          {topicChat && <Checks title="Topics already heard of" all={topics} on={chat.setup.topics} show={name} onChange={(t) => setup({ topics: t })} empty="No topics yet." />}
+          {after && (
+            <div className="after">
+              <div className="lh">After the chat</div>
+              {topicChat && <div>Rapport {after.rapport}</div>}
+              <div>Flags: {after.flags.length ? after.flags.join(", ") : "none"}</div>
+              <div>Carrying: {after.carrying.length ? after.carrying.map(name).join(", ") : "nothing"}</div>
+              {topicChat && <div>Topics: {after.topics.length ? after.topics.map(name).join(", ") : "none"}</div>}
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Checks({ title, all, on, show, onChange, empty }: { title: string; all: string[]; on: string[]; show: (id: string) => string; onChange: (v: string[]) => void; empty: string }) {
+  return (
+    <div className="checks">
+      <div className="lh">{title}</div>
+      {all.length === 0 && <div className="muted">{empty}</div>}
+      {all.map((x) => (
+        <label key={x}>
+          <input type="checkbox" checked={on.includes(x)} onChange={(e) => onChange(toggle(on, x, e.target.checked))} /> {show(x)}
+        </label>
+      ))}
+    </div>
+  );
+}

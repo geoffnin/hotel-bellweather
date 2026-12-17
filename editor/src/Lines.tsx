@@ -2,7 +2,7 @@
 // topics by rapport band, how players come to know each topic, a tester
 // that says which line wins in a situation, and the selected line's form
 // with the lines it competes with.
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Json, State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
@@ -13,7 +13,7 @@ const LINE = "bellweather.world.v2.Line";
 
 /** The middle and right panes. head is the middle pane's header; text,
  * when set, replaces the grid (the Textproto tab). */
-export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: Json; state: State; ctx: Ctx; onShow: (id: string) => void; head: ReactNode; text?: ReactNode; selves: string[] }) {
+export function LinesPanes({ d, state, ctx, onShow, head, text, selves, focus }: { d: Json; state: State; ctx: Ctx; onShow: (id: string) => void; head: ReactNode; text?: ReactNode; selves: string[]; focus?: { line: number } }) {
   const ls = useMemo(() => lines(d), [d]);
   const grid = useMemo(() => gridRows(ls), [ls]);
   const heard = useMemo(() => reach(ls), [ls]);
@@ -27,7 +27,10 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
     const place = r.components.includes("room") || r.components.includes("zone");
     return place && n.split(/\s+/).slice(1).every((w) => w === w.toLowerCase()) ? n.charAt(0).toLowerCase() + n.slice(1) : n;
   };
-  const [sel, setSel] = useState(-1);
+  const [sel, setSel] = useState(focus?.line ?? -1);
+  useEffect(() => {
+    if (focus) setSel(focus.line);
+  }, [focus]);
   const [adding, setAdding] = useState("");
   // The tester's situation.
   const [tone, setTone] = useState("TONE_ASK");

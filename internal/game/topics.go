@@ -118,7 +118,7 @@ func (c *command) speakLine(npc entity, n speech, topic entity, tone world.Tone)
 		c.Flags[l.Sets] = true
 	}
 	runs, learned := c.topicRuns(speaker+": ", text)
-	data := map[string]any{"npc": npc.clientID(), "rapport": c.rapport[npc]}
+	data := map[string]any{"npc": npc.clientID(), "rapport": c.rapport[npc], "line": l.Index}
 	if topic != "" && topic != noTopic {
 		data["topic"] = topic.clientID()
 	}

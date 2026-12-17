@@ -157,6 +157,27 @@ export interface PlayStatus {
   entries: PlayEntry[];
 }
 
+export interface TalkEvent {
+  stream: string;
+  kind: string;
+  text: string;
+  runs?: { text: string; style?: string }[];
+  data?: { line?: number; topic?: string; rapport?: number; topics?: string[] } & Json;
+}
+
+export interface TalkTurn {
+  typed: string;
+  said: TalkEvent[];
+  error?: { code: string; message: string };
+  /** How a question-style NPC matched what was said. */
+  heard?: { outcome: string; question?: string; choices?: string[]; candidates?: { question: string; score: number }[] };
+}
+
+export interface TalkResult {
+  turns: TalkTurn[];
+  state: { rapport: number; topics: string[]; flags: string[]; carrying: string[] };
+}
+
 export const api = {
   schema: () => call<Schema>("GET", "/api/schema"),
   state: () => call<State>("GET", "/api/state"),
@@ -185,5 +206,7 @@ export const api = {
   playStart: (name: string) => call<PlayStatus>("POST", "/api/playtest/start", { name }),
   playCommand: (text: string) => call<{ ok: boolean }>("POST", "/api/playtest/command", { text }),
   playStop: () => call<PlayStatus>("POST", "/api/playtest/stop"),
+  /** Replays a dialogue chat on a fresh game of the working copy. */
+  talk: (req: { npc: string; rapport: number; flags: string[]; carrying: string[]; topics: string[]; typed: string[] }) => call<TalkResult>("POST", "/api/talk", req),
   revert: () => call<State>("POST", "/api/revert"),
 };
