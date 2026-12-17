@@ -34,6 +34,32 @@ message Run {
   string brief = 10;
   // Price table file, relative to this file.
   string prices_file = 11;
+  // Provider table file (endpoints, keys, rate limits), relative to this
+  // file. Needed for any provider other than "anthropic" and "script".
+  string providers_file = 12;
+}
+
+// Providers lists model APIs that speak the OpenAI chat completions format
+// with json_schema structured output, such as Gemini, Groq, OpenRouter,
+// Cerebras or a local Ollama.
+message Providers {
+  repeated Provider providers = 1;
+}
+
+message Provider {
+  // The name ModelChoice.provider and ModelPrice.provider refer to.
+  string name = 1;
+  // Base URL; the harness appends /chat/completions.
+  string base_url = 2;
+  // Environment variable holding the API key. Keys never go in files.
+  string api_key_env = 3;
+  // Most requests started per minute across every bot using this provider,
+  // to stay under a free tier's limit. 0 means no limit.
+  double requests_per_minute = 4;
+  // How to ask for a plan: "json_schema" (the default; structured output
+  // against the plan schema) or "json_object" (any JSON object, for APIs
+  // that reject the schema; the harness still checks every field).
+  string response_format = 5;
 }
 
 message GroupSize {
@@ -76,7 +102,8 @@ enum Experience {
 }
 
 message ModelChoice {
-  // "anthropic", or "script" for the scripted mind used in tests.
+  // "anthropic", a name from the providers file, or "script" for the
+  // scripted mind used in tests.
   string provider = 1;
   // The provider's model id, e.g. "claude-haiku-5-5".
   string model = 2;
@@ -121,6 +148,9 @@ message ModelPrice {
   // Some models charge more once a prompt passes a size. Zero means never.
   int64 long_prompt_tokens = 4;
   Rates long_rates = 5;
+  // A free tier: calls cost nothing and rates must be left out. Without it
+  // every model needs input and output rates above zero.
+  bool free = 6;
 }
 
 message Rates {

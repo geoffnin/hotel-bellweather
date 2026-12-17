@@ -9,6 +9,7 @@ import (
 	"hotel-bellweather/tests/client"
 	"hotel-bellweather/tests/playtest/playtestpb"
 	"log"
+	"slices"
 	"strings"
 	"time"
 )
@@ -71,6 +72,54 @@ func (b *Bot) record(payload func(*telemetrypb.Event)) {
 	if err := b.group.events.Write(e); err != nil {
 		log.Printf("%s: event log: %v", b.Name, err)
 	}
+	if line := progressLine(e); line != "" {
+		b.progress(line, false)
+	}
+}
+
+// progress tells the run's Progress callback, if any, what just happened.
+func (b *Bot) progress(line string, done bool) {
+	report := b.group.run.opts.Progress
+	if report == nil {
+		return
+	}
+	stats := b.Stats
+	stats.NoteLines = slices.Clone(stats.NoteLines)
+	report(Progress{Group: b.group.index, Bot: b.Name, Persona: b.Persona.GetId(),
+		Model: strings.TrimSuffix(b.Choice.GetProvider()+"/"+b.Choice.GetModel(), "/"), Line: line, Stats: stats, Done: done})
+}
+
+// progressLine says in a few words what a bot event shows.
+func progressLine(e *telemetrypb.Event) string {
+	switch p := e.Payload.(type) {
+	case *telemetrypb.Event_BotRun:
+		return "joined the game"
+	case *telemetrypb.Event_BotTurn:
+		t := p.BotTurn
+		line := fmt.Sprintf("turn %d: %s", t.Turn, t.Goal)
+		if len(t.Plan) > 0 {
+			line += " → " + strings.Join(t.Plan, "; ")
+		} else {
+			line += fmt.Sprintf(" (waits %ds)", t.WaitSeconds)
+		}
+		if t.Note != "" {
+			line += fmt.Sprintf(" [%s: %s]", strings.ToLower(strings.TrimPrefix(t.NoteKind.String(), "NOTE_KIND_")), t.Note)
+		}
+		return line
+	case *telemetrypb.Event_BotCommand:
+		if p.BotCommand.Error != "" {
+			return "> " + p.BotCommand.Text + " (refused: " + p.BotCommand.Error + ")"
+		}
+		return "> " + p.BotCommand.Text
+	case *telemetrypb.Event_BotInterrupt:
+		return fmt.Sprintf("interrupted (%s), dropped %d command(s)",
+			strings.ToLower(strings.TrimPrefix(p.BotInterrupt.Trigger.String(), "TRIGGER_")), len(p.BotInterrupt.Dropped))
+	case *telemetrypb.Event_ModelCall:
+		if p.ModelCall.Error != "" {
+			return "model error: " + oneLine(p.ModelCall.Error, 300)
+		}
+	}
+	return ""
 }
 
 // render turns a game event into the line a player would see.
@@ -182,6 +231,7 @@ func (b *Bot) send(ctx context.Context, turn int, command string) string {
 func (b *Bot) stop(reason string) {
 	b.Stats.Stopped = reason
 	fmt.Fprintf(&b.transcript, "\n**Stopped:** %s\n", reason)
+	b.progress("stopped: "+reason, true)
 }
 
 func quote(text string) string {

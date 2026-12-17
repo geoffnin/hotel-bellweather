@@ -178,6 +178,102 @@ export interface TalkResult {
   state: { rapport: number; topics: string[]; flags: string[]; carrying: string[] };
 }
 
+/** A run file in the repository's playtest/runs folder. */
+export interface BotProvider {
+  name: string;
+  keyEnv: string;
+  hasKey: boolean;
+  /** The key can come from a Connect button (OAuth) instead of .env. */
+  connect?: boolean;
+  /** The user is approving a Connect in the browser now. */
+  connecting?: boolean;
+}
+
+export interface Settings {
+  providers: BotProvider[];
+  /** Where keys are saved. */
+  envFile?: string;
+  problem?: string;
+}
+
+export interface BotRunFile {
+  file: string;
+  name: string;
+  groups: number;
+  budget: number;
+  speed: number;
+  personas: string[];
+  problem?: string;
+  /** Some persona has a model to play with: a script, or a provider whose key is set. */
+  ready: boolean;
+}
+
+export interface BotRow {
+  group: number;
+  name: string;
+  persona: string;
+  /** provider/model */
+  model: string;
+  turns: number;
+  commands: number;
+  refused: number;
+  interrupts: number;
+  notes: number;
+  cost: number;
+  stopped?: string;
+  /** The bot's newest line. */
+  last?: string;
+}
+
+export interface BotFeedLine {
+  seq: number;
+  /** Milliseconds since the run started. */
+  at: number;
+  group: number;
+  bot: string;
+  line: string;
+}
+
+export interface BotRun {
+  id: number;
+  file: string;
+  started: string;
+  /** The revision of the working copy the run plays. */
+  revision: number;
+  running: boolean;
+  budget: number;
+  spent: number;
+  /** Models left out because their key isn't set. */
+  skipped?: string[];
+  bots: BotRow[];
+  feed: BotFeedLine[];
+  /** The results folder, once the run has finished. */
+  dir?: string;
+  /** report.md, once the run has finished. */
+  report?: string;
+  error?: string;
+}
+
+export interface BotStatus {
+  setup: {
+    /** The playtest folder found above the world, if any. */
+    folder?: string;
+    runs: BotRunFile[];
+    /** Whether each provider's key is set; keys themselves never leave the editor. */
+    providers: BotProvider[];
+    problem?: string;
+  };
+  run?: BotRun;
+}
+
+export interface BotStart {
+  file: string;
+  /** 0 keeps the run file's value. */
+  groups: number;
+  budget: number;
+  speed: number;
+}
+
 export const api = {
   schema: () => call<Schema>("GET", "/api/schema"),
   state: () => call<State>("GET", "/api/state"),
@@ -208,5 +304,19 @@ export const api = {
   playStop: () => call<PlayStatus>("POST", "/api/playtest/stop"),
   /** Replays a dialogue chat on a fresh game of the working copy. */
   talk: (req: { npc: string; rapport: number; flags: string[]; carrying: string[]; topics: string[]; typed: string[] }) => call<TalkResult>("POST", "/api/talk", req),
+  /** LLM bot runs: setup, and the current run with feed lines after seq. */
+  bots: (after: number) => call<BotStatus>("GET", `/api/bots?after=${after}`),
+  /** Starts bots playing the working copy, unsaved edits included. */
+  botsStart: (req: BotStart) => call<BotStatus>("POST", "/api/bots/start", req),
+  /** Stops the run; it still writes its report. */
+  botsStop: () => call<BotStatus>("POST", "/api/bots/stop"),
+  /** The editor's settings: for now, which AI providers have a key. */
+  settings: () => call<Settings>("GET", "/api/settings"),
+  /** Saves a provider's key to .env, or removes it when empty. The key is
+   * never sent back. */
+  settingsKey: (provider: string, key: string) => call<Settings>("POST", "/api/settings/key", { provider, key }),
+  /** Starts a provider's Connect flow: the URL where the user approves it,
+   * and whether the editor (the desktop app) already opened it. */
+  settingsConnect: (provider: string) => call<{ url: string; opened: boolean }>("POST", "/api/settings/connect", { provider }),
   revert: () => call<State>("POST", "/api/revert"),
 };

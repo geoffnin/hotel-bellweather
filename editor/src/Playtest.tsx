@@ -1,14 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type PlayEntry, type PlayItem, type PlayStatus, type State } from "./api";
+import { BotsView } from "./Bots";
 import { Icon } from "./icons";
 import { label } from "./model";
 import { logRow, merge, transcript } from "./playmodel";
 
 type Filter = "all" | "event" | "pane";
 
-/** The Playtest workspace: play the world being edited, unsaved edits
- * included, with every message the game sends in a log alongside. */
-export function PlaytestView({ state, onSelect, onError }: { state: State; onSelect: (id: string) => void; onError: (text: string) => void }) {
+/** The Playtest workspace: play the world yourself, or let LLM bots play it. */
+export function PlaytestView({ state, onSelect, onError, onSettings }: { state: State; onSelect: (id: string) => void; onError: (text: string) => void; onSettings: () => void }) {
+  const [mode, setMode] = useState<"play" | "bots">("play");
+  const tabs = (
+    <div className="tabs modes">
+      <button className={mode === "play" ? "on" : ""} onClick={() => setMode("play")} title="Play the world yourself">
+        <Icon name="player" />
+        You
+      </button>
+      <button className={mode === "bots" ? "on" : ""} onClick={() => setMode("bots")} title="Let LLM bots play the world">
+        <Icon name="npc" />
+        Bots
+      </button>
+    </div>
+  );
+  return mode === "play" ? <PlayView state={state} tabs={tabs} onSelect={onSelect} onError={onError} /> : <BotsView state={state} tabs={tabs} onError={onError} onSettings={onSettings} />;
+}
+
+/** Play the world being edited, unsaved edits included, with every message
+ * the game sends in a log alongside. */
+function PlayView({ state, tabs, onSelect, onError }: { state: State; tabs: React.ReactNode; onSelect: (id: string) => void; onError: (text: string) => void }) {
   const [status, setStatus] = useState<PlayStatus>();
   const [entries, setEntries] = useState<PlayEntry[]>([]);
   const [name, setName] = useState("Tester");
@@ -130,6 +149,7 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
       <div className="ahead">
         <Icon name="play" />
         <span className="t">Playtest</span>
+        {tabs}
         {running ? (
           <span className="state">
             Playing {status?.world} as {game?.self.name} · {game?.phase}
@@ -164,7 +184,7 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
             <h1>Play the world you're editing</h1>
             <p>Start runs a game of the world as it is in the editor, unsaved edits included, with you as its only player. Everything the game sends you is logged on the right. Room, things and inventory link back to their entities.</p>
             <p className="muted">
-              After an edit, Restart to play it. LLM bot runs are <span className="mono">make playtest</span> for now (docs/playtest.md).
+              After an edit, Restart to play it. To let LLM players try it, switch to Bots.
             </p>
             <button className="btn pri" disabled={busy || !!state.problem} onClick={start}>
               <Icon name="play" />

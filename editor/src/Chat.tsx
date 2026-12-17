@@ -146,7 +146,7 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine }: {
             <button className="iconbtn" title="Clear the chat" disabled={!chat.typed.length} onClick={() => onChat({ ...chat, typed: [] })}><Icon name="trash" /></button>
           </span>
         </div>
-        <div className="abody setup">
+        <div className="abody chatsetup">
           <p className="muted">What is true before the first message. Changing it replays the chat.</p>
           {speakers.length > 1 && (
             <label className="fld">
