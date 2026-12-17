@@ -117,7 +117,7 @@ func (c *command) speakLine(npc entity, n speech, topic entity, tone world.Tone)
 	if l.Sets != "" {
 		c.Flags[l.Sets] = true
 	}
-	runs, learned := c.topicRuns(speaker+": ", text)
+	runs, learned := c.topicRuns("", quoted(text))
 	data := map[string]any{"npc": npc.clientID(), "rapport": c.rapport[npc], "line": l.Index}
 	if topic != "" && topic != noTopic {
 		data["topic"] = topic.clientID()
@@ -154,11 +154,31 @@ func (c *command) speakLine(npc entity, n speech, topic entity, tone world.Tone)
 		overheard = strings.ReplaceAll(overheard, "{asker}", c.players[c.actor].name)
 		heard, _ := c.topicRuns("", overheard)
 		if l.Overheard == "" {
-			heard, _ = c.topicRuns(speaker+": ", overheard)
+			heard, _ = c.topicRuns("", saidBy(speaker, overheard))
 		}
 		c.observe(c.parent(c.actor), "dialogue", plain(heard))
 	}
 	return l
+}
+
+// quoted is a reply as the asker reads it: the NPC's words in quotes, no
+// name, since the asker knows who answered. Text that already has quotes is
+// narration around speech, such as `The clerk glances at the door. "Not
+// here."`, and shows as written.
+func quoted(text string) string {
+	if strings.ContainsAny(text, "\"“") {
+		return text
+	}
+	return "\"" + text + "\""
+}
+
+// saidBy is a reply as others in the room read it: who said it, then the
+// words in quotes, or the narration as written.
+func saidBy(speaker, text string) string {
+	if strings.ContainsAny(text, "\"“") {
+		return text
+	}
+	return speaker + " says, \"" + text + "\""
 }
 
 // topicRuns turns line text into runs, each {id} as its entity's name in

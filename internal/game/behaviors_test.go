@@ -101,7 +101,7 @@ func TestAuthoredInteractions(t *testing.T) {
 		t.Fatal("carried guide visible to others")
 	}
 	out := apply(t, s, "a", "ask guide trip", 0)
-	if text, _ := find(out, "b", "world", "dialogue"); text != "Guide: Choose train or fare." {
+	if text, _ := find(out, "b", "world", "dialogue"); text != `Guide says, "Choose train or fare."` {
 		t.Fatal(text)
 	}
 	apply(t, s, "a", "request guide", 0)

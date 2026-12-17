@@ -33,7 +33,7 @@ func TestClerkTopics(t *testing.T) {
 		t.Fatalf("topic note: %q", note)
 	}
 	for _, m := range out {
-		if m.Message.Kind == "dialogue" && (len(m.Message.Runs) < 3 || m.Message.Runs[2] != (protocol.Run{Text: "brass key", Style: "topic"})) {
+		if m.Message.Kind == "dialogue" && (len(m.Message.Runs) < 3 || m.Message.Runs[0].Text != `"Evening. Looking for the ` || m.Message.Runs[1] != (protocol.Run{Text: "brass key", Style: "topic"})) {
 			t.Fatalf("topic words are runs in the topic style: %+v", m.Message.Runs)
 		}
 	}

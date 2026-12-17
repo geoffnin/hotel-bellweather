@@ -20,8 +20,8 @@ func TestAClerkBecomesMrAlder(t *testing.T) {
 		apply(t, s, "a", input, 0)
 	}
 	out := apply(t, s, "a", "ask night clerk who are you?", 0)
-	if text, _ := find(out, "a", "command", "dialogue"); !strings.HasPrefix(text, "A clerk: Alder.") {
-		t.Fatalf("he introduces himself under the name he had: %q", text)
+	if text, _ := find(out, "a", "command", "dialogue"); !strings.HasPrefix(text, `"Alder.`) {
+		t.Fatalf("the asker reads only his words, in quotes: %q", text)
 	}
 	if !s.Flags["clerk-introduced"] {
 		t.Fatal("the reply sets its flag")
@@ -32,7 +32,7 @@ func TestAClerkBecomesMrAlder(t *testing.T) {
 	for _, input := range []string{"look alder", "look mr. alder", "look clerk", "ask alder who are you", "ask to clerk who are you"} {
 		apply(t, s, "a", input, 0)
 	}
-	if text, _ := find(apply(t, s, "a", "ask mr. alder who are you", 0), "a", "command", "dialogue"); !strings.HasPrefix(text, "Mr. Alder: ") {
+	if text, _ := find(apply(t, s, "a", "ask mr. alder who are you", 0), "a", "command", "dialogue"); !strings.HasPrefix(text, `"`) {
 		t.Fatal(text)
 	}
 	_, err = s.Apply("a", "take alder", 0, nil)

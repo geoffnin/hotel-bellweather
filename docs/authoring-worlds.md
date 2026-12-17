@@ -271,6 +271,8 @@ Each `lines` entry is one thing the NPC can say:
 - `again`: said instead of `text` once the party has heard the line, so repeats aren't word for word.
 - `overheard`: what others in the room hear, such as "Mr. Alder leans close and murmurs something to {asker}." Without it, others hear the line itself only if the NPC's `public_replies` is set.
 
+The player who spoke reads a reply as the NPC's words in quotes, with no name: they know who answered. To set the scene around the words, write the quotes yourself, such as `The clerk shifts on his stool. "Not here."`; text that already has quotes shows as written. Others in the room who hear a public reply read `A clerk says, "…"`, or the narration as written. This holds for question-style replies too.
+
 In `text`, `again` and `overheard`, `{id}` names an entity: players read its name, highlighted, and the party learns it as a topic ("New topic: manager."). Naming topics in lines is how players find out what to ask; the editor's Dialogue tab shows which topics nothing mentions. A player can still guess a topic the NPC has lines about.
 
 ### Questions and phrasings
