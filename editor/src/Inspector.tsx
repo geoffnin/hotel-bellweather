@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Entity, EntityRow, Schema, State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
+import { FactStrip } from "./FactStrip";
 import { Icon } from "./icons";
 import { addable, blank, iconOf, label, edit, title, usages } from "./model";
 
@@ -38,7 +39,7 @@ export function AddComponent({ options, onAdd, label: text = "Add" }: { options:
   );
 }
 
-export function Inspector({ row, state, schema, onChange, onSelect }: { row: EntityRow; state: State; schema: Schema; onChange: (id: string, mutate: (e: Entity) => Entity) => void; onSelect: (id: string) => void }) {
+export function Inspector({ row, state, schema, onChange, onSelect, onFact }: { row: EntityRow; state: State; schema: Schema; onChange: (id: string, mutate: (e: Entity) => Entity) => void; onSelect: (id: string) => void; onFact?: (id: string) => void }) {
   const rows = new Map(state.entities.map((r) => [r.id, r]));
   const ctx: Ctx = { schema, state, set: (path, value) => onChange(row.id, edit(path, value)) };
   const used = usages(state, schema, row.id);
@@ -58,6 +59,7 @@ export function Inspector({ row, state, schema, onChange, onSelect }: { row: Ent
       <div className="comp" style={{ borderTop: 0, paddingTop: 0 }}>
         <MessageFields message="bellweather.world.v2.Entity#name" value={row.entity} path={[]} ctx={{ ...ctx, schema: withNameOnly(schema) }} />
       </div>
+      {onFact && <FactStrip state={state} entity={row.id} onFact={onFact} />}
       <div className="sec">
         Components · {comps.length}
         <span className="r">

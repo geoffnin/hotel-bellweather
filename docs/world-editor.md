@@ -33,6 +33,14 @@ On macOS the app is ad hoc signed, not notarized, so the first time right-click 
 
 ## What works today
 
+The **Story** workspace treats story state as objects. A fact is a flag (`door-revealed`), a state on an entity (`switchboard: live`) or carrying a thing (`carrying brass key`); the editor indexes every place in the world and its dialogue that sets, clears or needs one (`GET /api/state` returns it as `facts`, built by `internal/editor/facts.go`). The left lists the facts, with a warning when nothing sets one or nothing reads it. The middle is a dependency chart in the manner of a puzzle dependency chart: what sets each fact, the fact, and what needs it, left to right, with the text a fact changes gathered into one box. Facts only their own entity uses (a radio's on and off) are hidden until Local facts is on. The right shows the chosen fact or moment: what sets it, clears it, needs it or needs it unset, with links to edit each in Data or Dialogue, and Show on map.
+
+**Try from here** starts a game right before a moment: in its room, with every fact it needs set (and what their setters needed, all the way back) and the things it needs carried. It is in the Story inspector, and in the top bar for the selected entity. Playtest shows the setup above the game, where any of it can be changed, and Start as players do goes back to the normal start. The server applies it with the debugger's hooks right after start (`from` on `POST /api/playtest/start`).
+
+Facts show in the other workspaces too: the Inspector (Data, Map, Logic, Playtest) has a Story facts section for the selected entity, the Dialogue file list shows what a file's lines need and set, and the Map's story lens rings the rooms where a chosen fact is set or needed. Every fact chip opens the fact in Story.
+
+![Story workspace](../editor/docs/screenshots/story/story-moment.png)
+
 The **Data** workspace is the complete workflow:
 
 - **Hierarchy** (left, default tab). Entities nest under the entity their `location` names: zones, then rooms, then what's in them; exits sit under the room they lead from. **Offstage** lists entities with no place yet (defined, but not in play until a rule places them), and "In a missing place" lists any whose place doesn't exist. Drag entities onto a place to move them, or onto Offstage to take them out; dragging a multi-selection moves all of it as one undo step. Icons: world globe, zone folder, room an outlined square, exit door, character a little person, item a box, empty entity a dotted circle.

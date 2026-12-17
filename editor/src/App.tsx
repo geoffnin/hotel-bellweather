@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, type Entity, type Json, type NewEntityRequest, type Schema, type State } from "./api";
+import { api, ApiError, type Entity, type Json, type NewEntityRequest, type Schema, type State, type TryFrom } from "./api";
 import { Batch } from "./Batch";
 import { drafts } from "./fields";
 import { describe, empty, push, touched, type History, type Step } from "./history";
@@ -14,10 +14,12 @@ import { MapView } from "./Map";
 import { LogicView } from "./Logic";
 import { PlaytestView } from "./Playtest";
 import { DialogueView } from "./Dialogue";
+import { StoryView, type StorySel } from "./Story";
+import { tryEntity } from "./factsmodel";
 import { SettingsDialog } from "./Settings";
 import { withPlot } from "./mapmodel";
 
-const workspaces: [string, string][] = [["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Playtest", "play"]];
+const workspaces: [string, string][] = [["Story", "timeline"], ["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Playtest", "play"]];
 
 interface Toast {
   text: string;
@@ -49,6 +51,22 @@ export function App() {
   const [renaming, setRenaming] = useState("");
   // The dialogue file open in the Dialogue workspace.
   const [talkFile, setTalkFile] = useState("");
+  // The fact or moment chosen in the Story workspace.
+  const [storySel, setStorySel] = useState<StorySel>({});
+  // Where Try from here starts the next game, and a count that starts it.
+  const [tryFrom, setTryFrom] = useState<TryFrom>();
+  const [tryNonce, setTryNonce] = useState(0);
+  // The story fact the Map rings the rooms of.
+  const [mapLens, setMapLens] = useState("");
+  const showFact = useCallback((id: string) => {
+    setStorySel({ fact: id });
+    setWs("Story");
+  }, []);
+  const startTry = useCallback((from: TryFrom) => {
+    setTryFrom(from);
+    setTryNonce((n) => n + 1);
+    setWs("Playtest");
+  }, []);
 
 
   const showError = useCallback((text: string) => setToast({ text, error: true }), []);
@@ -443,7 +461,7 @@ export function App() {
         {panel === "text" ? (
           <TextView ids={chosen.map((c) => c.id)} revision={state.revision} />
         ) : row ? (
-          <Inspector key={row.id} row={row} state={state} schema={schema} onChange={change} onSelect={showOne} />
+          <Inspector key={row.id} row={row} state={state} schema={schema} onChange={change} onSelect={showOne} onFact={showFact} />
         ) : chosen.length > 1 ? (
           <Batch rows={chosen} state={state} schema={schema} onChange={changeMany} onSelect={showOne} />
         ) : (
@@ -466,6 +484,11 @@ export function App() {
           ))}
         </nav>
         <div className="grow" />
+        <button className="btn try" disabled={!state || !!state.problem} onClick={() => {
+          if (!state) return;
+          const rows = new Map(state.entities.map((e) => [e.id, e]));
+          startTry(row ? tryEntity(row.id, state.facts, rows) : { room: "", facts: [], carry: [] });
+        }} title={state?.problem ? "The world doesn't load, so it can't be played" : row ? `Play from ${label(row)}, with what it needs already set` : "Play from the start"}><Icon name="play" />Try from here</button>
         <button className="iconbtn" disabled={!history.done.length} onClick={() => undo()} title={history.done.length ? `Undo ${describe(history.done.at(-1)!)} (Ctrl+Z)` : "Nothing to undo"}><Icon name="undo" /></button>
         <button className="iconbtn" disabled={!history.undone.length} onClick={redo} title={history.undone.length ? `Redo ${describe(history.undone.at(-1)!)} (Ctrl+Shift+Z)` : "Nothing to redo"}><Icon name="redo" /></button>
         <button className="btn" onClick={() => (dirty || inflight.current > 0 || drafts.size > 0 ? setConfirmRevert(true) : revert())} title={dirty ? "Drop unsaved edits and read the files again" : "Read the files again, to pick up changes made outside the editor"}><Icon name="reload" />Revert</button>
@@ -477,6 +500,10 @@ export function App() {
 
       {!state || !schema ? (
         <main className="main"><div className="empty">Loading the world…</div></main>
+      ) : ws === "Story" ? (
+        <main className="main" style={{ gridTemplateColumns: "250px 1fr 380px" }}>
+          <StoryView state={state} sel={storySel} onSel={setStorySel} onShow={(id) => { showOne(id); setWs("Data"); }} onDialogue={(f) => { setTalkFile(f); setWs("Dialogue"); }} onTry={startTry} onMap={(f) => { setMapLens(f); setWs("Map"); }} />
+        </main>
       ) : ws === "Data" ? (
         <main className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>
           <Left state={state} schema={schema} query={query} broken={broken} selected={selected} onQuery={setQuery} onSelect={select} onChangeMany={changeMany} onNew={() => setCreating(true)} renaming={renaming} onRename={setRenaming} orderRef={treeOrder} />
@@ -485,7 +512,7 @@ export function App() {
         </main>
       ) : ws === "Map" ? (
         <main className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
-          <MapView state={state} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChangeMany={changeMany} onArrange={arrange} onCreate={create} onError={(text) => setToast({ text, error: true })} />
+          <MapView state={state} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChangeMany={changeMany} onArrange={arrange} onCreate={create} onError={(text) => setToast({ text, error: true })} lens={mapLens} onLens={setMapLens} />
           {inspectorArea}
         </main>
       ) : ws === "Logic" ? (
@@ -495,12 +522,12 @@ export function App() {
         </main>
       ) : ws === "Playtest" ? (
         <main className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
-          <PlaytestView state={state} onSelect={(id) => select(id)} onError={showError} onSettings={() => setSettingsOpen(true)} />
+          <PlaytestView state={state} onSelect={(id) => select(id)} onError={showError} onSettings={() => setSettingsOpen(true)} from={tryFrom} onFrom={setTryFrom} tryNonce={tryNonce} />
           {inspectorArea}
         </main>
       ) : ws === "Dialogue" ? (
         <main className="main" style={{ gridTemplateColumns: "240px 1fr 440px" }}>
-          <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onChange={changeDialogue} onShow={(id) => { showOne(id); setWs("Data"); }} />
+          <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onChange={changeDialogue} onShow={(id) => { showOne(id); setWs("Data"); }} onFact={showFact} />
         </main>
       ) : (
         <main className="main"><Placeholder view={planned[ws]} /></main>

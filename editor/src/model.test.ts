@@ -18,6 +18,7 @@ const state: State = {
   dirty: false,
   dialogues: [],
   flags: [],
+  facts: { facts: [], moments: [] },
   entities: [
     row("world", "world", { world: {}, spawn: { start: "foyer", entry: "foyer" } }),
     row("hotel", "zone", { name: { value: "Hotel" }, zone: {} }),

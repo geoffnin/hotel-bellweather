@@ -1,15 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type PlayEdit, type PlayEntry, type PlayHistory, type PlayItem, type PlayStatus, type State } from "./api";
+import { api, type PlayEdit, type PlayEntry, type PlayHistory, type PlayItem, type PlayStatus, type State, type TryFrom } from "./api";
+import { factName } from "./factsmodel";
 import { BotsView } from "./Bots";
 import { Icon } from "./icons";
 import { label } from "./model";
 import { clock, lately, logRow, merge, placements, relative, toggle, transcript } from "./playmodel";
 
 type Tab = "state" | "changes" | "breakpoints" | "messages";
+
+/** The last Try from here request started, across mounts of the workspace. */
+let handledTry = 0;
 type Filter = "all" | "event" | "pane";
 
 /** The Playtest workspace: play the world yourself, or let LLM bots play it. */
-export function PlaytestView({ state, onSelect, onError, onSettings }: { state: State; onSelect: (id: string) => void; onError: (text: string) => void; onSettings: () => void }) {
+export function PlaytestView({ state, onSelect, onError, onSettings, from, onFrom, tryNonce }: {
+  state: State;
+  onSelect: (id: string) => void;
+  onError: (text: string) => void;
+  onSettings: () => void;
+  /** Where Try from here starts the game; undefined starts it as players do. */
+  from?: TryFrom;
+  onFrom: (from: TryFrom | undefined) => void;
+  /** Changes when Try from here is asked for elsewhere: start at once. */
+  tryNonce: number;
+}) {
   const [mode, setMode] = useState<"play" | "bots">("play");
   const tabs = (
     <div className="tabs modes">
@@ -23,13 +37,13 @@ export function PlaytestView({ state, onSelect, onError, onSettings }: { state: 
       </button>
     </div>
   );
-  return mode === "play" ? <PlayView state={state} tabs={tabs} onSelect={onSelect} onError={onError} /> : <BotsView state={state} tabs={tabs} onError={onError} onSettings={onSettings} />;
+  return mode === "play" ? <PlayView state={state} tabs={tabs} onSelect={onSelect} onError={onError} from={from} onFrom={onFrom} tryNonce={tryNonce} /> : <BotsView state={state} tabs={tabs} onError={onError} onSettings={onSettings} />;
 }
 
 /** Play the world being edited, unsaved edits included, with a debugger
  * beside it: pause, step, the game's live state, what each change did, and
  * breakpoints that pause on a change. */
-function PlayView({ state, tabs, onSelect, onError }: { state: State; tabs: React.ReactNode; onSelect: (id: string) => void; onError: (text: string) => void }) {
+function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { state: State; tabs: React.ReactNode; onSelect: (id: string) => void; onError: (text: string) => void; from?: TryFrom; onFrom: (from: TryFrom | undefined) => void; tryNonce: number }) {
   const [status, setStatus] = useState<PlayStatus>();
   const [entries, setEntries] = useState<PlayEntry[]>([]);
   const [history, setHistory] = useState<PlayHistory[]>([]);
@@ -96,7 +110,7 @@ function PlayView({ state, tabs, onSelect, onError }: { state: State; tabs: Reac
     setBusy(true);
     try {
       typed.current = [];
-      take(await api.playStart(name, breaks, how), true);
+      take(await api.playStart(name, breaks, from && !how.lobby && !how.paused ? { ...how, from } : how), true);
       inputRef.current?.focus();
     } catch (e) {
       onError((e as Error).message);
@@ -104,6 +118,15 @@ function PlayView({ state, tabs, onSelect, onError }: { state: State; tabs: Reac
       setBusy(false);
     }
   };
+  // Try from here, asked for in another workspace, starts a game at once.
+  // The workspace mounts with the request already made, so the request
+  // last handled is kept outside it.
+  useEffect(() => {
+    if (tryNonce === handledTry) return;
+    handledTry = tryNonce;
+    void start();
+    // start reads the newest setup; only a new request should run it.
+  }, [tryNonce]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Opens the Godot client in this game. A client can only join before
    * anyone types start, so a game under way starts again in the lobby. */
   const openClient = async () => {
@@ -252,6 +275,7 @@ function PlayView({ state, tabs, onSelect, onError }: { state: State; tabs: Reac
           </button>
         </span>
       </div>
+      <TrySetup state={state} from={from} onFrom={onFrom} />
       {!status ? (
         <div className="empty">Loading…</div>
       ) : !running && !entries.length ? (
@@ -666,6 +690,63 @@ function MessagesPane({ entries }: { entries: PlayEntry[] }) {
         ))}
         <div ref={end} />
       </div>
+    </div>
+  );
+}
+
+/** Where the next game starts: as players start it, or Try from here, in a
+ * room with facts set and things carried. */
+function TrySetup({ state, from, onFrom }: { state: State; from?: TryFrom; onFrom: (f: TryFrom | undefined) => void }) {
+  const rows = useMemo(() => new Map(state.entities.map((e) => [e.id, e])), [state.entities]);
+  const rooms = useMemo(() => state.entities.filter((e) => e.components.includes("room")), [state.entities]);
+  const portable = useMemo(() => state.entities.filter((e) => e.components.includes("portable")), [state.entities]);
+  const facts = state.facts.facts.filter((f) => f.kind !== "item" && !f.engine);
+  if (!from) {
+    return (
+      <div className="trybar off">
+        <span className="muted">Starts as players start it.</span>
+        <button className="btn sm" onClick={() => onFrom({ room: "", facts: [], carry: [] })} title="Start in any room, with facts already set and things carried">
+          <Icon name="pin" />
+          Start somewhere else…
+        </button>
+      </div>
+    );
+  }
+  const set = (patch: Partial<TryFrom>) => onFrom({ ...from, ...patch });
+  const fname = (id: string) => {
+    const f = state.facts.facts.find((x) => x.id === id);
+    return f ? factName(f, rows) : id;
+  };
+  return (
+    <div className="trybar" role="group" aria-label="Try from here">
+      <span className="k"><Icon name="pin" />Try from</span>
+      <select value={from.room} onChange={(e) => set({ room: e.target.value })} aria-label="Start in">
+        <option value="">where the game starts</option>
+        {rooms.map((r) => <option key={r.id} value={r.id}>{label(r) || r.id}</option>)}
+      </select>
+      <span className="k">with</span>
+      {from.facts.map((f) => (
+        <span key={f} className="chip on">
+          {fname(f)}
+          <button className="x" onClick={() => set({ facts: from.facts.filter((x) => x !== f) })} aria-label={`Don't set ${fname(f)}`} title="Don't set this"><Icon name="x" /></button>
+        </span>
+      ))}
+      <select value="" onChange={(e) => e.target.value && set({ facts: [...from.facts, e.target.value] })} aria-label="Set a fact">
+        <option value="">+ fact</option>
+        {facts.filter((f) => !from.facts.includes(f.id)).map((f) => <option key={f.id} value={f.id}>{factName(f, rows)}</option>)}
+      </select>
+      <span className="k">carrying</span>
+      {from.carry.map((c) => (
+        <span key={c} className="chip on">
+          {label(rows.get(c)) || c}
+          <button className="x" onClick={() => set({ carry: from.carry.filter((x) => x !== c) })} aria-label={`Don't carry ${label(rows.get(c)) || c}`} title="Don't carry this"><Icon name="x" /></button>
+        </span>
+      ))}
+      <select value="" onChange={(e) => e.target.value && set({ carry: [...from.carry, e.target.value] })} aria-label="Carry a thing">
+        <option value="">+ thing</option>
+        {portable.filter((p) => !from.carry.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{label(p) || p.id}</option>)}
+      </select>
+      <button className="btn sm r" onClick={() => onFrom(undefined)} title="Start as players start it, in the lobby">Start as players do</button>
     </div>
   );
 }

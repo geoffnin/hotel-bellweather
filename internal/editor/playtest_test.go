@@ -269,3 +269,60 @@ func TestGameClientJoinsTheLobby(t *testing.T) {
 		t.Fatalf("the debugger heard nothing sent to Bo: %+v", s.Entries)
 	}
 }
+
+// TestTryFromHere starts a game in a chosen room, with facts set and a
+// thing carried, so a late beat can be tried without playing up to it.
+func TestTryFromHere(t *testing.T) {
+	w := open(t, hotel(t))
+	h := Handler(w)
+	call := func(method, path string, body any) (int, playStatus, string) {
+		t.Helper()
+		var buf bytes.Buffer
+		if body != nil {
+			if err := json.NewEncoder(&buf).Encode(body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := httptest.NewRequest(method, "http://localhost:4000"+path, &buf)
+		r.Header.Set("X-Bellweather-Editor", "1")
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, r)
+		var out playStatus
+		_ = json.Unmarshal(rw.Body.Bytes(), &out)
+		return rw.Code, out, rw.Body.String()
+	}
+	t.Cleanup(func() { call("POST", "/api/playtest/stop", nil) })
+	from := map[string]any{"room": "hallway", "facts": []string{"flag:door-revealed", "state:panel.powered"}, "carry": []string{"key"}}
+	code, s, body := call("POST", "/api/playtest/start", map[string]any{"name": "Ada", "from": from})
+	if code != 200 {
+		t.Fatalf("start: %d %s", code, body)
+	}
+	var notes, text strings.Builder
+	for _, e := range s.Entries {
+		notes.WriteString(e.Note)
+		text.Write(e.Message)
+	}
+	if !strings.Contains(notes.String(), "Started in Hallway with 2 facts set, carrying brass key") {
+		t.Fatalf("note: %q", notes.String())
+	}
+	if !strings.Contains(text.String(), "unnumbered door") {
+		t.Fatalf("hallway text without the door-revealed addition: %s", text.String())
+	}
+	if code, _, body := call("POST", "/api/playtest/command", map[string]string{"text": "east"}); code != 200 {
+		t.Fatalf("east through the revealed door: %d %s", code, body)
+	}
+	if code, _, body := call("POST", "/api/playtest/command", map[string]string{"text": "inventory"}); code != 200 {
+		t.Fatalf("inventory: %d %s", code, body)
+	}
+	_, s, _ = call("GET", "/api/playtest", nil)
+	text.Reset()
+	for _, e := range s.Entries {
+		text.Write(e.Message)
+	}
+	if !strings.Contains(text.String(), "brass key") || !strings.Contains(text.String(), "Unnumbered") {
+		t.Fatalf("after east and inventory: %s", text.String())
+	}
+	if code, _, body := call("POST", "/api/playtest/start", map[string]any{"from": map[string]any{"facts": []string{"state:nobody.nothing"}}}); code == 200 {
+		t.Fatalf("unknown state accepted: %s", body)
+	}
+}

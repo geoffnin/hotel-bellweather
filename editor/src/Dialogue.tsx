@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Json, type Schema, type State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
+import { FactStrip } from "./FactStrip";
 import { Icon } from "./icons";
 import { APPEND, edit, label, Removal } from "./model";
 import { LinesPanes } from "./Lines";
@@ -36,7 +37,7 @@ function withParts(schema: Schema): Schema {
 
 const base = (file: string) => file.split("/").pop() ?? file;
 
-export function DialogueView({ state, schema, file, onFile, onChange, onShow }: {
+export function DialogueView({ state, schema, file, onFile, onChange, onShow, onFact }: {
   state: State;
   schema: Schema;
   file: string;
@@ -44,6 +45,8 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
   onChange: (file: string, mutate: (d: Json) => Json) => void;
   /** Shows an entity in the Data workspace. */
   onShow: (id: string) => void;
+  /** Shows a story fact in the Story workspace. */
+  onFact: (id: string) => void;
 }) {
   const [doc, setDoc] = useState<{ file: string; dialogue: Json } | { file: string; error: string }>();
   const [pick, setPick] = useState<Pick>("settings");
@@ -133,6 +136,7 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
               </button>
             );
           })}
+          {file && <FactStrip state={state} file={file} onFact={onFact} narrow />}
         </div>
       </div>
   );

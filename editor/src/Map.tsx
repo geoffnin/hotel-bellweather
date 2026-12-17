@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Entity, EntityRow, NewEntityRequest, State } from "./api";
 import { Icon } from "./icons";
 import { get, label, slug } from "./model";
+import { factName, roomsTouching } from "./factsmodel";
 import { adjacent, chip, heading, key, links, mapOf, maps, moveCells, plotOf, withPlot, wordsUsed, type Cell, type Link, type MapDef } from "./mapmodel";
 
 // Grid pitch and room box size, in map units (pixels at zoom 1).
@@ -33,6 +34,9 @@ export interface MapProps {
   onArrange: () => void;
   onCreate: (req: NewEntityRequest) => void;
   onError: (text: string) => void;
+  /** The story fact whose rooms are ringed, or "". */
+  lens: string;
+  onLens: (fact: string) => void;
 }
 
 /** An exit being drawn from a room, or a thing being carried to another. */
@@ -45,7 +49,7 @@ interface Pull {
 
 const center = (c: Cell) => ({ x: c.x * W, y: c.y * H });
 
-export function MapView({ state, selected, onSelect, onClear, onChangeMany, onArrange, onCreate, onError }: MapProps) {
+export function MapView({ state, selected, onSelect, onClear, onChangeMany, onArrange, onCreate, onError, lens, onLens: setLens }: MapProps) {
   const all = useMemo(() => maps(state), [state]);
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
   // Open the map of the selected room, else the first.
@@ -252,12 +256,31 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
     onSelect(id);
   };
 
+  const lensRooms = useMemo(() => (lens ? roomsTouching(lens, state.facts) : undefined), [lens, state.facts]);
+  // A new lens opens the map of the first room it rings, unless this one
+  // already shows one.
+  useEffect(() => {
+    const shown = (id: string) => here.has(id) || here.has((get(rows.get(id)?.entity, "location", "in") as string) ?? "");
+    if (!lensRooms?.size || [...lensRooms.keys()].some(shown)) return;
+    const first = [...lensRooms.keys()][0];
+    const m = mapFor(rows, first) || mapFor(rows, (get(rows.get(first)?.entity, "location", "in") as string) ?? "");
+    if (m && all.some((d) => d.id === m)) setMapId(m);
+    // Only a new lens moves the map.
+  }, [lens]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!current) return <div className="empty">This world has no zones yet. Add one in the Data workspace.</div>;
 
   return (
     <div className="area mapws">
       <div className="ahead">
         <MapPicker all={all} current={current} rows={rows} state={state} onPick={setMapId} />
+        <label className="lens" title="Ring the rooms where a story fact is set or needed">
+          <Icon name="fact" />
+          <select value={lens} onChange={(e) => setLens(e.target.value)} aria-label="Story lens">
+            <option value="">No story lens</option>
+            {state.facts.facts.map((f) => <option key={f.id} value={f.id}>{factName(f, rows)}</option>)}
+          </select>
+        </label>
         <span className="r">
           <span className="muted hint" title="Double-click for a room · drag a room's + to another for an exit · drag dots to move things">Double-click for a room · drag a room's + to another for an exit · drag dots to move things</span>
           <button className="btn sm" onClick={fit} title="Fit the map in view"><Icon name="expand" />Fit</button>
@@ -289,7 +312,13 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
               if (r.components.includes("dock")) {
                 const docked = state.entities.filter((o) => o.components.includes("room") && get(o.entity, "location", "in") === r.id);
                 return (
-                  <g key={r.id} className={`mroom mdock ${sel ? "sel" : ""} ${moving ? "moving" : ""} ${moving && blocked ? "blocked" : ""}`} transform={`translate(${c.x - BW / 2} ${c.y - BH / 2})`} onPointerDown={(e) => downRoom(e, r.id)} data-id={r.id}>
+                  <g key={r.id} className={`mroom mdock ${sel ? "sel" : ""} ${moving ? "moving" : ""} ${moving && blocked ? "blocked" : ""} ${lensRooms && !docked.some((d) => lensRooms.has(d.id)) ? "lensoff" : ""}`} transform={`translate(${c.x - BW / 2} ${c.y - BH / 2})`} onPointerDown={(e) => downRoom(e, r.id)} data-id={r.id}>
+                    {lensRooms && docked.some((d) => lensRooms.has(d.id)) && (
+                      <>
+                        <rect x={-5} y={-5} width={BW + 10} height={BH + 10} rx={13} className={`mlens ${docked.some((d) => lensRooms.get(d.id)?.sets) ? "sets" : "reads"}`} />
+                        <text x={BW / 2} y={BH + 16} className="mlenstext">{docked.filter((d) => lensRooms.has(d.id)).map((d) => label(d)).join(", ")}: {[docked.some((d) => lensRooms.get(d.id)?.sets) && "set here", docked.some((d) => lensRooms.get(d.id)?.reads) && "needed here"].filter(Boolean).join(" · ")}</text>
+                      </>
+                    )}
                     <title>{`${label(r)}: a dock. ${docked.length ? `${docked.map((d) => label(d)).join(", ")} is here at the start.` : "Empty at the start."} Exits into it lead to whatever room is docked.`}</title>
                     <rect width={BW} height={BH} rx={9} className="mbox" />
                     <text x={BW / 2} y={20} className="msub">{clip(label(r), 20)} · dock</text>
@@ -309,7 +338,13 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
                 );
               }
               return (
-                <g key={r.id} className={`mroom ${sel ? "sel" : ""} ${moving ? "moving" : ""} ${moving && blocked ? "blocked" : ""}`} transform={`translate(${c.x - BW / 2} ${c.y - BH / 2})`} onPointerDown={(e) => downRoom(e, r.id)} data-id={r.id}>
+                <g key={r.id} className={`mroom ${sel ? "sel" : ""} ${moving ? "moving" : ""} ${moving && blocked ? "blocked" : ""} ${lensRooms && !lensRooms.has(r.id) ? "lensoff" : ""}`} transform={`translate(${c.x - BW / 2} ${c.y - BH / 2})`} onPointerDown={(e) => downRoom(e, r.id)} data-id={r.id}>
+                  {lensRooms?.has(r.id) && (
+                    <>
+                      <rect x={-5} y={-5} width={BW + 10} height={BH + 10} rx={13} className={`mlens ${lensRooms.get(r.id)!.sets ? "sets" : "reads"}`} />
+                      <text x={BW / 2} y={-10} className="mlenstext">{[lensRooms.get(r.id)!.sets && "set here", lensRooms.get(r.id)!.reads && "needed here"].filter(Boolean).join(" · ")}</text>
+                    </>
+                  )}
                   <rect width={BW} height={BH} rx={9} className="mbox" />
                   {fill && <rect x={9} y={10} width={9} height={9} rx={2} fill={fill} />}
                   <text x={BW / 2} y={28} className="mname">{clip(label(r), 17)}</text>

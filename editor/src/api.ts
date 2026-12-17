@@ -23,6 +23,51 @@ export interface State {
   entities: EntityRow[];
   dialogues: string[];
   flags: string[];
+  /** The story state the world reads and sets, and where. */
+  facts: FactIndex;
+}
+
+/** One piece of story state: a flag, a state key on an entity, or carrying
+ * a thing (internal/editor/facts.go). */
+export interface Fact {
+  /** flag:NAME, state:ENTITY.KEY or item:ENTITY. */
+  id: string;
+  kind: "flag" | "state" | "item";
+  name: string;
+  entity?: string;
+  /** What the engine does with it, such as setting `started`. */
+  engine?: string;
+  sets: string[];
+  clears: string[];
+  reads: string[];
+  reads_not: string[];
+}
+
+/** A place in the world that sets, clears or reads facts. */
+export interface Moment {
+  id: string;
+  kind: string;
+  label: string;
+  entity?: string;
+  file?: string;
+  path?: string;
+  room?: string;
+  sets: string[];
+  clears: string[];
+  reads: string[];
+  reads_not: string[];
+}
+
+export interface FactIndex {
+  facts: Fact[];
+  moments: Moment[];
+}
+
+/** Where try-from-here starts a game. */
+export interface TryFrom {
+  room: string;
+  facts: string[];
+  carry: string[];
 }
 
 export interface Template {
@@ -130,6 +175,8 @@ export interface PlayEntry {
   error?: { code: string; message: string };
   /** Who a message went to, when the editor only watches the game. */
   to?: string[];
+  /** The editor's own line, such as how try-from-here started. */
+  note?: string;
 }
 
 /** A message as the game sends it to a client (internal/protocol). */
@@ -340,7 +387,7 @@ export const api = {
   /** The game being playtested, and its log after seq. */
   playtest: (after: number, history: number) => call<PlayStatus>("GET", `/api/playtest?after=${after}&history=${history}`),
   /** Starts a game of the working copy, unsaved edits included. */
-  playStart: (name: string, breakpoints: string[], how: { paused?: boolean; lobby?: boolean } = {}) => call<PlayStatus>("POST", "/api/playtest/start", { name, breakpoints, ...how }),
+  playStart: (name: string, breakpoints: string[], how: { paused?: boolean; lobby?: boolean; from?: TryFrom } = {}) => call<PlayStatus>("POST", "/api/playtest/start", { name, breakpoints, ...how }),
   /** Opens the Godot client, joined to the game. */
   playClient: (name: string) => call<PlayStatus>("POST", "/api/playtest/client", { name }),
   playPause: (paused: boolean) => call<PlayStatus>("POST", "/api/playtest/pause", { paused }),
