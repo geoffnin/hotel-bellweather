@@ -8,6 +8,7 @@ import { api, type Json, type Schema, type State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
 import { APPEND, edit, label, Removal } from "./model";
+import { LinesPanes } from "./Lines";
 import { count, hintedBy, lines, questions, speakers, spans, type Question } from "./dialoguemodel";
 
 const DIALOGUE = "bellweather.world.v2.Dialogue";
@@ -95,8 +96,27 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
     setPick(qlist.length);
   };
 
-  return (
-    <>
+  const head = (
+        <div className="ahead">
+          <span className="t mono">{file}</span>
+          <div className="tabs" role="tablist" style={{ marginLeft: 12 }}>
+            <button role="tab" aria-selected={view === "questions"} className={view === "questions" ? "on" : ""} onClick={() => setView("questions")}><Icon name="speech" />{(d?.lines as unknown[] | undefined)?.length ? "Lines" : "Questions"}</button>
+            <button role="tab" aria-selected={view === "text"} className={view === "text" ? "on" : ""} onClick={() => setView("text")}><Icon name="copy" />Textproto</button>
+          </div>
+          <span className="r">
+            {speakers(state.entities, file).map((r) => (
+              <button key={r.id} className="ref" onClick={() => onShow(r.id)} title="Show in Data"><Icon name="npc" />{label(r, rows)}</button>
+            ))}
+          </span>
+        </div>
+  );
+  const textView = (
+    <div style={{ padding: 12 }}>
+      <div className="muted" style={{ marginBottom: 8 }}>How Save will write {base(file)}, unsaved edits included. Read-only.</div>
+      <pre className="text">{text}</pre>
+    </div>
+  );
+  const files = (
       <div className="area">
         <div className="ahead"><span className="t">Dialogue files</span></div>
         <div className="abody tree" style={{ overflow: "auto" }}>
@@ -115,20 +135,21 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
           })}
         </div>
       </div>
+  );
+  if (d && ((d.lines as unknown[] | undefined)?.length ?? 0) > 0) {
+    return (
+      <>
+        {files}
+        <LinesPanes d={d} state={state} ctx={ctx} onShow={onShow} selves={speakers(state.entities, file).map((r) => r.id)} head={head} text={view === "text" ? textView : undefined} />
+      </>
+    );
+  }
 
+  return (
+    <>
+      {files}
       <div className="area">
-        <div className="ahead">
-          <span className="t mono">{file}</span>
-          <div className="tabs" role="tablist" style={{ marginLeft: 12 }}>
-            <button role="tab" aria-selected={view === "questions"} className={view === "questions" ? "on" : ""} onClick={() => setView("questions")}><Icon name="speech" />Questions</button>
-            <button role="tab" aria-selected={view === "text"} className={view === "text" ? "on" : ""} onClick={() => setView("text")}><Icon name="copy" />Textproto</button>
-          </div>
-          <span className="r">
-            {speakers(state.entities, file).map((r) => (
-              <button key={r.id} className="ref" onClick={() => onShow(r.id)} title="Show in Data"><Icon name="npc" />{label(r, rows)}</button>
-            ))}
-          </span>
-        </div>
+        {head}
         <div className="abody" style={{ overflow: "auto" }}>
           {!file ? (
             <div className="empty">Pick a dialogue file.</div>

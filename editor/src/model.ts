@@ -42,16 +42,18 @@ export function addable(row: { components: string[] }, schema: Schema): string[]
     .filter((c) => !row.components.includes(c) && row.components.every((have) => schema.rules[c]?.with.includes(have)));
 }
 
-/** Components a ref field accepts (an entity with any of them), or [] for
- * flag and dialogue refs. */
+/** Components a ref field accepts (an entity with any of them), ["*"] for
+ * any entity, or [] for flag and dialogue refs. */
 export function refAccepts(ref: string | undefined): string[] {
   if (!ref || ref === "flag" || ref === "dialogue") return [];
+  if (ref === "entity") return ["*"];
   return ref.split(",");
 }
 
 /** Entities a ref field can point at. */
 export function refOptions(state: State, ref: string | undefined): EntityRow[] {
   const accepts = refAccepts(ref);
+  if (accepts.includes("*")) return state.entities;
   return state.entities.filter((r) => r.components.some((c) => accepts.includes(c)));
 }
 

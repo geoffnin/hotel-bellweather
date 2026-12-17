@@ -62,6 +62,10 @@ The Dialogue workspace edits NPC dialogue files (`dialogue/<npc>.textproto`, any
 
 ![Dialogue workspace](../editor/docs/screenshots/dialogue.png)
 
+A file written as topic lines (see [authoring-worlds.md](authoring-worlds.md#topic-lines-trial)) shows as a grid instead: the greeting, each topic and "anything else" down the side, rapport bands (Cold, Neutral, Warm, Trusted) across the top. A cell lists the lines aimed at that band, with chips for their tone and flag conditions; "uses Neutral" means only lines with no rapport bounds apply there, and a dashed cell means nothing in that row can be said, so the NPC falls back to anything. The + in a cell adds a line for that row and band, and Add a topic starts a row for any entity. Below the grid, "How a party learns each topic" follows the {id} marks from the greeting outwards and flags topics nothing mentions. Try it picks a tone, topic, rapport and flags and shows the line that wins, by the game's rule. Select a line to edit it on the right, where Competing lines lists the other lines for the same row by how specific they are.
+
+![Topic lines](../editor/docs/screenshots/dialogue-lines.png)
+
 The Playtest workspace is a placeholder that describes what is planned.
 
 Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue test files.
