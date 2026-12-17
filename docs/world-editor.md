@@ -42,6 +42,10 @@ The Logic workspace shows how entities work together. The graph draws an arrow f
 
 ![Logic workspace](../editor/docs/screenshots/logic.png)
 
+Switch to Flow, or double-click a workflow in the overview, to see that workflow as a flow graph in the manner of Bolt. Each handler starts at an event unit (`On pressed`) whose outputs are the event's arguments; a handler listening through a query has that query's unit wired into its `from` input. White control wires run from step to step in the order they happen, through `If` units for conditions and `For each` units for loops, and parallel steps branch onto rows of their own. Coloured value wires carry arguments to the inputs that use them (`$value` into the `dock` of `Do ride-to`); a literal value is written on its input. Activities are chains of their own, starting at an `Activity` unit. The flow graph is read-only for now.
+
+![Flow graph](../editor/docs/screenshots/flow.png)
+
 The other workspaces are placeholders that describe what is planned: Dialogue and Playtest.
 
 Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue files.

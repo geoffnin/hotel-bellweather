@@ -4,6 +4,7 @@
 // Inspector beside it.
 import { useMemo, useState } from "react";
 import type { EntityRow, Json, State } from "./api";
+import { FlowView } from "./Flow";
 import { Icon } from "./icons";
 import { get, iconOf, label } from "./model";
 import type { Schema } from "./api";
@@ -26,6 +27,8 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
   const all = useMemo(() => wiring(state), [state]);
   const [shown, setShown] = useState<Set<WireKind>>(new Set(["send", "engine"]));
+  // Overview: who talks to whom. Flow: one workflow's flow graph.
+  const [mode, setMode] = useState<"overview" | "flow">("overview");
   // A query node reads from the entities, so what it finds right now is
   // listed on the node, not drawn as arrows into it.
   const wires = all.filter((w) => w.kind !== "member" && shown.has(w.kind));
@@ -81,19 +84,29 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
   return (
     <div className="area logicws">
       <div className="ahead">
-        <div className="mapchips">
+        <div className="seg">
+          <button className={mode === "overview" ? "on" : ""} onClick={() => setMode("overview")}>Overview</button>
+          <button className={mode === "flow" ? "on" : ""} onClick={() => setMode("flow")} title="The selected entity's workflow as a flow graph (double-click an entity)">Flow</button>
+        </div>
+        {mode === "overview" && <div className="mapchips">
           {kinds.map(([k, name]) => (
             <button key={k} className={`chip w-${k} ${shown.has(k) ? "on" : ""}`} onClick={() => toggle(k)} title={`Show ${name.toLowerCase()}`}>
               <span className="swatch" />
               {name}
             </button>
           ))}
-        </div>
-        <span className="r muted hint">Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · click to inspect</span>
+        </div>}
+        <span className="r muted hint">{mode === "overview" ? "Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · double-click a workflow for its flow" : "Control wires run in the order steps happen · coloured wires carry values · edit in the Inspector"}</span>
       </div>
       <div className="logicsplit">
         <div className="graph" onPointerDown={(e) => e.target === e.currentTarget && onClear()}>
-          {nodes.length === 0 ? (
+          {mode === "flow" ? (
+            focus && rows.get(focus) && get(rows.get(focus)!.entity, "workflow") ? (
+              <FlowView row={rows.get(focus)!} onSelect={(id) => rows.has(id) && onSelect(id)} />
+            ) : (
+              <div className="mapempty">Select an entity with a workflow to see its flow graph.</div>
+            )
+          ) : nodes.length === 0 ? (
             <div className="mapempty">Nothing in this world sends events or has a workflow yet.</div>
           ) : (
             <svg width={width} height={height} onPointerDown={(e) => e.target === e.currentTarget && onClear()}>
@@ -172,6 +185,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
                       e.stopPropagation();
                       if (id !== ENGINE) onSelect(id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
                     }}
+                    onDoubleClick={() => { if (hasFlow) { onSelect(id); setMode("flow"); } }}
                     onKeyDown={(e) => {
                       if (id === ENGINE || (e.key !== "Enter" && e.key !== " ")) return;
                       e.preventDefault();
