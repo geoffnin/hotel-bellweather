@@ -90,11 +90,13 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
   const openClient = async () => {
     setBusy(true);
     try {
-      if (!status?.running || status.state?.started) {
+      // The editor's own player only opens the lobby; it leaves once the
+      // client's player, who gets the name, has joined.
+      if (!status?.running || status.state?.started || status.watching) {
         typed.current = [];
-        take(await api.playStart(name, breaks, { lobby: true }), true);
+        take(await api.playStart("Editor", breaks, { lobby: true }), true);
       }
-      await api.playClient("Client");
+      await api.playClient(name.trim() || "Tester");
     } catch (e) {
       onError((e as Error).message);
     } finally {
@@ -138,6 +140,10 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
   };
 
   const lines = useMemo(() => transcript(entries), [entries]);
+  // The game client shows world and command lines apart, and so does this.
+  const worldLines = useMemo(() => lines.filter((l) => l.kind === "world"), [lines]);
+  const commandLines = useMemo(() => lines.filter((l) => l.kind !== "world"), [lines]);
+  const spectate = !!status?.running && status.spectate;
   const known = useMemo(() => new Map(state.entities.map((e) => [e.id, e])), [state.entities]);
   const stale = running && status?.revision !== undefined && status.revision !== state.revision;
   const game = status?.game;
@@ -145,9 +151,13 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
   const hitEntry = status && status.hit >= 0 ? history.find((h) => h.seq === status.hit) : undefined;
 
   const transcriptEnd = useRef<HTMLDivElement>(null);
+  const worldEnd = useRef<HTMLDivElement>(null);
   useEffect(() => {
     transcriptEnd.current?.scrollIntoView({ block: "end" });
-  }, [lines.length]);
+  }, [commandLines.length]);
+  useEffect(() => {
+    worldEnd.current?.scrollIntoView({ block: "end" });
+  }, [worldLines.length]);
 
   /** A name that opens its entity in the Inspector, when it is one. */
   const ref: RefTo = (id, text) => {
@@ -170,6 +180,16 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
     ) : (
       <span key={x.id} className="chip">{x.name || x.id}</span>
     );
+
+  const hitbar = hitEntry && paused && (
+    <div className="hitbar">
+      <span className="bp on" />
+      <span>
+        Breakpoint on {hitEntry.hit?.map((h, i) => <span key={h}>{i > 0 && ", "}{ref(h)}</span>)} after {hitEntry.label}
+      </span>
+      <button className="btn sm" onClick={() => setTab("changes")}>Show</button>
+    </div>
+  );
 
   return (
     <div className="area playws">
@@ -195,7 +215,7 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
             <Icon name={running ? "reload" : "play"} />
             {running ? "Restart" : "Play"}
           </button>
-          <button className="btn sm" disabled={busy || !!state.problem} onClick={openClient} title={status?.client ? `Open the game client (${status.client}) in this game; a game under way starts again in the lobby so it can join` : "Set BELLWEATHER_CLIENT to the command that opens the game client, such as godot --path client"}>
+          <button className="btn sm" disabled={busy || !!state.problem} onClick={openClient} title={status?.client ? `Play in the game client (${status.client}) while the editor watches; a game under way starts again in the lobby so it can join` : "Set BELLWEATHER_CLIENT to the command that opens the game client, such as godot --path client"}>
             <Icon name="expand" />
             Game client
           </button>
@@ -221,7 +241,7 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
             <h1>Play the world you're editing</h1>
             <p>Play runs a game of the world as it is in the editor, unsaved edits included, with you as its only player. The debugger beside it shows the game's live state and what each command or tick changed. Pause stops the clock, Step moves it to the next thing it has to do, and breakpoints pause the game when something you watch changes.</p>
             <p className="muted">
-              Play in game client opens the real Godot client (the command in BELLWEATHER_CLIENT, such as <span className="mono">godot --path client</span>) and joins it to a new game in the lobby, so the debugger watches it too.
+              Play in game client opens the real Godot client (the command in BELLWEATHER_CLIENT, such as <span className="mono">godot --path client</span>) and joins it to a new game in the lobby. You play there, and the editor only watches: the debugger takes the whole panel.
             </p>
             <p className="muted">
               After an edit, Restart to play it. LLM bot runs are <span className="mono">make playtest</span> for now (docs/playtest.md).
@@ -243,25 +263,32 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
           </div>
         </div>
       ) : (
-        <div className="playbody">
+        <div className={`playbody ${spectate ? "watch" : ""}`}>
+          {!spectate && (
           <section className="game">
-            {hitEntry && paused && (
-              <div className="hitbar">
-                <span className="bp on" />
-                <span>
-                  Breakpoint on {hitEntry.hit?.map((h, i) => <span key={h}>{i > 0 && ", "}{ref(h)}</span>)} after {hitEntry.label}
-                </span>
-                <button className="btn sm" onClick={() => setTab("changes")}>Show</button>
+            {hitbar}
+            <div className="stream world">
+              <div className="ptitle">World</div>
+              <div className="lines">
+                {worldLines.map((l) => (
+                  <p key={l.seq} className={l.kind}>
+                    {l.text}
+                  </p>
+                ))}
+                <div ref={worldEnd} />
               </div>
-            )}
-            <div className="lines">
-              {lines.map((l) => (
-                <p key={l.seq} className={l.kind}>
-                  {l.kind === "typed" ? "> " : ""}
-                  {l.text}
-                </p>
-              ))}
-              <div ref={transcriptEnd} />
+            </div>
+            <div className="stream">
+              <div className="ptitle">Commands</div>
+              <div className="lines">
+                {commandLines.map((l) => (
+                  <p key={l.seq} className={l.kind}>
+                    {l.kind === "typed" ? "> " : ""}
+                    {l.text}
+                  </p>
+                ))}
+                <div ref={transcriptEnd} />
+              </div>
             </div>
             {game && (
               <div className="here">
@@ -282,7 +309,23 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
               <input ref={inputRef} value={input} disabled={!running} placeholder={!running ? "Play to start a game" : paused ? "Paused: commands are held until you resume" : "Type a command, such as look or help"} onChange={(e) => setInput(e.target.value)} onKeyDown={key} aria-label="Command" />
             </div>
           </section>
+          )}
           <section className="debug">
+            {spectate && (
+              <div className="watchbar">
+                <Icon name="expand" />
+                {status.watching ? (
+                  <span>
+                    Played in the game client: {status.state?.players.map((p) => p.name).join(", ") || "nobody"}. The editor only watches; Messages shows what the game sends them.
+                  </span>
+                ) : (
+                  <span>
+                    Waiting for the game client to join game <span className="mono">{status.code}</span> at <span className="mono">{status.server}</span>…
+                  </span>
+                )}
+              </div>
+            )}
+            {spectate && hitbar}
             <div className="tabs left">
               {(
                 [

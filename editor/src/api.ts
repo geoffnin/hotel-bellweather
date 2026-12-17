@@ -128,6 +128,8 @@ export interface PlayEntry {
   typed?: string;
   message?: PlayMessage;
   error?: { code: string; message: string };
+  /** Who a message went to, when the editor only watches the game. */
+  to?: string[];
 }
 
 /** A message as the game sends it to a client (internal/protocol). */
@@ -200,6 +202,10 @@ export interface PlayStatus {
   server?: string;
   /** The command that opens the Godot client (BELLWEATHER_CLIENT), or "". */
   client: string;
+  /** The game is played in the Godot client; watching once the editor's
+   * own player has left it to the client. */
+  spectate: boolean;
+  watching: boolean;
 }
 
 /** A change to the running game (not the world file). */

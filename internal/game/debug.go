@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
 )
 
@@ -297,4 +298,43 @@ func (s *State) DebugFlag(name string, on bool) {
 	} else {
 		delete(s.Flags, name)
 	}
+}
+
+// DebugWithdraw takes a player out of a game that hasn't started, for the
+// world editor's debugger, which seats its own player to create a game and
+// then leaves the game to the players it watches. The host passes to the
+// next player to have joined, so they can start the game.
+func (s *State) DebugWithdraw(id string) ([]Delivery, error) {
+	if s.started {
+		return nil, protocol.Fail("STARTED", "Only a game that hasn't started can lose a player.")
+	}
+	e := playerID(id)
+	at := slices.Index(s.party, e)
+	if at < 0 {
+		return nil, protocol.Fail("NOT_IN_GAME", "That player isn't in this game.")
+	}
+	if len(s.party) == 1 {
+		return nil, protocol.Fail("LAST_PLAYER", "The game's last player can't leave it.")
+	}
+	// What they carry stays where they stood.
+	room := s.locations[e]
+	for thing, l := range s.locations {
+		if l.parent == e {
+			s.locations[thing] = room
+		}
+	}
+	s.party = slices.Delete(s.party, at, at+1)
+	delete(s.players, e)
+	delete(s.locations, e)
+	delete(s.visited, e)
+	delete(s.sent, e)
+	delete(s.seen, e)
+	out := s.Refresh()
+	if s.host == e {
+		s.host = s.party[0]
+		if !s.manifest.AnyoneCanStart {
+			out = append(out, s.Event([]string{s.host.clientID()}, "command", "lobby", "You're the host now. Type start when everyone's in.", nil))
+		}
+	}
+	return out, nil
 }

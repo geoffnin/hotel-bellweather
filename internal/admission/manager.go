@@ -78,8 +78,12 @@ type Manager struct {
 	Observe func(game, label string, snapshot game.Snapshot)
 	// Hold, if set, can refuse players' commands, as when the world
 	// editor's debugger has paused the game. Set it before serving.
-	Hold    func(game string) error
-	sharing sync.Mutex // Serializes share, relay call included.
+	Hold func(game string) error
+	// Overhear, if set, gets a copy of every message a game sends, with
+	// who it is for, as the world editor's debugger shows the messages of
+	// the players it watches. Set it before serving.
+	Overhear func(game.Delivery)
+	sharing  sync.Mutex // Serializes share, relay call included.
 	// shared maps each online code to its game's code.
 	shared   map[string]string
 	draining bool
@@ -124,6 +128,32 @@ func (m *Manager) Debug(ctx context.Context, code, label string, op game.Operati
 		return nil, protocol.Fail("NO_GAME", "No game has that code.")
 	}
 	return m.do(ctx, session, code, label, op)
+}
+
+// Withdraw takes the peer's player out of its game before the game starts,
+// for the world editor's debugger: it seats a player to create a game, then
+// leaves the game to the players it watches. The next player becomes host.
+func (m *Manager) Withdraw(ctx context.Context, peer Peer) error {
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
+	c, session, err := m.lookup(peer)
+	if err != nil {
+		return err
+	}
+	if session == nil {
+		return protocol.Fail("NOT_IN_GAME", "Start a game or join one with an invite code first.")
+	}
+	_, err = m.do(ctx, session, c.identity.GameCode, c.identity.Name+" leaves the lobby", func(s *game.State, now int64) (any, []game.Delivery, error) {
+		out, err := s.DebugWithdraw(c.identity.ID)
+		return nil, out, err
+	})
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.setGame(c.identity.ID, "")
+	m.mu.Unlock()
+	return nil
 }
 
 // IdentityTTL is how long an identity without a seat (never seated, or whose game expired)
@@ -192,6 +222,9 @@ func (m *Manager) setGame(id, code string) {
 // nothing from it may reach them in their next game.
 func (m *Manager) publish(out []game.Delivery) {
 	for _, d := range out {
+		if m.Overhear != nil {
+			m.Overhear(d)
+		}
 		for _, id := range d.Recipients {
 			m.mu.RLock()
 			peer := m.online[id]

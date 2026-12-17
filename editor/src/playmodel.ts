@@ -38,11 +38,12 @@ export function logRow(e: PlayEntry): LogRow {
   if (e.typed !== undefined) return { seq: e.seq, time, label: "typed", group: "typed", text: e.typed };
   if (e.error) return { seq: e.seq, time, label: e.error.code, group: "error", text: e.error.message };
   const m = e.message ?? { type: "?" };
+  const to = e.to?.length ? `→ ${e.to.join(", ")} · ` : "";
   if (m.type === "event") {
-    const label = [m.stream, m.kind].filter(Boolean).join(" · ") || "event";
+    const label = to + ([m.stream, m.kind].filter(Boolean).join(" · ") || "event");
     return { seq: e.seq, time, label, group: "event", text: m.text ?? "" };
   }
-  return { seq: e.seq, time, label: m.type, group: "pane", text: paneSummary(m) };
+  return { seq: e.seq, time, label: to + m.type, group: "pane", text: paneSummary(m) };
 }
 
 /** A one-line summary of a pane message. */

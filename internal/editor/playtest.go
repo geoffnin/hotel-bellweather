@@ -62,6 +62,10 @@ type playRun struct {
 	watch   []string
 	// hit is the history entry a breakpoint paused on, or -1.
 	hit int
+	// spectate is set once the Godot client is opened: the editor's own
+	// player leaves the lobby when another player joins, and the debugger
+	// watches the game without playing in it. watching is set from then.
+	spectate, watching bool
 }
 
 // historyEntry is one change the game made: what caused it, what the
@@ -141,6 +145,9 @@ type playEntry struct {
 	Message json.RawMessage `json:"message,omitempty"`
 	// Error is why the server refused the command typed just before.
 	Error *protocol.Error `json:"error,omitempty"`
+	// To names the players a message went to, when the debugger only
+	// watches the game.
+	To []string `json:"to,omitempty"`
 }
 
 // playPeer is the playtester's connection: it keeps what the game sends.
@@ -209,6 +216,11 @@ type playStatus struct {
 	// Client is the command that opens the Godot client
 	// (BELLWEATHER_CLIENT), or "" if none is set.
 	Client string `json:"client"`
+	// Spectate is whether the game is played in the Godot client, and
+	// Watching whether the editor's own player has left it to them: the
+	// entries are then every message the game sends, with who it's for.
+	Spectate bool `json:"spectate"`
+	Watching bool `json:"watching"`
 }
 
 // startOptions say how a game starts: in the lobby, so others (the Godot
@@ -243,6 +255,7 @@ func (pt *playtest) start(ctx context.Context, w *Workspace, name string, watch 
 		hit:      -1,
 	}
 	run.manager.Observe = run.observe
+	run.manager.Overhear = run.overhear
 	run.manager.Hold = func(string) error {
 		if clock.isPaused() {
 			return protocol.Fail("PAUSED", "The game is paused in the editor. Resume or step it there.")
@@ -341,6 +354,12 @@ func (r *playRun) observe(code, label string, snap game.Snapshot) {
 		changes = append(changes, diff(r.latest, snap)...)
 	}
 	r.latest, r.have = snap, true
+	// The editor's player leaves the lobby to the game client once it
+	// joins. It can't leave from here: the manager is still admitting.
+	if r.spectate && !r.watching && strings.HasSuffix(label, " joins") {
+		r.watching = true
+		go r.withdraw()
+	}
 	// A command is worth listing even when it changes nothing; a clock
 	// tick or a sync that changes nothing isn't.
 	if len(changes) == 0 && !strings.HasPrefix(label, "> ") {
@@ -361,6 +380,47 @@ func (r *playRun) observe(code, label string, snap game.Snapshot) {
 	if len(r.history) > maxLog {
 		r.history = r.history[len(r.history)-maxLog:]
 	}
+}
+
+// withdraw takes the editor's player out of the lobby, so only the players
+// it watches are in the game.
+func (r *playRun) withdraw() {
+	err := r.manager.Withdraw(context.Background(), r.peer)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err != nil {
+		r.watching = false
+		data, _ := json.Marshal(protocol.Message{Type: "event", Stream: "command", Kind: "error", Text: "The editor's player couldn't leave the game: " + err.Error()})
+		r.peer.add(playEntry{Message: data})
+		return
+	}
+	r.view = nil
+}
+
+// overhear keeps a copy of what the game sends the players the debugger
+// watches, once the editor's own player has left.
+func (r *playRun) overhear(d game.Delivery) {
+	r.mu.Lock()
+	watching, players := r.watching, r.latest.Players
+	r.mu.Unlock()
+	if !watching {
+		return
+	}
+	data, err := json.Marshal(d.Message)
+	if err != nil {
+		return
+	}
+	var to []string
+	for _, id := range d.Recipients {
+		name := id
+		for _, p := range players {
+			if strings.TrimPrefix(p.ID, "player:") == id {
+				name = p.Name
+			}
+		}
+		to = append(to, name)
+	}
+	r.peer.add(playEntry{Message: data, To: to})
 }
 
 func (pt *playtest) current() (*playRun, error) {
@@ -512,11 +572,17 @@ func (pt *playtest) status(after, historyAfter int) playStatus {
 	if run == nil {
 		return s
 	}
+	run.mu.Lock()
+	watching := run.watching
+	run.mu.Unlock()
 	// sync reads where the game is now; it changes nothing.
-	if v, err := run.manager.Handle(context.Background(), run.peer, protocol.Request{Op: "sync"}); err == nil {
-		run.setView(v.Game)
+	if !watching {
+		if v, err := run.manager.Handle(context.Background(), run.peer, protocol.Request{Op: "sync"}); err == nil {
+			run.setView(v.Game)
+		}
 	}
 	run.mu.Lock()
+	s.Spectate, s.Watching = run.spectate, run.watching
 	s.Game = run.view
 	if run.have {
 		snap := run.latest
@@ -579,7 +645,15 @@ func (pt *playtest) openClient(name string) error {
 	}
 	args = append(args, "--", "--server="+run.url, "--join="+run.code, "--name="+name, "--relay=none")
 	cmd := exec.Command(args[0], args[1:]...)
+	// Set before the client can join, so its join is seen.
+	run.mu.Lock()
+	before := run.spectate
+	run.spectate = true
+	run.mu.Unlock()
 	if err := cmd.Start(); err != nil {
+		run.mu.Lock()
+		run.spectate = before
+		run.mu.Unlock()
 		return fmt.Errorf("open the game client: %w", err)
 	}
 	go func() { _ = cmd.Wait() }()

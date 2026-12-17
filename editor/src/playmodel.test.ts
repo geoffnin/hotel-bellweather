@@ -27,6 +27,9 @@ describe("logRow", () => {
   it("labels events by stream and kind", () => {
     expect(logRow(entries[3])).toMatchObject({ time: "1:01", label: "world · say", group: "event" });
   });
+  it("names who a watched message went to", () => {
+    expect(logRow({ ...entries[3], to: ["Bo", "Cy"] })).toMatchObject({ label: "→ Bo, Cy · world · say" });
+  });
   it("summarises panes", () => {
     expect(logRow(entries[1])).toMatchObject({ label: "room", group: "pane", text: "The car · exits out · things radio" });
   });

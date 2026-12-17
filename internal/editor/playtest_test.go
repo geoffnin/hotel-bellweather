@@ -236,8 +236,36 @@ func TestGameClientJoinsTheLobby(t *testing.T) {
 			}
 		}
 	}
-	_, s = call("GET", "/api/playtest", nil)
-	if len(s.State.Players) != 2 {
-		t.Fatalf("players: %+v", s.State.Players)
+	// Once the client joins, the editor's player leaves the lobby to it:
+	// the debugger only watches.
+	for range 100 {
+		if _, s = call("GET", "/api/playtest", nil); s.Watching && len(s.State.Players) == 1 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !s.Watching || len(s.State.Players) != 1 || s.State.Players[0].Name != "Bo" || s.Game != nil {
+		t.Fatalf("after the client joined: watching %v, players %+v, game %v", s.Watching, s.State.Players, s.Game)
+	}
+	// The client's player is host now, so it can start the game, and the
+	// debugger sees what the game tells it.
+	if err := conn.WriteJSON(map[string]any{"id": "3", "op": "command", "version": 1, "text": "start"}); err != nil {
+		t.Fatal(err)
+	}
+	for range 100 {
+		if _, s = call("GET", "/api/playtest", nil); s.State.Started {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !s.State.Started {
+		t.Fatal("the client's player couldn't start the game")
+	}
+	heard := false
+	for _, e := range s.Entries {
+		heard = heard || slices.Contains(e.To, "Bo")
+	}
+	if !heard {
+		t.Fatalf("the debugger heard nothing sent to Bo: %+v", s.Entries)
 	}
 }
