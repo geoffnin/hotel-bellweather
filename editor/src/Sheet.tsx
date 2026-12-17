@@ -41,7 +41,7 @@ export function Queries({ state, schema, query, broken, onQuery }: { state: Stat
         </button>
         <div className="sec">By component</div>
         {schema.components.map((c) => (
-          <button key={c.name} className={`qrow ${query.trim() === `has:${c.name}` ? "on" : ""}`} onClick={() => onQuery(`has:${c.name}`)}>
+          <button key={c.name} className={`qrow ${query.trim() === `has:${c.name}` ? "on" : ""}`} aria-pressed={query.trim() === `has:${c.name}`} onClick={() => onQuery(`has:${c.name}`)}>
             <span className={`dot ${dots[c.name] ?? ""}`} />
             {title(c.name)}
             <span className="n">{counts[c.name] ?? 0}</span>
