@@ -14,6 +14,7 @@ import { MapView } from "./Map";
 import { LogicView } from "./Logic";
 import { PlaytestView } from "./Playtest";
 import { DialogueView } from "./Dialogue";
+import { SettingsDialog } from "./Settings";
 import { withPlot } from "./mapmodel";
 
 const workspaces: [string, string][] = [["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Playtest", "play"]];
@@ -41,6 +42,8 @@ export function App() {
   const [history, setHistory] = useState<History>(empty);
   const [toast, setToast] = useState<Toast>();
   const [creating, setCreating] = useState(false);
+  // The Settings dialog (editor settings only, such as AI provider keys).
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // The entity whose name is being edited in the hierarchy, as after a
   // create in Godot.
   const [renaming, setRenaming] = useState("");
@@ -457,7 +460,9 @@ export function App() {
         <button className="iconbtn" disabled={!history.undone.length} onClick={redo} title={history.undone.length ? `Redo ${describe(history.undone.at(-1)!)} (Ctrl+Shift+Z)` : "Nothing to redo"}><Icon name="redo" /></button>
         <button className="btn" onClick={revert} title="Drop unsaved edits and read the files again"><Icon name="reload" />Revert</button>
         <button className="btn pri" disabled={!dirty || !!state?.problem} onClick={save} title={state?.problem ? "Fix the load error first" : dirty ? "Save (Ctrl+S)" : "No unsaved changes"}><Icon name="save" />Save</button>
+        <button className="iconbtn" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings"><Icon name="gear" /></button>
       </div>
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} onError={showError} />}
 
       {!state || !schema ? (
         <div className="empty">Loading the world…</div>
@@ -478,8 +483,8 @@ export function App() {
           {inspectorArea}
         </div>
       ) : ws === "Playtest" ? (
-        <div className="main" style={{ gridTemplateColumns: "1fr 380px" }}>
-          <PlaytestView state={state} onSelect={(id) => select(id)} onError={showError} />
+        <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
+          <PlaytestView state={state} onSelect={(id) => select(id)} onError={showError} onSettings={() => setSettingsOpen(true)} />
           {inspectorArea}
         </div>
       ) : ws === "Dialogue" ? (

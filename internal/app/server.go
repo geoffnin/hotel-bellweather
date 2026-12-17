@@ -30,9 +30,12 @@ type Config struct {
 	// they start a game.
 	WorldDirectory string
 	Worlds         []string
-	Address        string
-	Clock          game.Clock
-	DisableTicker  bool
+	// World, if set, is a world already loaded, such as an editor's working
+	// copy. It comes first, so new games play it by default.
+	World         *world.World
+	Address       string
+	Clock         game.Clock
+	DisableTicker bool
 	// Embedder, if set, lets NPCs match lines by meaning; without it only
 	// authored phrasings match.
 	Embedder dialogue.Embedder
@@ -62,6 +65,10 @@ type Server struct {
 func Start(config Config) (*Server, error) {
 	var worlds []*world.World
 	fingerprints := map[string]string{}
+	if config.World != nil {
+		worlds = append(worlds, config.World)
+		fingerprints[config.World.ID] = config.World.Fingerprint
+	}
 	for _, dir := range append([]string{config.WorldDirectory}, config.Worlds...) {
 		if dir == "" {
 			continue

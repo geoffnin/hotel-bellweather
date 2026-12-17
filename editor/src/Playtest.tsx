@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type PlayEdit, type PlayEntry, type PlayHistory, type PlayItem, type PlayStatus, type State } from "./api";
+import { BotsView } from "./Bots";
 import { Icon } from "./icons";
 import { label } from "./model";
 import { clock, lately, logRow, merge, placements, relative, toggle, transcript } from "./playmodel";
@@ -7,10 +8,28 @@ import { clock, lately, logRow, merge, placements, relative, toggle, transcript 
 type Tab = "state" | "changes" | "breakpoints" | "messages";
 type Filter = "all" | "event" | "pane";
 
-/** The Playtest workspace: play the world being edited, unsaved edits
- * included, with a debugger beside it: pause, step, the game's live state,
- * what each change did, and breakpoints that pause on a change. */
-export function PlaytestView({ state, onSelect, onError }: { state: State; onSelect: (id: string) => void; onError: (text: string) => void }) {
+/** The Playtest workspace: play the world yourself, or let LLM bots play it. */
+export function PlaytestView({ state, onSelect, onError, onSettings }: { state: State; onSelect: (id: string) => void; onError: (text: string) => void; onSettings: () => void }) {
+  const [mode, setMode] = useState<"play" | "bots">("play");
+  const tabs = (
+    <div className="tabs modes">
+      <button className={mode === "play" ? "on" : ""} onClick={() => setMode("play")} title="Play the world yourself">
+        <Icon name="player" />
+        You
+      </button>
+      <button className={mode === "bots" ? "on" : ""} onClick={() => setMode("bots")} title="Let LLM bots play the world">
+        <Icon name="npc" />
+        Bots
+      </button>
+    </div>
+  );
+  return mode === "play" ? <PlayView state={state} tabs={tabs} onSelect={onSelect} onError={onError} /> : <BotsView state={state} tabs={tabs} onError={onError} onSettings={onSettings} />;
+}
+
+/** Play the world being edited, unsaved edits included, with a debugger
+ * beside it: pause, step, the game's live state, what each change did, and
+ * breakpoints that pause on a change. */
+function PlayView({ state, tabs, onSelect, onError }: { state: State; tabs: React.ReactNode; onSelect: (id: string) => void; onError: (text: string) => void }) {
   const [status, setStatus] = useState<PlayStatus>();
   const [entries, setEntries] = useState<PlayEntry[]>([]);
   const [history, setHistory] = useState<PlayHistory[]>([]);
@@ -196,6 +215,7 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
       <div className="ahead">
         <Icon name="play" />
         <span className="t">Playtest</span>
+        {tabs}
         {running ? (
           <span className={`state ${paused ? "paused" : ""}`}>
             {paused ? "Paused" : "Playing"} {status?.world} · {clock(status?.state?.elapsedMs ?? 0)} played
@@ -244,7 +264,7 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
               Play in game client opens the real Godot client (the command in BELLWEATHER_CLIENT, such as <span className="mono">godot --path client</span>) and joins it to a new game in the lobby. You play there, and the editor only watches: the debugger takes the whole panel.
             </p>
             <p className="muted">
-              After an edit, Restart to play it. LLM bot runs are <span className="mono">make playtest</span> for now (docs/playtest.md).
+              After an edit, Restart to play it. To let LLM players try it, switch to Bots.
             </p>
             <div className="row">
               <button className="btn pri" disabled={busy || !!state.problem} onClick={() => start()}>

@@ -54,6 +54,13 @@ func main() {
 	if err := cfg.Check(); err != nil {
 		log.Fatal(err)
 	}
+	dropped, err := cfg.DropUnavailable()
+	for _, d := range dropped {
+		log.Printf("skipping %s", d)
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	res, err := playtest.Run(ctx, cfg, playtest.Options{Out: *out, Root: ".", Embedder: loadModel(*model), Commit: commit()})
 	stop()

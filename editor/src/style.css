@@ -531,3 +531,62 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .playbody .game .stream .lines{padding-top:6px}
 .playbody .watchbar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel2);font-size:12.5px;color:var(--dim)}
 .playbody .watchbar svg{width:14px;height:14px;color:var(--acc);flex:none}
+/* Playtest: You / Bots */
+.playws .tabs.modes{margin-left:6px}
+.playws .tabs.modes button{padding:3px 8px}
+.playws .tabs.modes svg{width:13px;height:13px}
+.botsbody{flex:1;min-height:0;display:grid;grid-template-columns:260px minmax(0,1fr)}
+.botsbody .setup{border-right:1px solid var(--line);padding:12px 14px;overflow-y:auto;background:var(--panel);font-size:12.5px}
+.botsbody .setup h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:14px 0 8px}
+.botsbody .setup h3:first-child{margin-top:0}
+.botsbody .field{display:flex;flex-direction:column;gap:4px;color:var(--dim);font-size:11.5px}
+.botsbody .field input,.botsbody .field select{padding:4px 7px;border-radius:6px;border:1px solid var(--line2);background:var(--bg);color:var(--text);font:inherit;font-size:12.5px;min-width:0}
+.botsbody .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.botsbody .small{font-size:11.5px;line-height:1.5;margin:8px 0}
+.botsbody .problem{color:var(--red);font-size:11.5px}
+.botsbody .path{word-break:break-all;color:var(--dim)}
+.botsbody .providers{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:5px}
+.botsbody .providers li{display:grid;grid-template-columns:16px 1fr auto;gap:6px;align-items:center;color:var(--mute)}
+.botsbody .providers li.ok{color:var(--text)}
+.botsbody .providers svg{width:13px;height:13px}
+.botsbody .providers li.ok svg{color:var(--teal)}
+.botsbody .runview{display:flex;flex-direction:column;min-height:0;min-width:0}
+.botsbody .runerror{display:flex;gap:8px;align-items:center;padding:8px 12px;color:var(--red);border-bottom:1px solid var(--line);font-size:12.5px}
+.botsbody table.bots{width:100%;border-collapse:collapse;font-size:12.5px;flex:none}
+.botsbody table.bots th{text-align:left;font-weight:500;color:var(--mute);padding:6px 10px;border-bottom:1px solid var(--line);font-size:11.5px}
+.botsbody table.bots td{padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.botsbody table.bots .n{text-align:right;font-variant-numeric:tabular-nums}
+.botsbody table.bots tr{cursor:pointer}
+.botsbody table.bots tbody tr:hover{background:var(--panel2)}
+.botsbody table.bots tr.on{background:var(--accbg)}
+.botsbody table.bots td.now{max-width:340px;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}
+.botsbody table.bots td.now.stopped{color:var(--mute)}
+.botsbody .feed{flex:1;overflow-y:auto;padding:4px 0;font-size:12px}
+.botsbody .feed .row{display:grid;grid-template-columns:44px 120px 1fr;gap:8px;padding:2px 12px}
+.botsbody .feed .time{color:var(--mute)}
+.botsbody .feed .label{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.botsbody .feed .text{white-space:pre-wrap;word-break:break-word}
+.botsbody .feed .typed .text{color:var(--acc)}
+.botsbody .feed .refused .text{color:var(--red)}
+.botsbody .feed .note .text{color:var(--amber)}
+.botsbody .feed .interrupt .text{color:var(--teal)}
+.botsbody .feed .error .text{color:var(--red)}
+.botsbody .feed .stopped .text{color:var(--mute);font-style:italic}
+.botsbody .feed .pad{padding:12px}
+.botsbody .report{flex:1;overflow:auto;margin:0;padding:14px 18px;font-size:12px;line-height:1.55;white-space:pre-wrap}
+.botsbody aside a{color:var(--acc)}
+.modal.settings{width:560px;max-height:85vh;display:flex;flex-direction:column}
+.modal.settings .body{overflow:auto}
+.modal.settings h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:4px 0 6px}
+.modal.settings p{margin:6px 0}
+.modal.settings a{color:var(--acc)}
+.modal.settings .providers{list-style:none;padding:0;margin:10px 0;display:flex;flex-direction:column;gap:6px}
+.modal.settings .providers li{display:grid;grid-template-columns:16px 1fr auto;gap:8px;align-items:center;color:var(--mute)}
+.modal.settings .providers li.ok{color:var(--text)}
+.modal.settings .providers svg{width:13px;height:13px}
+.modal.settings .providers li.ok svg{color:var(--teal)}
+.modal.settings .keybtns{display:flex;gap:4px}
+.modal.settings .keyform{grid-column:2/-1;display:flex;gap:6px;align-items:center;margin:2px 0 4px}
+.modal.settings .keyform input{flex:1;min-width:0;font-size:12px}
+.modal.settings .keyform a{font-size:12px;white-space:nowrap}
+.linkbtn{background:none;border:0;padding:0;color:var(--acc);font:inherit;cursor:pointer;text-decoration:underline}

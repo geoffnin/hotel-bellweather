@@ -41,7 +41,7 @@ func systemPrompt(brief string, p *playtestpb.Persona, name string, host bool, o
 	}
 	b.WriteString(`
 ## How each turn works
-Each turn you are shown what you just read in the game. Reply with your plan:
+Each turn you are shown what you just read in the game. Reply with your plan as a JSON object with these fields:
 - commands: up to 5 commands to type, in order, exactly as you'd type them. An empty list means you wait.
 - interrupt_on: things that should make you stop and look again before finishing the plan: speech (someone talks where you can hear), name (someone says your name), movement (someone arrives or leaves), npc (a character speaks), room (you see a room), action (someone does something), world (something changes around you), failure (a command fails).
 - wait_seconds: when commands is empty, how long you'd wait for something to happen.

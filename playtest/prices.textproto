@@ -1,6 +1,6 @@
 # proto-message: bellweather.playtest.v1.Prices
 
-checked: "2026-12-13"
+checked: "2026-12-14"
 source: "https://platform.claude.com/docs/en/about-claude/pricing"
 models: {
   provider: "anthropic"
@@ -38,4 +38,25 @@ models: {
     cache_read: 0.2
     output: 20
   }
+}
+# Free tiers: calls are counted but cost nothing.
+models: {
+  provider: "gemini"
+  model: "gemini-3.5-flash-lite"
+  free: true
+}
+models: {
+  provider: "gemini"
+  model: "gemini-3.8-flash"
+  free: true
+}
+models: {
+  provider: "groq"
+  model: "openai/gpt-oss-120b"
+  free: true
+}
+models: {
+  provider: "openrouter"
+  model: "openai/gpt-oss-120b:free"
+  free: true
 }

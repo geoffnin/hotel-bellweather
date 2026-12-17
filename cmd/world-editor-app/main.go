@@ -55,6 +55,9 @@ func main() {
 			}
 		},
 	})
+	// The webview can't open browser tabs, so the Bots tab's Connect button
+	// opens its approval page in the system browser.
+	editor.OpenBrowser = e.app.Browser.OpenURL
 	e.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		// Dialogs wait for the main thread, so they can't run on it.
 		go e.start(*dir, *author)
