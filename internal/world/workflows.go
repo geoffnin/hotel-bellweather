@@ -3,7 +3,10 @@ package world
 import (
 	"fmt"
 	"maps"
+	"math"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -39,6 +42,19 @@ const (
 	StepSay
 	StepSend
 	StepWait
+	StepAsk
+	StepDone
+	StepRefuse
+	StepTell
+	StepLet
+)
+
+// Let kinds: what a let works out.
+const (
+	LetWhere      = "where"
+	LetLevel      = "level"
+	LetDifference = "difference"
+	LetProduct    = "product"
 )
 
 // Step is one node of a workflow. Which fields mean anything depends on
@@ -68,6 +84,15 @@ type Step struct {
 	Text     string
 	Event    string
 	WaitMS   int64
+	// Wait is a wait's time as a value, such as `$time`, when WaitMS is 0.
+	Wait string
+	// Done and Refused are what an ask runs after its answers.
+	Done, Refused *Step
+	// Except is who a tell leaves out.
+	Except *Target
+	// Let: the name As is bound to, what kind of value (Let*), and its
+	// operands A and B, or Target for where.
+	Let, A, B string
 }
 
 // Target names entities: Self, an entity id, an argument, or a query.
@@ -208,6 +233,47 @@ func loadStep(p *worldpb.Step) (*Step, error) {
 		s.Target, err = loadTarget(n.Send.GetTo())
 	case *worldpb.Step_WaitMs:
 		s.Kind, s.WaitMS = StepWait, int64(n.WaitMs)
+	case *worldpb.Step_Wait:
+		s.Kind, s.Wait = StepWait, n.Wait
+	case *worldpb.Step_Ask:
+		a := n.Ask
+		s.Kind, s.Event, s.Args = StepAsk, a.GetEvent(), loadArgs(a.GetArgs())
+		if s.Target, err = loadTarget(a.GetTo()); err != nil {
+			break
+		}
+		if a.GetDone() != nil {
+			if s.Done, err = loadStep(a.GetDone()); err != nil {
+				break
+			}
+		}
+		if a.GetRefused() != nil {
+			s.Refused, err = loadStep(a.GetRefused())
+		}
+	case *worldpb.Step_Done:
+		s.Kind = StepDone
+	case *worldpb.Step_Refuse:
+		s.Kind, s.Text = StepRefuse, n.Refuse
+	case *worldpb.Step_Tell:
+		s.Kind, s.Text = StepTell, text(n.Tell.GetText())
+		if s.Target, err = loadTarget(n.Tell.GetTo()); err == nil {
+			s.Except, err = loadTarget(n.Tell.GetExcept())
+		}
+	case *worldpb.Step_Let:
+		l := n.Let
+		s.Kind, s.As = StepLet, l.GetAs()
+		switch of := l.GetOf().(type) {
+		case *worldpb.Let_Where:
+			s.Let = LetWhere
+			s.Target, err = loadTarget(of.Where)
+		case *worldpb.Let_Level:
+			s.Let, s.A = LetLevel, of.Level
+		case *worldpb.Let_Difference:
+			s.Let, s.A, s.B = LetDifference, of.Difference.GetA(), of.Difference.GetB()
+		case *worldpb.Let_Product:
+			s.Let, s.A, s.B = LetProduct, of.Product.GetA(), of.Product.GetB()
+		default:
+			err = fmt.Errorf("let %s needs a value", s.As)
+		}
 	default:
 		return nil, fmt.Errorf("empty step")
 	}
@@ -414,6 +480,8 @@ func (wf Workflow) walk(s *Step, called map[string]bool, visit func(*Step)) {
 	wf.walk(s.Each, called, visit)
 	wf.walk(s.Then, called, visit)
 	wf.walk(s.Otherwise, called, visit)
+	wf.walk(s.Done, called, visit)
+	wf.walk(s.Refused, called, visit)
 	if s.Kind == StepCall && !called[s.Activity] {
 		called[s.Activity] = true
 		if a, ok := wf.Activities[s.Activity]; ok {
@@ -508,9 +576,19 @@ func (c *stepCheck) args(args map[string]string, params []string, bound map[stri
 func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 	change := c.w.validateChange
 	switch s.Kind {
-	case StepSequence, StepParallel:
+	case StepSequence:
+		// A let names a value for the steps after it in its own sequence,
+		// and nowhere else.
+		inner := maps.Clone(bound)
 		for _, child := range s.Steps {
-			if err := c.step(child, bound); err != nil {
+			if err := c.step(child, inner); err != nil {
+				return err
+			}
+		}
+	case StepParallel:
+		// Branches run side by side, so none sees another's names.
+		for _, child := range s.Steps {
+			if err := c.step(child, maps.Clone(bound)); err != nil {
 				return err
 			}
 		}
@@ -530,11 +608,11 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 		if err := c.conditions(s.Conditions, bound); err != nil {
 			return err
 		}
-		if err := c.step(s.Then, bound); err != nil {
+		if err := c.step(s.Then, maps.Clone(bound)); err != nil {
 			return err
 		}
 		if s.Otherwise != nil {
-			return c.step(s.Otherwise, bound)
+			return c.step(s.Otherwise, maps.Clone(bound))
 		}
 	case StepCall:
 		a, ok := c.wf.Activities[s.Activity]
@@ -609,9 +687,110 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 			c.name(value, bound)
 		}
 	case StepWait:
+		if s.Wait != "" {
+			return c.duration(s.Wait, bound)
+		}
 		if s.WaitMS <= 0 {
 			return fmt.Errorf("wait_ms must be positive")
 		}
+	case StepAsk:
+		if !identifier.MatchString(s.Event) {
+			return fmt.Errorf("invalid event name %q", s.Event)
+		}
+		if err := c.target(s.Target, bound); err != nil {
+			return err
+		}
+		for name, value := range s.Args {
+			if !identifier.MatchString(name) || value == "" {
+				return fmt.Errorf("invalid argument %s=%q", name, value)
+			}
+			c.name(value, bound)
+		}
+		if s.Done != nil {
+			if err := c.step(s.Done, maps.Clone(bound)); err != nil {
+				return err
+			}
+		}
+		if s.Refused != nil {
+			// The refused branch also hears why: the first refusal's reason.
+			inner := maps.Clone(bound)
+			inner[WhyArg] = true
+			if err := c.step(s.Refused, inner); err != nil {
+				return err
+			}
+		}
+	case StepTell:
+		if strings.TrimSpace(s.Text) == "" {
+			return fmt.Errorf("tell needs text")
+		}
+		if err := c.target(s.Target, bound); err != nil {
+			return err
+		}
+		if s.Except != nil {
+			if err := c.target(s.Except, bound); err != nil {
+				return err
+			}
+		}
+		for _, m := range placeholder.FindAllStringSubmatch(s.Text, -1) {
+			c.name("$"+m[1], bound)
+		}
+	case StepLet:
+		if !identifier.MatchString(s.As) {
+			return fmt.Errorf("let needs a valid name, not %q", s.As)
+		}
+		var err error
+		switch s.Let {
+		case LetWhere:
+			err = c.target(s.Target, bound)
+		case LetLevel:
+			if _, ok := c.name(s.A, bound); !ok && !c.w.exists(s.A) {
+				err = fmt.Errorf("let %s: level of unknown entity %q", s.As, s.A)
+			}
+		default:
+			if err = c.number(s.A, bound, "let "+s.As); err == nil {
+				err = c.number(s.B, bound, "let "+s.As)
+			}
+		}
+		if err != nil {
+			return err
+		}
+		// The name holds for the steps after it.
+		bound[s.As] = true
+	}
+	return nil
+}
+
+// ByArg is the argument every event carries: the entity that caused it.
+const ByArg = "by"
+
+// WhyArg is what an ask's refused branch hears: the reason given.
+const WhyArg = "why"
+
+// placeholder is `{name}` in a tell's text.
+var placeholder = regexp.MustCompile(`\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// MaxWaitMS is the longest a wait worked out from a value lasts: a week.
+const MaxWaitMS = 7 * 24 * 60 * 60 * 1000
+
+// number checks a value that must be a number: a literal, or an argument.
+func (c *stepCheck) number(value string, bound map[string]bool, what string) error {
+	if _, ok := c.name(value, bound); ok {
+		return nil
+	}
+	if n, err := strconv.ParseFloat(value, 64); err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+		return fmt.Errorf("%s: %q is not a number", what, value)
+	}
+	return nil
+}
+
+// duration checks a wait given as a value: a number, and for a literal,
+// more than 0 ms and no more than MaxWaitMS.
+func (c *stepCheck) duration(value string, bound map[string]bool) error {
+	if err := c.number(value, bound, "wait"); err != nil || strings.HasPrefix(value, "$") {
+		return err
+	}
+	if n, _ := strconv.ParseFloat(value, 64); n < 1 || n > MaxWaitMS {
+		return fmt.Errorf("wait: %s ms must be from 1 to %d", value, MaxWaitMS)
 	}
 	return nil
 }
@@ -671,10 +850,12 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 		for _, h := range w.Workflows[id].Handlers {
 			where := fmt.Sprintf("workflow %s, handler for %s", id, h.Event)
 			c := newCheck(w, states, id)
-			if err := c.conditions(h.Conditions, nil); err != nil {
+			// Every event says who caused it: $by is always there,
+			// empty for the engine's own events.
+			if err := c.conditions(h.Conditions, map[string]bool{ByArg: true}); err != nil {
 				return fmt.Errorf("%s: %w", where, err)
 			}
-			if err := c.step(h.Run, map[string]bool{}); err != nil {
+			if err := c.step(h.Run, map[string]bool{ByArg: true}); err != nil {
 				return fmt.Errorf("%s: %w", where, err)
 			}
 			if h.Event == DockedEvent || h.Event == UndockedEvent {
@@ -702,7 +883,7 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 	// reach whatever they find at run time, and entities without a handler
 	// for the event ignore it.
 	check := func(from string, s *Step) error {
-		if s.Kind != StepSend || s.Target == nil || s.Target.Entity == "" {
+		if (s.Kind != StepSend && s.Kind != StepAsk) || s.Target == nil || s.Target.Entity == "" {
 			return nil
 		}
 		to := s.Target.Entity
@@ -758,7 +939,7 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 				}
 				// A run sending to its own owner is dropped or queued
 				// behind itself, never handled at once.
-				if s.Kind == StepSend && s.Target != nil && (s.Target.Self || s.Target.Entity == id) {
+				if (s.Kind == StepSend || s.Kind == StepAsk) && s.Target != nil && (s.Target.Self || s.Target.Entity == id) {
 					err = fmt.Errorf("workflow %s sends %s to itself; use an activity instead", id, s.Event)
 					return
 				}
@@ -855,7 +1036,7 @@ func (c *stepCheck) collect(s *Step, bound map[string]bool) {
 		inner = maps.Clone(bound)
 		inner[s.As] = true
 	}
-	for _, child := range append(slices.Clone(s.Steps), s.Each, s.Then, s.Otherwise) {
+	for _, child := range append(slices.Clone(s.Steps), s.Each, s.Then, s.Otherwise, s.Done, s.Refused) {
 		c.collect(child, inner)
 	}
 	if s.Kind == StepCall {

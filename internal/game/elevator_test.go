@@ -109,7 +109,10 @@ func TestHotelElevatorDocksAtEachFloor(t *testing.T) {
 	}
 	step(t, s, "west", "Basement telephone exchange")
 	step(t, s, "east", "Service elevator")
+	// B to 1 is two floors, so the ride takes twice as long.
 	press(t, s, "press 1", "the car starts to move")
+	wait(s, 4000)
+	step(t, s, "look", "Exits: none.")
 	wait(s, 4000)
 	step(t, s, "look", "Exits: east.")
 	step(t, s, "east", "First-floor landing")
@@ -182,6 +185,67 @@ func TestPressedQueriesRunAtThePress(t *testing.T) {
 	got := strings.Join(texts, "\n")
 	if !strings.Contains(got, "the car starts to move") || strings.Contains(got, "chains") {
 		t.Fatalf("a call button in the car is heard as a car button: %q", got)
+	}
+}
+
+// A press that does nothing tells the presser one thing and everyone else
+// in the room another, naming who pressed.
+func TestPressTellsThePresserAndTheRoom(t *testing.T) {
+	s := newGame(t, Compile(hotel(t)), "a")
+	if err := s.Add("b", "Bea"); err != nil {
+		t.Fatal(err)
+	}
+	apply(t, s, "a", "start", 0)
+	s.Advance(60_000)
+	for _, id := range []string{"a", "b"} {
+		for _, input := range []string{"north", "north", "south"} {
+			apply(t, s, id, input, 0)
+		}
+	}
+	apply(t, s, "a", "press button", 0)
+	wait(s, 4000)
+	out := apply(t, s, "a", "press button", 0)
+	if got := heard(out, "a"); !strings.Contains(got, "The button clicks, but nothing changes.") || strings.Contains(got, "finger") {
+		t.Fatalf("the presser is told: %q", got)
+	}
+	if got := heard(out, "b"); !strings.Contains(got, "The button clicks under Alice's finger, but nothing changes.") {
+		t.Fatalf("the room is told: %q", got)
+	}
+}
+
+// The ride asks the grille to shut before the car leaves. A grille that
+// refuses stops the ride where it is, or runs the ask's refused branch,
+// which hears why.
+func TestAskRefused(t *testing.T) {
+	refuse := func(t *testing.T) *world.World {
+		w := hotel(t)
+		grille := w.Workflows["exchange-east"]
+		for i, h := range grille.Handlers {
+			if h.Event == "shut" {
+				grille.Handlers[i].Run = &world.Step{Kind: world.StepRefuse, Text: "jammed"}
+			}
+		}
+		return w
+	}
+	s := newGame(t, Compile(refuse(t)), "a")
+	call(s, "shaft-g")
+	if s.parent(entity("elevator")) != entity("shaft-b") || len(s.runs) != 0 {
+		t.Fatalf("an unhandled refusal stops the ride: %v %v", s.parent(entity("elevator")), s.runs)
+	}
+
+	w := refuse(t)
+	ask := w.Workflows["elevator"].Activities["ride"].Run.Steps[0]
+	if ask.Kind != world.StepAsk {
+		t.Fatalf("the ride starts with an ask: %+v", ask)
+	}
+	ask.Refused = &world.Step{Kind: world.StepTell, Text: "The grille sticks: {why}.", Target: &world.Target{Entity: "exchange"}}
+	s = newGame(t, Compile(w), "a")
+	moveTo(t, s, playerID("a"), entity("exchange"))
+	if got := heard(s.press(entity("button"), ""), "a"); !strings.Contains(got, "The grille sticks: jammed.") {
+		t.Fatalf("the refused branch runs: %q", got)
+	}
+	if s.parent(entity("elevator")) != entity("shaft-b") {
+		t.Fatal("the car stays")
 	}
 }
 

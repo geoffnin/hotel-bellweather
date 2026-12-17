@@ -450,7 +450,7 @@ export function App() {
         </div>
       ) : ws === "Logic" ? (
         <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
-          <LogicView state={state} schema={schema} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} />
+          <LogicView state={state} schema={schema} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChange={change} />
           {inspectorArea}
         </div>
       ) : (

@@ -321,7 +321,34 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .seg{display:inline-flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden;margin-right:10px}
 .seg button{padding:3px 10px;font-size:12px;color:var(--dim);background:var(--panel)}
 .seg button.on{background:var(--accbg);color:var(--text)}
-.flowgraph{padding:4px}
+.flowgraph{padding:4px;outline:none}
+.flowbar{display:flex;gap:10px;align-items:center;padding:4px 8px;color:var(--mute);font-size:12px}
+.flowbar button{margin-left:auto}
+.flowcanvas{position:relative}
+.flowcanvas svg{user-select:none;-webkit-user-select:none;touch-action:none}
+.funit.sel .fbody{stroke:#fbbf24;stroke-width:2}
+.funit.k-value .fhead{fill:#5a4a1a}
+.funit.k-answer .fhead{fill:#2f3f55}
+.funit .fhit{fill:transparent}
+.funit .fhit.grab{cursor:crosshair}
+.funit .fin.editable .fport{cursor:text}
+.funit .fin.droppable .fhit{fill:rgba(251,191,36,.25);stroke:#fbbf24}
+.funit .fval.empty{fill:var(--mute)}
+.funit .faded{opacity:.35}
+.funit .fadd{cursor:pointer}
+.funit .fadd circle{fill:#3f3f46;stroke:#fbbf24}
+.funit .fadd path{stroke:#fbbf24;stroke-width:1.6}
+.fwire.dragging{stroke-dasharray:5 4;pointer-events:none}
+.flowedit,.flowfinder{position:absolute;z-index:5;background:#27272a;border:1px solid var(--line2);border-radius:6px;padding:6px;box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:12px}
+.flowedit{display:flex;flex-direction:column;gap:4px;min-width:240px}
+.flowedit label,.flowedit small{color:var(--mute)}
+.flowfinder{width:280px}
+.flowfinder input,.flowedit input{width:100%;box-sizing:border-box}
+.flowfinder ul{list-style:none;margin:6px 0 0;padding:0;max-height:300px;overflow:auto}
+.flowfinder li{display:grid;grid-template-columns:auto 1fr;gap:0 8px;padding:4px 6px;border-radius:4px;cursor:pointer}
+.flowfinder li:hover{background:#3f3f46}
+.flowfinder li .g{color:var(--mute);text-align:right;font-size:11px}
+.flowfinder li small{grid-column:1/3;color:var(--dim)}
 .funit .fbody{fill:#232328;stroke:var(--line2)}
 .funit .fhead{fill:#34343c}
 .funit.k-event .fhead{fill:#6b4a12}

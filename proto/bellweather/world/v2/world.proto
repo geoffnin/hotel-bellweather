@@ -486,7 +486,66 @@ message Step {
     SendEvent send = 10;
     // Action: pause this branch for this much game time.
     int32 wait_ms = 11;
+    // Action: ask the entities a target finds to do something, and wait
+    // for every one to answer: then run done, or refused if any refused.
+    Ask ask = 12;
+    // Action: answer the ask that started this run: done, or refused with
+    // a reason. A run that ends without answering answers done.
+    bool done = 13;
+    string refuse = 14;
+    // Action: text for particular players, or for the rooms of things.
+    Tell tell = 15;
+    // Value: work out a value and give it a name for the steps after it.
+    Let let = 16;
+    // Action: pause this branch for a number of milliseconds given as a
+    // value, such as `$time`.
+    string wait = 17;
   }
+}
+
+message Ask {
+  Target to = 1;
+  string event = 2;
+  repeated Arg args = 3;
+  // What runs when every entity asked answered done, before the steps
+  // after the ask.
+  Step done = 4;
+  // What runs instead of the rest of the branch when any of them refused,
+  // didn't handle the event, or was busy; it hears `$why`, the first
+  // reason given. Without it, the branch stops there.
+  Step refused = 5;
+}
+
+message Tell {
+  // `{name}` in the text is replaced by the name of the entity the
+  // argument `name` holds, such as `{by}` for the player who pressed.
+  Text text = 1;
+  // Who hears it: a player hears it alone; for anything else, everyone
+  // in its room does.
+  Target to = 2;
+  // Players who don't hear it, such as `$by` when the room is told.
+  Target except = 3;
+}
+
+message Let {
+  // The name the value goes by, used as `$as` afterwards.
+  string as = 1;
+  oneof of {
+    // Where the first entity the target finds is: its location.
+    Target where = 2;
+    // The order of the floor an entity is on, such as a dock: `$from`.
+    string level = 3;
+    // How far apart two numbers are, never negative.
+    Pair difference = 4;
+    // Two numbers multiplied.
+    Pair product = 5;
+  }
+}
+
+// Pair is two values, each a number or an argument such as `$floors`.
+message Pair {
+  string a = 1;
+  string b = 2;
 }
 
 message Steps {

@@ -1175,9 +1175,15 @@ entities: {
         in: "$value"
       }
       run: {
-        say: {
-          text: {
-            value: "The button clicks, but nothing changes."
+        call: {
+          activity: "nothing-happens"
+          args: {
+            name: "button"
+            value: "$button"
+          }
+          args: {
+            name: "by"
+            value: "$by"
           }
         }
       }
@@ -1195,9 +1201,15 @@ entities: {
         unset: true
       }
       run: {
-        say: {
-          text: {
-            value: "The button clicks, but nothing changes."
+        call: {
+          activity: "nothing-happens"
+          args: {
+            name: "button"
+            value: "$button"
+          }
+          args: {
+            name: "by"
+            value: "$by"
           }
         }
       }
@@ -1210,17 +1222,32 @@ entities: {
       run: {
         sequence: {
           steps: {
-            say: {
+            let: {
+              as: "from"
+              where: {
+                self: true
+              }
+            }
+          }
+          steps: {
+            tell: {
               text: {
                 value: "The grille rattles shut, and the car starts to move."
+              }
+              to: {
+                self: true
               }
             }
           }
           steps: {
             call: {
-              activity: "ride-to"
+              activity: "ride"
               args: {
-                name: "dock"
+                name: "from"
+                value: "$from"
+              }
+              args: {
+                name: "to"
                 value: "$value"
               }
             }
@@ -1240,12 +1267,15 @@ entities: {
         in: "$value"
       }
       run: {
-        say: {
-          text: {
-            value: "The button clicks, but nothing changes."
+        call: {
+          activity: "nothing-happens"
+          args: {
+            name: "button"
+            value: "$button"
           }
-          to: {
-            arg: "button"
+          args: {
+            name: "by"
+            value: "$by"
           }
         }
       }
@@ -1258,9 +1288,17 @@ entities: {
     handlers: {
       event: "pressed"
       run: {
-        parallel: {
+        sequence: {
           steps: {
-            say: {
+            let: {
+              as: "from"
+              where: {
+                self: true
+              }
+            }
+          }
+          steps: {
+            tell: {
               text: {
                 value: "Somewhere in the shaft, chains clatter."
               }
@@ -1270,17 +1308,24 @@ entities: {
             }
           }
           steps: {
-            say: {
+            tell: {
               text: {
                 value: "The grille rattles shut on its own, and the car starts to move."
+              }
+              to: {
+                self: true
               }
             }
           }
           steps: {
             call: {
-              activity: "ride-to"
+              activity: "ride"
               args: {
-                name: "dock"
+                name: "from"
+                value: "$from"
+              }
+              args: {
+                name: "to"
                 value: "$value"
               }
             }
@@ -1307,23 +1352,6 @@ entities: {
             }
           }
           event: "open"
-        }
-      }
-    }
-    handlers: {
-      event: "undocked"
-      run: {
-        send: {
-          to: {
-            query: {
-              query: "shaft-grilles"
-              args: {
-                name: "dock"
-                value: "$dock"
-              }
-            }
-          }
-          event: "shut"
         }
       }
     }
@@ -1356,27 +1384,107 @@ entities: {
       params: "dock"
     }
     activities: {
-      name: "ride-to"
-      params: "dock"
+      name: "nothing-happens"
+      params: "button"
+      params: "by"
       run: {
         sequence: {
+          steps: {
+            tell: {
+              text: {
+                value: "The button clicks, but nothing changes."
+              }
+              to: {
+                arg: "by"
+              }
+            }
+          }
+          steps: {
+            tell: {
+              text: {
+                value: "The button clicks under {by}'s finger, but nothing changes."
+              }
+              to: {
+                arg: "button"
+              }
+              except: {
+                arg: "by"
+              }
+            }
+          }
+        }
+      }
+    }
+    activities: {
+      name: "ride"
+      params: "from"
+      params: "to"
+      run: {
+        sequence: {
+          steps: {
+            ask: {
+              to: {
+                query: {
+                  query: "shaft-grilles"
+                  args: {
+                    name: "dock"
+                    value: "$from"
+                  }
+                }
+              }
+              event: "shut"
+            }
+          }
           steps: {
             move: {
               offstage: true
             }
           }
           steps: {
-            wait_ms: 4000
-          }
-          steps: {
-            move: {
-              to: "$dock"
+            let: {
+              as: "a"
+              level: "$from"
             }
           }
           steps: {
-            say: {
+            let: {
+              as: "b"
+              level: "$to"
+            }
+          }
+          steps: {
+            let: {
+              as: "floors"
+              difference: {
+                a: "$a"
+                b: "$b"
+              }
+            }
+          }
+          steps: {
+            let: {
+              as: "ms"
+              product: {
+                a: "$floors"
+                b: "4000"
+              }
+            }
+          }
+          steps: {
+            wait: "$ms"
+          }
+          steps: {
+            move: {
+              to: "$to"
+            }
+          }
+          steps: {
+            tell: {
               text: {
                 value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+              }
+              to: {
+                self: true
               }
             }
           }
