@@ -153,6 +153,16 @@ function sends(state: State): RawSend[] {
   return out;
 }
 
+/** A workflow query's rule in a few words: the components it needs and
+ * the fields it compares, such as "button, location · location.in = car". */
+export function queryRule(owner: EntityRow, name: string): string {
+  const q = queriesOf(owner).find((x) => x.name === name);
+  if (!q) return "no such query";
+  const withs = ((q.with as string[] | undefined) ?? []).join(", ") || "anything";
+  const where = ((q.where as Json[] | undefined) ?? []).map((m) => `${m.field} ${m.not ? "!=" : "="} ${m.equals}`);
+  return [withs, ...where].join(" · ");
+}
+
 /** The entities a workflow's query finds. A `$param` matches any value the
  * param could take, as far as the world shows; given values narrow it. */
 export function runQuery(state: State, owner: EntityRow, name: string, given: Record<string, string[]> = {}): string[] {
@@ -238,11 +248,13 @@ export function wiring(state: State): Wire[] {
       // feed the query's node, and the node feeds the workflow.
       const q = get(h.from, "query", "query") as string | undefined;
       const via = q ? queryNode(r.id, q) : "";
+      // The node is there even when the query finds nothing yet.
+      if (via) push({ kind: "send", from: via, to: r.id, event: h.event, args: [], where: `on ${h.event}`, maybe: false });
       for (const b of sources(state, r, h)) {
         const value = get(rows.get(b)?.entity, "button", "value");
         const args = value !== undefined ? [`value = ${value}`] : [];
         if (via) push({ kind: "member", from: b, to: via, event: "", args, where: `on ${h.event}`, maybe: false });
-        push({ kind: "send", from: via || b, to: r.id, event: h.event, args: via ? [] : args, where: `on ${h.event}`, maybe: false });
+        else push({ kind: "send", from: b, to: r.id, event: h.event, args, where: `on ${h.event}`, maybe: false });
       }
     }
     for (const h of handlers(r)) if (engineEvents[h.event]) push({ kind: "engine", from: ENGINE, to: r.id, event: h.event, args: engineEvents[h.event].map((a) => `${a} = …`), where: `on ${h.event}`, maybe: false });

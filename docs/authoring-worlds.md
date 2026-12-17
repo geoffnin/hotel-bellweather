@@ -145,7 +145,7 @@ A workflow does one run at a time. With `overlap: OVERLAP_DROP`, the default, ev
 
 A `button` component makes a thing players press (`press`, `push` or `use`). The engine tells the player and the room that it was pressed, and nothing else: what happens is up to the workflows listening. A button has a `value`, what it stands for, such as the dock a floor button calls.
 
-A handler for `pressed` names what it listens to in `from`: one entity, or a query of the workflow, which then finds every button it matches. So one handler serves a whole panel, and adding a floor is adding a button. The event carries `$button`, the button pressed, and `$value`, its value. The loader checks every button the query finds against the handler, so a value the handler can't move to is caught before the game runs. A `where` match with `not: true` matches when the field differs.
+A handler for `pressed` names what it listens to in `from`: one entity, or a query of the workflow, which then finds every button it matches. So one handler serves a whole panel, and adding a floor is adding a button. The event carries `$button`, the button pressed, and `$value`, its value. The query runs at each press, against where things are at that moment, so a button carried or moved into the car during play counts as a car button. A query compares `location.in` with where the entity is now; other fields come from the world file. The loader also checks every button the query finds in the world file against the handler, so a value the handler can't move to is caught before the game runs. A `where` match with `not: true` matches when the field differs.
 
 ```textproto
 entities: {

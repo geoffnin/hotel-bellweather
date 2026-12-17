@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from "vitest";
 import type { EntityRow, State } from "./api";
-import { argValues, describe, ENGINE, layers, runQuery, wiring } from "./logicmodel";
+import { argValues, describe, ENGINE, layers, queryRule, runQuery, wiring } from "./logicmodel";
 
 const row = (id: string, entity: Record<string, unknown>): EntityRow => ({
   id,
@@ -76,6 +76,11 @@ group("buttons", () => {
     const wires = wiring(listening);
     expect(wires.filter((w) => w.kind === "member").map((w) => [w.from, w.to, w.args[0]])).toEqual([["b1", "car#panel", "value = dock-a"], ["b2", "car#panel", "value = dock-b"]]);
     expect(wires.filter((w) => w.event === "pressed").map((w) => [w.from, w.to])).toEqual([["car#panel", "car"]]);
+  });
+  it("keeps a query node that finds nothing yet, and writes its rule", () => {
+    const none = { ...listening, entities: listening.entities.filter((r) => !r.components.includes("button")) };
+    expect(wiring(none).filter((w) => w.event === "pressed").map((w) => [w.from, w.to])).toEqual([["car#panel", "car"]]);
+    expect(queryRule(listening.entities.find((r) => r.id === "car")!, "panel")).toBe("button, location · location.in != hall");
   });
   it("gives a pressed handler the buttons and values it hears", () => {
     expect(argValues(listening, "car", "button")).toEqual(["b1", "b2"]);

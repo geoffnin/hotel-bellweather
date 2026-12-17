@@ -132,6 +132,21 @@ func (s *State) handle(e entity, ev event) []Delivery {
 	return nil
 }
 
+// find works out a workflow's query against the game as it is now: where
+// things are comes from the game, the rest from the world file.
+func (s *State) find(query world.Query, args map[string]string) []string {
+	return s.findIn(query, args, func(id, component, field string) (string, bool) {
+		if component != "location" || field != "in" {
+			return "", false
+		}
+		e, ok := s.authored[id]
+		if !ok {
+			return "", false
+		}
+		return string(s.parent(e)), true
+	})
+}
+
 // hears reports whether e's handler h listens to source.
 func (s *State) hears(e entity, h world.Handler, source entity) bool {
 	if h.From.Entity != "" {
@@ -140,12 +155,25 @@ func (s *State) hears(e entity, h world.Handler, source entity) bool {
 	return slices.Contains(s.find(s.workflows[e].Queries[h.From.Query], nil), string(source))
 }
 
-// press raises a button's pressed at every workflow listening to it.
+// hearsAny reports whether one of e's pressed handlers hears button now.
+func (s *State) hearsAny(e, button entity) bool {
+	for _, h := range s.workflows[e].Handlers {
+		if h.From != nil && h.Event == world.PressedEvent && s.hears(e, h, button) {
+			return true
+		}
+	}
+	return false
+}
+
+// press raises a button's pressed at every workflow that listens for
+// presses; each handler's from, run now, decides whether it hears this one.
 func (s *State) press(button, actor entity) []Delivery {
 	ev := event{name: world.PressedEvent, actor: actor, source: button, args: map[string]string{"button": string(button), "value": s.buttons[button]}}
 	var out []Delivery
-	for _, e := range s.listeners[button] {
-		out = append(out, s.send(e, ev)...)
+	for _, e := range s.listeners {
+		if s.hearsAny(e, button) {
+			out = append(out, s.send(e, ev)...)
+		}
 	}
 	return out
 }

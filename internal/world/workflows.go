@@ -331,6 +331,12 @@ func loadActivity(a *worldpb.Activity) (Activity, error) {
 // Find returns the entities a query finds with these values for its
 // params, in the order of the world file.
 func (w *World) Find(query Query, args map[string]string) []string {
+	return w.FindLive(query, args, nil)
+}
+
+// FindLive is Find with some field values coming from a running game:
+// live, when it reports ok, gives an entity's value of component.field.
+func (w *World) FindLive(query Query, args map[string]string, live func(id, component, field string) (string, bool)) []string {
 	var out []string
 	for _, id := range w.entityOrder {
 		m := w.entities[id].ProtoReflect()
@@ -347,7 +353,13 @@ func (w *World) Find(query Query, args map[string]string) []string {
 			if p, ok := strings.CutPrefix(want, "$"); ok {
 				want = args[p]
 			}
-			match = (fieldValue(m, cond.Component, cond.Field) == want) != cond.Not
+			value := fieldValue(m, cond.Component, cond.Field)
+			if live != nil {
+				if v, ok := live(id, cond.Component, cond.Field); ok {
+					value = v
+				}
+			}
+			match = (value == want) != cond.Not
 		}
 		if !match {
 			continue

@@ -7,7 +7,7 @@ import type { EntityRow, Json, State } from "./api";
 import { Icon } from "./icons";
 import { get, iconOf, label } from "./model";
 import type { Schema } from "./api";
-import { actionSends, condition, describe, ENGINE, handlers, layers, runQuery, wiring, type Line, type Wire, type WireKind } from "./logicmodel";
+import { actionSends, condition, describe, ENGINE, handlers, layers, queryRule, runQuery, wiring, type Line, type Wire, type WireKind } from "./logicmodel";
 
 const isQuery = (id: string) => id.includes("#");
 
@@ -16,6 +16,8 @@ const CW = 310;
 const RH = 58;
 const NW = 178;
 const NH = 38;
+// A query node is taller: it shows its rule and what it finds.
+const QH = 54;
 const PAD = 24;
 
 const kinds: [WireKind, string][] = [["send", "Sends"], ["engine", "Engine events"], ["move", "Moves"], ["say", "Says in"]];
@@ -24,8 +26,10 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
   const all = useMemo(() => wiring(state), [state]);
   const [shown, setShown] = useState<Set<WireKind>>(new Set(["send", "engine"]));
-  // Members of a listening query show with the sends.
-  const wires = all.filter((w) => shown.has(w.kind === "member" ? "send" : w.kind));
+  // A query node reads from the entities, so what it finds right now is
+  // listed on the node, not drawn as arrows into it.
+  const wires = all.filter((w) => w.kind !== "member" && shown.has(w.kind));
+  const members = (id: string) => all.filter((w) => w.kind === "member" && w.to === id).map((w) => w.from);
   // One arrow per sender, receiver and kind, labelled with all its events.
   const drawn = useMemo(() => {
     const out = new Map<string, Wire & { events: string[] }>();
@@ -143,17 +147,19 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
                 const p = pos.get(id)!;
                 if (isQuery(id)) {
                   const [owner, q] = id.split("#");
-                  const n = wires.filter((w) => w.kind === "member" && w.to === id).length;
+                  const found = members(id).map((m) => nodeName(rows, m));
+                  const rule = queryRule(rows.get(owner)!, q);
                   return (
-                    <g key={id} className={`lnode query ${selected.includes(owner) ? "sel" : ""}`} transform={`translate(${p.x} ${p.y})`} data-id={id}
+                    <g key={id} className={`lnode query ${selected.includes(owner) ? "sel" : ""}`} transform={`translate(${p.x} ${p.y - (QH - NH) / 2})`} data-id={id}
                       role="button" tabIndex={0} aria-label={`Query ${q} of ${nodeName(rows, owner)}`}
                       onPointerDown={(e) => { e.stopPropagation(); onSelect(owner); }}
                       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(owner); } }}>
-                      <title>{`Query ${q} of ${nodeName(rows, owner)}: what it finds is one input to the workflow`}</title>
-                      <rect width={NW} height={NH} rx={NH / 2} />
-                      <foreignObject x={10} y={10} width={18} height={18}><Icon name="search" /></foreignObject>
+                      <title>{`Query ${q} of ${nodeName(rows, owner)}, run at each press against the entities as they are then: ${rule}. In the world file it finds ${found.length ? found.join(", ") : "nothing"}.`}</title>
+                      <rect width={NW} height={QH} rx={10} />
+                      <foreignObject x={10} y={9} width={18} height={18}><Icon name="search" /></foreignObject>
                       <text x={32} y={17} className="lname">{clip(q, 20)}</text>
-                      <text x={32} y={30} className="lsub">finds {n} · query of {clip(nodeName(rows, owner), 12)}</text>
+                      <text x={32} y={31} className="lsub">{clip(rule.split(" · ").slice(1).join(" · ") || rule, 26)}</text>
+                      <text x={10} y={46} className="lsub">{found.length ? `now: ${clip(found.join(", "), 27)}` : "finds nothing now"}</text>
                     </g>
                   );
                 }
@@ -199,7 +205,7 @@ function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; stat
   const incoming = [
     ...wires.filter((w) => w.to === row.id && w.kind === "engine"),
     ...wires.filter((w) => w.to === row.id && w.kind === "send" && !isQuery(w.from)),
-    ...wires.filter((w) => w.kind === "member" && w.to.split("#")[0] === row.id).map((w) => ({ ...w, event: w.where.replace(/^on /, "") })),
+    ...wires.filter((w) => w.kind === "member" && w.to.split("#")[0] === row.id).map((w) => ({ ...w, event: w.where.replace(/^on /, ""), args: [...w.args, `found by ${w.to.split("#")[1]} now`] })),
   ];
   const outgoing = [
     ...wires.filter((w) => w.from === row.id && w.kind === "send"),

@@ -162,3 +162,23 @@ func TestDockNeighboursAndLobbyDocks(t *testing.T) {
 		t.Fatalf("the hallway hears the car arrive: %q", got)
 	}
 }
+
+// A button's listeners are worked out at the press, so a call button moved
+// into the car during play counts as a car button.
+func TestPressedQueriesRunAtThePress(t *testing.T) {
+	s := newGame(t, Compile(hotel(t)), "a")
+	button := s.authored["button"]
+	for _, e := range []entity{button, playerPrefix + "a"} {
+		if err := s.move(e, s.authored["elevator"]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var texts []string
+	for _, d := range s.press(button, "a") {
+		texts = append(texts, d.Message.Text)
+	}
+	got := strings.Join(texts, "\n")
+	if !strings.Contains(got, "clicks") || strings.Contains(got, "chains") {
+		t.Fatalf("a call button in the car is heard as a car button: %q", got)
+	}
+}
