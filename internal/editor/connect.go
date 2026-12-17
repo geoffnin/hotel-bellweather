@@ -128,23 +128,27 @@ func (c *connector) finish(state, code string) (string, error) {
 	if res.StatusCode != http.StatusOK || json.Unmarshal(data, &out) != nil || out.Key == "" {
 		return p.provider, fmt.Errorf("%s didn't hand over a key (HTTP %d)", p.provider, res.StatusCode)
 	}
-	if err := setDotEnv(p.envFile, p.keyEnv, out.Key); err != nil {
+	if err := saveKey(p.envFile, p.keyEnv, out.Key); err != nil {
 		return p.provider, fmt.Errorf("got a key but couldn't save it to %s: %w", p.envFile, err)
 	}
-	return p.provider, os.Setenv(p.keyEnv, out.Key)
+	return p.provider, nil
 }
 
-// disconnect forgets a connected key: it leaves .env and the editor's
-// environment. The key itself stays valid at the provider until revoked
-// there.
-func (c *connector) disconnect(provider, keyEnv, envFile string) error {
-	if _, ok := c.endpointsFor(provider); !ok {
-		return fmt.Errorf("%s wasn't connected with a button; remove %s from .env yourself", provider, keyEnv)
+// saveKey sets a provider's key in .env and the editor's environment, or
+// removes it from both when key is empty. A removed key stays valid at the
+// provider until revoked there.
+func saveKey(envFile, keyEnv, key string) error {
+	key = strings.TrimSpace(key)
+	if len(key) > 1024 || strings.ContainsAny(key, " \t\r\n\"'#") {
+		return errors.New("that doesn't look like an API key: keys are one word, with no spaces or quotes")
 	}
-	if err := setDotEnv(envFile, keyEnv, ""); err != nil {
+	if err := setDotEnv(envFile, keyEnv, key); err != nil {
 		return err
 	}
-	return os.Unsetenv(keyEnv)
+	if key == "" {
+		return os.Unsetenv(keyEnv)
+	}
+	return os.Setenv(keyEnv, key)
 }
 
 func randomToken() string {

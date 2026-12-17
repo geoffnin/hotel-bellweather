@@ -6,6 +6,14 @@ import { Icon } from "./icons";
 /** The Playtest workspace's Bots tab: LLM players (tests/playtest) play the
  * world being edited, unsaved edits included, and the tab shows each bot's
  * plans, commands and notes as they happen, then the run's report. */
+/** Where each provider hands out API keys. */
+const keyPages: Record<string, string> = {
+  gemini: "https://aistudio.google.com/apikey",
+  groq: "https://console.groq.com/keys",
+  openrouter: "https://openrouter.ai/settings/keys",
+  anthropic: "https://platform.claude.com/settings/keys",
+};
+
 export function BotsView({ state, tabs, onError }: { state: State; tabs: React.ReactNode; onError: (text: string) => void }) {
   const [status, setStatus] = useState<BotStatus>();
   const [feed, setFeed] = useState<BotFeedLine[]>([]);
@@ -73,9 +81,14 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
       onError((e as Error).message);
     }
   };
-  const disconnect = async (provider: string) => {
+  // The provider whose key field is open, and what's typed in it.
+  const [editing, setEditing] = useState("");
+  const [draft, setDraft] = useState("");
+  const saveKey = async (provider: string, key: string) => {
     try {
-      take(await api.botsDisconnect(provider));
+      take(await api.botsKey(provider, key));
+      setEditing("");
+      setDraft("");
     } catch (e) {
       onError((e as Error).message);
     }
@@ -209,20 +222,42 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
                 <li key={p.name} className={p.hasKey ? "ok" : ""}>
                   <Icon name={p.hasKey ? "check" : "x"} />
                   <span>{p.name}</span>
-                  {p.connect ? (
-                    p.connecting ? (
-                      <span className="muted small">Waiting for approval…</span>
-                    ) : p.hasKey ? (
-                      <button className="btn sm" disabled={running} onClick={() => disconnect(p.name)} title={`Remove ${p.keyEnv} from .env`}>
-                        Disconnect
-                      </button>
-                    ) : (
-                      <button className="btn sm" onClick={() => connect(p.name)} title={`Sign in to ${p.name} in your browser; the key it hands back goes into .env as ${p.keyEnv}`}>
-                        Connect
-                      </button>
-                    )
+                  {p.connecting ? (
+                    <span className="muted small">Waiting for approval…</span>
+                  ) : p.hasKey ? (
+                    <button className="btn sm" disabled={running} onClick={() => saveKey(p.name, "")} title={`Remove ${p.keyEnv} from .env`}>
+                      {p.connect ? "Disconnect" : "Remove key"}
+                    </button>
                   ) : (
-                    <span className="mono muted">{p.keyEnv}</span>
+                    <span className="keybtns">
+                      {p.connect && (
+                        <button className="btn sm pri" onClick={() => connect(p.name)} title={`Sign in to ${p.name} in your browser; the key it hands back goes into .env as ${p.keyEnv}`}>
+                          Connect
+                        </button>
+                      )}
+                      <button className="btn sm" onClick={() => (setEditing(editing === p.name ? "" : p.name), setDraft(""))} title={`Paste a key; it's saved to .env as ${p.keyEnv}`}>
+                        Set key
+                      </button>
+                    </span>
+                  )}
+                  {editing === p.name && !p.hasKey && (
+                    <form
+                      className="keyform"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (draft.trim()) void saveKey(p.name, draft);
+                      }}
+                    >
+                      <input type="password" autoFocus autoComplete="off" spellCheck={false} placeholder={p.keyEnv} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEditing("")} />
+                      <button className="btn sm pri" type="submit" disabled={!draft.trim()}>
+                        Save key
+                      </button>
+                      {keyPages[p.name] && (
+                        <a href={keyPages[p.name]} target="_blank" rel="noopener noreferrer">
+                          Get a key
+                        </a>
+                      )}
+                    </form>
                   )}
                 </li>
               ))}
@@ -237,7 +272,7 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
               </p>
             )}
             <p className="muted small">
-              Keys come from the environment or <span className="mono">.env</span> beside the playtest folder, and never leave the editor. Connect signs in with your browser and saves the key there for you. Models without a key are skipped.
+              Set key and Connect save keys to <span className="mono">.env</span> beside the playtest folder (git-ignored); keys already in your environment count too. Keys never come back to this page. Models without a key are skipped.
             </p>
             {!!run?.skipped?.length && <p className="muted small">Skipped this run: {run.skipped.join("; ")}</p>}
             {run?.dir && (
@@ -253,7 +288,7 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
                 <Icon name="npc" />
                 <h1>Let bots play the world you're editing</h1>
                 <p>Run bots starts LLM players on the world as it is in the editor, unsaved edits included. Each group gets its own game. You'll see each bot's plans, commands and notes here as they play, then the run's report.</p>
-                <p className="muted">{ready ? (withKey.length ? `Keys set: ${withKey.map((p) => p.name).join(", ")}.` : "This run needs no keys: its bots follow scripts.") : "None of this run's models has a key yet. Press Connect beside openrouter, or put a key such as GEMINI_API_KEY (free from Google AI Studio) in .env."}</p>
+                <p className="muted">{ready ? (withKey.length ? `Keys set: ${withKey.map((p) => p.name).join(", ")}.` : "This run needs no keys: its bots follow scripts.") : "None of this run's models has a key yet. Press Connect beside openrouter, or Set key for a provider such as gemini (free from Google AI Studio)."}</p>
               </div>
             </div>
           ) : (

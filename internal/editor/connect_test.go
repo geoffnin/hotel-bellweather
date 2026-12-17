@@ -164,11 +164,26 @@ func TestConnectOpenRouter(t *testing.T) {
 		t.Error("the key must not reach the page")
 	}
 
-	if rw := call("POST", "/api/bots/disconnect", map[string]string{"provider": "openrouter"}); rw.Code != 200 {
+	if rw := call("POST", "/api/bots/key", map[string]string{"provider": "openrouter", "key": ""}); rw.Code != 200 {
 		t.Fatalf("disconnect: %d %s", rw.Code, rw.Body.String())
 	}
 	env, _ = os.ReadFile(envFile)
 	if string(env) != "GEMINI_API_KEY_OTHER=keep\n" || os.Getenv("OPENROUTER_API_KEY") != "" {
 		t.Errorf(".env after disconnect:\n%s", env)
+	}
+
+	// A pasted key goes the same way, and only one-word keys are taken.
+	if rw := call("POST", "/api/bots/key", map[string]string{"provider": "openrouter", "key": "two words"}); rw.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a key with a space should be refused, got %d", rw.Code)
+	}
+	if rw := call("POST", "/api/bots/key", map[string]string{"provider": "openrouter", "key": " sk-or-pasted\n"}); rw.Code != 200 || strings.Contains(rw.Body.String(), "sk-or-pasted") {
+		t.Fatalf("set key: %d %s", rw.Code, rw.Body.String())
+	}
+	env, _ = os.ReadFile(envFile)
+	if string(env) != "GEMINI_API_KEY_OTHER=keep\nOPENROUTER_API_KEY=sk-or-pasted\n" || os.Getenv("OPENROUTER_API_KEY") != "sk-or-pasted" {
+		t.Errorf(".env after setting a key:\n%s", env)
+	}
+	if p := providerRow(); !p.HasKey {
+		t.Errorf("a pasted key should count: %+v", p)
 	}
 }

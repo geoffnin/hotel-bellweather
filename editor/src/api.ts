@@ -283,7 +283,8 @@ export const api = {
   /** Starts a provider's Connect flow: the URL where the user approves it,
    * and whether the editor (the desktop app) already opened it. */
   botsConnect: (provider: string) => call<{ url: string; opened: boolean }>("POST", "/api/bots/connect", { provider }),
-  /** Removes a connected key from .env and the editor. */
-  botsDisconnect: (provider: string) => call<BotStatus>("POST", "/api/bots/disconnect", { provider }),
+  /** Saves a provider's key to .env, or removes it when empty. The key is
+   * never sent back. */
+  botsKey: (provider: string, key: string) => call<BotStatus>("POST", "/api/bots/key", { provider, key }),
   revert: () => call<State>("POST", "/api/revert"),
 };
