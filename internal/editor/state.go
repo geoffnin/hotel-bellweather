@@ -53,7 +53,7 @@ func (w *Workspace) State() (State, error) {
 		Author:    w.author,
 		Revision:  w.revision,
 		Problem:   w.problem,
-		Dirty:     w.dirty,
+		Dirty:     w.unsaved(),
 		Entities:  []EntityState{},
 		Dialogues: append([]string{}, w.dialogues()...),
 		Flags:     []string{},
@@ -149,7 +149,7 @@ type Field struct {
 	Oneof string `json:"oneof,omitempty"`
 }
 
-// BuildSchema describes worldpb.Entity.
+// BuildSchema describes worldpb.Entity and worldpb.Dialogue.
 func BuildSchema() Schema {
 	ts := make([]template, len(templates))
 	for i, t := range templates {
@@ -207,6 +207,8 @@ func BuildSchema() Schema {
 		s.Messages[name] = shape
 	}
 	describe(entity)
+	// Dialogue files are edited with the same forms as entities.
+	describe((&worldpb.Dialogue{}).ProtoReflect().Descriptor())
 	fields := entity.Fields()
 	for i := range fields.Len() {
 		f := fields.Get(i)

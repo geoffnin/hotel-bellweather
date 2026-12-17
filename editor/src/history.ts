@@ -1,6 +1,6 @@
 // Undo and redo as pairs of API calls. Each step knows how to apply itself
 // and how to reverse itself against the server's working copy.
-import type { Entity, NewEntityRequest, Removed } from "./api";
+import type { Entity, Json, NewEntityRequest, Removed } from "./api";
 
 export type Step =
   /** One edit, or one batch edit across several rows. */
@@ -8,7 +8,9 @@ export type Step =
   /** removed is set once undone, so redo restores that exact entity. */
   | { type: "create"; id: string; req: NewEntityRequest; removed?: Removed[] }
   /** Removed entities, in the order they were deleted. */
-  | { type: "delete"; removed: Removed[] };
+  | { type: "delete"; removed: Removed[] }
+  /** One edit to a dialogue file. */
+  | { type: "dialogue"; file: string; before: Json; after: Json };
 
 export interface History {
   done: Step[];
@@ -35,6 +37,8 @@ export function describe(s: Step): string {
       return `create ${s.id}`;
     case "delete":
       return `delete ${names(s.removed.map((r) => r.entity.id))}`;
+    case "dialogue":
+      return `edit ${s.file.split("/").pop()}`;
   }
 }
 
@@ -47,5 +51,7 @@ export function touched(s: Step): string[] {
       return [s.id];
     case "delete":
       return s.removed.map((r) => r.entity.id);
+    case "dialogue":
+      return [];
   }
 }
