@@ -89,11 +89,14 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
   useEffect(() => fit(), [current?.id]);
 
   // Follow a room selected elsewhere onto its map.
+  // Only a new selection, or the selection moving to another map, moves
+  // the map: an unrelated edit leaves a map the lens or the author chose.
   const firstSel = selected[0];
+  const selMap = mapFor(rows, firstSel ?? "");
+  const selMapKnown = !!selMap && all.some((d) => d.id === selMap);
   useEffect(() => {
-    const m = mapFor(rows, firstSel ?? "");
-    if (m && all.some((d) => d.id === m)) setMapId(m);
-  }, [firstSel, rows, all]);
+    if (selMapKnown) setMapId(selMap);
+  }, [firstSel, selMap, selMapKnown]);
 
   const toMap = (e: { clientX: number; clientY: number }) => {
     const r = box.current!.getBoundingClientRect();

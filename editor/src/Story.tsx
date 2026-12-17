@@ -9,7 +9,7 @@ import { MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
 import { edit, label } from "./model";
 import { factName, factWarning, momentKind, tryFact, tryMoment } from "./factsmodel";
-import { clock, newBeatId, paceEnd, playFrom, reachedFact, reachedText, readBeats, worldFacts, type Beat } from "./beatsmodel";
+import { clock, newBeatId, paceEnd, paceRows, paceTicks, playFrom, reachedFact, reachedText, readBeats, worldFacts, type Beat } from "./beatsmodel";
 
 export interface StorySel {
   beat?: string;
@@ -43,6 +43,9 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
   const moments = useMemo(() => new Map(index.moments.map((m) => [m.id, m])), [index]);
   const { story, side, all } = useMemo(() => readBeats(state.entities), [state.entities]);
   const end = paceEnd(story);
+  const timed = story.filter((b) => b.target > 0 || b.order === 1);
+  const rowsAt = paceRows(timed);
+  const paceDepth = Math.max(0, ...rowsAt.values());
   const ending = story.find((b) => b.ending && b.target > 0);
 
   const beat = sel.beat ? all.get(sel.beat) : undefined;
@@ -69,7 +72,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
     const where = m.room && m.room !== m.entity ? label(rows.get(m.room)) || m.room : "";
     return (
       <div key={id} className={`mrow ${sel.moment === id ? "sel" : ""}`}>
-        <button className="mbody" onClick={() => onSel({ ...sel, moment: id })} title="What this needs and sets">
+        <button className="mbody" onClick={() => onSel({ beat: sel.beat, moment: id })} title="What this needs and sets">
           <Icon name={momentIcon[m.kind] ?? "dots"} />
           <span className="n">{m.label}</span>
           <span className="muted">{[momentKind(m), where].filter(Boolean).join(" · ")}</span>
@@ -173,7 +176,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
   const beatRow = beat ? rows.get(beat.id) : undefined;
   const beatInspector = (b: Beat) => {
     const f = reachedFact(b);
-    const from = playFrom(b.id, all, index);
+    const { from, missing } = playFrom(b.id, all, index);
     const late = b.turns.filter((t) => t.kind === "late");
     const follows = [...all.values()].filter((x) => x.needs.includes(b.id));
     const setters = f ? facts.get(f)?.sets ?? [] : [];
@@ -239,6 +242,8 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
                 </>
               ) : b.reached.enters ? (
                 <p>Reached as soon as someone walks into <button className="ref" onClick={() => onShow(b.reached.enters)}>{label(rows.get(b.reached.enters)) || b.reached.enters}</button>.</p>
+              ) : b.reached.conditions.length ? (
+                <p>Reached as soon as {reachedText(b, rows)}. No flag or state stands for that, so nothing here sets it.</p>
               ) : b.reached.start ? (
                 <p>Reached when the game starts.</p>
               ) : (
@@ -247,6 +252,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
             </details>
             <div className="pad">
               <p className="muted">{setupLineText(from, rows, facts)}</p>
+              {missing.length > 0 && <p className="warnline"><Icon name="warn" />The setup can't arrange {missing.join("; ")}. Set it up by hand once the game starts.</p>}
               <button className="ref" onClick={() => onShow(b.id)}><Icon name="link" />Edit {b.title} in Data</button>
             </div>
           </>
@@ -307,14 +313,14 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
               <div className="pace" aria-label="Pace">
                 <span className="plbl">Pace</span>
                 <div className="axis">
-                  {Array.from({ length: end / 10 + 1 }, (_, i) => <span key={i} style={{ left: `${(i * 10 * 100) / end}%` }}>{clock(i * 10)}</span>)}
+                  {paceTicks(end).map((t) => <span key={t} style={{ left: `${(t * 100) / end}%` }}>{clock(t)}</span>)}
                 </div>
-                <div className="track">
+                <div className="track" style={{ height: 36 + paceDepth * 30 }}>
                   {story.filter((b) => b.late > b.target).map((b) => (
                     <span key={"band" + b.id} className="band" style={{ left: `${(b.target * 100) / end}%`, width: `${((b.late - b.target) * 100) / end}%` }} title={`${b.title}: late after ${clock(b.late)}`} />
                   ))}
-                  {story.filter((b) => b.target > 0 || b.order === 1).map((b) => (
-                    <button key={b.id} className={`mk ${sel.beat === b.id ? "sel" : ""}`} style={{ left: `${(b.target * 100) / end}%` }} onClick={() => pick(b.id)} title={`${b.title}, by ${clock(b.target)}`}>
+                  {timed.map((b) => (
+                    <button key={b.id} className={`mk ${sel.beat === b.id ? "sel" : ""}`} style={{ left: `${(b.target * 100) / end}%`, top: 2 + (rowsAt.get(b.id) ?? 0) * 30 }} onClick={() => pick(b.id)} title={`${b.title}, by ${clock(b.target)}`}>
                       <i />
                       {b.number}
                     </button>
@@ -335,33 +341,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
       </div>
 
       <div className="area insp storyinsp">
-        {fact ? (
-          <div style={{ overflow: "auto" }}>
-            {beat && <p className="pad back"><button className="ref" onClick={() => pick(beat.id)}><Icon name="chev" />Back to {beat.title}</button></p>}
-            <div className="ent">
-              <div className="ic"><Icon name={kindIcon[fact.kind]} className="c-fact" /></div>
-              <div>
-                <div className="nm">{factName(fact, rows)}</div>
-                <div className="id mono">{fact.id}</div>
-              </div>
-            </div>
-            <p className="pad">
-              {factAbout(fact, rows, onShow)}
-              {litBeats.size > 0 && <> It reaches {[...litBeats].map((id, i) => <span key={id}>{i ? ", " : ""}<button className="ref" onClick={() => pick(id)}>{title(id)}</button></span>)}.</>}
-            </p>
-            {factWarning(fact) && <p className="pad warnline"><Icon name="warn" />{factWarning(fact)}</p>}
-            {section("Set by", fact.sets, "Nothing sets it.")}
-            {fact.clears.length > 0 && section("Cleared by", fact.clears, "")}
-            {section("Needed by", fact.reads, "Nothing needs it.")}
-            {fact.reads_not.length > 0 && section("Needs it unset", fact.reads_not, "")}
-            <div className="sec">Try it</div>
-            {setupLine(tryFact(fact.id, index))}
-            <div className="pad row2">
-              {playButton(tryFact(fact.id, index), "Try from here", "this fact set")}
-              <button className="btn" onClick={() => onMap(fact.id)} title="Ring the rooms where this fact is set or needed"><Icon name="map" />Show on map</button>
-            </div>
-          </div>
-        ) : moment ? (
+        {moment ? (
           <div style={{ overflow: "auto" }}>
             {beat && <p className="pad back"><button className="ref" onClick={() => pick(beat.id)}><Icon name="chev" />Back to {beat.title}</button></p>}
             <div className="ent">
@@ -391,6 +371,32 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
                 <div className="pad">{playButton(tryMoment(moment.id, index), "Try from here", "everything it needs set")}</div>
               </>
             )}
+          </div>
+        ) : fact ? (
+          <div style={{ overflow: "auto" }}>
+            {beat && <p className="pad back"><button className="ref" onClick={() => pick(beat.id)}><Icon name="chev" />Back to {beat.title}</button></p>}
+            <div className="ent">
+              <div className="ic"><Icon name={kindIcon[fact.kind]} className="c-fact" /></div>
+              <div>
+                <div className="nm">{factName(fact, rows)}</div>
+                <div className="id mono">{fact.id}</div>
+              </div>
+            </div>
+            <p className="pad">
+              {factAbout(fact, rows, onShow)}
+              {litBeats.size > 0 && <> It reaches {[...litBeats].map((id, i) => <span key={id}>{i ? ", " : ""}<button className="ref" onClick={() => pick(id)}>{title(id)}</button></span>)}.</>}
+            </p>
+            {factWarning(fact) && <p className="pad warnline"><Icon name="warn" />{factWarning(fact)}</p>}
+            {section("Set by", fact.sets, "Nothing sets it.")}
+            {fact.clears.length > 0 && section("Cleared by", fact.clears, "")}
+            {section("Needed by", fact.reads, "Nothing needs it.")}
+            {fact.reads_not.length > 0 && section("Needs it unset", fact.reads_not, "")}
+            <div className="sec">Try it</div>
+            {setupLine(tryFact(fact.id, index))}
+            <div className="pad row2">
+              {playButton(tryFact(fact.id, index), "Try from here", "this fact set")}
+              <button className="btn" onClick={() => onMap(fact.id)} title="Ring the rooms where this fact is set or needed"><Icon name="map" />Show on map</button>
+            </div>
           </div>
         ) : beat ? (
           beatInspector(beat)

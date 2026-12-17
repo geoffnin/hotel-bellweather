@@ -267,7 +267,7 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
             <Icon name={running ? "reload" : "play"} />
             {running ? "Restart" : "Play"}
           </button>
-          <button className="btn sm" disabled={busy || !!state.problem} onClick={openClient} title={status?.client ? `Play in the game client (${status.client}) while the editor watches; a game under way starts again in the lobby so it can join` : "Set BELLWEATHER_CLIENT to the command that opens the game client, such as godot --path client"}>
+          <button className="btn sm" disabled={busy || !!state.problem} onClick={openClient} title={status?.client ? `Play in the game client (${status.client}) while the editor watches; a game under way starts again in the lobby so it can join${from ? ". The client starts in the lobby, so the Try from setup isn't used" : ""}` : "Set BELLWEATHER_CLIENT to the command that opens the game client, such as godot --path client"}>
             <Icon name="expand" />
             Game client
           </button>
@@ -304,11 +304,11 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
                 <Icon name="play" />
                 Play as {name.trim() || "Tester"}
               </button>
-              <button className="btn" disabled={busy || !!state.problem} onClick={openClient} title="Open the Godot client in a new game; the debugger watches it">
+              <button className="btn" disabled={busy || !!state.problem} onClick={openClient} title={from ? "Open the Godot client in a new game; the debugger watches it. The client starts in the lobby, so the Try from setup isn't used." : "Open the Godot client in a new game; the debugger watches it"}>
                 <Icon name="expand" />
                 Play in game client
               </button>
-              <button className="btn" disabled={busy || !!state.problem} onClick={() => start({ paused: true })} title="Start in the lobby with the clock stopped">
+              <button className="btn" disabled={busy || !!state.problem || !!from} onClick={() => start({ paused: true })} title={from ? "A paused start stays in the lobby, so it can't use the Try from setup. Choose Start as players do first." : "Start in the lobby with the clock stopped"}>
                 <Icon name="pause" />
                 Start paused
               </button>

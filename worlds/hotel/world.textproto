@@ -2656,12 +2656,12 @@ entities: {
   }
   beat: {
     story: {
-      value: "Knocking twice on box 12 swings the deposit boxes aside, and a passage leads south to a tiny cinema made from a bedsheet and a biscuit tin. The pictures show the twins’ last evening."
+      value: "Knocking twice on box 12 swings the deposit boxes aside, and a passage leads south to a tiny cinema made from a bedsheet and a biscuit tin. Someone starts the projector: a home movie of two girls racing a toy coach, and a young Mr. Alder catching it."
     }
     reached: {
       conditions: {
-        entity: "box-12"
-        state: "matinee"
+        entity: "projector"
+        state: "shown"
       }
     }
     turns: {

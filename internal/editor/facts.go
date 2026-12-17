@@ -184,13 +184,21 @@ func IndexFacts(entities []*worldpb.Entity, dialogue map[string]*worldpb.Dialogu
 			x.touch(end, "read", f.ID)
 		}
 	}
-	// A portable thing that something needs is had by taking it.
-	for _, f := range x.facts {
+	// A portable thing that something needs is had by taking it from the
+	// room it lies in; a container's contents are handed out by actions.
+	// Sorted, so the moments come out in the same order every time.
+	ids := make([]string, 0, len(x.facts))
+	for id := range x.facts {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		f := x.facts[id]
 		if f.Kind != "item" || len(f.Sets) > 0 {
 			continue
 		}
 		e := x.byID[f.Entity]
-		if e.GetPortable() == nil || e.GetLocation().GetIn() == "" {
+		if e.GetPortable() == nil || e.GetLocation().GetIn() == "" || x.byID[e.GetLocation().GetIn()].GetRoom() == nil {
 			continue
 		}
 		take := x.moment(Moment{ID: "take:" + f.Entity, Kind: "take", Label: "Take " + x.name(f.Entity), Entity: f.Entity, Room: x.room(f.Entity)})
@@ -396,13 +404,14 @@ func (x *indexer) dialogue(file string, d *worldpb.Dialogue) {
 func (w *Workspace) Facts() Facts {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.facts()
+	return w.facts(w.dialogues())
 }
 
-// facts builds the index; the caller holds w.mu.
-func (w *Workspace) facts() Facts {
+// facts builds the index from the dialogue files given; the caller holds
+// w.mu.
+func (w *Workspace) facts(files []string) Facts {
 	talk := map[string]*worldpb.Dialogue{}
-	for _, file := range w.dialogues() {
+	for _, file := range files {
 		if t := w.talk[file]; t != nil {
 			talk[file] = t.msg
 			continue

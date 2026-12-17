@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, FactIndex } from "./api";
-import { beatPace, clock, markReached, needsAll, paceEnd, playFrom, reachedFact, reachedText, readBeats } from "./beatsmodel";
+import { beatPace, beatHolds, clock, paceTicks, reachFacts, markReached, needsAll, paceEnd, playFrom, reachedFact, reachedText, readBeats } from "./beatsmodel";
 
 const row = (id: string, components: string[], entity: Record<string, unknown>): EntityRow => ({ id, template: "", components, entity: { id, ...entity } });
 const beat = (id: string, name: string, b: Record<string, unknown>) => row(id, ["beat"], { name: { value: name }, beat: b });
@@ -46,9 +46,10 @@ describe("beats", () => {
   it("plays from a beat with every beat before it reached", () => {
     const { all } = readBeats(entities);
     expect(needsAll("end", all)).toEqual(["den-beat", "door", "arrive"]);
-    expect(playFrom("end", all, index)).toEqual({ room: "den", facts: ["flag:door"], carry: [] });
-    expect(playFrom("den-beat", all, index)).toEqual({ room: "hall", facts: ["flag:door"], carry: [] });
-    expect(playFrom("arrive", all, index)).toEqual({ room: "", facts: [], carry: [] });
+    expect(playFrom("end", all, index).from).toEqual({ room: "den", facts: ["flag:door"], carry: [] });
+    // The room where the door flag was set, not where it is read.
+    expect(playFrom("den-beat", all, index).from).toEqual({ room: "hall", facts: ["flag:door"], carry: [] });
+    expect(playFrom("arrive", all, index)).toEqual({ from: { room: "", facts: [], carry: [] }, missing: [] });
   });
 
   it("scales the pace strip and writes times", () => {
@@ -56,6 +57,26 @@ describe("beats", () => {
     expect(paceEnd(story)).toBe(40);
     expect(clock(6)).toBe("6:00");
     expect(clock(2.5)).toBe("2:30");
+    expect(clock(59999 / 60000)).toBe("1:00");
+    expect(paceTicks(40)).toEqual([0, 10, 20, 30, 40]);
+    expect(paceTicks(600010).length).toBeLessThanOrEqual(10);
+  });
+});
+
+describe("beats reached by several things", () => {
+  const both = beat("lit", "Lit", { order: 1, reached: { conditions: [{ entity: "moon", state: "lit" }, { entity: "crown", state: "lit" }, { entity: "pine", state: "lit", unset: true }, { entity: "key", in: "vault", unset: true }] } });
+  const after = beat("after", "After", { order: 2, needs: ["lit"] });
+  const { all } = readBeats([...entities, both, after]);
+  it("needs every state, honours unset, and says what a setup can't do", () => {
+    const b = all.get("lit")!;
+    expect(reachFacts(b)).toEqual(["state:moon.lit", "state:crown.lit"]);
+    expect(reachedText(b, rows)).toBe("moon is lit and crown is lit and pine is not lit and key is not in vault");
+    const p = playFrom("after", all, { facts: [], moments: [] });
+    expect(p.from.facts).toEqual(["state:moon.lit", "state:crown.lit"]);
+    expect(p.missing).toEqual(["Lit: key not in vault"]);
+    const snap = { started: true, flags: [], states: ["moon.lit", "crown.lit"], locations: { key: "hall" }, players: [] };
+    expect(beatHolds(b, snap)).toBe(true);
+    expect(beatHolds(b, { ...snap, locations: { key: "vault" } })).toBe(false);
   });
 });
 

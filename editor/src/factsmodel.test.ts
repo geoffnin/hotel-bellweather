@@ -72,10 +72,19 @@ describe("facts", () => {
   it("works out what must hold before a moment, all the way back", () => {
     const deeper: FactIndex = {
       facts: [...index.facts, f("state:vault.lit", { sets: ["lamp"], reads: [] })],
-      moments: index.moments.map((x) => (x.id === "panel/use" ? { ...x, reads: [...x.reads, "flag:door"] } : x)),
+      // Only the key's setter needs the door: two hops back.
+      moments: index.moments.map((x) => (x.id === "take:key" ? { ...x, reads: ["flag:door"] } : x)),
     };
-    expect(upstream("panel/use", deeper)).toEqual(["item:key", "flag:door"]);
+    expect(upstream("panel/use", deeper)).toEqual(["flag:door", "item:key"]);
     expect(tryMoment("panel/use", deeper)).toEqual({ room: "vault", facts: ["flag:door"], carry: ["key"] });
+  });
+
+  it("never sets what the moment needs unset", () => {
+    const unset: FactIndex = {
+      facts: index.facts,
+      moments: index.moments.map((x) => (x.id === "take:key" ? { ...x, reads: ["flag:door"] } : x.id === "panel/use" ? { ...x, reads_not: ["flag:door"] } : x)),
+    };
+    expect(upstream("panel/use", unset)).toEqual(["item:key"]);
   });
 
   it("tries a fact where something first needs it", () => {

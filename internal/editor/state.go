@@ -85,7 +85,7 @@ func (w *Workspace) State() (State, error) {
 		s.Flags = append(s.Flags, f)
 	}
 	sort.Strings(s.Flags)
-	s.Facts = w.facts()
+	s.Facts = w.facts(s.Dialogues)
 	return s, nil
 }
 

@@ -101,14 +101,19 @@ export function readBeats(entities: EntityRow[]): { story: Beat[]; side: Beat[];
 
 /** m:ss for a number of minutes. */
 export function clock(minutes: number): string {
-  return `${Math.floor(minutes)}:${String(Math.round((minutes % 1) * 60)).padStart(2, "0")}`;
+  const seconds = Math.round(minutes * 60);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** The fact a beat is reached by, as a fact id, if it is one. */
+/** Every fact that must hold for a beat to be reached, as fact ids. */
+export function reachFacts(b: Beat): string[] {
+  if (b.reached.flag) return ["flag:" + b.reached.flag];
+  return b.reached.conditions.filter((c) => c.state && !c.in && !c.unset).map((c) => `state:${c.entity}.${c.state}`);
+}
+
+/** The first fact a beat is reached by, if any: for the map lens. */
 export function reachedFact(b: Beat): string {
-  if (b.reached.flag) return "flag:" + b.reached.flag;
-  const c = b.reached.conditions.find((c) => c.state && !c.unset);
-  return c ? `state:${c.entity}.${c.state}` : "";
+  return reachFacts(b)[0] ?? "";
 }
 
 /** "Reached when …" in words. */
@@ -120,7 +125,7 @@ export function reachedText(b: Beat, rows: Map<string, EntityRow>): string {
   if (r.flag) return `the ${r.flag.replaceAll("-", " ")} flag is set`;
   if (r.conditions.length) {
     return r.conditions
-      .map((c) => (c.in ? `${name(c.entity)} is in ${name(c.in)}` : `${name(c.entity)} is ${c.unset ? "not " : ""}${c.state}`))
+      .map((c) => `${name(c.entity)} is ${c.unset ? "not " : ""}${c.in ? `in ${name(c.in)}` : c.state}`)
       .join(" and ");
   }
   return "";
@@ -141,24 +146,53 @@ export function needsAll(id: string, all: Map<string, Beat>): string[] {
 }
 
 /** Where to start a game at the beginning of a beat: every beat it needs
- * already reached, in the room where the nearest one was reached. */
-export function playFrom(id: string, all: Map<string, Beat>, index: FactIndex): TryFrom {
+ * already reached, in the room where the nearest one was reached. missing
+ * lists what a setup can't arrange, such as a thing being in a place. */
+export function playFrom(id: string, all: Map<string, Beat>, index: FactIndex): { from: TryFrom; missing: string[] } {
+  const moments = new Map(index.moments.map((m) => [m.id, m]));
+  const setterRoom = (fact: string) => moments.get(index.facts.find((f) => f.id === fact)?.sets[0] ?? "")?.room ?? "";
   const facts: string[] = [];
+  const unset: string[] = [];
   const carry: string[] = [];
+  const missing: string[] = [];
   let room = "";
   for (const n of needsAll(id, all)) {
     const b = all.get(n);
     if (!b) continue;
-    const f = reachedFact(b);
-    if (f) {
+    for (const f of reachFacts(b)) {
       const t = tryFact(f, index);
       facts.push(...t.facts);
       carry.push(...t.carry);
-      room ||= t.room;
+      room ||= setterRoom(f) || t.room;
     }
     room ||= b.reached.enters;
+    for (const c of b.reached.conditions) {
+      if (c.in) missing.push(`${b.title}: ${c.entity} ${c.unset ? "not " : ""}in ${c.in}`);
+      else if (c.unset) unset.push(`state:${c.entity}.${c.state}`);
+    }
   }
-  return { room, facts: [...new Set(facts)], carry: [...new Set(carry)] };
+  return { from: { room, facts: [...new Set(facts)].filter((f) => !unset.includes(f)), carry: [...new Set(carry)] }, missing };
+}
+
+/** Tick marks for the pace strip: at most about eight, on round minutes. */
+export function paceTicks(end: number): number[] {
+  const step = [10, 15, 30, 60, 120, 240, 480, 1440].find((s) => end / s <= 8) ?? Math.ceil(end / 8);
+  const out: number[] = [];
+  for (let t = 0; t <= end; t += step) out.push(t);
+  return out;
+}
+
+/** Rows for pace markers, so beats due at the same time don't cover each
+ * other: the nth beat at a time goes on row n. */
+export function paceRows(beats: Beat[]): Map<string, number> {
+  const used = new Map<number, number>();
+  const out = new Map<string, number>();
+  for (const b of beats) {
+    const n = used.get(b.target) ?? 0;
+    used.set(b.target, n + 1);
+    out.set(b.id, n);
+  }
+  return out;
 }
 
 /** The pace strip's scale: the latest time any beat mentions, rounded up
@@ -192,7 +226,7 @@ export function beatHolds(b: Beat, snap: Pick<PlaySnapshot, "started" | "flags" 
   if (r.flag) return snap.flags.includes(r.flag);
   if (r.enters) return snap.players.some((p) => snap.locations[p.id] === r.enters);
   if (r.conditions.length) {
-    return r.conditions.every((c) => (c.in ? snap.locations[c.entity] === c.in : snap.states.includes(`${c.entity}.${c.state}`) !== c.unset));
+    return r.conditions.every((c) => (c.in ? snap.locations[c.entity] === c.in : snap.states.includes(`${c.entity}.${c.state}`)) !== c.unset);
   }
   return false;
 }

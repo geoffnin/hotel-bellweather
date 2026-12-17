@@ -100,8 +100,11 @@ export function upstream(momentId: string, index: FactIndex): string[] {
       out.push(id);
     }
   };
-  visit(moments.get(momentId));
-  return out;
+  const root = moments.get(momentId);
+  visit(root);
+  // Never set what the moment itself needs unset, even when a setter
+  // further back needed it: it can be cleared again before the moment.
+  return out.filter((id) => !root?.reads_not.includes(id));
 }
 
 /** Whether a fact matters beyond its own entity: something else sets or
