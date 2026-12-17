@@ -204,7 +204,9 @@ export function flow(row: EntityRow): Flow {
       const list = [...path, "sequence", "steps"];
       let at = { exits: after, col };
       steps.forEach((s, i) => {
-        at = emit(s, [...list, i], i === steps.length - 1 ? next : { list, index: i + 1 }, at.exits, at.col, row, scope);
+        // Even after the last step, a new one joins this sequence, where
+        // the values its steps name are still in reach.
+        at = emit(s, [...list, i], { list, index: i + 1 }, at.exits, at.col, row, scope);
       });
       return at;
     }

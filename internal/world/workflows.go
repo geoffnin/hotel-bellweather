@@ -3,6 +3,7 @@ package world
 import (
 	"fmt"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -575,9 +576,19 @@ func (c *stepCheck) args(args map[string]string, params []string, bound map[stri
 func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 	change := c.w.validateChange
 	switch s.Kind {
-	case StepSequence, StepParallel:
+	case StepSequence:
+		// A let names a value for the steps after it in its own sequence,
+		// and nowhere else.
+		inner := maps.Clone(bound)
 		for _, child := range s.Steps {
-			if err := c.step(child, bound); err != nil {
+			if err := c.step(child, inner); err != nil {
+				return err
+			}
+		}
+	case StepParallel:
+		// Branches run side by side, so none sees another's names.
+		for _, child := range s.Steps {
+			if err := c.step(child, maps.Clone(bound)); err != nil {
 				return err
 			}
 		}
@@ -597,11 +608,11 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 		if err := c.conditions(s.Conditions, bound); err != nil {
 			return err
 		}
-		if err := c.step(s.Then, bound); err != nil {
+		if err := c.step(s.Then, maps.Clone(bound)); err != nil {
 			return err
 		}
 		if s.Otherwise != nil {
-			return c.step(s.Otherwise, bound)
+			return c.step(s.Otherwise, maps.Clone(bound))
 		}
 	case StepCall:
 		a, ok := c.wf.Activities[s.Activity]
@@ -677,7 +688,7 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 		}
 	case StepWait:
 		if s.Wait != "" {
-			return c.number(s.Wait, bound, "wait")
+			return c.duration(s.Wait, bound)
 		}
 		if s.WaitMS <= 0 {
 			return fmt.Errorf("wait_ms must be positive")
@@ -696,7 +707,7 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 			c.name(value, bound)
 		}
 		if s.Done != nil {
-			if err := c.step(s.Done, bound); err != nil {
+			if err := c.step(s.Done, maps.Clone(bound)); err != nil {
 				return err
 			}
 		}
@@ -758,13 +769,28 @@ const WhyArg = "why"
 // placeholder is `{name}` in a tell's text.
 var placeholder = regexp.MustCompile(`\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 
+// MaxWaitMS is the longest a wait worked out from a value lasts: a week.
+const MaxWaitMS = 7 * 24 * 60 * 60 * 1000
+
 // number checks a value that must be a number: a literal, or an argument.
 func (c *stepCheck) number(value string, bound map[string]bool, what string) error {
 	if _, ok := c.name(value, bound); ok {
 		return nil
 	}
-	if _, err := strconv.ParseFloat(value, 64); err != nil {
+	if n, err := strconv.ParseFloat(value, 64); err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
 		return fmt.Errorf("%s: %q is not a number", what, value)
+	}
+	return nil
+}
+
+// duration checks a wait given as a value: a number, and for a literal,
+// more than 0 ms and no more than MaxWaitMS.
+func (c *stepCheck) duration(value string, bound map[string]bool) error {
+	if err := c.number(value, bound, "wait"); err != nil || strings.HasPrefix(value, "$") {
+		return err
+	}
+	if n, _ := strconv.ParseFloat(value, 64); n < 1 || n > MaxWaitMS {
+		return fmt.Errorf("wait: %s ms must be from 1 to %d", value, MaxWaitMS)
 	}
 	return nil
 }

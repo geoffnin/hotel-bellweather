@@ -126,13 +126,49 @@ func (s *State) send(e entity, ev event) []Delivery {
 	}
 	// Behind a run, or behind events still waiting their turn.
 	if _, busy := s.runs[e]; (busy || len(s.queued[e]) > 0) && !ev.own {
-		if wf.Queue {
+		// An ask queued behind a run that is itself waiting, however
+		// indirectly, on the asker would never be answered.
+		if wf.Queue && (ev.reply.owner == "" || !s.waitsOn(e, ev.reply.owner)) {
 			s.queued[e] = append(slices.Clone(s.queued[e]), ev)
 			return nil
 		}
 		return s.answer(ev.reply, false, "")
 	}
 	return s.handle(e, ev)
+}
+
+// waitsOn reports whether e is waiting on asker's answer, directly or
+// through others: asker's run, or an ask queued for it, was asked by e or
+// by something waiting on e.
+func (s *State) waitsOn(e, asker entity) bool {
+	seen := map[entity]bool{}
+	next := []entity{asker}
+	for len(next) > 0 {
+		x := next[0]
+		next = next[1:]
+		if seen[x] {
+			continue
+		}
+		seen[x] = true
+		var askers []entity
+		if r := s.runs[x]; r != nil {
+			for _, f := range r.fibers {
+				askers = append(askers, f.reply.owner)
+			}
+		}
+		for _, q := range s.queued[x] {
+			askers = append(askers, q.reply.owner)
+		}
+		for _, a := range askers {
+			if a == e {
+				return true
+			}
+			if a != "" {
+				next = append(next, a)
+			}
+		}
+	}
+	return false
 }
 
 // handle starts the run of e's first handler for ev.
@@ -322,8 +358,7 @@ func (s *State) advance(e entity, id int) []Delivery {
 			pop()
 			ms := step.WaitMS
 			if step.Wait != "" {
-				n, _ := strconv.ParseFloat(arg(step.Wait, args), 64)
-				ms = int64(max(n, 0))
+				ms = waitMS(arg(step.Wait, args))
 			}
 			s.later(pending{at: s.now() + ms, resume: e, fiber: id})
 			return out
@@ -501,6 +536,18 @@ func (s *State) raise(owner, actor entity, step *world.Step, args map[string]str
 	return out
 }
 
+// waitMS is a wait worked out from a value, in milliseconds. It is always
+// at least 1, so a wait moves time on and two workflows waiting on each
+// other can't loop at one instant, and at most world.MaxWaitMS; a value
+// that isn't a number waits the least.
+func waitMS(value string) int64 {
+	n, err := strconv.ParseFloat(value, 64)
+	if err != nil || math.IsNaN(n) {
+		return 1
+	}
+	return int64(min(max(n, 1), world.MaxWaitMS))
+}
+
 // ask sends an ask step's event to every entity its target finds. Each
 // answers in its own time; the fiber carries on once all have. An ask
 // that finds nobody is refused.
@@ -572,10 +619,15 @@ func (s *State) let(owner entity, step *world.Step, args map[string]string) stri
 	switch step.Let {
 	case world.LetWhere:
 		if t := s.targets(owner, step.Target, args); len(t) > 0 {
-			return string(s.parent(t[0]))
+			return s.placeOf(t[0])
 		}
 	case world.LetLevel:
-		if f, ok := s.floors[s.floorOf(s.entityOf(arg(step.A, args)))]; ok {
+		id := arg(step.A, args)
+		floor := id
+		if _, ok := s.floors[id]; !ok {
+			floor = s.floorOf(s.entityOf(id))
+		}
+		if f, ok := s.floors[floor]; ok {
 			return strconv.Itoa(f.Order)
 		}
 	case world.LetDifference:
@@ -586,19 +638,42 @@ func (s *State) let(owner entity, step *world.Step, args map[string]string) stri
 	return ""
 }
 
-// floorOf is the floor e is on: its own, its room's or its dock's, or
-// that of whatever it is in.
+// movable reports whether the game keeps e's location: players, things
+// and rooms that dock. Everything else stays where the world file puts it.
+func (s *State) movable(e entity) bool {
+	_, player := s.players[e]
+	return player || s.isThing(e) || slices.Contains(s.moving, e)
+}
+
+// placeOf is where e is: for things and moving rooms, where the game has
+// them now (nowhere while offstage or between docks); for fixed rooms and
+// docks, the floor, or zone, the world file puts them on.
+func (s *State) placeOf(e entity) string {
+	if s.movable(e) {
+		return string(s.parent(e))
+	}
+	if r, ok := s.rooms[e]; ok {
+		return cmp.Or(r.Floor, r.Zone)
+	}
+	if d, ok := s.docks[e]; ok {
+		return cmp.Or(d.Floor, d.Zone)
+	}
+	return ""
+}
+
+// floorOf is the floor e is on: a fixed room's or dock's own, or for
+// anything that moves, that of whatever it is in now. A room between
+// docks is on no floor.
 func (s *State) floorOf(e entity) string {
-	for ; e != ""; e = s.parent(e) {
-		if _, ok := s.floors[string(e)]; ok {
-			return string(e)
+	for e != "" {
+		if s.movable(e) {
+			e = s.parent(e)
+			continue
 		}
 		if f := s.rooms[e].Floor; f != "" {
 			return f
 		}
-		if f := s.docks[e].Floor; f != "" {
-			return f
-		}
+		return s.docks[e].Floor
 	}
 	return ""
 }

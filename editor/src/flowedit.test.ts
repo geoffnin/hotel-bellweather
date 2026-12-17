@@ -47,8 +47,9 @@ describe("flow of the new units", () => {
   });
 });
 
+const steps = (e: Entity) => ((e.workflow as Json).activities as Json[])[0].run as Json;
+
 describe("flow edits", () => {
-  const steps = (e: Entity) => ((e.workflow as Json).activities as Json[])[0].run as Json;
   it("adds a unit after a control output", () => {
     const { units } = flow(row(lift));
     const wait = units.find((u) => u.title === "Wait")!;
@@ -88,5 +89,22 @@ describe("flow edits", () => {
     const fresh = freshName(lift.workflow);
     expect(fresh("from")).toBe("from2");
     expect(templates.find((t) => t.name === "Where is")!.step({ activities: [], fresh })).toEqual({ let: { as: "place", where: { self: true } } });
+  });
+});
+
+describe("review fixes", () => {
+  it("adds after the last unit of a sequence inside that sequence", () => {
+    const { units } = flow(row(lift));
+    const tell = units.filter((u) => u.title === "Tell").pop()!;
+    const e = insertStep(lift, tell.outputs.find((p) => p.id === "out")!.insert!, { done: true });
+    const seq = ((steps(e).sequence as Json).steps as Json[]);
+    expect(seq.length).toBe(6);
+    expect(seq[5]).toEqual({ done: true });
+  });
+  it("keeps a Let and a Wait added after it in one sequence", () => {
+    const one: Entity = { id: "x", workflow: { handlers: [{ event: "go", run: { sequence: { steps: [{ let: { as: "ms", product: { a: "4", b: "1000" } } }] } } }] } };
+    const mult = flow(row(one)).units.find((u) => u.title === "Multiply")!;
+    const e = insertStep(one, mult.outputs.find((p) => p.id === "out")!.insert!, { wait: "$ms" });
+    expect(((e.workflow as Json).handlers as Json[])[0].run).toEqual({ sequence: { steps: [{ let: { as: "ms", product: { a: "4", b: "1000" } } }, { wait: "$ms" }] } });
   });
 });
