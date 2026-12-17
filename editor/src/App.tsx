@@ -501,8 +501,8 @@ export function App() {
       {!state || !schema ? (
         <main className="main"><div className="empty">Loading the world…</div></main>
       ) : ws === "Story" ? (
-        <main className="main" style={{ gridTemplateColumns: "250px 1fr 380px" }}>
-          <StoryView state={state} sel={storySel} onSel={setStorySel} onShow={(id) => { showOne(id); setWs("Data"); }} onDialogue={(f) => { setTalkFile(f); setWs("Dialogue"); }} onTry={startTry} onMap={(f) => { setMapLens(f); setWs("Map"); }} />
+        <main className="main" style={{ gridTemplateColumns: "230px 1fr 380px" }}>
+          <StoryView state={state} schema={schema} onChange={change} onCreate={create} sel={storySel} onSel={setStorySel} onShow={(id) => { showOne(id); setWs("Data"); }} onDialogue={(f) => { setTalkFile(f); setWs("Dialogue"); }} onTry={startTry} onMap={(f) => { setMapLens(f); setWs("Map"); }} />
         </main>
       ) : ws === "Data" ? (
         <main className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>

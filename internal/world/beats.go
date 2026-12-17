@@ -1,0 +1,94 @@
+package world
+
+import (
+	"fmt"
+	"strings"
+
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
+)
+
+// Beat is one step of the story outline. Only what the loader checks and
+// playtests read is kept here; the prose stays in the entity.
+type Beat struct {
+	Order         int
+	TargetMinutes int
+	LateMinutes   int
+	Needs         []string
+	Reached       Reached
+	Ending        bool
+	// Carries are the later beats this one changes.
+	Carries []string
+}
+
+// Reached is what reaches a beat: the start, a flag, conditions or a room
+// a player walks into.
+type Reached struct {
+	Start      bool
+	Flag       string
+	Conditions []Condition
+	Enters     string
+}
+
+func beat(b *worldpb.Beat) Beat {
+	r := b.GetReached()
+	out := Beat{Order: int(b.GetOrder()), TargetMinutes: int(b.GetTargetMinutes()), LateMinutes: int(b.GetLateMinutes()),
+		Needs: b.GetNeeds(), Ending: b.GetEnding(),
+		Reached: Reached{Start: r.GetStart(), Flag: r.GetFlag(), Conditions: conditions(r.GetConditions()), Enters: r.GetEnters()}}
+	for _, t := range b.GetTurns() {
+		if t.GetKind() == worldpb.TurnKind_TURN_KIND_CARRY {
+			out.Carries = append(out.Carries, t.GetTo())
+		}
+	}
+	return out
+}
+
+func (w *World) validateBeats(flags map[string]bool, states map[stateKey]bool) error {
+	for _, id := range Keys(w.Beats) {
+		b, e := w.Beats[id], w.entities[id]
+		fail := func(format string, a ...any) error {
+			return fmt.Errorf("beat %s: %s", id, fmt.Sprintf(format, a...))
+		}
+		if b.Order < 0 || b.TargetMinutes < 0 || b.LateMinutes < 0 {
+			return fail("order and minutes can't be negative")
+		}
+		if b.LateMinutes != 0 && b.LateMinutes < b.TargetMinutes {
+			return fail("late_minutes comes before target_minutes")
+		}
+		for _, n := range b.Needs {
+			if _, ok := w.Beats[n]; !ok || n == id {
+				return fail("needs %q, which isn't another beat", n)
+			}
+		}
+		r, set := b.Reached, 0
+		for _, on := range []bool{r.Start, r.Flag != "", len(r.Conditions) > 0, r.Enters != ""} {
+			if on {
+				set++
+			}
+		}
+		if set > 1 {
+			return fail("reached takes one of start, flag, conditions or enters")
+		}
+		if r.Flag != "" && !flags[r.Flag] {
+			return fail("reached by unknown flag %s", r.Flag)
+		}
+		if _, ok := w.Rooms[r.Enters]; r.Enters != "" && !ok {
+			return fail("reached by entering %q, which isn't a room", r.Enters)
+		}
+		if err := w.checkConditions(states, id, r.Conditions); err != nil {
+			return err
+		}
+		for _, t := range e.GetBeat().GetTurns() {
+			if strings.TrimSpace(text(t.GetThen())) == "" {
+				return fail("every turn needs then")
+			}
+			carry := t.GetKind() == worldpb.TurnKind_TURN_KIND_CARRY
+			if _, ok := w.Beats[t.GetTo()]; carry && (!ok || t.GetTo() == id) {
+				return fail("carries forward to %q, which isn't another beat", t.GetTo())
+			}
+			if !carry && t.GetTo() != "" {
+				return fail("only a carry turn names a beat it changes")
+			}
+		}
+	}
+	return nil
+}

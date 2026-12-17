@@ -2496,3 +2496,183 @@ entities: {
     value: "manager"
   }
 }
+entities: {
+  id: "beat-arrival"
+  name: {
+    value: "Arrival"
+  }
+  beat: {
+    order: 1
+    story: {
+      value: "Rain, a last exit, a hotel sign glowing through the trees. The car stops under the awning and the party steps into the foyer together. Mr. Alder, the night clerk, is at the desk, and the guest book is open."
+    }
+    reached: {
+      start: true
+    }
+    turns: {
+      when: {
+        value: "If anyone reads the guest book first"
+      }
+      then: {
+        value: "They find Nell’s note straight away: please wake my sister in Room 12. The rest of the night has a purpose."
+      }
+    }
+  }
+}
+entities: {
+  id: "beat-door"
+  name: {
+    value: "A door that wasn’t there"
+  }
+  beat: {
+    order: 2
+    story: {
+      value: "Somebody rings the brass bell on the desk. Upstairs, a stretch of bare wallpaper in the hallway turns out to have been a door all along."
+    }
+    target_minutes: 6
+    late_minutes: 9
+    needs: "beat-arrival"
+    reached: {
+      flag: "door-revealed"
+    }
+    turns: {
+      kind: TURN_KIND_LATE
+      when: {
+        value: "If nobody has rung the bell by 9:00"
+      }
+      then: {
+        value: "Mr. Alder taps it himself while he talks, and looks up at the ceiling."
+      }
+    }
+  }
+}
+entities: {
+  id: "beat-kits-room"
+  name: {
+    value: "Kit’s room"
+  }
+  beat: {
+    order: 3
+    story: {
+      value: "Behind the unnumbered door, a chair faces the wall under a bare bulb, and a telephone hangs at a child’s height. This is where Kit sleeps. Nobody can wake her from here: the call has to come from downstairs."
+    }
+    target_minutes: 10
+    needs: "beat-door"
+    reached: {
+      enters: "hidden-room"
+    }
+  }
+}
+entities: {
+  id: "beat-call"
+  name: {
+    value: "Putting the call through"
+  }
+  beat: {
+    order: 4
+    story: {
+      value: "To ring Kit’s telephone, the party has to put a call through at the old exchange in the basement, and the exchange only connects a registered guest on her own lines."
+    }
+    strands: {
+      title: {
+        value: "Down to the exchange"
+      }
+      story: {
+        value: "The elevator is dead until someone turns a small brass key in its panel. Then it rides down to the basement."
+      }
+    }
+    strands: {
+      title: {
+        value: "Register Kit"
+      }
+      story: {
+        value: "Kit’s luggage tag waits on a cellar trunk. Fed into the laundry press, it puts her name back on the register."
+      }
+    }
+    strands: {
+      title: {
+        value: "Learn her lines"
+      }
+      story: {
+        value: "Box 12 in the vault holds a switchboard diagram, and her suitcase in Room 12 says which twin got which pair."
+      }
+    }
+    then: {
+      value: "At the board, someone lights the moon and the crown and pulls the lever. Upstairs, the telephone starts to ring."
+    }
+    target_minutes: 28
+    late_minutes: 32
+    needs: "beat-kits-room"
+    reached: {
+      conditions: {
+        entity: "board"
+        state: "live"
+      }
+    }
+    turns: {
+      when: {
+        value: "If they light the wrong lines"
+      }
+      then: {
+        value: "The lever clunks and nothing connects, and the board says why."
+      }
+    }
+    turns: {
+      kind: TURN_KIND_LATE
+      when: {
+        value: "If the call isn’t through by 32:00"
+      }
+      then: {
+        value: "The telephone upstairs gives one short ring, as if someone were testing it."
+      }
+    }
+  }
+}
+entities: {
+  id: "beat-waking"
+  name: {
+    value: "Waking her"
+  }
+  beat: {
+    order: 5
+    story: {
+      value: "Someone lifts the receiver in the unnumbered room. Kit asks if they missed their stop. Out of the window, two girls in matching shirts wave from the midnight coach, and for the first time tonight there are birds."
+    }
+    target_minutes: 32
+    needs: "beat-call"
+    reached: {
+      conditions: {
+        entity: "phone"
+        state: "answered"
+      }
+    }
+    ending: true
+  }
+}
+entities: {
+  id: "beat-matinee"
+  name: {
+    value: "The matinee"
+  }
+  beat: {
+    story: {
+      value: "Knocking twice on box 12 swings the deposit boxes aside, and a passage leads south to a tiny cinema made from a bedsheet and a biscuit tin. The pictures show the twins’ last evening."
+    }
+    reached: {
+      conditions: {
+        entity: "box-12"
+        state: "matinee"
+      }
+    }
+    turns: {
+      kind: TURN_KIND_CARRY
+      when: {
+        value: "If they watched the matinee"
+      }
+      then: {
+        value: "Kit’s waking means more: they know who is waving from the coach."
+      }
+      to: "beat-waking"
+    }
+  }
+}

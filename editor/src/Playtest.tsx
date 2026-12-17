@@ -4,9 +4,10 @@ import { factName } from "./factsmodel";
 import { BotsView } from "./Bots";
 import { Icon } from "./icons";
 import { label } from "./model";
+import { beatPace, clock as minutes, markReached, readBeats, type Beat } from "./beatsmodel";
 import { clock, lately, logRow, merge, placements, relative, toggle, transcript } from "./playmodel";
 
-type Tab = "state" | "changes" | "breakpoints" | "messages";
+type Tab = "story" | "state" | "changes" | "breakpoints" | "messages";
 
 /** The last Try from here request started, across mounts of the workspace. */
 let handledTry = 0;
@@ -52,7 +53,13 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
   const [name, setName] = useState("Tester");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<Tab>("state");
+  const [tab, setTab] = useState<Tab>("story");
+  // When each story beat was first seen reached in this game.
+  const beats = useMemo(() => readBeats(state.entities), [state.entities]);
+  const beatsRef = useRef(beats);
+  beatsRef.current = beats;
+  const reached = useRef(new Map<string, number>());
+  const [, bump] = useState(0);
   const typed = useRef<string[]>([]);
   const back = useRef(0);
   const gen = useRef(-1);
@@ -67,7 +74,9 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
       lastHistory.current = -1;
       setEntries([]);
       setHistory([]);
+      reached.current = new Map();
     }
+    if (s.state && markReached(reached.current, beatsRef.current.all.values(), s.state)) bump((n) => n + 1);
     setStatus(s);
     if (s.running) setBreaks(s.breakpoints);
     if (s.entries.length) {
@@ -373,6 +382,7 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
             <div className="tabs left">
               {(
                 [
+                  ["story", `Story${beats.all.size ? ` · ${reached.current.size}/${beats.all.size}` : ""}`],
                   ["state", "State"],
                   ["changes", `Changes${history.length ? ` · ${history.length}` : ""}`],
                   ["breakpoints", `Breakpoints${breaks.length ? ` · ${breaks.length}` : ""}`],
@@ -385,7 +395,9 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
               ))}
             </div>
             <div className="dbody">
-              {tab === "state" ? (
+              {tab === "story" ? (
+                <StoryPane beats={[...beats.story, ...beats.side]} reached={reached.current} nowMs={status.state?.elapsedMs ?? 0} />
+              ) : tab === "state" ? (
                 <StatePane status={status} history={history} breaks={breaks} known={known} state={state} refTo={ref} onBreak={flip} onEdit={edit} />
               ) : tab === "changes" ? (
                 <ChangesPane history={history} hit={status.hit} breaks={breaks} refTo={ref} onBreak={flip} />
@@ -403,6 +415,38 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
 }
 
 type RefTo = (id: string, text?: string) => React.ReactNode;
+
+const paceWord = { "on-time": "on time", late: "late", waiting: "not yet", overdue: "overdue" };
+
+/** The story beats this game has reached, when, and against their targets. */
+function StoryPane({ beats, reached, nowMs }: { beats: Beat[]; reached: Map<string, number>; nowMs: number }) {
+  if (!beats.length) return <div className="empty">This world has no story beats yet. Add them in the Story workspace to see here when each one is reached.</div>;
+  return (
+    <div className="pane">
+      <h3>Beats reached · {reached.size} of {beats.length}</h3>
+      <table className="beatrun">
+        <thead>
+          <tr><th>Beat</th><th>Target</th><th>Reached</th><th /></tr>
+        </thead>
+        <tbody>
+          {beats.map((b) => {
+            const at = reached.get(b.id);
+            const pace = beatPace(b, at, nowMs);
+            return (
+              <tr key={b.id} className={pace}>
+                <td><span className="muted">{b.number || "◇"}</span> {b.title}</td>
+                <td className="num">{b.number ? (b.target || b.order === 1 ? minutes(b.target) : "") : "any time"}{b.late ? <span className="muted"> · late {minutes(b.late)}</span> : null}</td>
+                <td className="num">{at !== undefined ? minutes(at / 60000) : ""}</td>
+                <td><span className={`pace ${pace}`}>{paceWord[pace]}</span></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="muted">A beat counts from the first moment what reaches it holds, so a game started from a beat shows the beats before it reached at 0:00.</p>
+    </div>
+  );
+}
 
 /** A breakpoint dot: filled when the subject is watched. */
 function Dot({ on, subject, onBreak }: { on: boolean; subject: string; onBreak: (s: string) => void }) {

@@ -141,6 +141,13 @@ var templates = []template{
 		},
 	},
 	{
+		Name: "beat", Label: "Beat", Icon: "timeline", Match: []string{"beat"}, Create: true,
+		Hint: "A step of the story, told as story, with a target time. Players never see it; the Story workspace lays beats out.",
+		build: func(string, []string) *worldpb.Entity {
+			return &worldpb.Entity{Beat: &worldpb.Beat{Story: placeholder("Tell what happens here, as story.")}}
+		},
+	},
+	{
 		Name: "empty", Label: "Empty", Icon: "empty", Create: true,
 		Hint:  "An entity with no components yet: it loads but does nothing in play until you add some in the inspector.",
 		build: func(string, []string) *worldpb.Entity { return &worldpb.Entity{} },

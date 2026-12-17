@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, Fact, FactIndex, Moment } from "./api";
-import { crosses, factName, factWarning, factsOf, roomOf, storyGraph, tryEntity, tryFact, tryMoment, upstream } from "./factsmodel";
+import { crosses, factName, factWarning, factsOf, roomOf, tryEntity, tryFact, tryMoment, upstream } from "./factsmodel";
 
 const row = (id: string, components: string[], entity: Record<string, unknown> = {}): EntityRow => ({ id, template: "", components, entity: { id, ...entity } });
 const rows = new Map(
@@ -90,25 +90,4 @@ describe("facts", () => {
     expect(tryEntity("key", index, rows)).toEqual({ room: "hall", facts: [], carry: [] });
   });
 
-  it("lays out setters before facts before what needs them", () => {
-    const g = storyGraph(index, rows);
-    const x = (id: string) => g.nodes.find((n) => n.id === id)!.x;
-    expect(g.nodes.some((n) => n.id === "state:radio.on")).toBe(false);
-    expect(x("bell/use")).toBeLessThan(x("flag:door"));
-    expect(x("flag:door")).toBeLessThan(x("hall-east"));
-    expect(x("take:key")).toBeLessThan(x("item:key"));
-    expect(x("item:key")).toBeLessThan(x("panel/use"));
-    // Text a fact changes is one node per fact.
-    expect(g.nodes.find((n) => n.id === "text:state:panel.on")?.label).toBe("Vault");
-    expect(storyGraph(index, rows, true).nodes.some((n) => n.id === "state:radio.on")).toBe(true);
-  });
-
-  it("breaks loops so the chart still flows", () => {
-    const loop: FactIndex = {
-      facts: [f("flag:a", { sets: ["x"], reads: ["y"] }), f("flag:b", { sets: ["y"], reads: ["x"] })],
-      moments: [m("x", "action", { entity: "bell", sets: ["flag:a"], reads: ["flag:b"] }), m("y", "action", { entity: "panel", sets: ["flag:b"], reads: ["flag:a"] })],
-    };
-    const g = storyGraph(loop, rows);
-    expect(g.edges.filter((e) => e.back)).toHaveLength(1);
-  });
 });

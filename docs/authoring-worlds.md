@@ -231,6 +231,38 @@ entities: {
 }
 ```
 
+## Story beats
+
+A beat is one step of the story as the author tells it, for the editor's
+Story workspace and for playtests. Players never see beats and the engine
+doesn't run them. The entity's name is the beat's title; the `beat`
+component can't combine with any other.
+
+```textproto
+entities: {
+  id: "beat-door"
+  name: { value: "A door that wasn’t there" }
+  beat: {
+    order: 2
+    story: { value: "Somebody rings the brass bell on the desk..." }
+    target_minutes: 6
+    late_minutes: 9
+    needs: "beat-arrival"
+    reached: { flag: "door-revealed" }
+    turns: { kind: TURN_KIND_LATE when: { value: "If nobody has rung the bell by 9:00" } then: { value: "Mr. Alder taps it himself..." } }
+  }
+}
+```
+
+`order` places the beat in the story from 1; 0 puts it on the side, for
+things players can do any time. `strands` are threads followed in any order
+before `then`. `reached` takes one of `start`, a known `flag`, `conditions`
+or `enters` (a room). A turn's kind is plain (something goes differently),
+`TURN_KIND_LATE` (help for players who are behind) or `TURN_KIND_CARRY`,
+which names the later beat it changes in `to`. Set `ending` on the beat that
+ends the game. The loader checks that `needs` and `to` name other beats and
+that what reaches a beat exists.
+
 ## Ending a game
 
 Set an action's `flag` to `game-won` or `game-lost` to finish the whole

@@ -33,13 +33,17 @@ On macOS the app is ad hoc signed, not notarized, so the first time right-click 
 
 ## What works today
 
-The **Story** workspace treats story state as objects. A fact is a flag (`door-revealed`), a state on an entity (`switchboard: live`) or carrying a thing (`carrying brass key`); the editor indexes every place in the world and its dialogue that sets, clears or needs one (`GET /api/state` returns it as `facts`, built by `internal/editor/facts.go`). The left lists the facts, with a warning when nothing sets one or nothing reads it. The middle is a dependency chart in the manner of a puzzle dependency chart: what sets each fact, the fact, and what needs it, left to right, with the text a fact changes gathered into one box. Facts only their own entity uses (a radio's on and off) are hidden until Local facts is on. The right shows the chosen fact or moment: what sets it, clears it, needs it or needs it unset, with links to edit each in Data or Dialogue, and Show on map.
+The **Story** workspace lays the story out as beats: the author's plan of what happens, told as story, with when each step should happen. A beat is an entity with the `beat` component (see [authoring-worlds.md](authoring-worlds.md#story-beats)); players never see it and the engine doesn't read it. The left is the outline: the story in order with target times, the beats on the side, and the ending. The middle is a pace strip (each beat's target, the band until it counts as late, and the aim-to-end line) above the beat sheet: one card per beat on a time rail, with its story, the strands players can follow in any order, what happens then, what it needs and what reaches it, its if and if-late turns, and carry-forward boxes that also show at the later beat they change ("Because of beat 4..."). The right shows the chosen beat: what reaches it, what it needs first, pacing, if late, what follows, and a folded How the world does it with the fact that reaches it and what sets that fact. Edit there changes the beat in place; Add a beat creates one at the end.
+
+A fact is a flag (`door-revealed`), a state on an entity (`switchboard: live`) or carrying a thing (`carrying brass key`); the editor indexes every place in the world and its dialogue that sets, clears or needs one (`GET /api/state` returns it as `facts`, built by `internal/editor/facts.go`). Choosing a fact, here or from another workspace, shows what sets it, clears it, needs it or needs it unset, the beats it reaches, links to edit each in Data or Dialogue, and Show on map.
+
+**Play from beat** starts a game at the beginning of a beat: every beat it needs already reached, in the room where the nearest one was reached. Playtest's Story tab shows which beats this game has reached, when, and whether on time, late or overdue.
 
 **Try from here** starts a game right before a moment: in its room, with every fact it needs set (and what their setters needed, all the way back) and the things it needs carried. It is in the Story inspector, and in the top bar for the selected entity. Playtest shows the setup above the game, where any of it can be changed, and Start as players do goes back to the normal start. The server applies it with the debugger's hooks right after start (`from` on `POST /api/playtest/start`).
 
 Facts show in the other workspaces too: the Inspector (Data, Map, Logic, Playtest) has a Story facts section for the selected entity, the Dialogue file list shows what a file's lines need and set, and the Map's story lens rings the rooms where a chosen fact is set or needed. Every fact chip opens the fact in Story.
 
-![Story workspace](../editor/docs/screenshots/story/story-moment.png)
+![Story workspace](../editor/docs/screenshots/story/story-beats.png)
 
 The **Data** workspace is the complete workflow:
 
