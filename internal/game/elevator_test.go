@@ -168,7 +168,8 @@ func TestDockNeighboursAndLobbyDocks(t *testing.T) {
 }
 
 // A button's listeners are worked out at the press, so a call button moved
-// into the car during play counts as a car button.
+// into the car during play counts as a car button: it sends the car off
+// from inside, with no chains heard in the shaft.
 func TestPressedQueriesRunAtThePress(t *testing.T) {
 	s := newGame(t, Compile(hotel(t)), "a")
 	button := s.authored["button"]
@@ -182,7 +183,7 @@ func TestPressedQueriesRunAtThePress(t *testing.T) {
 		texts = append(texts, d.Message.Text)
 	}
 	got := strings.Join(texts, "\n")
-	if !strings.Contains(got, "clicks") || strings.Contains(got, "chains") {
+	if !strings.Contains(got, "the car starts to move") || strings.Contains(got, "chains") {
 		t.Fatalf("a call button in the car is heard as a car button: %q", got)
 	}
 }
@@ -245,5 +246,48 @@ func TestAskRefused(t *testing.T) {
 	}
 	if s.parent(entity("elevator")) != entity("shaft-b") {
 		t.Fatal("the car stays")
+	}
+}
+
+// Only the basement needs the key: with the keyhole OFF the car still
+// goes between G and 1, and B clicks and stays put.
+func TestUnpoweredCarServesGAndFirst(t *testing.T) {
+	s := newGame(t, Compile(hotel(t)), "a")
+	apply(t, s, "a", "start", 0)
+	s.Advance(60_000)
+	for _, input := range []string{"north", "north", "south"} {
+		apply(t, s, "a", input, 0)
+	}
+	step(t, s, "press button", "You press the elevator button.")
+	wait(s, 4000)
+	step(t, s, "west", "Service elevator")
+	press(t, s, "press b", "nothing changes")
+	if s.parent(entity("elevator")) != entity("shaft-g") {
+		t.Fatal("B needs the key")
+	}
+	for _, trip := range []struct{ button, dock string }{{"press 1", "shaft-1"}, {"press g", "shaft-g"}} {
+		press(t, s, trip.button, "the car starts to move")
+		wait(s, 4000)
+		if got := s.parent(entity("elevator")); got != entity(trip.dock) {
+			t.Fatalf("%s: the car is at %v", trip.button, got)
+		}
+	}
+}
+
+// A query's location comes from the game for things and moving rooms only;
+// fixed rooms keep the floor the world file puts them on, and select reads
+// the same live value its where tests.
+func TestLiveQueriesKeepFixedLocations(t *testing.T) {
+	s := newGame(t, Compile(hotel(t)), "a")
+	rooms := world.Query{With: []string{"room", "location"}, Where: []world.Match{{Component: "location", Field: "in", Equals: "ground"}}}
+	if got, want := len(s.find(rooms, nil)), len(hotel(t).Find(rooms, nil)); got == 0 || got != want {
+		t.Fatalf("rooms on the ground floor: %d live, %d in the world file", got, want)
+	}
+	moveTo(t, s, entity("button"), entity("elevator"))
+	buttons := world.Query{With: []string{"button", "location"}, Where: []world.Match{{Component: "location", Field: "in", Equals: "elevator"}}, Select: "location.in"}
+	for _, in := range s.find(buttons, nil) {
+		if in != "elevator" {
+			t.Fatalf("select read the world file: %v", s.find(buttons, nil))
+		}
 	}
 }

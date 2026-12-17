@@ -1,7 +1,7 @@
 // Pure helpers for the Logic workspace: who sends which events to whom, and
 // each workflow written out as plain steps. Nothing here runs a workflow;
 // it reads the world data the way the engine would.
-import type { EntityRow, Json, State } from "./api";
+import type { EntityRow, Json, Schema, State } from "./api";
 import { get, label } from "./model";
 
 /** The engine, as the sender of events such as `docked`. */
@@ -156,6 +156,30 @@ function sends(state: State): RawSend[] {
   return out;
 }
 
+/** The state with the schema beside it, so a query can tell what a field
+ * the editor left out holds. */
+export type Known = State & { schema?: Schema };
+
+/** What a field the editor left out holds: its type's zero value, as the
+ * engine reads it (0, false, the enum's first value, or ""). */
+export function scalarDefault(schema: Schema | undefined, path: string[]): string {
+  const [component, field] = path;
+  const message = schema?.components.find((c) => c.name === component)?.message;
+  const f = message ? schema?.messages[message]?.fields.find((x) => x.name === field) : undefined;
+  if (!f || f.repeated) return "";
+  switch (f.type) {
+    case "bool":
+      return "false";
+    case "int":
+    case "float":
+      return "0";
+    case "enum":
+      return (f.enum && schema?.enums[f.enum]?.[0]) ?? "";
+    default:
+      return "";
+  }
+}
+
 /** A workflow query's rule in a few words: the components it needs and
  * the fields it compares, such as "button, location · location.in = car". */
 export function queryRule(owner: EntityRow, name: string): string {
@@ -169,6 +193,7 @@ export function queryRule(owner: EntityRow, name: string): string {
 /** The entities a workflow's query finds. A `$param` matches any value the
  * param could take, as far as the world shows; given values narrow it. */
 export function runQuery(state: State, owner: EntityRow, name: string, given: Record<string, string[]> = {}): string[] {
+  const schema = (state as Known).schema;
   const q = queriesOf(owner).find((x) => x.name === name);
   if (!q) return [];
   const withs = (q.with as string[] | undefined) ?? [];
@@ -178,7 +203,10 @@ export function runQuery(state: State, owner: EntityRow, name: string, given: Re
   for (const r of state.entities) {
     if (!withs.every((c) => r.components.includes(c))) continue;
     const ok = where.every((m) => {
-      const v = String(get(r.entity, ...String(m.field ?? "").split(".")) ?? "");
+      const path = String(m.field ?? "").split(".");
+      const raw = get(r.entity, ...path);
+      // The editor leaves zero values out; they read as the engine reads them.
+      const v = raw === undefined ? scalarDefault(schema, path) : String(raw);
       const want = String(m.equals ?? "");
       if (!want.startsWith("$")) return m.not ? v !== want : v === want;
       // A param could take any of its values, so a negated match holds
@@ -231,7 +259,9 @@ export function wiring(state: State): Wire[] {
   };
   const resolve = (owner: EntityRow, t: RawSend["to"]): { ids: string[]; maybe: boolean } => {
     if (t.kind === "entity") return { ids: [t.id], maybe: false };
-    if (t.kind === "arg") return { ids: argValues(state, owner.id, t.id), maybe: true };
+    // An activity's param comes from its callers, an event's argument
+    // from its senders.
+    if (t.kind === "arg") return { ids: valuesFor(state, owner, t.id, "$" + t.id), maybe: true };
     if (t.kind === "query") {
       const given: Record<string, string[]> = {};
       for (const a of t.args ?? []) given[String(a.name ?? "")] = valuesFor(state, owner, String(a.name ?? ""), String(a.value ?? ""));

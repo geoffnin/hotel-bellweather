@@ -34,7 +34,7 @@ func TestWorkflowsAreChecked(t *testing.T) {
 		{"a tell naming an unknown argument", "{by}'s finger", "{who}'s finger", "uses $who"},
 		{"a level of an unknown entity", "level: \"$from\"", "level: \"attic\"", "level of unknown entity"},
 		{"an ask straight to an entity without the handler", "wait: \"$ms\"", "ask: { to: { entity: \"panel\" } event: \"shut\" }", "no workflow handler"},
-		{"running on an entity without a workflow", "        entity: \"panel\"\n        state: \"powered\"\n      }\n      run:", "        running: \"panel\"\n      }\n      run:", "running condition"},
+		{"running on an entity without a workflow", "        entity: \"panel\"\n        state: \"powered\"\n        unset: true\n      }\n      run:", "        running: \"panel\"\n      }\n      run:", "running condition"},
 		{"an argument outside a workflow", "in: \"shaft-g\"", "in: \"$dock\"", "invalid location condition"},
 		{"an unknown query field", "field: \"exit.to\"", "field: \"exit.toward\"", "can be compared"},
 		{"a query field outside with", "field: \"exit.to\"", "field: \"room.forget_on_exit\"", "component in with"},

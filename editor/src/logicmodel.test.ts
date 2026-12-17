@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from "vitest";
-import type { EntityRow, State } from "./api";
-import { argValues, describe, ENGINE, layers, queryRule, runQuery, wiring } from "./logicmodel";
+import type { EntityRow, Schema, State } from "./api";
+import { argValues, describe, ENGINE, layers, queryRule, runQuery, wiring, type Known } from "./logicmodel";
 
 const row = (id: string, entity: Record<string, unknown>): EntityRow => ({
   id,
@@ -151,5 +151,31 @@ group("describe", () => {
   it("names entities and links them", () => {
     const lines = describe({ say: { text: { value: "Ding." }, to: { entity: "hall" } } }, rows);
     expect(lines).toEqual([{ depth: 0, text: "Say “Ding.” in Hall", ids: ["hall"] }]);
+  });
+});
+
+group("review fixes", () => {
+  it("resolves a send to an activity param from what its caller passes", () => {
+    const s: State = { ...state, entities: [
+      row("bell", { name: { value: "Bell" }, workflow: { handlers: [{ event: "ring", run: { say: { text: { value: "Ring." } } } }] } }),
+      row("porter", { workflow: {
+        handlers: [{ event: "go", run: { call: { activity: "ring-at", args: [{ name: "dest", value: "bell" }] } } }],
+        activities: [{ name: "ring-at", params: ["dest"], run: { send: { to: { arg: "dest" }, event: "ring" } } }],
+      } }),
+    ] };
+    expect(wiring(s).filter((w) => w.kind === "send" && w.from === "porter").map((w) => w.to)).toEqual(["bell"]);
+  });
+  it("reads fields the editor left out as their zero values", () => {
+    const schema: Schema = {
+      components: [{ name: "floor", message: "Floor" }], rules: {}, templates: [], enums: {},
+      messages: { Floor: { fields: [{ name: "order", type: "int" }, { name: "hidden", type: "bool" }, { name: "label", type: "string" }] } },
+    };
+    const s: Known = { ...state, schema, entities: [row("ground", { floor: { order: 1 } }), row("first", { floor: {} }), row("cellar", { floor: { order: 2, hidden: true } })] };
+    const q = (where: Record<string, unknown>) => runQuery(s, row("o", { workflow: { queries: [{ name: "q", with: ["floor"], where: [where] }] } }), "q");
+    expect(q({ field: "floor.order", equals: "0" })).toEqual(["first"]);
+    expect(q({ field: "floor.order", equals: "0", not: true })).toEqual(["ground", "cellar"]);
+    expect(q({ field: "floor.hidden", equals: "false" })).toEqual(["ground", "first"]);
+    expect(q({ field: "floor.hidden", equals: "false", not: true })).toEqual(["cellar"]);
+    expect(q({ field: "floor.label", equals: "" })).toEqual(["ground", "first", "cellar"]);
   });
 });

@@ -1198,7 +1198,27 @@ entities: {
       conditions: {
         entity: "panel"
         state: "powered"
+        unset: true
       }
+      run: {
+        call: {
+          activity: "nothing-happens"
+          args: {
+            name: "button"
+            value: "$button"
+          }
+          args: {
+            name: "by"
+            value: "$by"
+          }
+        }
+      }
+      from: {
+        entity: "b-button"
+      }
+    }
+    handlers: {
+      event: "pressed"
       run: {
         sequence: {
           steps: {
@@ -1231,27 +1251,6 @@ entities: {
                 value: "$value"
               }
             }
-          }
-        }
-      }
-      from: {
-        query: {
-          query: "car-buttons"
-        }
-      }
-    }
-    handlers: {
-      event: "pressed"
-      run: {
-        call: {
-          activity: "nothing-happens"
-          args: {
-            name: "button"
-            value: "$button"
-          }
-          args: {
-            name: "by"
-            value: "$by"
           }
         }
       }

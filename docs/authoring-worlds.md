@@ -190,7 +190,7 @@ entities: {
       }
     }
     # The first handler whose conditions hold runs: already here, then
-    # powered, then anything else.
+    # B without the key, then any other floor.
     handlers: {
       event: "pressed"
       from: { query: { query: "car-buttons" } }
@@ -200,10 +200,16 @@ entities: {
         steps: { tell: { text: { value: "The button clicks under {by}'s finger, but nothing changes." } to: { arg: "button" } except: { arg: "by" } } }
       } }
     }
+    # Only B needs the key.
+    handlers: {
+      event: "pressed"
+      from: { entity: "b-button" }
+      conditions: { entity: "panel" state: "powered" unset: true }
+      run: { tell: { text: { value: "The button clicks, but nothing changes." } to: { arg: "by" } } }
+    }
     handlers: {
       event: "pressed"
       from: { query: { query: "car-buttons" } }
-      conditions: { entity: "panel" state: "powered" }
       run: { sequence: {
         steps: { let: { as: "from" where: { self: true } } }
         steps: { call: { activity: "ride" args: { name: "from" value: "$from" } args: { name: "to" value: "$value" } } }
