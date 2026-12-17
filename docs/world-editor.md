@@ -11,13 +11,13 @@ Then open <http://localhost:4000>. Stop it with Ctrl+C.
 
 ## Desktop app
 
-The same editor also comes as one desktop app, [cmd/world-editor-app](../cmd/world-editor-app): it runs the editor server inside the app on a free local port and shows the UI in a native window ([Wails](https://v3.wails.io), the system's own webview, not a bundled browser). There is nothing else to start, and closing the window stops the server. If there are unsaved edits, closing asks first.
+The same editor also comes as one desktop app, [cmd/world-editor-app](../cmd/world-editor-app): it runs the editor server inside the app on a free local port and shows the UI in a native window ([Wails](https://v3.wails.io), the system's own webview, not a bundled browser). There is nothing else to start, and closing the window stops the server. Closing (or Cmd+Q) with unsaved work asks first: the app asks the page, which runs the same check as the browser's leave-page warning, so typing not yet committed from a field and edits still on their way count too ([editor/src/desktop.ts](../editor/src/desktop.ts)).
 
 ![The desktop app](../editor/docs/screenshots/desktop-app.png)
 
 - **Download it**: every pull request and push to main that touches the editor runs the "World editor app" workflow, which builds Linux, macOS and Windows versions. Open the run's Summary page and download `world-editor-<os>`.
 - **Build it yourself**: `make editor-app` (or `scripts/build-editor-app.sh`) writes it to `bin/editor-app/`. It builds natively, not in Docker, so it needs Go and Node on your computer, plus the Xcode command line tools on macOS or `libgtk-4-dev libwebkitgtk-6.0-dev` on Linux.
-- **Run it**: open the app and choose a world folder, such as `worlds/hotel` in your checkout. From a terminal, `world-editor -world path/to/world` skips the question. Text you write is credited to `git config user.name`, `BELLWEATHER_AUTHOR` or `-author`.
+- **Run it**: open the app and choose a world folder, such as `worlds/hotel` in your checkout. From a terminal, `world-editor -world path/to/world` skips the question. Text you write is credited to `-author`, else `BELLWEATHER_AUTHOR`, else the world folder's own `git config user.name`, else your user name.
 
 On macOS the app is ad hoc signed, not notarized, so the first time right-click it and choose Open (or run `xattr -dr com.apple.quarantine "Bellweather World Editor.app"`). Windows needs the WebView2 runtime, which Windows 10 and 11 already have. Linux needs the GTK 4 and WebKitGTK 6 libraries (`libgtk-4-1 libwebkitgtk-6.0-4` on Ubuntu 24.04).
 

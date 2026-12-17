@@ -5,10 +5,10 @@ name: World editor app
 # from the run's Summary page.
 on:
   pull_request:
-    paths: ["cmd/world-editor-app/**", "internal/editor/**", "editor/**", ".github/workflows/editor-app.yml"]
+    paths: ["cmd/world-editor-app/**", "internal/editor/**", "editor/**", "scripts/build-editor-app.sh", ".github/workflows/editor-app.yml"]
   push:
     branches: [main]
-    paths: ["cmd/world-editor-app/**", "internal/editor/**", "editor/**", ".github/workflows/editor-app.yml"]
+    paths: ["cmd/world-editor-app/**", "internal/editor/**", "editor/**", "scripts/build-editor-app.sh", ".github/workflows/editor-app.yml"]
   workflow_dispatch:
 
 permissions:
@@ -58,6 +58,10 @@ jobs:
 
       - name: Build
         run: scripts/build-editor-app.sh
+
+      - name: Test
+        working-directory: cmd/world-editor-app
+        run: go test ./...
 
       - uses: actions/upload-artifact@v7
         with:
