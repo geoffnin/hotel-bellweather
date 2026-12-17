@@ -142,8 +142,8 @@ func (e *editorApp) checkThenClose() {
 	select {
 	case unsaved = <-e.answers:
 	case <-time.After(2 * time.Second):
-		// The page didn't answer, so it can't be holding typing worth
-		// keeping; the server's own record still counts below.
+		// The page didn't answer, so it may still hold typing: ask.
+		unsaved = true
 		log.Print("the editor page didn't answer the close check")
 	}
 	if st, err := s.ws.State(); err != nil || st.Dirty {
@@ -264,11 +264,10 @@ func serve(app *application.App, dir, author string, handler func(*editor.Worksp
 }
 
 // stop waits for requests in flight, such as a save, then releases the
-// world folder.
+// world folder. The wait has no deadline: a save cut off half way would be
+// lost, and nothing else stays in flight once the page's /app/ask returns.
 func (s *server) stop() {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	_ = s.http.Shutdown(ctx)
+	_ = s.http.Shutdown(context.Background())
 	<-s.done
 	_ = s.ws.Close()
 }
