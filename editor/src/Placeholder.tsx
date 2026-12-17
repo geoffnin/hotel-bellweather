@@ -8,12 +8,6 @@ export interface Planned {
 }
 
 export const planned: Record<string, Planned> = {
-  Logic: {
-    icon: "graph",
-    title: "Logic",
-    summary: "Rules as a node graph: events in, conditions, effects out. Needs the State component and events to replace global flags first.",
-    points: ["Event nodes from components (bell rung, clock chime)", "Rules with conditions and once/each-time", "Effects that set components, narrate or swap behaviour sets", "A timeline of beats with author-named lanes"],
-  },
   Dialogue: {
     icon: "speech",
     title: "Dialogue",

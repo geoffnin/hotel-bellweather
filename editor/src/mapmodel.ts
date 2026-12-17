@@ -109,7 +109,7 @@ export function moveCells(state: State, map: string, ids: string[], dx: number, 
   const taken = new Map<string, string>();
   for (const r of state.entities) {
     const p = plotOf(r);
-    if (r.components.includes("room") && p && mapOf(r) === map && !moving.has(r.id)) taken.set(key(p), r.id);
+    if ((r.components.includes("room") || r.components.includes("dock")) && p && mapOf(r) === map && !moving.has(r.id)) taken.set(key(p), r.id);
   }
   const cells = new Map<string, Cell>();
   for (const id of ids) {

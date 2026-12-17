@@ -45,19 +45,21 @@ var rules = map[string]Rule{
 	"room":        {With: []string{"workflow", "usable", "location", "description", "clock", "plot"}, Requires: []string{"location"}},
 	"dock":        {With: []string{"location", "plot"}, Requires: []string{"location", "plot"}},
 	"plot":        {With: []string{"workflow", "usable", "room", "dock", "location", "description", "clock"}, Requires: []string{"location"}},
-	"location":    {With: []string{"workflow", "aliases", "introduction", "container", "scenery", "floor", "room", "dock", "plot", "description", "clock", "portable", "usable", "speech"}},
-	"description": {With: []string{"workflow", "aliases", "introduction", "player", "container", "exit", "scenery", "room", "plot", "location", "clock", "portable", "usable", "speech"}},
+	"location":    {With: []string{"workflow", "aliases", "introduction", "container", "scenery", "floor", "room", "dock", "plot", "description", "clock", "portable", "usable", "speech", "button"}},
+	"description": {With: []string{"workflow", "aliases", "introduction", "player", "container", "exit", "scenery", "room", "plot", "location", "clock", "portable", "usable", "speech", "button"}},
 	"clock":       {With: []string{"workflow", "aliases", "introduction", "container", "speech", "portable", "scenery", "room", "plot", "location", "description", "usable"}},
 	"portable":    {With: []string{"aliases", "introduction", "container", "speech", "clock", "location", "description", "usable"}},
-	"scenery":     {With: []string{"workflow", "aliases", "introduction", "container", "location", "description", "usable", "clock"}, Requires: []string{"location", "description"}},
+	"scenery":     {With: []string{"workflow", "aliases", "introduction", "container", "location", "description", "usable", "clock", "button"}, Requires: []string{"location", "description"}},
 	"usable":      {With: []string{"workflow", "aliases", "introduction", "container", "speech", "plot", "room", "exit", "scenery", "location", "description", "clock", "portable"}},
 	"speech":      {With: []string{"workflow", "aliases", "introduction", "container", "clock", "portable", "usable", "location", "description"}},
 	"player":      {With: []string{"description"}},
-	"aliases":     {With: []string{"workflow", "introduction", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock"}},
+	"aliases":     {With: []string{"workflow", "introduction", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock", "button"}},
 	// A workflow changes its own entity, so not yet a portable one, which
 	// players also move.
-	"workflow":     {With: []string{"exit", "container", "room", "plot", "location", "description", "clock", "scenery", "usable", "speech", "aliases", "introduction"}},
-	"introduction": {With: []string{"workflow", "aliases", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock"}},
+	"workflow": {With: []string{"exit", "container", "room", "plot", "location", "description", "clock", "scenery", "usable", "speech", "aliases", "introduction"}},
+	// A button is pressed, not used, so not usable too.
+	"button":       {With: []string{"location", "description", "aliases", "scenery", "introduction"}, Requires: []string{"location"}},
+	"introduction": {With: []string{"workflow", "aliases", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock", "button"}},
 }
 
 // prototype goes with every component. A prototype is a pattern, not a
@@ -153,7 +155,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	w := &World{Area: Area{
 		Names: map[string]string{}, Zones: map[string]bool{}, Floors: map[string]Floor{}, Rooms: map[string]Room{}, Docks: map[string]Dock{},
 		Things: map[string]bool{}, Plots: map[string]*Plot{}, Exits: map[string]bool{}, Descriptions: map[string]Description{}, Spawn: map[string]string{},
-		Portable: map[string]bool{}, Scenery: map[string]bool{}, Speech: map[string]Speech{}, Naming: map[string]Naming{},
+		Portable: map[string]bool{}, Scenery: map[string]bool{}, Buttons: map[string]string{}, ButtonWorksIf: map[string][]Condition{}, Speech: map[string]Speech{}, Naming: map[string]Naming{},
 	}}
 	w.Actions = map[string]map[string]Action{}
 	w.Containers = map[string]bool{}
@@ -353,6 +355,12 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 		}
 		if e.GetScenery() != nil {
 			w.Scenery[id] = true
+		}
+		if b := e.GetButton(); b != nil {
+			w.Buttons[id] = b.GetValue()
+			if list := conditions(b.GetWorksIf()); len(list) > 0 {
+				w.ButtonWorksIf[id] = list
+			}
 		}
 		if speech := e.GetSpeech(); speech != nil {
 			w.Speech[id] = Speech{Dialogue: speech.GetDialogue(), PublicReplies: speech.GetPublicReplies(), Clarification: text(speech.GetClarification())}

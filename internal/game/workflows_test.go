@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -10,9 +11,10 @@ import (
 	"hotel-bellweather/internal/world"
 )
 
-// call sends the elevator a call to a dock, as a button would.
+// call presses the call button outside a dock.
 func call(s *State, dock string) {
-	s.send(entity("elevator"), event{name: "call", args: map[string]string{"dock": dock}})
+	buttons := map[string]string{"shaft-b": "exchange-call", "shaft-g": "button", "shaft-1": "landing-call"}
+	s.press(entity(buttons[dock]), "")
 }
 
 // A wait ends the step, not the run: the resume comes back through the
@@ -197,5 +199,119 @@ func TestWorkflowQueuesFeedingEachOther(t *testing.T) {
 	wait(s, 1)
 	if len(s.queued[entity("elevator")]) != 1 || len(s.pending) != 1 {
 		t.Fatalf("the ping goes on, one poll at a time: %v queued, %v pending", s.queued, s.pending)
+	}
+}
+
+// A wait worked out as zero still moves time on, so two workflows that
+// wait zero and message each other step through time instead of looping
+// at one instant.
+func TestZeroWaitsMoveTimeOn(t *testing.T) {
+	w := hotel(t)
+	pinger := func(to, event string) world.Workflow {
+		return world.Workflow{Queue: true, Handlers: []world.Handler{{Event: event, Run: &world.Step{Kind: world.StepSequence, Steps: []*world.Step{
+			{Kind: world.StepLet, As: "z", Let: world.LetProduct, A: "0", B: "5"},
+			{Kind: world.StepWait, Wait: "$z"},
+			{Kind: world.StepSend, Target: &world.Target{Entity: to}, Event: "ping"},
+		}}}}}
+	}
+	w.Workflows["hallway"] = pinger("lounge", "ping")
+	w.Workflows["lounge"] = pinger("hallway", "ping")
+	s := newGame(t, Compile(w), "a")
+	s.send(entity("hallway"), event{name: "ping"})
+	start := s.LastTime
+	s.Advance(start + 50)
+	if len(s.pending) == 0 || s.pending[0].at <= start+50 {
+		t.Fatalf("the next resume is later than now: %+v", s.pending)
+	}
+	for _, v := range []string{"0", "-5", "nope", "1e300"} {
+		if got := waitMS(v); got < 1 || got > world.MaxWaitMS {
+			t.Fatalf("waitMS(%q) = %d", v, got)
+		}
+	}
+}
+
+// An ask that would queue behind a run waiting, however indirectly, on
+// the asker is refused instead of waiting for ever; other queued asks
+// still wait their turn.
+func TestCircularAskIsRefused(t *testing.T) {
+	w := hotel(t)
+	w.Workflows["hallway"] = world.Workflow{Queue: true, Handlers: []world.Handler{
+		{Event: "go", Run: &world.Step{Kind: world.StepAsk, Target: &world.Target{Entity: "lounge"}, Event: "ping"}},
+		{Event: "back", Run: &world.Step{Kind: world.StepDone}},
+	}}
+	w.Workflows["lounge"] = world.Workflow{Queue: true, Handlers: []world.Handler{
+		{Event: "ping", Run: &world.Step{Kind: world.StepSequence, Steps: []*world.Step{
+			{Kind: world.StepAsk, Target: &world.Target{Entity: "hallway"}, Event: "back",
+				Refused: &world.Step{Kind: world.StepSet, Key: "refused"}},
+			{Kind: world.StepDone},
+		}}},
+	}}
+	s := newGame(t, Compile(w), "a")
+	s.send(entity("hallway"), event{name: "go"})
+	if len(s.runs) != 0 || len(s.queued) != 0 {
+		t.Fatalf("nothing is left waiting: runs %v, queued %v", s.runs, s.queued)
+	}
+	if !s.states[property{entity("lounge"), "refused"}] {
+		t.Fatal("the circular ask was refused")
+	}
+}
+
+// Where gives a fixed room's floor and a moving room's dock; level reads a
+// floor id as well as anything on a floor, and a docked car is on its
+// dock's floor, and on none between docks.
+func TestWhereAndLevel(t *testing.T) {
+	s := newGame(t, Compile(hotel(t)), "a")
+	let := func(kind, value string) string {
+		step := &world.Step{Kind: world.StepLet, Let: kind, A: value}
+		if kind == world.LetWhere {
+			step.Target = &world.Target{Entity: value}
+		}
+		return s.let(entity("elevator"), step, nil)
+	}
+	if got := let(world.LetWhere, "hallway"); got != "ground" {
+		t.Fatalf("where is the hallway: %q", got)
+	}
+	if got := let(world.LetWhere, "shaft-g"); got != "ground" {
+		t.Fatalf("where is shaft-g: %q", got)
+	}
+	ground := let(world.LetLevel, "ground")
+	if ground == "" || let(world.LetLevel, "hallway") != ground {
+		t.Fatalf("level of ground %q, of the hallway %q", ground, let(world.LetLevel, "hallway"))
+	}
+	call(s, "shaft-g")
+	if got := let(world.LetLevel, "elevator"); got != "" {
+		t.Fatalf("between docks the car is on no floor: %q", got)
+	}
+	wait(s, 4000)
+	if got := let(world.LetLevel, "elevator"); got != ground {
+		t.Fatalf("docked at G, the car is on ground (%s): %q", ground, got)
+	}
+	if got := let(world.LetLevel, "b-button"); got != ground {
+		t.Fatalf("a button in the car is on its floor: %q", got)
+	}
+}
+
+// A press that waits in a queue reaches the handlers that heard it when
+// it was pressed, even if the button has moved by the time it runs.
+func TestQueuedPressKeepsWhoHeardIt(t *testing.T) {
+	w := hotel(t)
+	wf := w.Workflows["elevator"]
+	wf.Queue = true
+	wf.Queries = maps.Clone(wf.Queries)
+	q := wf.Queries["elevator-buttons"]
+	q.Where = []world.Match{{Component: "location", Field: "in", Equals: "elevator"}}
+	wf.Queries["elevator-buttons"] = q
+	w.Workflows["elevator"] = wf
+	s := newGame(t, Compile(w), "a")
+	s.press(entity("g-button"), "")
+	s.press(entity("first-button"), "")
+	if len(s.queued[entity("elevator")]) != 1 {
+		t.Fatal("the car button's press waits behind the ride")
+	}
+	moveTo(t, s, entity("first-button"), entity("hallway"))
+	moveTo(t, s, playerID("a"), entity("elevator"))
+	got := heard(wait(s, 4000), "a")
+	if !strings.Contains(got, "the car starts to move") {
+		t.Fatalf("the queued press still runs: %q", got)
 	}
 }

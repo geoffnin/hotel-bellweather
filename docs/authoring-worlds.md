@@ -171,7 +171,13 @@ A step is one node. Flow nodes hold other steps:
 - `when` runs `then` or `otherwise`, by conditions.
 - `call` runs one of the workflow's `activities`: a named step with `params`, shared by its handlers.
 
-Action nodes do one thing. `set` and `clear` change a state of the workflow's own entity, and `move` moves it (`to`) or takes it `offstage`. `say` gives text to the players in the entity's room, or in the rooms a target finds. `send` raises an event at the entities a target finds. `wait_ms` pauses the branch for that much game time.
+Action nodes do one thing. `set` and `clear` change a state of the workflow's own entity, and `move` moves it (`to`) or takes it `offstage`. `say` gives text to the players in the entity's room, or in the rooms of the entities a target finds (a room, or the room a thing such as a button is in). `tell` gives text to particular players: a target that finds a player tells that player alone, and one that finds anything else tells everyone in its room, leaving out the players `except` finds. `{name}` in a tell's text becomes the name of the entity the argument `name` holds, so `{by}` names whoever pressed. `send` raises an event at the entities a target finds. `wait_ms` pauses the branch for that much game time, and `wait` for a number of milliseconds given as a value, such as `"$ms"`. A wait lasts at least 1 ms, even when its value works out to 0 or less, and at most a week.
+
+`ask` sends an event like `send` and then waits for every entity it reached to answer. When all answer done, its `done` step runs (if any) and the branch carries on. If any refuses, its `refused` step runs instead of the rest of the branch, with `$why`, the reason given; with no `refused` step, the branch stops there. An entity with no workflow, no handler for the event, or a run under way that drops the event counts as refusing, and so does an ask that finds nobody. So does an ask that would queue behind a run that is itself waiting, however indirectly, on the asker, since it could never be answered. The receiver answers with `done: true` or `refuse: "reason"` (a refusal ends its branch); a run that ends without answering answers done.
+
+`let` works out a value and names it, in `as`, for the steps after it in the same sequence (not for parallel branches beside it, or for steps after an enclosing sequence or branch): `where` is the place the first entity a target finds is in, `level` is the `order` of the floor an entity is on (a dock's floor for a docked car), `difference` is how far apart two numbers are, never negative, and `product` is two numbers multiplied. Each number is a literal or a `$name`.
+
+Every event carries `$by`, the entity that caused it: the player who pressed a button, or for a send, whoever caused the run that sent it. It is empty for the engine's own events.
 
 A target is `self`, an `entity` id, an `arg`, or a `query`. A query is a node of the workflow, listed in its `queries`. It finds the entities that have all the components in `with` and whose fields match `where`, such as exits whose `exit.to` is `$dock`. It can also return the entity a field names (`select: "exit.from"`). A query keeps no state, and it is worked out each time a step asks.
 
@@ -179,26 +185,74 @@ Only an entity's own workflow changes it. An action can't change an entity that 
 
 A workflow does one run at a time. With `overlap: OVERLAP_DROP`, the default, events from elsewhere that arrive mid-run are ignored. With `OVERLAP_QUEUE` they are handled in turn after the run. Engine events about the entity's own changes are always handled at once. Any condition can test `running: "elevator"` to check whether a run is under way.
 
+A condition in a workflow can also compare two values: `value` and `equals`, each a literal or a `$name`, such as `value: "$from" equals: "$value"`. It holds when they are the same, or with `unset: true` when they differ. In the Flow view, its two values are inputs of the If unit, so a `let`'s output can be wired into them.
+
+### Buttons
+
+A `button` component makes a thing players press (`press`, `push` or `use`). The engine tells the player and the room that it was pressed, and nothing else: what happens is up to the workflows listening. A button has a `value`, what it stands for, such as the dock a floor button calls. `works_if` lists conditions the button needs, such as a keyhole turned; they don't stop the press, but the event says whether they held.
+
+A handler for `pressed` names what it listens to in `from`: one entity, or a query of the workflow, which then finds every button it matches. So one handler serves a whole panel, and adding a floor is adding a button. The event carries `$button`, the button pressed, `$value`, its value, `$works`, `"true"` or `"false"` by the button's `works_if`, and `$by`, the player who pressed it. So one handler can work out everything from the event: which button, where it is, whether it works and who pressed it. The query runs at each press, against where things are at that moment, so a button carried or moved into the car during play counts as a car button. A query compares `location.in` with where the entity is now; other fields come from the world file. The loader also checks every button the query finds in the world file against the handler, so a value the handler can't move to is caught before the game runs. A `where` match with `not: true` matches when the field differs.
+
 ```textproto
 entities: {
   id: "elevator"
   room: {}
   workflow: {
     queries: {
+      name: "elevator-buttons"
+      with: "button"
+    }
+    queries: {
       name: "shaft-grilles"
       with: "exit"
       where: { field: "exit.to" equals: "$dock" }
       params: "dock"
     }
-    handlers: {
-      event: "call"
+    activities: {
+      name: "ride"
+      params: "from"
+      params: "to"
       run: {
         sequence: {
+          # The grille must agree to shut, or the car stays.
+          steps: { ask: { to: { query: { query: "shaft-grilles" args: { name: "dock" value: "$from" } } } event: "shut" } }
           steps: { move: { offstage: true } }
-          steps: { wait_ms: 4000 }
-          steps: { move: { to: "$dock" } }
+          # 4 s for each floor between the two docks.
+          steps: { let: { as: "a" level: "$from" } }
+          steps: { let: { as: "b" level: "$to" } }
+          steps: { let: { as: "floors" difference: { a: "$a" b: "$b" } } }
+          steps: { let: { as: "ms" product: { a: "$floors" b: "4000" } } }
+          steps: { wait: "$ms" }
+          steps: { move: { to: "$to" } }
         }
       }
+    }
+    # One handler for every button, inside the car or on a landing.
+    handlers: {
+      event: "pressed"
+      from: { query: { query: "elevator-buttons" } }
+      run: { sequence: {
+        steps: { let: { as: "from" where: { self: true } } }
+        steps: { let: { as: "at" where: { arg: "button" } } }
+        steps: { when: {
+          # Already there, or a button that doesn't work: nothing happens.
+          conditions: { value: "$from" equals: "$value" }
+          then: { tell: { text: { value: "The button clicks, but nothing changes." } to: { arg: "by" } } }
+          otherwise: { when: {
+            conditions: { value: "$works" equals: "false" }
+            then: { tell: { text: { value: "The button clicks, but nothing changes." } to: { arg: "by" } } }
+            otherwise: { sequence: {
+              # A button in the car, or one on a landing.
+              steps: { when: {
+                conditions: { value: "$at" equals: "elevator" }
+                then: { tell: { text: { value: "The grille rattles shut, and the car starts to move." } to: { self: true } } }
+                otherwise: { tell: { text: { value: "Somewhere in the shaft, chains clatter." } to: { arg: "button" } } }
+              } }
+              steps: { call: { activity: "ride" args: { name: "from" value: "$from" } args: { name: "to" value: "$value" } } }
+            } }
+          } }
+        } }
+      } }
     }
     handlers: {
       event: "docked"
@@ -207,17 +261,11 @@ entities: {
   }
 }
 entities: {
-  id: "button"
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: { value: "You press the call button. Somewhere in the shaft, chains clatter." }
-      observation: { value: "calls the elevator." }
-      conditions: { running: "elevator" unset: true }
-      blocked: { value: "The button clicks, but nothing changes." }
-      send: { to: { entity: "elevator" } event: "call" args: { name: "dock" value: "shaft-g" } }
-    }
-  }
+  id: "b-button"
+  name: { value: "B button" }
+  location: { in: "elevator" }
+  # Only B needs the key.
+  button: { value: "shaft-b" works_if: { entity: "panel" state: "powered" } }
 }
 ```
 

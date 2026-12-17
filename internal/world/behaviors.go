@@ -11,7 +11,7 @@ import (
 func conditions(list []*worldpb.Condition) []Condition {
 	var out []Condition
 	for _, c := range list {
-		out = append(out, Condition{Entity: c.GetEntity(), State: c.GetState(), Unset: c.GetUnset(), In: c.GetIn(), Running: c.GetRunning()})
+		out = append(out, Condition{Entity: c.GetEntity(), State: c.GetState(), Unset: c.GetUnset(), In: c.GetIn(), Running: c.GetRunning(), Value: c.GetValue(), Equals: c.GetEquals()})
 	}
 	return out
 }
@@ -160,6 +160,9 @@ func (w *World) collectStates(flags map[string]bool, states map[stateKey]bool) e
 
 func (w *World) checkConditions(states map[stateKey]bool, id string, list []Condition) error {
 	for _, c := range list {
+		if c.Value != "" || c.Equals != "" {
+			return fmt.Errorf("entity %s: only a workflow can compare values", id)
+		}
 		if c.Running != "" {
 			if _, ok := w.Workflows[c.Running]; !ok || c.Entity != "" || c.State != "" || c.In != "" {
 				return fmt.Errorf("entity %s: a running condition names an entity with a workflow, and nothing else", id)
@@ -192,6 +195,11 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 					}
 				}
 			}
+		}
+	}
+	for id, list := range w.ButtonWorksIf {
+		if err := w.checkConditions(states, id, list); err != nil {
+			return err
 		}
 	}
 	for id, d := range w.Descriptions {

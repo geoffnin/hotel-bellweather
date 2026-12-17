@@ -1169,37 +1169,131 @@ entities: {
   workflow: {
     overlap: OVERLAP_DROP
     handlers: {
-      event: "ride"
-      run: {
-        call: {
-          activity: "ride-to"
-          args: {
-            name: "dock"
-            value: "$dock"
-          }
-        }
-      }
-    }
-    handlers: {
-      event: "call"
+      event: "pressed"
       run: {
         sequence: {
           steps: {
-            say: {
-              text: {
-                value: "The grille rattles shut on its own, and the car starts to move."
+            let: {
+              as: "from"
+              where: {
+                self: true
               }
             }
           }
           steps: {
-            call: {
-              activity: "ride-to"
-              args: {
-                name: "dock"
-                value: "$dock"
+            let: {
+              as: "at"
+              where: {
+                arg: "button"
               }
             }
           }
+          steps: {
+            when: {
+              conditions: {
+                value: "$from"
+                equals: "$value"
+              }
+              then: {
+                call: {
+                  activity: "nothing-happens"
+                  args: {
+                    name: "button"
+                    value: "$button"
+                  }
+                  args: {
+                    name: "by"
+                    value: "$by"
+                  }
+                }
+              }
+              otherwise: {
+                when: {
+                  conditions: {
+                    value: "$works"
+                    equals: "false"
+                  }
+                  then: {
+                    call: {
+                      activity: "nothing-happens"
+                      args: {
+                        name: "button"
+                        value: "$button"
+                      }
+                      args: {
+                        name: "by"
+                        value: "$by"
+                      }
+                    }
+                  }
+                  otherwise: {
+                    sequence: {
+                      steps: {
+                        when: {
+                          conditions: {
+                            value: "$at"
+                            equals: "elevator"
+                          }
+                          then: {
+                            tell: {
+                              text: {
+                                value: "The grille rattles shut, and the car starts to move."
+                              }
+                              to: {
+                                self: true
+                              }
+                            }
+                          }
+                          otherwise: {
+                            sequence: {
+                              steps: {
+                                tell: {
+                                  text: {
+                                    value: "Somewhere in the shaft, chains clatter."
+                                  }
+                                  to: {
+                                    arg: "button"
+                                  }
+                                }
+                              }
+                              steps: {
+                                tell: {
+                                  text: {
+                                    value: "The grille rattles shut on its own, and the car starts to move."
+                                  }
+                                  to: {
+                                    self: true
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                      steps: {
+                        call: {
+                          activity: "ride"
+                          args: {
+                            name: "from"
+                            value: "$from"
+                          }
+                          args: {
+                            name: "to"
+                            value: "$value"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      from: {
+        query: {
+          query: "elevator-buttons"
         }
       }
     }
@@ -1220,22 +1314,9 @@ entities: {
         }
       }
     }
-    handlers: {
-      event: "undocked"
-      run: {
-        send: {
-          to: {
-            query: {
-              query: "shaft-grilles"
-              args: {
-                name: "dock"
-                value: "$dock"
-              }
-            }
-          }
-          event: "shut"
-        }
-      }
+    queries: {
+      name: "elevator-buttons"
+      with: "button"
     }
     queries: {
       name: "shaft-grilles"
@@ -1247,27 +1328,107 @@ entities: {
       params: "dock"
     }
     activities: {
-      name: "ride-to"
-      params: "dock"
+      name: "nothing-happens"
+      params: "button"
+      params: "by"
       run: {
         sequence: {
+          steps: {
+            tell: {
+              text: {
+                value: "The button clicks, but nothing changes."
+              }
+              to: {
+                arg: "by"
+              }
+            }
+          }
+          steps: {
+            tell: {
+              text: {
+                value: "The button clicks under {by}'s finger, but nothing changes."
+              }
+              to: {
+                arg: "button"
+              }
+              except: {
+                arg: "by"
+              }
+            }
+          }
+        }
+      }
+    }
+    activities: {
+      name: "ride"
+      params: "from"
+      params: "to"
+      run: {
+        sequence: {
+          steps: {
+            ask: {
+              to: {
+                query: {
+                  query: "shaft-grilles"
+                  args: {
+                    name: "dock"
+                    value: "$from"
+                  }
+                }
+              }
+              event: "shut"
+            }
+          }
           steps: {
             move: {
               offstage: true
             }
           }
           steps: {
-            wait_ms: 4000
-          }
-          steps: {
-            move: {
-              to: "$dock"
+            let: {
+              as: "a"
+              level: "$from"
             }
           }
           steps: {
-            say: {
+            let: {
+              as: "b"
+              level: "$to"
+            }
+          }
+          steps: {
+            let: {
+              as: "floors"
+              difference: {
+                a: "$a"
+                b: "$b"
+              }
+            }
+          }
+          steps: {
+            let: {
+              as: "ms"
+              product: {
+                a: "$floors"
+                b: "4000"
+              }
+            }
+          }
+          steps: {
+            wait: "$ms"
+          }
+          steps: {
+            move: {
+              to: "$to"
+            }
+          }
+          steps: {
+            tell: {
               text: {
                 value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+              }
+              to: {
+                self: true
               }
             }
           }
@@ -1526,47 +1687,17 @@ entities: {
       }
     }
   }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "You press B. The grille rattles shut, and the car sinks."
-      }
-      observation: {
-        value: "presses B. The grille rattles shut, and the car sinks."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-b"
-      }
-      conditions: {
-        unset: true
-        running: "elevator"
-      }
-      conditions: {
-        entity: "panel"
-        state: "powered"
-      }
-      blocked: {
-        value: "The B button clicks, but nothing changes."
-      }
-      send: {
-        to: {
-          entity: "elevator"
-        }
-        event: "ride"
-        args: {
-          name: "dock"
-          value: "shaft-b"
-        }
-      }
-    }
-  }
   aliases: {
     words: "b"
     words: "basement button"
     words: "basement"
+  }
+  button: {
+    value: "shaft-b"
+    works_if: {
+      entity: "panel"
+      state: "powered"
+    }
   }
 }
 entities: {
@@ -1601,43 +1732,13 @@ entities: {
       }
     }
   }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "You press G. The grille rattles shut, and the car moves."
-      }
-      observation: {
-        value: "presses G. The grille rattles shut, and the car moves."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-g"
-      }
-      conditions: {
-        unset: true
-        running: "elevator"
-      }
-      blocked: {
-        value: "The G button clicks, but nothing changes."
-      }
-      send: {
-        to: {
-          entity: "elevator"
-        }
-        event: "ride"
-        args: {
-          name: "dock"
-          value: "shaft-g"
-        }
-      }
-    }
-  }
   aliases: {
     words: "g"
     words: "ground button"
     words: "ground"
+  }
+  button: {
+    value: "shaft-g"
   }
 }
 entities: {
@@ -1672,43 +1773,13 @@ entities: {
       }
     }
   }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "You press 1. The grille rattles shut, and the car climbs."
-      }
-      observation: {
-        value: "presses 1. The grille rattles shut, and the car climbs."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-1"
-      }
-      conditions: {
-        unset: true
-        running: "elevator"
-      }
-      blocked: {
-        value: "The 1 button clicks, but nothing changes."
-      }
-      send: {
-        to: {
-          entity: "elevator"
-        }
-        event: "ride"
-        args: {
-          name: "dock"
-          value: "shaft-1"
-        }
-      }
-    }
-  }
   aliases: {
     words: "1"
     words: "first floor button"
     words: "first"
+  }
+  button: {
+    value: "shaft-1"
   }
 }
 entities: {
@@ -2196,41 +2267,11 @@ entities: {
       }
     }
   }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "You press the call button. Somewhere in the shaft, chains clatter."
-      }
-      observation: {
-        value: "calls the elevator."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-g"
-      }
-      conditions: {
-        unset: true
-        running: "elevator"
-      }
-      blocked: {
-        value: "The button clicks, but nothing changes."
-      }
-      send: {
-        to: {
-          entity: "elevator"
-        }
-        event: "call"
-        args: {
-          name: "dock"
-          value: "shaft-g"
-        }
-      }
-    }
-  }
   aliases: {
     words: "call button"
+  }
+  button: {
+    value: "shaft-g"
   }
 }
 entities: {
@@ -2265,41 +2306,11 @@ entities: {
       }
     }
   }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "You press the call button. Overhead, chains clatter."
-      }
-      observation: {
-        value: "calls the elevator."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-b"
-      }
-      conditions: {
-        unset: true
-        running: "elevator"
-      }
-      blocked: {
-        value: "The button clicks, but nothing changes."
-      }
-      send: {
-        to: {
-          entity: "elevator"
-        }
-        event: "call"
-        args: {
-          name: "dock"
-          value: "shaft-b"
-        }
-      }
-    }
-  }
   aliases: {
     words: "elevator button"
+  }
+  button: {
+    value: "shaft-b"
   }
 }
 entities: {
@@ -2334,41 +2345,11 @@ entities: {
       }
     }
   }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "You press the call button. Somewhere in the shaft, chains clatter."
-      }
-      observation: {
-        value: "calls the elevator."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-1"
-      }
-      conditions: {
-        unset: true
-        running: "elevator"
-      }
-      blocked: {
-        value: "The button clicks, but nothing changes."
-      }
-      send: {
-        to: {
-          entity: "elevator"
-        }
-        event: "call"
-        args: {
-          name: "dock"
-          value: "shaft-1"
-        }
-      }
-    }
-  }
   aliases: {
     words: "elevator button"
+  }
+  button: {
+    value: "shaft-1"
   }
 }
 entities: {

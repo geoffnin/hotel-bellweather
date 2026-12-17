@@ -45,6 +45,8 @@ type State struct {
 	runs   map[entity]*run
 	queued map[entity][]event
 	depth  int
+	// asks numbers the asks made, so each answer finds its own.
+	asks int
 	// draining marks owners whose queue an end is draining right now.
 	draining map[entity]bool
 	// firing is the time a timer was due while it runs; 0 otherwise.

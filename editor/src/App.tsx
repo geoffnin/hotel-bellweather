@@ -11,6 +11,7 @@ import { Placeholder, planned } from "./Placeholder";
 import { Sheet } from "./Sheet";
 import { Left } from "./Tree";
 import { MapView } from "./Map";
+import { LogicView } from "./Logic";
 import { withPlot } from "./mapmodel";
 
 const workspaces: [string, string][] = [["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Playtest", "play"]];
@@ -423,7 +424,7 @@ export function App() {
             <button key={name} className={name === ws ? "on" : ""} onClick={() => setWs(name)}>
               <Icon name={icon} />
               {name}
-              {name !== "Data" && name !== "Map" && <span className="soon">soon</span>}
+              {name !== "Data" && name !== "Map" && name !== "Logic" && <span className="soon">soon</span>}
             </button>
           ))}
         </nav>
@@ -445,6 +446,11 @@ export function App() {
       ) : ws === "Map" ? (
         <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
           <MapView state={state} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChangeMany={changeMany} onArrange={arrange} onCreate={create} onError={(text) => setToast({ text, error: true })} />
+          {inspectorArea}
+        </div>
+      ) : ws === "Logic" ? (
+        <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
+          <LogicView state={state} schema={schema} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChange={change} />
           {inspectorArea}
         </div>
       ) : (
