@@ -12,11 +12,11 @@ export function PlaytestView({ state, onSelect, onError, onSettings }: { state: 
   const [mode, setMode] = useState<"play" | "bots">("play");
   const tabs = (
     <div className="tabs modes">
-      <button className={mode === "play" ? "on" : ""} onClick={() => setMode("play")} title="Play the world yourself">
+      <button className={mode === "play" ? "on" : ""} aria-pressed={mode === "play"} onClick={() => setMode("play")} title="Play the world yourself">
         <Icon name="player" />
         You
       </button>
-      <button className={mode === "bots" ? "on" : ""} onClick={() => setMode("bots")} title="Let LLM bots play the world">
+      <button className={mode === "bots" ? "on" : ""} aria-pressed={mode === "bots"} onClick={() => setMode("bots")} title="Let LLM bots play the world">
         <Icon name="npc" />
         Bots
       </button>
@@ -226,7 +226,7 @@ function PlayView({ state, tabs, onSelect, onError }: { state: State; tabs: Reac
           <section className="log">
             <div className="tabs left">
               {(["all", "event", "pane"] as Filter[]).map((f) => (
-                <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
+                <button key={f} className={filter === f ? "on" : ""} aria-pressed={filter === f} onClick={() => setFilter(f)}>
                   {f === "all" ? "Everything" : f === "event" ? "Text" : "Panes"}
                 </button>
               ))}

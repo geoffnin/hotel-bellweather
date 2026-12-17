@@ -445,11 +445,11 @@ export function App() {
 
   return (
     <div className="app">
-      <div className="top">
-        <div className="brand"><Icon name="hotel" />World editor <span className="sub">· {worldName}</span></div>
-        <nav className="ws">
+      <header className="top">
+        <h1 className="brand"><Icon name="hotel" />World editor <span className="world">{worldName}</span></h1>
+        <nav className="ws" aria-label="Workspaces">
           {workspaces.map(([name, icon]) => (
-            <button key={name} className={name === ws ? "on" : ""} onClick={() => setWs(name)}>
+            <button key={name} className={name === ws ? "on" : ""} aria-current={name === ws ? "page" : undefined} onClick={() => setWs(name)}>
               <Icon name={icon} />
               {name}
             </button>
@@ -461,41 +461,41 @@ export function App() {
         <button className="btn" onClick={revert} title="Drop unsaved edits and read the files again"><Icon name="reload" />Revert</button>
         <button className="btn pri" disabled={!dirty || !!state?.problem} onClick={save} title={state?.problem ? "Fix the load error first" : dirty ? "Save (Ctrl+S)" : "No unsaved changes"}><Icon name="save" />Save</button>
         <button className="iconbtn" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings"><Icon name="gear" /></button>
-      </div>
+      </header>
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} onError={showError} />}
 
       {!state || !schema ? (
-        <div className="empty">Loading the world…</div>
+        <main className="main"><div className="empty">Loading the world…</div></main>
       ) : ws === "Data" ? (
-        <div className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>
+        <main className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>
           <Left state={state} schema={schema} query={query} broken={broken} selected={selected} onQuery={setQuery} onSelect={select} onChangeMany={changeMany} onNew={() => setCreating(true)} renaming={renaming} onRename={setRenaming} orderRef={treeOrder} />
           <Sheet state={state} schema={schema} rows={visible} query={query} selected={selected} broken={broken} onQuery={setQuery} onSelect={select} onChange={change} />
           {inspectorArea}
-        </div>
+        </main>
       ) : ws === "Map" ? (
-        <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
+        <main className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
           <MapView state={state} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChangeMany={changeMany} onArrange={arrange} onCreate={create} onError={(text) => setToast({ text, error: true })} />
           {inspectorArea}
-        </div>
+        </main>
       ) : ws === "Logic" ? (
-        <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
+        <main className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
           <LogicView state={state} schema={schema} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChange={change} />
           {inspectorArea}
-        </div>
+        </main>
       ) : ws === "Playtest" ? (
-        <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
+        <main className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
           <PlaytestView state={state} onSelect={(id) => select(id)} onError={showError} onSettings={() => setSettingsOpen(true)} />
           {inspectorArea}
-        </div>
+        </main>
       ) : ws === "Dialogue" ? (
-        <div className="main" style={{ gridTemplateColumns: "240px 1fr 440px" }}>
+        <main className="main" style={{ gridTemplateColumns: "240px 1fr 440px" }}>
           <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onChange={changeDialogue} onShow={(id) => { showOne(id); setWs("Data"); }} />
-        </div>
+        </main>
       ) : (
-        <div className="main"><Placeholder view={planned[ws]} /></div>
+        <main className="main"><Placeholder view={planned[ws]} /></main>
       )}
 
-      <div className="status">
+      <footer className="status">
         {state?.problem ? (
           <span className="bad" title={state.problem}>
             <Icon name="warn" />
@@ -510,14 +510,14 @@ export function App() {
         {chosen.length > 1 && <span>{chosen.length} selected</span>}
         {state && <span>{state.entities.length} entities · {counts.room ?? 0} rooms · {counts.exit ?? 0} exits · {counts.item ?? 0} items · {counts.npc ?? 0} character{counts.npc === 1 ? "" : "s"}</span>}
         <span className={dirty ? "dirty" : ""}>{dirty ? "Unsaved changes" : "All saved"}</span>
-      </div>
+      </footer>
 
       {creating && state && schema && <NewEntity state={state} schema={schema} selected={row} onCreate={create} onClose={() => setCreating(false)} />}
       {toast && (
-        <div className={`toast ${toast.error ? "err" : ""}`} role="status">
+        <div className={`toast ${toast.error ? "err" : ""}`} role={toast.error ? "alert" : "status"}>
           <span>{toast.text}</span>
           {toast.step && <button onClick={() => { const step = toast.step; setToast(undefined); undo(step); }}>Undo</button>}
-          <button className="iconbtn" onClick={() => setToast(undefined)} title="Dismiss"><Icon name="x" /></button>
+          <button className="iconbtn" onClick={() => setToast(undefined)} title="Dismiss" aria-label="Dismiss"><Icon name="x" /></button>
         </div>
       )}
     </div>

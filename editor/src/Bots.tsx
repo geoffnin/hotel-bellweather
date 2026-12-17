@@ -262,10 +262,10 @@ export function BotsView({ state, tabs, onError, onSettings }: { state: State; t
                 </tbody>
               </table>
               <div className="tabs left">
-                <button className={view === "feed" ? "on" : ""} onClick={() => setView("feed")}>
+                <button className={view === "feed" ? "on" : ""} aria-pressed={view === "feed"} onClick={() => setView("feed")}>
                   Live {only ? `· ${only.split("/")[1]}` : ""}
                 </button>
-                <button className={view === "report" ? "on" : ""} disabled={!run.report} onClick={() => setView("report")} title={run.report ? "report.md" : "The report is written when the run ends"}>
+                <button className={view === "report" ? "on" : ""} aria-pressed={view === "report"} disabled={!run.report} onClick={() => setView("report")} title={run.report ? "report.md" : "The report is written when the run ends"}>
                   Report
                 </button>
                 <span className="r muted">

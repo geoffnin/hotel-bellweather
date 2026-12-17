@@ -183,7 +183,7 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow }: 
               </table>
               <div className="qfoot">
                 <button className="btn sm" onClick={addQuestion}><Icon name="plus" />Add question</button>
-                <button className={`btn sm ${pick === "clarifications" ? "on" : ""}`} onClick={() => setPick("clarifications")}>Clarifications · {count(d, "clarifications")}</button>
+                <button className={`btn sm ${pick === "clarifications" ? "on" : ""}`} aria-pressed={pick === "clarifications"} onClick={() => setPick("clarifications")}>Clarifications · {count(d, "clarifications")}</button>
                 <span className="muted">Highlighted words in a line hint at another question. Rapport isn't in the game yet, so there is nothing to set for it here.</span>
               </div>
             </div>

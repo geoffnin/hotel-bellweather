@@ -71,7 +71,7 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
             <table className="grid">
               <thead>
                 <tr>
-                  <th />
+                  <th><span className="sr">Topic</span></th>
                   {BANDS.map((b) => (
                     <th key={b.name}>{b.name}<small>{bandLabel(b)}</small></th>
                   ))}
@@ -188,7 +188,7 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
                   .filter((l) => l.on === line.on && l.topic === line.topic)
                   .sort((a, b) => b.score - a.score || a.index - b.index)
                   .map((l) => (
-                    <button key={l.index} className={l.index === line.index ? "on" : ""} onClick={() => setSel(l.index)}>
+                    <button key={l.index} className={l.index === line.index ? "on" : ""} aria-pressed={l.index === line.index} onClick={() => setSel(l.index)}>
                       <span className="s">{l.score}</span>
                       <span>{conditions(l).join(", ") || "no conditions"}</span>
                       <span className="muted">line {l.index + 1}</span>

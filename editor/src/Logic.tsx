@@ -88,12 +88,12 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
     <div className="area logicws">
       <div className="ahead">
         <div className="seg">
-          <button className={mode === "overview" ? "on" : ""} onClick={() => setMode("overview")}>Overview</button>
-          <button className={mode === "flow" ? "on" : ""} onClick={() => setMode("flow")} title="The selected entity's workflow as a flow graph (double-click an entity)">Flow</button>
+          <button className={mode === "overview" ? "on" : ""} aria-pressed={mode === "overview"} onClick={() => setMode("overview")}>Overview</button>
+          <button className={mode === "flow" ? "on" : ""} aria-pressed={mode === "flow"} onClick={() => setMode("flow")} title="The selected entity's workflow as a flow graph (double-click an entity)">Flow</button>
         </div>
         {mode === "overview" && <div className="mapchips">
           {kinds.map(([k, name]) => (
-            <button key={k} className={`chip w-${k} ${shown.has(k) ? "on" : ""}`} onClick={() => toggle(k)} title={`Show ${name.toLowerCase()}`}>
+            <button key={k} className={`chip w-${k} ${shown.has(k) ? "on" : ""}`} aria-pressed={shown.has(k)} onClick={() => toggle(k)} title={`Show ${name.toLowerCase()}`}>
               <span className="swatch" />
               {name}
             </button>
@@ -167,7 +167,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
                   const rule = queryRule(rows.get(owner)!, q);
                   return (
                     <g key={id} className={`lnode query ${selected.includes(owner) ? "sel" : ""}`} transform={`translate(${p.x} ${p.y - (QH - NH) / 2})`} data-id={id}
-                      role="button" tabIndex={0} aria-label={`Query ${q} of ${nodeName(rows, owner)}`}
+                      role="button" tabIndex={0} aria-label={`Query ${q} of ${nodeName(rows, owner)}, ${found.length ? `now: ${found.join(", ")}` : "finds nothing now"}`}
                       onPointerDown={(e) => { e.stopPropagation(); onSelect(owner); }}
                       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(owner); } }}>
                       <title>{`Query ${q} of ${nodeName(rows, owner)}, run at each press against the entities as they are then: ${rule}. In the world file it finds ${found.length ? found.join(", ") : "nothing"}.`}</title>
@@ -183,7 +183,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
                 const hasFlow = !!get(r?.entity, "workflow");
                 return (
                   <g key={id} className={`lnode ${selected.includes(id) ? "sel" : ""} ${id === ENGINE ? "engine" : ""} ${hasFlow ? "flow" : ""}`} transform={`translate(${p.x} ${p.y})`} data-id={id}
-                    role={id === ENGINE ? undefined : "button"} tabIndex={id === ENGINE ? undefined : 0} aria-label={id === ENGINE ? undefined : nodeName(rows, id)}
+                    role={id === ENGINE ? undefined : "button"} tabIndex={id === ENGINE ? undefined : 0} aria-label={id === ENGINE ? undefined : `${nodeName(rows, id)}, ${hasFlow ? `workflow · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id}`}
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       if (id !== ENGINE) onSelect(id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
