@@ -100,6 +100,7 @@ func TestHostServesGuestsAndCloses(t *testing.T) {
 			t.Fatalf("a host request went without the token: %q", a)
 		}
 	}
+	_ = guest.SetReadDeadline(time.Now().Add(5 * time.Second))
 	if _, _, err := guest.ReadMessage(); err == nil {
 		t.Fatal("the guest's pipe stayed open after Close")
 	}
