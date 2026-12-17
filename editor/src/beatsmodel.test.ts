@@ -74,6 +74,10 @@ describe("beats reached by several things", () => {
     const p = playFrom("after", all, { facts: [], moments: [] });
     expect(p.from.facts).toEqual(["state:moon.lit", "state:crown.lit"]);
     expect(p.missing).toEqual(["Lit: key not in vault"]);
+    const dark = beat("dark", "Dark", { order: 3, reached: { conditions: [{ entity: "moon", state: "lit", unset: true }] } });
+    const both = beat("both", "Both", { order: 4, needs: ["lit", "dark"] });
+    const q = readBeats([...entities, all.get("lit") && beat("lit", "Lit", { order: 1, reached: { conditions: [{ entity: "moon", state: "lit" }] } }), dark, both].filter(Boolean) as EntityRow[]);
+    expect(playFrom("both", q.all, { facts: [], moments: [] })).toEqual({ from: { room: "", facts: [], carry: [] }, missing: ["moon.lit both set and unset"] });
     const snap = { started: true, flags: [], states: ["moon.lit", "crown.lit"], locations: { key: "hall" }, players: [] };
     expect(beatHolds(b, snap)).toBe(true);
     expect(beatHolds(b, { ...snap, locations: { key: "vault" } })).toBe(false);

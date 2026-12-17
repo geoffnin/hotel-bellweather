@@ -171,6 +171,9 @@ export function playFrom(id: string, all: Map<string, Beat>, index: FactIndex): 
       else if (c.unset) unset.push(`state:${c.entity}.${c.state}`);
     }
   }
+  // One needed beat waiting on a state and another on it being unset
+  // can't both hold at the start: leave it unset and say so.
+  for (const f of new Set(facts)) if (unset.includes(f)) missing.push(`${f.slice(6)} both set and unset`);
   return { from: { room, facts: [...new Set(facts)].filter((f) => !unset.includes(f)), carry: [...new Set(carry)] }, missing };
 }
 
