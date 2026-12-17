@@ -117,10 +117,10 @@ func TestConnectOpenRouter(t *testing.T) {
 	}
 	_ = os.Unsetenv("OPENROUTER_API_KEY")
 
-	if rw := call("POST", "/api/bots/connect", map[string]string{"provider": "groq"}); rw.Code != http.StatusNotFound {
+	if rw := call("POST", "/api/settings/connect", map[string]string{"provider": "groq"}); rw.Code != http.StatusNotFound {
 		t.Errorf("an unknown provider should be refused, got %d", rw.Code)
 	}
-	rw := call("POST", "/api/bots/connect", map[string]string{"provider": "openrouter"})
+	rw := call("POST", "/api/settings/connect", map[string]string{"provider": "openrouter"})
 	var started struct {
 		URL    string `json:"url"`
 		Opened bool   `json:"opened"`
@@ -131,22 +131,22 @@ func TestConnectOpenRouter(t *testing.T) {
 	u, _ := url.Parse(started.URL)
 	q := u.Query()
 	challenge = q.Get("code_challenge")
-	if u.Host != "openrouter.test" || q.Get("callback_url") != "http://localhost:4123/api/bots/connect/callback" || q.Get("code_challenge_method") != "S256" || challenge == "" {
+	if u.Host != "openrouter.test" || q.Get("callback_url") != "http://localhost:4123/api/settings/connect/callback" || q.Get("code_challenge_method") != "S256" || challenge == "" {
 		t.Fatalf("approval URL: %s", started.URL)
 	}
 	if p := providerRow(); !p.Connecting {
 		t.Errorf("the provider should show as connecting: %+v", p)
 	}
 
-	if rw := call("GET", "/api/bots/connect/callback?code=the-code&state=wrong", nil); rw.Code != http.StatusBadRequest {
+	if rw := call("GET", "/api/settings/connect/callback?code=the-code&state=wrong", nil); rw.Code != http.StatusBadRequest {
 		t.Errorf("a wrong state should be refused, got %d", rw.Code)
 	}
 	// A refused callback ends the attempt, so start again.
-	rw = call("POST", "/api/bots/connect", map[string]string{"provider": "openrouter"})
+	rw = call("POST", "/api/settings/connect", map[string]string{"provider": "openrouter"})
 	_ = json.Unmarshal(rw.Body.Bytes(), &started)
 	u, _ = url.Parse(started.URL)
 	challenge = u.Query().Get("code_challenge")
-	rw = call("GET", "/api/bots/connect/callback?code=the-code&state="+url.QueryEscape(u.Query().Get("state")), nil)
+	rw = call("GET", "/api/settings/connect/callback?code=the-code&state="+url.QueryEscape(u.Query().Get("state")), nil)
 	if rw.Code != 200 || !strings.Contains(rw.Body.String(), "openrouter is connected") {
 		t.Fatalf("callback: %d %s", rw.Code, rw.Body.String())
 	}
@@ -164,7 +164,7 @@ func TestConnectOpenRouter(t *testing.T) {
 		t.Error("the key must not reach the page")
 	}
 
-	if rw := call("POST", "/api/bots/key", map[string]string{"provider": "openrouter", "key": ""}); rw.Code != 200 {
+	if rw := call("POST", "/api/settings/key", map[string]string{"provider": "openrouter", "key": ""}); rw.Code != 200 {
 		t.Fatalf("disconnect: %d %s", rw.Code, rw.Body.String())
 	}
 	env, _ = os.ReadFile(envFile)
@@ -173,10 +173,10 @@ func TestConnectOpenRouter(t *testing.T) {
 	}
 
 	// A pasted key goes the same way, and only one-word keys are taken.
-	if rw := call("POST", "/api/bots/key", map[string]string{"provider": "openrouter", "key": "two words"}); rw.Code != http.StatusUnprocessableEntity {
+	if rw := call("POST", "/api/settings/key", map[string]string{"provider": "openrouter", "key": "two words"}); rw.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a key with a space should be refused, got %d", rw.Code)
 	}
-	if rw := call("POST", "/api/bots/key", map[string]string{"provider": "openrouter", "key": " sk-or-pasted\n"}); rw.Code != 200 || strings.Contains(rw.Body.String(), "sk-or-pasted") {
+	if rw := call("POST", "/api/settings/key", map[string]string{"provider": "openrouter", "key": " sk-or-pasted\n"}); rw.Code != 200 || strings.Contains(rw.Body.String(), "sk-or-pasted") {
 		t.Fatalf("set key: %d %s", rw.Code, rw.Body.String())
 	}
 	env, _ = os.ReadFile(envFile)

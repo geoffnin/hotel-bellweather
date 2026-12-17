@@ -511,7 +511,18 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .botsbody .feed .pad{padding:12px}
 .botsbody .report{flex:1;overflow:auto;margin:0;padding:14px 18px;font-size:12px;line-height:1.55;white-space:pre-wrap}
 .botsbody aside a{color:var(--acc)}
-.botsbody .providers .keybtns{display:flex;gap:4px}
-.botsbody .providers .keyform{grid-column:2/-1;display:flex;gap:6px;align-items:center;margin:2px 0 4px}
-.botsbody .providers .keyform input{flex:1;min-width:0;font-family:var(--mono,monospace);font-size:12px}
-.botsbody .providers .keyform a{font-size:12px;white-space:nowrap}
+.modal.settings{width:560px;max-height:85vh;display:flex;flex-direction:column}
+.modal.settings .body{overflow:auto}
+.modal.settings h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:4px 0 6px}
+.modal.settings p{margin:6px 0}
+.modal.settings a{color:var(--acc)}
+.modal.settings .providers{list-style:none;padding:0;margin:10px 0;display:flex;flex-direction:column;gap:6px}
+.modal.settings .providers li{display:grid;grid-template-columns:16px 1fr auto;gap:8px;align-items:center;color:var(--mute)}
+.modal.settings .providers li.ok{color:var(--text)}
+.modal.settings .providers svg{width:13px;height:13px}
+.modal.settings .providers li.ok svg{color:var(--teal)}
+.modal.settings .keybtns{display:flex;gap:4px}
+.modal.settings .keyform{grid-column:2/-1;display:flex;gap:6px;align-items:center;margin:2px 0 4px}
+.modal.settings .keyform input{flex:1;min-width:0;font-size:12px}
+.modal.settings .keyform a{font-size:12px;white-space:nowrap}
+.linkbtn{background:none;border:0;padding:0;color:var(--acc);font:inherit;cursor:pointer;text-decoration:underline}

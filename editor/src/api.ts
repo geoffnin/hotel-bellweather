@@ -168,6 +168,13 @@ export interface BotProvider {
   connecting?: boolean;
 }
 
+export interface Settings {
+  providers: BotProvider[];
+  /** Where keys are saved. */
+  envFile?: string;
+  problem?: string;
+}
+
 export interface BotRunFile {
   file: string;
   name: string;
@@ -280,11 +287,13 @@ export const api = {
   botsStart: (req: BotStart) => call<BotStatus>("POST", "/api/bots/start", req),
   /** Stops the run; it still writes its report. */
   botsStop: () => call<BotStatus>("POST", "/api/bots/stop"),
-  /** Starts a provider's Connect flow: the URL where the user approves it,
-   * and whether the editor (the desktop app) already opened it. */
-  botsConnect: (provider: string) => call<{ url: string; opened: boolean }>("POST", "/api/bots/connect", { provider }),
+  /** The editor's settings: for now, which AI providers have a key. */
+  settings: () => call<Settings>("GET", "/api/settings"),
   /** Saves a provider's key to .env, or removes it when empty. The key is
    * never sent back. */
-  botsKey: (provider: string, key: string) => call<BotStatus>("POST", "/api/bots/key", { provider, key }),
+  settingsKey: (provider: string, key: string) => call<Settings>("POST", "/api/settings/key", { provider, key }),
+  /** Starts a provider's Connect flow: the URL where the user approves it,
+   * and whether the editor (the desktop app) already opened it. */
+  settingsConnect: (provider: string) => call<{ url: string; opened: boolean }>("POST", "/api/settings/connect", { provider }),
   revert: () => call<State>("POST", "/api/revert"),
 };

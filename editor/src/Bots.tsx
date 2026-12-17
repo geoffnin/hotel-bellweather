@@ -2,19 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type BotFeedLine, type BotStatus, type State } from "./api";
 import { botKey, clock, defaultRun, lineKind, mergeFeed, money, totals } from "./botsmodel";
 import { Icon } from "./icons";
+import { settingsChanged } from "./Settings";
 
 /** The Playtest workspace's Bots tab: LLM players (tests/playtest) play the
  * world being edited, unsaved edits included, and the tab shows each bot's
  * plans, commands and notes as they happen, then the run's report. */
-/** Where each provider hands out API keys. */
-const keyPages: Record<string, string> = {
-  gemini: "https://aistudio.google.com/apikey",
-  groq: "https://console.groq.com/keys",
-  openrouter: "https://openrouter.ai/settings/keys",
-  anthropic: "https://platform.claude.com/settings/keys",
-};
-
-export function BotsView({ state, tabs, onError }: { state: State; tabs: React.ReactNode; onError: (text: string) => void }) {
+export function BotsView({ state, tabs, onError, onSettings }: { state: State; tabs: React.ReactNode; onError: (text: string) => void; onSettings: () => void }) {
   const [status, setStatus] = useState<BotStatus>();
   const [feed, setFeed] = useState<BotFeedLine[]>([]);
   const [file, setFile] = useState("");
@@ -58,43 +51,18 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
   useEffect(() => {
     poll().catch((e) => onError(e.message));
   }, [poll, onError]);
+  // Keys may have changed in Settings.
+  useEffect(() => {
+    const again = () => void poll().catch(() => {});
+    window.addEventListener(settingsChanged, again);
+    return () => window.removeEventListener(settingsChanged, again);
+  }, [poll]);
   const running = !!status?.run?.running;
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => poll().catch(() => {}), 1000);
     return () => clearInterval(t);
   }, [running, poll]);
-
-  // While the user approves a Connect in the browser, watch for the key.
-  const connecting = !!status?.setup.providers.some((p) => p.connecting);
-  useEffect(() => {
-    if (!connecting) return;
-    const t = setInterval(() => poll().catch(() => {}), 2000);
-    return () => clearInterval(t);
-  }, [connecting, poll]);
-  const [approveURL, setApproveURL] = useState("");
-  const connect = async (provider: string) => {
-    try {
-      const res = await api.botsConnect(provider);
-      if (!res.opened) window.open(res.url, "_blank", "noopener");
-      setApproveURL(res.url);
-      await poll();
-    } catch (e) {
-      onError((e as Error).message);
-    }
-  };
-  // The provider whose key field is open, and what's typed in it.
-  const [editing, setEditing] = useState("");
-  const [draft, setDraft] = useState("");
-  const saveKey = async (provider: string, key: string) => {
-    try {
-      take(await api.botsKey(provider, key));
-      setEditing("");
-      setDraft("");
-    } catch (e) {
-      onError((e as Error).message);
-    }
-  };
 
   const runs = useMemo(() => status?.setup.runs ?? [], [status?.setup.runs]);
   useEffect(() => {
@@ -224,60 +192,17 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
             <h3>Providers</h3>
             <ul className="providers">
               {setup.providers.map((p) => (
-                <li key={p.name} className={p.hasKey ? "ok" : ""}>
+                <li key={p.name} className={p.hasKey ? "ok" : ""} title={p.hasKey ? `${p.keyEnv} is set` : `${p.keyEnv} isn't set`}>
                   <Icon name={p.hasKey ? "check" : "x"} />
                   <span>{p.name}</span>
-                  {p.connecting ? (
-                    <span className="muted small">Waiting for approval…</span>
-                  ) : p.hasKey ? (
-                    <button className="btn sm" disabled={running} onClick={() => saveKey(p.name, "")} title={`Remove ${p.keyEnv} from .env`}>
-                      {p.connect ? "Disconnect" : "Remove key"}
-                    </button>
-                  ) : (
-                    <span className="keybtns">
-                      {p.connect && (
-                        <button className="btn sm pri" onClick={() => connect(p.name)} title={`Sign in to ${p.name} in your browser; the key it hands back goes into .env as ${p.keyEnv}`}>
-                          Connect
-                        </button>
-                      )}
-                      <button className="btn sm" onClick={() => (setEditing(editing === p.name ? "" : p.name), setDraft(""))} title={`Paste a key; it's saved to .env as ${p.keyEnv}`}>
-                        Set key
-                      </button>
-                    </span>
-                  )}
-                  {editing === p.name && !p.hasKey && (
-                    <form
-                      className="keyform"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (draft.trim()) void saveKey(p.name, draft);
-                      }}
-                    >
-                      <input type="password" autoFocus autoComplete="off" spellCheck={false} placeholder={p.keyEnv} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEditing("")} />
-                      <button className="btn sm pri" type="submit" disabled={!draft.trim()}>
-                        Save key
-                      </button>
-                      {keyPages[p.name] && (
-                        <a href={keyPages[p.name]} target="_blank" rel="noopener noreferrer">
-                          Get a key
-                        </a>
-                      )}
-                    </form>
-                  )}
                 </li>
               ))}
             </ul>
-            {connecting && approveURL && (
-              <p className="muted small">
-                Approve in the browser tab that opened. No tab?{" "}
-                <a href={approveURL} target="_blank" rel="noopener noreferrer">
-                  Open the approval page
-                </a>
-                .
-              </p>
-            )}
             <p className="muted small">
-              Set key and Connect save keys to <span className="mono">.env</span> beside the playtest folder (git-ignored); keys already in your environment count too. Keys never come back to this page. Models without a key are skipped.
+              Models without a key are skipped.{" "}
+              <button className="linkbtn" onClick={onSettings}>
+                Set keys in Settings
+              </button>
             </p>
             {!!run?.skipped?.length && <p className="muted small">Skipped this run: {run.skipped.join("; ")}</p>}
             {run?.dir && (
@@ -293,7 +218,7 @@ export function BotsView({ state, tabs, onError }: { state: State; tabs: React.R
                 <Icon name="npc" />
                 <h1>Let bots play the world you're editing</h1>
                 <p>Run bots starts LLM players on the world as it is in the editor, unsaved edits included. Each group gets its own game. You'll see each bot's plans, commands and notes here as they play, then the run's report.</p>
-                <p className="muted">{ready ? (withKey.length ? `Keys set: ${withKey.map((p) => p.name).join(", ")}.` : "This run needs no keys: its bots follow scripts.") : "None of this run's models has a key yet. Press Connect beside openrouter, or Set key for a provider such as gemini (free from Google AI Studio)."}</p>
+                <p className="muted">{ready ? (withKey.length ? `Keys set: ${withKey.map((p) => p.name).join(", ")}.` : "This run needs no keys: its bots follow scripts.") : "None of this run's models has a key yet. Add one in Settings (the gear at the top right): Connect OpenRouter, or paste a free Gemini key."}</p>
               </div>
             </div>
           ) : (

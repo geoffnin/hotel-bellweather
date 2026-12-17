@@ -8,7 +8,7 @@ import { logRow, merge, transcript } from "./playmodel";
 type Filter = "all" | "event" | "pane";
 
 /** The Playtest workspace: play the world yourself, or let LLM bots play it. */
-export function PlaytestView({ state, onSelect, onError }: { state: State; onSelect: (id: string) => void; onError: (text: string) => void }) {
+export function PlaytestView({ state, onSelect, onError, onSettings }: { state: State; onSelect: (id: string) => void; onError: (text: string) => void; onSettings: () => void }) {
   const [mode, setMode] = useState<"play" | "bots">("play");
   const tabs = (
     <div className="tabs modes">
@@ -22,7 +22,7 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
       </button>
     </div>
   );
-  return mode === "play" ? <PlayView state={state} tabs={tabs} onSelect={onSelect} onError={onError} /> : <BotsView state={state} tabs={tabs} onError={onError} />;
+  return mode === "play" ? <PlayView state={state} tabs={tabs} onSelect={onSelect} onError={onError} /> : <BotsView state={state} tabs={tabs} onError={onError} onSettings={onSettings} />;
 }
 
 /** Play the world being edited, unsaved edits included, with every message

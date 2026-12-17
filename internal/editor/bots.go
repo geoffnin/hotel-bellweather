@@ -411,68 +411,9 @@ func (b *bots) routes(mux *http.ServeMux, w *Workspace) {
 		}
 		writeJSON(rw, http.StatusOK, b.status(worldDir(), -1))
 	})
-	// Connect: the page asks for the approval URL (opened in the system
-	// browser by the desktop app), the provider sends the browser back to
-	// the callback, and the editor swaps the code for a key.
-	provider := func(rw http.ResponseWriter, r *http.Request) (botProvider, string, bool) {
-		var req struct {
-			Provider string `json:"provider"`
-		}
-		if !decode(rw, r, &req) {
-			return botProvider{}, "", false
-		}
-		setup := b.setup(worldDir())
-		for _, p := range setup.Providers {
-			if p.Name == req.Provider && setup.Folder != "" {
-				return p, filepath.Join(filepath.Dir(setup.Folder), ".env"), true
-			}
-		}
-		fail(rw, http.StatusNotFound, fmt.Errorf("no provider named %q in the playtest folder", req.Provider))
-		return botProvider{}, "", false
-	}
-	mux.HandleFunc("POST /api/bots/connect", func(rw http.ResponseWriter, r *http.Request) {
-		p, envFile, ok := provider(rw, r)
-		if !ok {
-			return
-		}
-		u, err := b.conn.begin(r.Host, p.Name, p.KeyEnv, envFile)
-		if err != nil {
-			fail(rw, http.StatusUnprocessableEntity, err)
-			return
-		}
-		opened := OpenBrowser != nil && OpenBrowser(u) == nil
-		writeJSON(rw, http.StatusOK, map[string]any{"url": u, "opened": opened})
-	})
-	mux.HandleFunc("GET /api/bots/connect/callback", func(rw http.ResponseWriter, r *http.Request) {
-		name, err := b.conn.finish(r.URL.Query().Get("state"), r.URL.Query().Get("code"))
-		connectPage(rw, name, err)
-	})
-	// POST /api/bots/key sets a provider's key in .env, or removes it when
-	// empty. The key goes one way: the page only ever learns hasKey.
-	mux.HandleFunc("POST /api/bots/key", func(rw http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Provider string `json:"provider"`
-			Key      string `json:"key"`
-		}
-		if !decode(rw, r, &req) {
-			return
-		}
-		setup := b.setup(worldDir())
-		for _, p := range setup.Providers {
-			if p.Name != req.Provider || setup.Folder == "" {
-				continue
-			}
-			if err := saveKey(filepath.Join(filepath.Dir(setup.Folder), ".env"), p.KeyEnv, req.Key); err != nil {
-				fail(rw, http.StatusUnprocessableEntity, err)
-				return
-			}
-			writeJSON(rw, http.StatusOK, b.status(worldDir(), -1))
-			return
-		}
-		fail(rw, http.StatusNotFound, fmt.Errorf("no provider named %q in the playtest folder", req.Provider))
-	})
 	mux.HandleFunc("POST /api/bots/stop", func(rw http.ResponseWriter, _ *http.Request) {
 		b.stop()
 		writeJSON(rw, http.StatusOK, b.status(worldDir(), -1))
 	})
+	b.settingsRoutes(mux, worldDir)
 }

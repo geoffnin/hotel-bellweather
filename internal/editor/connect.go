@@ -81,7 +81,7 @@ func (c *connector) begin(host, provider, keyEnv, envFile string) (string, error
 	}
 	state, verifier := randomToken(), randomToken()
 	sum := sha256.Sum256([]byte(verifier))
-	callback := url.URL{Scheme: "http", Host: "localhost", Path: "/api/bots/connect/callback"}
+	callback := url.URL{Scheme: "http", Host: "localhost", Path: "/api/settings/connect/callback"}
 	if _, port, err := net.SplitHostPort(host); err == nil {
 		callback.Host = net.JoinHostPort("localhost", port)
 	}
