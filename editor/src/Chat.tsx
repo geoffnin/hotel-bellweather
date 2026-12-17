@@ -38,6 +38,8 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
   // AI help: the message being worked on, and the probe's findings.
   const [fix, setFix] = useState<{ turn: number; typed: string }>();
   const [probe, setProbe] = useState<{ busy: boolean; result?: ProbeResult; error?: string }>();
+  // The right-hand panel: the setup, or AI help beside the chat.
+  const [side, setSide] = useState<"setup" | "ai">("setup");
   const topicChat = ((d.lines as unknown[] | undefined)?.length ?? 0) > 0;
 
   const flags = useMemo(() => [...new Set([...state.flags, ...dialogueFlags(d), ...chat.setup.flags])].sort(), [state.flags, d, chat.setup.flags]);
@@ -75,6 +77,7 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
   const fixing = fix && chat.typed[fix.turn] === fix.typed ? fix.turn : -1;
   const setupReq = { ...chat.setup, npc };
   const runProbe = () => {
+    setSide("ai");
     setProbe({ busy: true });
     api.probe({ ...setupReq, file }).then(
       (r) => setProbe({ busy: false, result: r }),
@@ -103,41 +106,17 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
                 You stand beside {name(npc) || "the NPC"} with the setup on the right. Pick how to speak, type what a player would, and the game answers. The chat replays from the start after every edit, so change a line or the setup and the answers change with it.
               </p>
             )}
-            {probe && (
-              <div className="probe">
-                <div className="lh">
-                  What players might say
-                  <button className="iconbtn" title="Close" onClick={() => setProbe(undefined)}><Icon name="x" /></button>
-                </div>
-                {probe.busy && <p className="sys">Asking the AI what players would try, then playing each…</p>}
-                {probe.error && <p className="error">{probe.error}</p>}
-                {probe.result && (
-                  <>
-                    <p className="sys">
-                      {probe.result.lines.filter((l) => l.gap).length} of {probe.result.lines.length} fall through · {probe.result.model}
-                    </p>
-                    {[...probe.result.lines].sort((a, b) => Number(!!b.gap) - Number(!!a.gap)).map((l, i) => (
-                      <div key={i} className={`pline ${l.gap ? "gap" : ""}`}>
-                        <div>
-                          <span className="typed">&gt; {l.typed}</span>
-                          <span className="muted"> · {l.why}</span>
-                        </div>
-                        <div className="npc">{l.reply}</div>
-                        {l.gap && <span className="badge">{l.gap}</span>}
-                        <button className="btn sm" onClick={() => onChat({ setup: setupReq, typed: [...chat.typed, l.typed] })}>Add to chat</button>
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
-            )}
             {(result?.turns ?? []).map((t, i) => (
               <div key={i} className={`turn ${fixing === i ? "fixing" : ""}`}>
                 <p className="typed">
                   &gt; {t.typed}
                   {topicChat && gap(t) && <span className="badge">no topic matched</span>}
                   {topicChat && (
-                    <button className={`flag ${gap(t) ? "hot" : ""}`} onClick={() => setFix(fixing === i ? undefined : { turn: i, typed: t.typed })} title="Ask AI help for a better reply">
+                    <button className={`flag ${gap(t) ? "hot" : ""}`} onClick={() => {
+                        if (fixing === i) return setFix(undefined);
+                        setFix({ turn: i, typed: t.typed });
+                        setSide("ai");
+                      }} title="Ask AI help for a better reply">
                       <Icon name="sparkle" />
                       Needs work
                     </button>
@@ -155,7 +134,6 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
                     )}
                   </p>
                 ))}
-                {fixing === i && <Assist req={{ ...setupReq, typed: chat.typed, file, turn: i }} onAccept={(p, r) => { onAccept(p, r); setFix(undefined); }} onClose={() => setFix(undefined)} />}
                 {t.heard && !topicChat && (
                   <p className="why">
                     {t.heard.outcome === "answer" ? `matched ${t.heard.question}` : t.heard.outcome === "clarify" ? `unsure: ${t.heard.choices?.join(" or ")}` : "not understood"}
@@ -199,12 +177,64 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
 
       <div className="area insp">
         <div className="ahead">
-          <span className="t">Setup</span>
+          <div className="tabs" role="tablist">
+            <button role="tab" aria-selected={side === "setup"} className={side === "setup" ? "on" : ""} onClick={() => setSide("setup")}>Setup</button>
+            {topicChat && (
+              <button role="tab" aria-selected={side === "ai"} className={side === "ai" ? "on" : ""} onClick={() => setSide("ai")}>
+                <Icon name="sparkle" />
+                AI help
+              </button>
+            )}
+          </div>
           <span className="r">
             <button className="iconbtn" title="Take back the last message" disabled={!chat.typed.length} onClick={() => onChat({ ...chat, typed: chat.typed.slice(0, -1) })}><Icon name="undo" /></button>
             <button className="iconbtn" title="Clear the chat" disabled={!chat.typed.length} onClick={() => onChat({ ...chat, typed: [] })}><Icon name="trash" /></button>
           </span>
         </div>
+        {side === "ai" && topicChat ? (
+          <div className="abody chatsetup aiside">
+            {fixing < 0 && !probe && (
+              <p className="muted">Press Needs work beside a message in the chat to have AI help propose a better reply, or Probe for gaps to see what players might say that nothing answers.</p>
+            )}
+            {fixing >= 0 && result?.turns[fixing] && (
+              <Assist
+                key={`${fixing}:${fix?.typed}`}
+                turn={result.turns[fixing]}
+                req={{ ...setupReq, typed: chat.typed, file, turn: fixing }}
+                onAccept={(p, r) => { onAccept(p, r); setFix(undefined); }}
+                onClose={() => setFix(undefined)}
+              />
+            )}
+            {probe && (
+              <div className="probe">
+                <div className="lh">
+                  What players might say
+                  <button className="iconbtn" title="Close" onClick={() => setProbe(undefined)}><Icon name="x" /></button>
+                </div>
+                {probe.busy && <p className="sys">Asking the AI what players would try, then playing each…</p>}
+                {probe.error && <p className="error">{probe.error}</p>}
+                {probe.result && (
+                  <>
+                    <p className="sys">
+                      {probe.result.lines.filter((l) => l.gap).length} of {probe.result.lines.length} fall through · {probe.result.model}
+                    </p>
+                    {[...probe.result.lines].sort((a, b) => Number(!!b.gap) - Number(!!a.gap)).map((l, i) => (
+                      <div key={i} className={`pline ${l.gap ? "gap" : ""}`}>
+                        <div>
+                          <span className="typed">&gt; {l.typed}</span>
+                          <span className="muted"> · {l.why}</span>
+                        </div>
+                        <div className="npc">{l.reply}</div>
+                        {l.gap && <span className="badge">{l.gap}</span>}
+                        <button className="btn sm" onClick={() => onChat({ setup: setupReq, typed: [...chat.typed, l.typed] })}>Add to chat</button>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="abody chatsetup">
           <p className="muted">What is true before the first message. Changing it replays the chat.</p>
           {speakers.length > 1 && (
@@ -235,13 +265,15 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
             </div>
           )}
         </div>
+        )}
       </div>
     </>
   );
 }
 
 /** AI help for one reply: a note, then proposals to accept. */
-function Assist({ req, onAccept, onClose }: {
+function Assist({ turn, req, onAccept, onClose }: {
+  turn: TalkResult["turns"][number];
   req: Parameters<typeof api.assist>[0] extends infer R ? Omit<R, "note"> : never;
   onAccept: (p: AssistProposal, revision: number) => void;
   onClose: () => void;
@@ -269,6 +301,11 @@ function Assist({ req, onAccept, onClose }: {
       <div className="lh">
         Make this reply better
         <button className="iconbtn" title="Close" onClick={onClose}><Icon name="x" /></button>
+      </div>
+      <div className="quote">
+        <div className="typed">&gt; {turn.typed}</div>
+        {turn.said.filter((e) => e.kind === "dialogue" || e.stream === "world").map((e, j) => <div key={j} className="npc">{e.text}</div>)}
+        {turn.error && <div className="error">{turn.error.message}</div>}
       </div>
       <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="What should happen instead? (optional) For example: he says they're full, apart from a room nobody books." rows={2} />
       <div className="row">

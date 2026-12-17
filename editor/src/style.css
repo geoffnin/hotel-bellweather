@@ -623,28 +623,38 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .modal.settings .keyform a{font-size:12px;white-space:nowrap}
 .linkbtn{background:none;border:0;padding:0;color:var(--acc);font:inherit;cursor:pointer;text-decoration:underline}
 /* dialogue chat: AI help */
-.chat .badge{display:inline-block;margin-left:8px;font:500 10.5px Inter,system-ui,sans-serif;color:var(--amber);border:1px solid var(--amber);border-radius:999px;padding:0 6px}
+.chat .badge,.aiside .badge{display:inline-block;margin-left:8px;font:500 10.5px Inter,system-ui,sans-serif;color:var(--amber);border:1px solid var(--amber);border-radius:999px;padding:0 6px}
 .chat .flag{margin-left:8px;display:inline-flex;gap:4px;align-items:center;font:11px Inter,system-ui,sans-serif;color:var(--mute);opacity:.6}
 .chat .flag svg{width:12px;height:12px}
 .chat .turn:hover .flag,.chat .flag.hot,.chat .turn.fixing .flag{opacity:1}
 .chat .flag:hover,.chat .flag.hot{color:var(--acc)}
 .chat .turn.fixing{border-left:2px solid var(--acc);padding-left:10px;margin-left:-12px}
-.chat .assist,.chat .probe{border:1px solid var(--line2);border-radius:10px;background:var(--panel);padding:10px 12px;margin:6px 0 10px;font:12.5px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:8px}
-.chat .assist .lh,.chat .probe .lh{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.08em;color:var(--mute);font-weight:600;text-transform:uppercase}
-.chat .assist textarea{width:100%;box-sizing:border-box;resize:vertical;padding:6px 8px;border-radius:7px;border:1px solid var(--line2);background:var(--bg);color:var(--text);font:inherit}
-.chat .assist .row{display:flex;gap:10px;align-items:center}
-.chat .assist p{margin:0}
-.chat .proposal{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;background:var(--bg)}
-.chat .proposal.bad{opacity:.7}
-.chat .proposal .ptitle{font-weight:600;color:var(--text)}
-.chat .proposal ul{margin:2px 0;padding-left:18px;color:var(--dim)}
-.chat .proposal .preview{color:var(--dim)}
-.chat .proposal .preview .npc{color:var(--text)}
-.chat .probe .pline{display:grid;grid-template-columns:1fr auto auto;gap:2px 8px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
-.chat .probe .pline>div:first-child{grid-column:1}
-.chat .probe .pline .npc{grid-column:1;color:var(--dim)}
-.chat .probe .pline .badge{grid-row:1;grid-column:2}
-.chat .probe .pline .btn{grid-row:1 / span 2;grid-column:3}
-.chat .probe .pline.gap .npc{color:var(--text)}
-.chat .probebtn{margin-left:auto;display:inline-flex;gap:4px;align-items:center}
-.chat .probebtn svg{width:12px;height:12px}
+.aiside .assist,.aiside .probe{border:1px solid var(--line2);border-radius:10px;background:var(--panel);padding:10px 12px;margin:6px 0 10px;font:12.5px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:8px}
+.aiside .assist .lh,.aiside .probe .lh{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.08em;color:var(--mute);font-weight:600;text-transform:uppercase}
+.aiside .assist textarea{width:100%;box-sizing:border-box;resize:vertical;padding:6px 8px;border-radius:7px;border:1px solid var(--line2);background:var(--bg);color:var(--text);font:inherit}
+.aiside .assist .row{display:flex;gap:10px;align-items:center}
+.aiside .assist p{margin:0}
+.aiside .proposal{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;background:var(--bg)}
+.aiside .proposal.bad{opacity:.7}
+.aiside .proposal .ptitle{font-weight:600;color:var(--text)}
+.aiside .proposal ul{margin:2px 0;padding-left:18px;color:var(--dim)}
+.aiside .proposal .preview{color:var(--dim)}
+.aiside .proposal .preview .npc{color:var(--text)}
+.aiside .probe .pline{display:grid;grid-template-columns:1fr auto auto;gap:2px 8px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
+.aiside .probe .pline>div:first-child{grid-column:1}
+.aiside .probe .pline .npc{grid-column:1;color:var(--dim)}
+.aiside .probe .pline .badge{grid-row:1;grid-column:2}
+.aiside .probe .pline .btn{grid-row:1 / span 2;grid-column:3}
+.aiside .probe .pline.gap .npc{color:var(--text)}
+.aiside .probebtn{margin-left:auto;display:inline-flex;gap:4px;align-items:center}
+.aiside .probebtn svg{width:12px;height:12px}
+.aiside .assist,.aiside .probe{margin:0;border:none;padding:0;background:none}
+.aiside .typed{color:var(--acc);font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:12px}
+.aiside .npc{color:var(--text)}
+.aiside .sys{color:var(--dim)}
+.aiside .error{color:var(--red);margin:0}
+.aiside .quote{border-left:2px solid var(--acc);padding:2px 0 2px 10px;display:flex;flex-direction:column;gap:3px}
+.aiside .assist .row{flex-wrap:wrap}
+.aiside .probe{border-top:1px solid var(--line);padding-top:12px}
+.aiside .assist+.probe{margin-top:4px}
+.aiside .probe:first-child{border-top:none;padding-top:0}
