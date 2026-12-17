@@ -97,6 +97,7 @@ message Entity {
   Aliases aliases = 32;
   Introduction introduction = 33;
   Workflow workflow = 34;
+  Button button = 35;
 }
 
 // Aliases are more words players can use for a thing or character, besides
@@ -304,6 +305,15 @@ message Scenery {}
 // Portable things can be picked up and carried.
 message Portable {}
 
+// Button is a thing players press (`press`, `push` or `use`). It has no
+// behaviour of its own: pressing it raises `pressed` at every workflow
+// handler whose `from` finds it, with the arguments `button` (its id) and
+// `value`, so one handler can serve a whole panel of buttons.
+message Button {
+  // What this button stands for, such as the floor it calls.
+  string value = 1;
+}
+
 // Holds portable entities. Contents are reachable through authored actions.
 message Container {}
 
@@ -446,6 +456,10 @@ message Handler {
   string event = 1;
   repeated Condition conditions = 2;
   Step run = 3;
+  // For an event raised by other entities, such as a button's `pressed`:
+  // the entities this handler listens to. A query here finds them once,
+  // from the world file, with no params.
+  Target from = 4;
 }
 
 // Step is one node of a workflow: an action, or a flow node that runs
@@ -572,6 +586,8 @@ message Query {
 message Match {
   string field = 1;
   string equals = 2;
+  // Match when the field differs from the value instead.
+  bool not = 3;
 }
 
 // Activity is a named step that a workflow's handlers share, run with

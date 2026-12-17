@@ -27,6 +27,9 @@ type event struct {
 	actor entity
 	args  map[string]string
 	own   bool
+	// source is the entity that raised an event its listeners hear, such
+	// as a pressed button; empty for events sent to the workflow.
+	source entity
 }
 
 // frame is one step a fiber is inside: how far through its children it
@@ -117,11 +120,34 @@ func (s *State) handle(e entity, ev event) []Delivery {
 	s.depth++
 	defer func() { s.depth-- }()
 	for _, h := range s.workflows[e].Handlers {
+		// A handler with from hears only what its sources raise, and one
+		// without only what is sent to it.
+		if (h.From != nil) != (ev.source != "") || h.From != nil && !s.hears(e, h, ev.source) {
+			continue
+		}
 		if h.Event == ev.name && s.matchesWith(h.Conditions, ev.args) {
 			return s.spawn(e, 0, ev.actor, frame{step: h.Run, args: ev.args})
 		}
 	}
 	return nil
+}
+
+// hears reports whether e's handler h listens to source.
+func (s *State) hears(e entity, h world.Handler, source entity) bool {
+	if h.From.Entity != "" {
+		return s.authored[h.From.Entity] == source
+	}
+	return slices.Contains(s.find(s.workflows[e].Queries[h.From.Query], nil), string(source))
+}
+
+// press raises a button's pressed at every workflow listening to it.
+func (s *State) press(button, actor entity) []Delivery {
+	ev := event{name: world.PressedEvent, actor: actor, source: button, args: map[string]string{"button": string(button), "value": s.buttons[button]}}
+	var out []Delivery
+	for _, e := range s.listeners[button] {
+		out = append(out, s.send(e, ev)...)
+	}
+	return out
 }
 
 // spawn starts a fiber of e's run at a frame and runs it as far as it goes.
@@ -318,7 +344,14 @@ func (s *State) perform(owner, actor entity, step *world.Step, args map[string]s
 	case world.StepSay:
 		rooms := []entity{s.roomOf(owner)}
 		if step.Target != nil {
-			rooms = s.targets(owner, step.Target, args)
+			// Saying it at a thing, such as the button just pressed, says
+			// it in the thing's room.
+			rooms = nil
+			for _, t := range s.targets(owner, step.Target, args) {
+				if r := s.roomOf(t); r != "" && !slices.Contains(rooms, r) {
+					rooms = append(rooms, r)
+				}
+			}
 		}
 		var out []Delivery
 		for _, room := range rooms {

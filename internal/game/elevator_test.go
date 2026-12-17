@@ -38,6 +38,16 @@ func step(t *testing.T, s *State, input, want string) string {
 	return got
 }
 
+// press is step for a button: what happens comes from the workflow
+// listening to it, in the world stream.
+func press(t *testing.T, s *State, input, want string) {
+	t.Helper()
+	out := apply(t, s, "a", input, 0)
+	if got := said(out) + "\n" + heard(out, "a"); !strings.Contains(got, want) {
+		t.Fatalf("%s: want %q in\n%s", input, want, got)
+	}
+}
+
 // wait lets game time pass and returns what was delivered meanwhile.
 func wait(s *State, ms int64) []Delivery {
 	out, _ := s.Advance(s.LastTime + ms)
@@ -61,7 +71,7 @@ func TestHotelElevatorDocksAtEachFloor(t *testing.T) {
 		t.Fatal("an empty dock draws nothing behind the grille")
 	}
 	step(t, s, "look button", "It is dark.")
-	step(t, s, "press button", "chains clatter")
+	step(t, s, "press button", "You press the elevator button.")
 	step(t, s, "west", "empty shaft")
 	if got := heard(wait(s, 4000), "a"); !strings.Contains(got, "bell chimes") {
 		t.Fatalf("the hallway hears the car arrive: %q", got)
@@ -73,12 +83,12 @@ func TestHotelElevatorDocksAtEachFloor(t *testing.T) {
 		t.Fatalf("docked at G, the car is drawn at its dock: %+v", p)
 	}
 	step(t, s, "look b", "turned to OFF")
-	step(t, s, "press b", "nothing changes")
+	press(t, s, "press b", "nothing changes")
 	step(t, s, "use key", "The key turns")
-	step(t, s, "press b", "car sinks")
+	press(t, s, "press b", "the car starts to move")
 	step(t, s, "look", "Exits: none.")
-	// One ride at a time: nothing else can be pressed until the car arrives.
-	step(t, s, "press 1", "nothing changes")
+	// One ride at a time: a press mid-ride does nothing until the car arrives.
+	press(t, s, "press 1", "You press the 1 button.")
 	if len(s.pending) != 1 {
 		t.Fatalf("a press mid-ride queues nothing: %d pending", len(s.pending))
 	}
@@ -98,11 +108,11 @@ func TestHotelElevatorDocksAtEachFloor(t *testing.T) {
 	}
 	step(t, s, "west", "Basement telephone exchange")
 	step(t, s, "east", "Service elevator")
-	step(t, s, "press 1", "car climbs")
+	press(t, s, "press 1", "the car starts to move")
 	wait(s, 4000)
 	step(t, s, "look", "Exits: east.")
 	step(t, s, "east", "First-floor landing")
-	step(t, s, "press button", "nothing changes")
+	press(t, s, "press button", "nothing changes")
 	if p := s.MapPane("a"); !slices.ContainsFunc(p.Edges, func(e []string) bool { return slices.Equal(e, []string{"elevator", "landing"}) }) {
 		t.Fatalf("the car is beside the landing: %+v", p.Edges)
 	}
@@ -147,7 +157,7 @@ func TestDockNeighboursAndLobbyDocks(t *testing.T) {
 		t.Fatalf("beside shaft-g = %v", got)
 	}
 	step(t, s, "look", "west (locked)")
-	step(t, s, "press button", "chains clatter")
+	step(t, s, "press button", "You press the elevator button.")
 	if got := heard(wait(s, 4000), "a"); !strings.Contains(got, "bell chimes") {
 		t.Fatalf("the hallway hears the car arrive: %q", got)
 	}

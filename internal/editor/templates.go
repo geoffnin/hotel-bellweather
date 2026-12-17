@@ -111,6 +111,21 @@ var templates = []template{
 		},
 	},
 	{
+		Name: "button", Label: "Button", Icon: "button", Match: []string{"button"}, Create: true,
+		In: "room", InLabel: "Room",
+		Hint: "Something players press. A workflow listening to it decides what happens.",
+		build: func(in string, _ []string) *worldpb.Entity {
+			e := &worldpb.Entity{
+				Description: &worldpb.Description{Text: placeholder("Describe it up close.")},
+				Button:      &worldpb.Button{},
+			}
+			if in != "" {
+				e.Location = &worldpb.Location{In: in}
+			}
+			return e
+		},
+	},
+	{
 		Name: "item", Label: "Item", Icon: "item", Match: []string{"portable", "usable", "description", "location", "clock"}, Create: true,
 		In: "room", InLabel: "Room", Offstage: true,
 		Hint: "Something in a room that players can look at, take or use.",

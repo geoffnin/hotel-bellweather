@@ -201,6 +201,9 @@ func (c *command) act(verb string, e entity) error {
 		}
 	}
 	action, ok := c.actions[e][verb]
+	if _, button := c.buttons[e]; !ok && button && verb == "use" {
+		return c.pressButton(e)
+	}
 	if !ok {
 		return protocol.Fail("NO_ACTION", "You cannot "+verb+" that.")
 	}
@@ -251,6 +254,16 @@ func (c *command) act(verb string, e entity) error {
 		recipients := c.audience(entity(effect.Room), entity(""))
 		c.out = append(c.out, c.Event(recipients, "world", "effect", effect.Text, nil))
 	}
+	return nil
+}
+
+// pressButton presses a button: the player and the room see it pressed,
+// and whatever listens decides what happens.
+func (c *command) pressButton(e entity) error {
+	name := c.name(e)
+	c.direct("interaction", "You press the "+name+".", nil)
+	c.observe(c.parent(c.actor), "interaction", c.players[c.actor].name+" presses the "+name+".")
+	c.out = append(c.out, c.press(e, c.actor)...)
 	return nil
 }
 

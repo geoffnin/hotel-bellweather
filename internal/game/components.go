@@ -90,6 +90,10 @@ type Definitions struct {
 	naming map[entity]world.Naming
 	// workflows are entities' authored behaviour.
 	workflows map[entity]world.Workflow
+	// buttons are things players press, with their values, and listeners
+	// the workflows each button's pressed reaches, in id order.
+	buttons   map[entity]string
+	listeners map[entity][]entity
 	// find works out a workflow's query.
 	find func(query world.Query, args map[string]string) []string
 }
@@ -108,6 +112,7 @@ func Compile(w *world.World) *Definitions {
 		zones: w.Zones, floors: w.Floors, zoneFloors: map[string][]string{},
 		playerDescription: w.PlayerDescription, naming: map[entity]world.Naming{},
 		workflows: map[entity]world.Workflow{}, find: w.Find,
+		buttons: map[entity]string{}, listeners: map[entity][]entity{},
 	}
 	if d.manifest.StartText == "" {
 		d.manifest.StartText = "The game begins."
@@ -182,6 +187,20 @@ func Compile(w *world.World) *Definitions {
 	}
 	for id, wf := range w.Workflows {
 		d.workflows[d.authored[id]] = wf
+	}
+	for id, value := range w.Buttons {
+		d.buttons[d.authored[id]] = value
+		d.verbs["use"] = true
+	}
+	for _, id := range world.Keys(w.Workflows) {
+		for _, h := range w.Workflows[id].Handlers {
+			for _, b := range w.Sources(id, h) {
+				e := d.authored[b]
+				if !slices.Contains(d.listeners[e], d.authored[id]) {
+					d.listeners[e] = append(d.listeners[e], d.authored[id])
+				}
+			}
+		}
 	}
 	for _, id := range world.Keys(w.Clocks) {
 		e := d.authored[id]

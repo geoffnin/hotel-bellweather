@@ -10,9 +10,10 @@ import (
 	"hotel-bellweather/internal/world"
 )
 
-// call sends the elevator a call to a dock, as a button would.
+// call presses the call button outside a dock.
 func call(s *State, dock string) {
-	s.send(entity("elevator"), event{name: "call", args: map[string]string{"dock": dock}})
+	buttons := map[string]string{"shaft-b": "exchange-call", "shaft-g": "button", "shaft-1": "landing-call"}
+	s.press(entity(buttons[dock]), "")
 }
 
 // A wait ends the step, not the run: the resume comes back through the

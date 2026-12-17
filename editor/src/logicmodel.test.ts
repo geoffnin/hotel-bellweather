@@ -56,6 +56,29 @@ group("wiring", () => {
   });
 });
 
+group("buttons", () => {
+  const listening: State = {
+    ...state,
+    entities: [
+      ...state.entities.map((r) => (r.id !== "car" ? r : row("car", { ...r.entity, workflow: { ...(r.entity.workflow as object), handlers: [
+        ...((r.entity.workflow as { handlers: unknown[] }).handlers),
+        { event: "pressed", from: { query: { query: "panel" } }, run: { call: { activity: "ride-to", args: [{ name: "dock", value: "$value" }] } } },
+      ], queries: [
+        ...((r.entity.workflow as { queries: unknown[] }).queries),
+        { name: "panel", with: ["button", "location"], where: [{ field: "location.in", equals: "hall", not: true }] },
+      ] } }))),
+      row("b1", { button: { value: "dock-a" }, location: { in: "car" } }),
+      row("b2", { button: { value: "dock-b" }, location: { in: "car" } }),
+      row("b3", { button: { value: "dock-b" }, location: { in: "hall" } }),
+    ],
+  };
+  it("draws the buttons a handler listens to as members of one query node, feeding the workflow", () => {
+    const wires = wiring(listening);
+    expect(wires.filter((w) => w.kind === "member").map((w) => [w.from, w.to, w.args[0]])).toEqual([["b1", "car#panel", "value = dock-a"], ["b2", "car#panel", "value = dock-b"]]);
+    expect(wires.filter((w) => w.event === "pressed").map((w) => [w.from, w.to])).toEqual([["car#panel", "car"]]);
+  });
+});
+
 group("argValues", () => {
   it("collects literal values sent for an argument and docks for engine events", () => {
     expect(argValues(state, "car", "dock")).toEqual(["dock-a", "dock-b"]);

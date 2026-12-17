@@ -9,8 +9,10 @@ import { get, iconOf, label } from "./model";
 import type { Schema } from "./api";
 import { actionSends, condition, describe, ENGINE, handlers, layers, runQuery, wiring, type Line, type Wire, type WireKind } from "./logicmodel";
 
+const isQuery = (id: string) => id.includes("#");
+
 // Column and row pitch, and node size, in pixels.
-const CW = 250;
+const CW = 310;
 const RH = 58;
 const NW = 178;
 const NH = 38;
@@ -22,7 +24,8 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
   const all = useMemo(() => wiring(state), [state]);
   const [shown, setShown] = useState<Set<WireKind>>(new Set(["send", "engine"]));
-  const wires = all.filter((w) => shown.has(w.kind));
+  // Members of a listening query show with the sends.
+  const wires = all.filter((w) => shown.has(w.kind === "member" ? "send" : w.kind));
   // One arrow per sender, receiver and kind, labelled with all its events.
   const drawn = useMemo(() => {
     const out = new Map<string, Wire & { events: string[] }>();
@@ -62,7 +65,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
   const width = Math.max(...[...pos.values()].map((p) => p.x + NW), 0) + PAD + 60;
   const height = Math.max(...[...pos.values()].map((p) => p.y + NH), 0) + PAD;
   const focus = selected.length === 1 ? selected[0] : "";
-  const lit = (w: Wire) => !focus || w.from === focus || w.to === focus;
+  const lit = (w: Wire) => !focus || w.from === focus || w.to === focus || w.from.split("#")[0] === focus || w.to.split("#")[0] === focus;
 
   const toggle = (k: WireKind) => setShown((s) => {
     const n = new Set(s);
@@ -91,7 +94,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
           ) : (
             <svg width={width} height={height} onPointerDown={(e) => e.target === e.currentTarget && onClear()}>
               <defs>
-                {kinds.map(([k]) => (
+                {[...kinds, ["member", ""] as [WireKind, string]].map(([k]) => (
                   <marker key={k} id={`ah-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
                     <path d="M0 0 10 5 0 10z" className={`ah w-${k}`} />
                   </marker>
@@ -127,7 +130,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
                   <g key={i} className={`wire w-${w.kind} ${w.maybe ? "maybe" : ""} ${lit(w) ? "" : "dim"}`}>
                     <title>{`${w.from === ENGINE ? "The engine" : nodeName(rows, w.from)} → ${nodeName(rows, w.to)}: ${text}${w.args.length ? ` (${w.args.join(", ")})` : ""} · ${w.where}${w.maybe ? " · one of several" : ""}`}</title>
                     <path d={d} markerEnd={back ? undefined : `url(#ah-${w.kind})`} />
-                    {(w.kind === "send" || w.kind === "engine") && lit(w) && (
+                    {(w.kind === "send" || w.kind === "engine") && text && lit(w) && (
                       <g transform={`translate(${lx} ${my})`}>
                         <rect x={-half} y={-8} width={half * 2} height={16} rx={5} />
                         <text y={4}>{text}</text>
@@ -138,6 +141,20 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
               })}
               {nodes.map((id) => {
                 const p = pos.get(id)!;
+                if (isQuery(id)) {
+                  const [owner, q] = id.split("#");
+                  const n = wires.filter((w) => w.kind === "member" && w.to === id).length;
+                  return (
+                    <g key={id} className={`lnode query ${selected.includes(owner) ? "sel" : ""}`} transform={`translate(${p.x} ${p.y})`} data-id={id}
+                      onPointerDown={(e) => { e.stopPropagation(); onSelect(owner); }}>
+                      <title>{`Query ${q} of ${nodeName(rows, owner)}: what it finds is one input to the workflow`}</title>
+                      <rect width={NW} height={NH} rx={NH / 2} />
+                      <foreignObject x={10} y={10} width={18} height={18}><Icon name="search" /></foreignObject>
+                      <text x={32} y={17} className="lname">{clip(q, 20)}</text>
+                      <text x={32} y={30} className="lsub">finds {n} · query of {clip(nodeName(rows, owner), 12)}</text>
+                    </g>
+                  );
+                }
                 const r = rows.get(id);
                 const hasFlow = !!get(r?.entity, "workflow");
                 return (
@@ -170,8 +187,16 @@ export function LogicView({ state, schema, selected, onSelect, onClear }: { stat
 /** What one entity does, written out, with what reaches it from elsewhere. */
 function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; state: State; rows: Map<string, EntityRow>; wires: Wire[]; onSelect: (id: string) => void }) {
   const flow = get(row.entity, "workflow") as Json | undefined;
-  const incoming = wires.filter((w) => w.to === row.id && (w.kind === "send" || w.kind === "engine"));
-  const outgoing = wires.filter((w) => w.from === row.id && (w.kind === "send"));
+  // What reaches it, listing each source a listening query finds.
+  const incoming = [
+    ...wires.filter((w) => w.to === row.id && w.kind === "engine"),
+    ...wires.filter((w) => w.to === row.id && w.kind === "send" && !isQuery(w.from)),
+    ...wires.filter((w) => w.kind === "member" && w.to.split("#")[0] === row.id).map((w) => ({ ...w, event: w.where.replace(/^on /, "") })),
+  ];
+  const outgoing = [
+    ...wires.filter((w) => w.from === row.id && w.kind === "send"),
+    ...wires.filter((w) => w.from === row.id && w.kind === "member").map((w) => ({ ...w, to: w.to.split("#")[0], event: w.where.replace(/^on /, "") })),
+  ];
   const sends = actionSends(row, rows);
   const overlap = String(flow?.overlap ?? "OVERLAP_DROP");
   const queries = (flow?.queries as Json[] | undefined) ?? [];
@@ -194,6 +219,12 @@ function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; stat
           ))}
         </section>
       )}
+      {get(row.entity, "button") !== undefined && (
+        <section>
+          <h4>Button</h4>
+          <div className="bline">Pressing it raises <code>pressed</code> with value = {String(get(row.entity, "button", "value") ?? "")} at every handler listening to it{outgoing.length ? "" : ". Nothing listens yet"}.</div>
+        </section>
+      )}
       {sends.length > 0 && (
         <section>
           <h4>Actions</h4>
@@ -207,9 +238,11 @@ function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; stat
             <div className="bline muted">{overlap === "OVERLAP_QUEUE" ? "While a run is under way, other events wait their turn." : "While a run is under way, other events are ignored."} Engine events are always handled at once.</div>
             {handlers(row).map((h, i) => {
               const cs = h.conditions.map((c) => condition(c, rows));
+              const q = get(h.from, "query", "query");
+              const from = h.from ? (q ? ` from what ${q} finds` : ` from ${nodeName(rows, String(get(h.from, "entity") ?? ""))}`) : "";
               return (
                 <div key={i} className="bblock">
-                  <Lines lines={[{ depth: 0, text: `When ${h.event} arrives${cs.length ? `, if ${cs.map((c) => c.text).join(" and ")}` : ""}:`, ids: cs.flatMap((c) => c.ids) }, ...describe(h.run, rows, 1)]} rows={rows} onSelect={onSelect} />
+                  <Lines lines={[{ depth: 0, text: `When ${h.event} arrives${from}${cs.length ? `, if ${cs.map((c) => c.text).join(" and ")}` : ""}:`, ids: cs.flatMap((c) => c.ids) }, ...describe(h.run, rows, 1)]} rows={rows} onSelect={onSelect} />
                 </div>
               );
             })}
@@ -251,7 +284,7 @@ function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; stat
           )}
         </>
       ) : (
-        sends.length === 0 && incoming.length === 0 && <div className="muted">No workflow. Add one in the Inspector to give this entity behaviour.</div>
+        sends.length === 0 && incoming.length === 0 && outgoing.length === 0 && <div className="muted">No workflow. Add one in the Inspector to give this entity behaviour.</div>
       )}
       {outgoing.length > 0 && (
         <section>

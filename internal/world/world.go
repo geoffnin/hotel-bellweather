@@ -186,8 +186,10 @@ type Area struct {
 	Spawn    map[string]string
 	Portable map[string]bool
 	Scenery  map[string]bool
-	Speech   map[string]Speech
-	Naming   map[string]Naming
+	// Buttons are things players press, with the value each stands for.
+	Buttons map[string]string
+	Speech  map[string]Speech
+	Naming  map[string]Naming
 }
 type Clock struct {
 	IntervalMS int64

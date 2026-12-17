@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Entity, EntityRow, NewEntityRequest, State } from "./api";
 import { Icon } from "./icons";
 import { get, label, slug } from "./model";
-import { adjacent, chip, heading, key, links, mapOf, maps, moveCells, plotOf, withPlot, wordsUsed, type Cell, type Link } from "./mapmodel";
+import { adjacent, chip, heading, key, links, mapOf, maps, moveCells, plotOf, withPlot, wordsUsed, type Cell, type Link, type MapDef } from "./mapmodel";
 
 // Grid pitch and room box size, in map units (pixels at zoom 1).
 const W = 220;
@@ -242,11 +242,7 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
   return (
     <div className="area mapws">
       <div className="ahead">
-        <div className="mapchips">
-          {all.map((m) => (
-            <button key={m.id} className={`chip ${m.id === current.id ? "on" : ""}`} onClick={() => setMapId(m.id)}>{m.label}</button>
-          ))}
-        </div>
+        <MapPicker all={all} current={current} rows={rows} state={state} onPick={setMapId} />
         <span className="r">
           <span className="muted hint">Double-click for a room · drag a room's + to another for an exit · drag dots to move things</span>
           <button className="btn sm" onClick={fit} title="Fit the map in view"><Icon name="expand" />Fit</button>
@@ -421,6 +417,36 @@ function ExitLine({ l, a, b, others, selected, onSelect }: { l: Link; a: Cell; b
         <text y={4}>{l.requires ? `🔒 ${text}` : text}</text>
       </g>
     </g>
+  );
+}
+
+/** Picks the map to show: one list grouped by zone, however many there
+ * are, with steps up and down through a zone's floors. */
+function MapPicker({ all, current, rows, state, onPick }: { all: MapDef[]; current: MapDef; rows: Map<string, EntityRow>; state: State; onPick: (id: string) => void }) {
+  const zones = [...new Set(all.map((m) => m.zone))];
+  const floors = all.filter((m) => m.zone === current.zone);
+  const at = floors.findIndex((m) => m.id === current.id);
+  const count = (id: string) => state.entities.filter((r) => (r.components.includes("room") || r.components.includes("dock")) && mapOf(r) === id).length;
+  const short = (m: MapDef) => (m.floor ? label(rows.get(m.floor)) : "Whole zone");
+  return (
+    <div className="mappick">
+      <select aria-label="Map" value={current.id} onChange={(e) => onPick(e.target.value)}>
+        {zones.map((z) => (
+          <optgroup key={z} label={label(rows.get(z))}>
+            {all.filter((m) => m.zone === z).map((m) => (
+              <option key={m.id} value={m.id}>{`${short(m)} · ${count(m.id)}`}</option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      {floors.length > 1 && (
+        <>
+          <button className="iconbtn" disabled={at <= 0} onClick={() => onPick(floors[at - 1].id)} title={at > 0 ? `Up to ${short(floors[at - 1])}` : "Top floor"}>▲</button>
+          <button className="iconbtn" disabled={at >= floors.length - 1} onClick={() => onPick(floors[at + 1].id)} title={at < floors.length - 1 ? `Down to ${short(floors[at + 1])}` : "Bottom floor"}>▼</button>
+          <span className="muted">{label(rows.get(current.zone))} · floor {at + 1} of {floors.length}</span>
+        </>
+      )}
+    </div>
   );
 }
 

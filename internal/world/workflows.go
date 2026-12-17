@@ -93,6 +93,9 @@ type Handler struct {
 	Event      string
 	Conditions []Condition
 	Run        *Step
+	// From is what the handler listens to, for events other entities
+	// raise, such as a button's pressed. Nil for events sent to it.
+	From *Target
 }
 
 // Query finds the entities with all of With whose fields match Where.
@@ -103,8 +106,12 @@ type Query struct {
 	Params []string
 }
 
-// Match compares Component.Field with a value or `$param`.
-type Match struct{ Component, Field, Equals string }
+// Match compares Component.Field with a value or `$param`; Not matches
+// when they differ.
+type Match struct {
+	Component, Field, Equals string
+	Not                      bool
+}
 
 // Activity is a shared step, run by a call.
 type Activity struct {
@@ -117,6 +124,9 @@ type Activity struct {
 const (
 	DockedEvent   = "docked"
 	UndockedEvent = "undocked"
+	// PressedEvent is raised by a button a player presses, at the handlers
+	// whose From finds it, with the arguments `button` and `value`.
+	PressedEvent = "pressed"
 )
 
 func loadArgs(list []*worldpb.Arg) map[string]string {
@@ -245,7 +255,17 @@ func loadWorkflow(wf *worldpb.Workflow) (Workflow, error) {
 		if err != nil {
 			return out, fmt.Errorf("handler for %s: %w", h.GetEvent(), err)
 		}
-		out.Handlers = append(out.Handlers, Handler{Event: h.GetEvent(), Conditions: conditions(h.GetConditions()), Run: run})
+		from, err := loadTarget(h.GetFrom())
+		if err != nil {
+			return out, fmt.Errorf("handler for %s: from: %w", h.GetEvent(), err)
+		}
+		if from != nil && (from.Self || from.Arg != "") {
+			return out, fmt.Errorf("handler for %s: from must name an entity or a query", h.GetEvent())
+		}
+		if (from != nil) != (h.GetEvent() == PressedEvent) {
+			return out, fmt.Errorf("handler for %s: a handler needs from exactly when it handles %s", h.GetEvent(), PressedEvent)
+		}
+		out.Handlers = append(out.Handlers, Handler{Event: h.GetEvent(), Conditions: conditions(h.GetConditions()), Run: run, From: from})
 	}
 	return out, nil
 }
@@ -286,7 +306,7 @@ func loadQuery(q *worldpb.Query) (Query, error) {
 		if p, ok := strings.CutPrefix(m.GetEquals(), "$"); ok && !slices.Contains(out.Params, p) {
 			return out, fmt.Errorf("%s isn't one of the params", m.GetEquals())
 		}
-		out.Where = append(out.Where, Match{component, name, m.GetEquals()})
+		out.Where = append(out.Where, Match{component, name, m.GetEquals(), m.GetNot()})
 	}
 	if out.Select != "" {
 		if _, _, err := field(out.Select, protoreflect.StringKind); err != nil {
@@ -327,7 +347,7 @@ func (w *World) Find(query Query, args map[string]string) []string {
 			if p, ok := strings.CutPrefix(want, "$"); ok {
 				want = args[p]
 			}
-			match = fieldValue(m, cond.Component, cond.Field) == want
+			match = (fieldValue(m, cond.Component, cond.Field) == want) != cond.Not
 		}
 		if !match {
 			continue
@@ -648,6 +668,11 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 					}
 				}
 			}
+			if h.From != nil {
+				if err := w.checkPressed(id, h, c); err != nil {
+					return fmt.Errorf("%s: %w", where, err)
+				}
+			}
 			needs[[2]string{id, h.Event}] = append(needs[[2]string{id, h.Event}], handlerUse{c.free, c.moves, c.parents})
 		}
 	}
@@ -721,6 +746,60 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 		}
 	}
 	return err
+}
+
+// Sources are the entities a handler's From finds: an entity, or what a
+// query finds in the world file.
+func (w *World) Sources(owner string, h Handler) []string {
+	switch {
+	case h.From == nil:
+		return nil
+	case h.From.Entity != "":
+		return []string{h.From.Entity}
+	default:
+		return w.Find(w.Workflows[owner].Queries[h.From.Query], nil)
+	}
+}
+
+// checkPressed checks a handler for pressed: it listens to buttons, uses
+// only $button and $value, and every button's value works where the
+// handler moves to it or tests a location against it.
+func (w *World) checkPressed(owner string, h Handler, c *stepCheck) error {
+	if q := h.From.Query; q != "" {
+		query, ok := w.Workflows[owner].Queries[q]
+		if !ok {
+			return fmt.Errorf("from: unknown query %q", q)
+		}
+		if len(query.Params) > 0 {
+			return fmt.Errorf("from: query %s has params, which from can't give", q)
+		}
+	}
+	sources := w.Sources(owner, h)
+	if len(sources) == 0 {
+		return fmt.Errorf("from finds no button")
+	}
+	for name := range c.free {
+		if name != "button" && name != "value" {
+			return fmt.Errorf("%s events carry only $button and $value, not $%s", PressedEvent, name)
+		}
+	}
+	for _, b := range sources {
+		value, ok := w.Buttons[b]
+		if !ok {
+			return fmt.Errorf("from finds %s, which isn't a button", b)
+		}
+		for name, v := range map[string]string{"button": b, "value": value} {
+			if c.moves[name] {
+				if err := w.validateChange(Change{Entity: owner, MoveTo: v}); err != nil {
+					return fmt.Errorf("button %s: %w", b, err)
+				}
+			}
+			if err := w.checkParent(c.parents[name], v); err != nil {
+				return fmt.Errorf("button %s: %w", b, err)
+			}
+		}
+	}
+	return nil
 }
 
 // activityUse is what an activity of this workflow needs of its params:

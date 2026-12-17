@@ -10,7 +10,11 @@ export const ENGINE = "@engine";
 /** Events the engine raises at a room's workflow, with their arguments. */
 export const engineEvents: Record<string, string[]> = { docked: ["dock"], undocked: ["dock"] };
 
-export type WireKind = "send" | "engine" | "move" | "say";
+export type WireKind = "send" | "engine" | "move" | "say" | "member";
+
+/** The graph node for a query a handler listens through, such as all the
+ * car's buttons: `owner#query`. */
+export const queryNode = (owner: string, query: string) => `${owner}#${query}`;
 
 /** One arrow of the wiring graph. */
 export interface Wire {
@@ -87,10 +91,21 @@ export interface Handler {
   event: string;
   conditions: Json[];
   run?: Step;
+  /** What the handler listens to, for events such as a button's pressed. */
+  from?: Json;
 }
 
 export const handlers = (row: EntityRow): Handler[] =>
-  ((get(row.entity, "workflow", "handlers") as Json[] | undefined) ?? []).map((h) => ({ event: String(h.event ?? ""), conditions: (h.conditions as Json[]) ?? [], run: h.run as Step | undefined }));
+  ((get(row.entity, "workflow", "handlers") as Json[] | undefined) ?? []).map((h) => ({ event: String(h.event ?? ""), conditions: (h.conditions as Json[]) ?? [], run: h.run as Step | undefined, from: h.from as Json | undefined }));
+
+/** The entities a handler listens to: its from's entity, or what its query
+ * finds in the world file. */
+export function sources(state: State, owner: EntityRow, h: Handler): string[] {
+  if (!h.from) return [];
+  if (typeof h.from.entity === "string" && h.from.entity) return [h.from.entity];
+  const q = h.from.query as Json | undefined;
+  return q ? runQuery(state, owner, String(q.query ?? "")) : [];
+}
 
 const activities = (row: EntityRow) => (get(row.entity, "workflow", "activities") as Json[] | undefined) ?? [];
 const queriesOf = (row: EntityRow) => (get(row.entity, "workflow", "queries") as Json[] | undefined) ?? [];
@@ -133,9 +148,12 @@ export function runQuery(state: State, owner: EntityRow, name: string, given: Re
     const ok = where.every((m) => {
       const v = String(get(r.entity, ...String(m.field ?? "").split(".")) ?? "");
       const want = String(m.equals ?? "");
-      if (!want.startsWith("$")) return v === want;
-      const vals = given[want.slice(1)];
-      return vals ? vals.includes(v) : v !== "";
+      const hit = (() => {
+        if (!want.startsWith("$")) return v === want;
+        const vals = given[want.slice(1)];
+        return vals ? vals.includes(v) : v !== "";
+      })();
+      return m.not ? !hit : hit;
     });
     if (!ok) continue;
     if (select) {
@@ -178,6 +196,18 @@ export function wiring(state: State): Wire[] {
   }
   for (const r of state.entities) {
     if (!get(r.entity, "workflow")) continue;
+    for (const h of handlers(r)) {
+      // A handler listening through a query is one input: its sources
+      // feed the query's node, and the node feeds the workflow.
+      const q = get(h.from, "query", "query") as string | undefined;
+      const via = q ? queryNode(r.id, q) : "";
+      for (const b of sources(state, r, h)) {
+        const value = get(rows.get(b)?.entity, "button", "value");
+        const args = value !== undefined ? [`value = ${value}`] : [];
+        if (via) push({ kind: "member", from: b, to: via, event: "", args, where: `on ${h.event}`, maybe: false });
+        push({ kind: "send", from: via || b, to: r.id, event: h.event, args: via ? [] : args, where: `on ${h.event}`, maybe: false });
+      }
+    }
     for (const h of handlers(r)) if (engineEvents[h.event]) push({ kind: "engine", from: ENGINE, to: r.id, event: h.event, args: engineEvents[h.event].map((a) => `${a} = …`), where: `on ${h.event}`, maybe: false });
     for (const t of trees(r))
       for (const st of steps(t.run)) {
@@ -199,7 +229,7 @@ export function wiring(state: State): Wire[] {
  * sender into it, the engine and pure senders first. Cycles are cut. */
 export function layers(nodes: string[], wires: Wire[]): Map<string, number> {
   const depth = new Map<string, number>(nodes.map((n) => [n, 0]));
-  const flow = wires.filter((w) => w.kind === "send" || w.kind === "engine");
+  const flow = wires.filter((w) => w.kind === "send" || w.kind === "engine" || w.kind === "member");
   for (let pass = 0; pass < nodes.length; pass++) {
     let changed = false;
     for (const w of flow) {
