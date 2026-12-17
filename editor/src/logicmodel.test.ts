@@ -126,6 +126,7 @@ group("runQuery", () => {
     const not = row("car", { workflow: { queries: [{ name: "others", with: ["exit"], where: [{ field: "exit.to", equals: "$dock", not: true }], params: ["dock"] }] } });
     expect(runQuery(state, not, "others", { dock: ["dock-a"] })).toEqual(["grille-b"]);
     expect(runQuery(state, not, "others", { dock: ["dock-a", "dock-b"] })).toEqual(["grille-a", "grille-b"]);
+    expect(runQuery(state, not, "others", { dock: [] })).toEqual(["grille-a", "grille-b"]);
   });
 });
 

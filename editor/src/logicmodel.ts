@@ -172,6 +172,8 @@ export function runQuery(state: State, owner: EntityRow, name: string, given: Re
       // when any one of them differs.
       const vals = given[want.slice(1)];
       if (!vals) return v !== "" || !!m.not;
+      // No known values: a negated match could still hold.
+      if (!vals.length && m.not) return true;
       return m.not ? vals.some((x) => x !== v) : vals.includes(v);
     });
     if (!ok) continue;
