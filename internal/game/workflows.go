@@ -35,6 +35,10 @@ type event struct {
 	source entity
 	// reply is the ask waiting for the answer, if the event was asked.
 	reply reply
+	// heard are the indices of the handlers whose from heard source when
+	// it was raised, so a press that waits in a queue still reaches them
+	// if the button moves meanwhile. Never changed once made.
+	heard []int
 }
 
 // reply names the fiber of an ask waiting for an answer. id is the ask's
@@ -178,10 +182,10 @@ func (s *State) handle(e entity, ev event) []Delivery {
 	}
 	s.depth++
 	defer func() { s.depth-- }()
-	for _, h := range s.workflows[e].Handlers {
-		// A handler with from hears only what its sources raise, and one
-		// without only what is sent to it.
-		if (h.From != nil) != (ev.source != "") || h.From != nil && !s.hears(e, h, ev.source) {
+	for i, h := range s.workflows[e].Handlers {
+		// A handler with from hears only what its sources raise, as they
+		// were when it was raised, and one without only what is sent to it.
+		if (h.From != nil) != (ev.source != "") || h.From != nil && !slices.Contains(ev.heard, i) {
 			continue
 		}
 		args := maps.Clone(ev.args)
@@ -223,23 +227,25 @@ func (s *State) hears(e entity, h world.Handler, source entity) bool {
 	return slices.Contains(s.find(s.workflows[e].Queries[h.From.Query], nil), string(source))
 }
 
-// hearsAny reports whether one of e's pressed handlers hears button now.
-func (s *State) hearsAny(e, button entity) bool {
-	for _, h := range s.workflows[e].Handlers {
+// heardBy lists e's pressed handlers that hear button now.
+func (s *State) heardBy(e, button entity) []int {
+	var out []int
+	for i, h := range s.workflows[e].Handlers {
 		if h.From != nil && h.Event == world.PressedEvent && s.hears(e, h, button) {
-			return true
+			out = append(out, i)
 		}
 	}
-	return false
+	return out
 }
 
 // press raises a button's pressed at every workflow that listens for
-// presses; each handler's from, run now, decides whether it hears this one.
+// presses. Each handler's from, run now, decides whether it hears this
+// one, and the event keeps that decision for when it is handled.
 func (s *State) press(button, actor entity) []Delivery {
-	ev := event{name: world.PressedEvent, actor: actor, source: button, args: map[string]string{"button": string(button), "value": s.buttons[button]}}
 	var out []Delivery
 	for _, e := range s.listeners {
-		if s.hearsAny(e, button) {
+		if heard := s.heardBy(e, button); len(heard) > 0 {
+			ev := event{name: world.PressedEvent, actor: actor, source: button, heard: heard, args: map[string]string{"button": string(button), "value": s.buttons[button]}}
 			out = append(out, s.send(e, ev)...)
 		}
 	}

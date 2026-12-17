@@ -59,8 +59,25 @@ export function argValues(state: State, to: string, name: string, seen: Set<stri
   seen.add(key);
   const out = new Set<string>();
   const rows = new Map(state.entities.map((r) => [r.id, r]));
+  // Whether a send reaches `to`: straight, or through a query or an
+  // argument that can find it. Each check gets its own copy of seen, so
+  // working out a target doesn't use up what the caller still has to
+  // follow, while a loop back to here still stops.
+  const reaches = (s: RawSend): boolean => {
+    const owner = rows.get(s.owner);
+    const seen2 = new Set(seen);
+    if (s.to.kind === "entity") return s.to.id === to;
+    if (!owner) return false;
+    if (s.to.kind === "arg") return valuesFor(state, owner, s.to.id, "$" + s.to.id, seen2).includes(to);
+    if (s.to.kind === "query") {
+      const given: Record<string, string[]> = {};
+      for (const a of s.to.args ?? []) given[String(a.name ?? "")] = valuesFor(state, owner, String(a.name ?? ""), String(a.value ?? ""), seen2);
+      return runQuery(state, owner, s.to.id, given).includes(to);
+    }
+    return false;
+  };
   for (const s of sends(state)) {
-    if (s.to.kind !== "entity" || s.to.id !== to) continue;
+    if (!reaches(s)) continue;
     for (const a of (s.args as Json[] | undefined) ?? []) {
       const v = String(a.value ?? "");
       if (a.name !== name || !v) continue;

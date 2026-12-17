@@ -124,6 +124,15 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
       const c = center(plotOf(r)!);
       return Math.abs(p.x - c.x) <= BW / 2 && Math.abs(p.y - c.y) <= BH / 2;
     });
+  /** The room docked in dock, if a point of the map is on the car drawn
+   * inside it (the box at 12..BW-12 across, 28..52 down). */
+  const carAt = (dock: EntityRow, p: { x: number; y: number }) => {
+    const c = center(plotOf(dock)!);
+    const x = p.x - (c.x - BW / 2);
+    const y = p.y - (c.y - BH / 2);
+    if (x < 12 || x > BW - 12 || y < 28 || y > 52) return undefined;
+    return state.entities.find((o) => o.components.includes("room") && get(o.entity, "location", "in") === dock.id);
+  };
   const downPull = (e: React.PointerEvent, kind: Pull["kind"], id: string) => {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -134,14 +143,18 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
     const p = pull!;
     setPull(undefined);
     if (!p.moved) return onSelect(p.id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
-    const target = roomAt(toMap(e));
+    const at = toMap(e);
+    let target = roomAt(at);
     if (p.kind === "thing") {
       const from = get(rows.get(p.id)?.entity, "location", "in");
+      // Dropped on the car drawn in a dock, it goes in the car.
+      if (target?.components.includes("dock")) target = carAt(target, at) ?? target;
       if (!target || target.id === from) return;
       // A dock holds only a moving room, never things.
-      if (target.components.includes("dock")) return onError(`${label(target)} is a dock: only a room such as an elevator car can be there. Drop it in a room.`);
+      if (target.components.includes("dock")) return onError(`${label(target)} is a dock: only a room such as an elevator car can be there. Drop it in a room, or on the car drawn in the dock.`);
+      const to = target.id;
       onSelect(p.id);
-      onChangeMany([p.id], (en) => ({ ...en, location: { ...((en.location as object) ?? {}), in: target.id } }));
+      onChangeMany([p.id], (en) => ({ ...en, location: { ...((en.location as object) ?? {}), in: to } }));
       return;
     }
     const from = rows.get(p.id)!;

@@ -96,8 +96,9 @@ function refs(step: Json | undefined, out: string[] = []): string[] {
 
 const condText = (c: Json) => {
   const who = String(c.entity ?? "");
-  if (c.running) return `${c.running} is running`;
-  if (c.in) return `${who} in ${c.in}`;
+  const not = c.unset ? "not " : "";
+  if (c.running) return `${c.running} is ${not}running`;
+  if (c.in) return `${who} ${not}in ${c.in}`;
   if (c.state) return `${who} ${c.unset ? "not " : ""}${c.state}`;
   return "?";
 };
@@ -157,20 +158,28 @@ export function flow(row: EntityRow): Flow {
     else if (value) p.value = value;
     unit.inputs.push(p);
   };
-  const target = (scope: Scope, unit: Unit, t: Json | undefined, name: string, path: Path) => {
+  // id is the port's id, unique on the unit; label, if given, is the name
+  // shown (Say's destination is labelled "in", beside the control input).
+  const target = (scope: Scope, unit: Unit, t: Json | undefined, id: string, path: Path, label = id) => {
     const q = t?.query as Json | undefined;
     if (q) {
-      unit.inputs.push({ id: name, name, type: "list", edit: { path, as: "target", raw: targetText(t) } });
-      wires.push({ from: `q:${q.query}`, out: "found", to: unit.id, in: name, type: "list" });
+      unit.inputs.push({ id, name: label, type: "list", edit: { path, as: "target", raw: targetText(t) } });
+      wires.push({ from: `q:${q.query}`, out: "found", to: unit.id, in: id, type: "list" });
+      const qid = `q:${q.query}`;
       for (const a of (q.args as Json[] | undefined) ?? []) {
-        const qid = `q:${q.query}`;
-        const m = REF.exec(String(a.value ?? ""));
+        const value = String(a.value ?? "");
+        const m = REF.exec(value);
         const src = m ? scope.get(m[1]) : undefined;
         if (src) wires.push({ from: src.unit, out: src.port, to: qid, in: String(a.name), type: "entity" });
+        else if (value) {
+          // A literal argument is written on the query's param.
+          const port = units.find((u) => u.id === qid)?.inputs.find((p) => p.id === String(a.name));
+          if (port) port.value = value;
+        }
       }
       return;
     }
-    input(scope, unit, name, name, targetText(t), path, "entity", "target");
+    input(scope, unit, id, label, targetText(t), path, "entity", "target");
   };
   const unit = (kind: UnitKind, title: string, col: number, row: number, step?: Path, sub?: string): Unit => {
     const u: Unit = { id: `u${n++}`, kind, title, sub, inputs: [], outputs: [], col, row, step };
@@ -247,7 +256,8 @@ export function flow(row: EntityRow): Flow {
       const u = unit("loop", fe.in_turn ? "For each, in turn" : "For each, at once", col, row, path, fe.gap_ms ? `${Number(fe.gap_ms) / 1000} s apart` : undefined);
       link(after, u);
       target(scope, u, fe.over as Json, "over", [...path, "for_each", "over"]);
-      const as = String(fe.as ?? "item");
+      // The loader binds $each when as is left out.
+      const as = String(fe.as || "each");
       const eachPath = [...path, "for_each", "each"];
       control(u, "body", "each", before(eachPath, fe.each as Json));
       valueOut(u, as, "entity", [...path, "for_each", "as"]);
@@ -323,7 +333,7 @@ export function flow(row: EntityRow): Flow {
       u = unit("action", "Say", col, row, path);
       link(after, u);
       input(scope, u, "text", "text", String(get(s, "text", "value") ?? ""), [...path, "say", "text", "value"], "text");
-      target(scope, u, s.to as Json, "in", [...path, "say", "to"]);
+      target(scope, u, s.to as Json, "to", [...path, "say", "to"], "in");
     } else if (step.tell) {
       const s = step.tell as Json;
       u = unit("action", "Tell", col, row, path);

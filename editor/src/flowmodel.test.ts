@@ -33,3 +33,33 @@ describe("flow", () => {
     expect(named("Wait").row).not.toBe(named("Move").row);
   });
 });
+
+describe("flow captions and ports", () => {
+  const bot: EntityRow = {
+    id: "bot", template: "", components: ["workflow"],
+    entity: {
+      id: "bot",
+      workflow: {
+        handlers: [{ event: "go", conditions: [{ entity: "bot", in: "hall", unset: true }, { running: "lift", unset: true }], run: { sequence: { steps: [
+          { for_each: { over: { query: { query: "grilles", args: [{ name: "dock", value: "dock-a" }] } }, each: { say: { text: { value: "Ding." }, to: { arg: "each" } } } } },
+        ] } } }],
+        queries: [{ name: "grilles", with: ["exit"], params: ["dock"] }],
+      },
+    },
+  };
+  const { units, wires } = flow(bot);
+  const named = (title: string) => units.find((u) => u.title === title)!;
+  it("says when a location or running condition is negated", () => {
+    expect(named("If").sub).toBe("bot not in hall and lift is not running");
+  });
+  it("binds $each when a loop names no item", () => {
+    const loop = units.find((u) => u.kind === "loop")!;
+    expect(wires).toContainEqual({ from: loop.id, out: "v:each", to: named("Say").id, in: "to", type: "entity" });
+  });
+  it("gives Say's destination its own port beside the control input", () => {
+    expect(named("Say").inputs.map((p) => [p.id, p.name])).toEqual([["in", ""], ["text", "text"], ["to", "in"]]);
+  });
+  it("writes a literal query argument on the query's param", () => {
+    expect(named("Query grilles").inputs.find((p) => p.id === "dock")!.value).toBe("dock-a");
+  });
+});

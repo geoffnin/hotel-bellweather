@@ -165,6 +165,18 @@ group("review fixes", () => {
     ] };
     expect(wiring(s).filter((w) => w.kind === "send" && w.from === "porter").map((w) => w.to)).toEqual(["bell"]);
   });
+  it("passes on arguments sent through a query", () => {
+    const s: State = { ...state, entities: [
+      row("bell", { name: { value: "Bell" }, workflow: { handlers: [{ event: "ring", run: { say: { text: { value: "Ring." } } } }] } }),
+      row("relay", { workflow: { handlers: [{ event: "pass", run: { send: { to: { arg: "dest" }, event: "ring" } } }] } }),
+      row("porter", { workflow: {
+        handlers: [{ event: "go", run: { send: { to: { query: { query: "relays" } }, event: "pass", args: [{ name: "dest", value: "bell" }] } } }],
+        queries: [{ name: "relays", with: ["workflow"] }],
+      } }),
+    ] };
+    expect(argValues(s, "relay", "dest")).toEqual(["bell"]);
+    expect(wiring(s).filter((w) => w.kind === "send" && w.from === "relay").map((w) => w.to)).toEqual(["bell"]);
+  });
   it("reads fields the editor left out as their zero values", () => {
     const schema: Schema = {
       components: [{ name: "floor", message: "Floor" }], rules: {}, templates: [], enums: {},

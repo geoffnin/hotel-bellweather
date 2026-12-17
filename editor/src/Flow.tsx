@@ -4,7 +4,7 @@
 // workflow in place: + after a control output opens the unit finder,
 // Delete removes the selected unit, clicking an input types a value, and
 // dragging from a value output to an input wires it.
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { Entity, EntityRow, Json } from "./api";
 import { flow, type Insert, type Port, type Unit } from "./flowmodel";
 import { freshName, insertStep, removeStep, setInput, templates } from "./flowedit";
@@ -157,7 +157,7 @@ export function FlowView({ row, onSelect, onChange }: { row: EntityRow; onSelect
                 {u.inputs.map((port) => {
                   const y = portY(u, u.inputs, port.id);
                   const ed = port.edit;
-                  const open = (e: ReactPointerEvent) => {
+                  const open = (e: { stopPropagation(): void }) => {
                     if (!editable || !ed) return;
                     e.stopPropagation();
                     setChosen(u.id);
@@ -183,10 +183,29 @@ export function FlowView({ row, onSelect, onChange }: { row: EntityRow; onSelect
                         {port.value !== undefined && (
                           <tspan
                             className={`fval ${refLike(port.value) ? "ref" : ""}`}
-                            onPointerDown={(e) => {
-                              if (editable && ed) return open(e);
-                              if (!refLike(port.value!)) onSelect(port.value!);
-                            }}
+                            {...(() => {
+                              // Typing a value, or following an entity it names, works
+                              // from the keyboard too.
+                              const act = (e: { stopPropagation(): void }) => {
+                                if (editable && ed) return open(e);
+                                if (!refLike(port.value!)) onSelect(port.value!);
+                              };
+                              const actionable = (editable && !!ed) || !refLike(port.value!);
+                              return {
+                                onPointerDown: act,
+                                ...(actionable && {
+                                  tabIndex: 0,
+                                  role: "button",
+                                  "aria-label": editable && ed ? `Edit ${port.name || "value"} of ${u.title}: ${port.value}` : `Select ${port.value}`,
+                                  onKeyDown: (e: ReactKeyboardEvent) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      e.preventDefault();
+                                      act(e);
+                                    }
+                                  },
+                                }),
+                              };
+                            })()}
                           >
                             {port.name ? "  " : ""}
                             {clip(port.value, port.name ? 18 : 24)}
