@@ -128,8 +128,9 @@ func TestOffstageItem(t *testing.T) {
 }
 
 // Workflows bind and resolve canonical entity ids, so a player whose client id
-// equals an authored id is never mistaken for it; marker components hold only
-// the entities that have them.
+// equals an authored id is never mistaken for it (a player is found as
+// itself, for a tell); marker components hold only the entities that have
+// them.
 func TestCanonicalIDsAndMarkers(t *testing.T) {
 	d := Compile(testWorld(t))
 	s := newGame(t, d, "coin")
@@ -139,7 +140,7 @@ func TestCanonicalIDsAndMarkers(t *testing.T) {
 	}
 	for _, e := range []entity{coin, player} {
 		got := s.targets(coin, &world.Target{Arg: "x"}, map[string]string{"x": string(e)})
-		if e == player && len(got) != 0 || e == coin && !slices.Equal(got, []entity{coin}) {
+		if !slices.Equal(got, []entity{e}) {
 			t.Fatalf("binding %q resolved to %v", e, got)
 		}
 	}

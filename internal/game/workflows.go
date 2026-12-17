@@ -3,7 +3,10 @@ package game
 import (
 	"cmp"
 	"maps"
+	"math"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"hotel-bellweather/internal/world"
@@ -30,6 +33,17 @@ type event struct {
 	// source is the entity that raised an event its listeners hear, such
 	// as a pressed button; empty for events sent to the workflow.
 	source entity
+	// reply is the ask waiting for the answer, if the event was asked.
+	reply reply
+}
+
+// reply names the fiber of an ask waiting for an answer. id is the ask's
+// own number, so an answer that comes after the asker's run is gone can't
+// reach a fiber that took its place.
+type reply struct {
+	owner entity
+	fiber int
+	id    int
 }
 
 // frame is one step a fiber is inside: how far through its children it
@@ -52,6 +66,14 @@ type fiber struct {
 	// the children this one waits for.
 	parent, waiting int
 	actor           entity
+	// reply is the ask that started the run, kept on its first fiber
+	// until the run answers it.
+	reply reply
+	// While an ask of this fiber's is under way: its number, the answers
+	// still to come, whether any refused, and the first reason given.
+	ask, asking int
+	refused     bool
+	why         string
 }
 
 // run is a workflow's fibers under way.
@@ -96,18 +118,19 @@ func (s *State) own(e entity, name string, dock entity) []Delivery {
 	return s.send(e, event{name: name, args: map[string]string{"dock": string(dock)}, own: true})
 }
 
-// send delivers ev to e's workflow.
+// send delivers ev to e's workflow. An ask nobody takes up is refused.
 func (s *State) send(e entity, ev event) []Delivery {
 	wf, ok := s.workflows[e]
 	if !ok {
-		return nil
+		return s.answer(ev.reply, false, "")
 	}
 	// Behind a run, or behind events still waiting their turn.
 	if _, busy := s.runs[e]; (busy || len(s.queued[e]) > 0) && !ev.own {
 		if wf.Queue {
 			s.queued[e] = append(slices.Clone(s.queued[e]), ev)
+			return nil
 		}
-		return nil
+		return s.answer(ev.reply, false, "")
 	}
 	return s.handle(e, ev)
 }
@@ -115,7 +138,7 @@ func (s *State) send(e entity, ev event) []Delivery {
 // handle starts the run of e's first handler for ev.
 func (s *State) handle(e entity, ev event) []Delivery {
 	if s.depth >= maxDepth {
-		return nil
+		return s.answer(ev.reply, false, "")
 	}
 	s.depth++
 	defer func() { s.depth-- }()
@@ -125,11 +148,16 @@ func (s *State) handle(e entity, ev event) []Delivery {
 		if (h.From != nil) != (ev.source != "") || h.From != nil && !s.hears(e, h, ev.source) {
 			continue
 		}
-		if h.Event == ev.name && s.matchesWith(h.Conditions, ev.args) {
-			return s.spawn(e, 0, ev.actor, frame{step: h.Run, args: ev.args})
+		args := maps.Clone(ev.args)
+		if args == nil {
+			args = map[string]string{}
+		}
+		args[world.ByArg] = string(ev.actor)
+		if h.Event == ev.name && s.matchesWith(h.Conditions, args) {
+			return s.spawn(e, 0, ev.actor, ev.reply, frame{step: h.Run, args: args})
 		}
 	}
-	return nil
+	return s.answer(ev.reply, false, "")
 }
 
 // find works out a workflow's query against the game as it is now: where
@@ -179,7 +207,7 @@ func (s *State) press(button, actor entity) []Delivery {
 }
 
 // spawn starts a fiber of e's run at a frame and runs it as far as it goes.
-func (s *State) spawn(e entity, parent int, actor entity, start frame) []Delivery {
+func (s *State) spawn(e entity, parent int, actor entity, asked reply, start frame) []Delivery {
 	r := s.runs[e]
 	if r == nil {
 		r = &run{fibers: map[int]*fiber{}}
@@ -187,7 +215,7 @@ func (s *State) spawn(e entity, parent int, actor entity, start frame) []Deliver
 	}
 	r.last++
 	id := r.last
-	r.fibers[id] = &fiber{stack: []frame{start}, parent: parent, actor: actor}
+	r.fibers[id] = &fiber{stack: []frame{start}, parent: parent, actor: actor, reply: asked}
 	return s.advance(e, id)
 }
 
@@ -288,8 +316,60 @@ func (s *State) advance(e entity, id int) []Delivery {
 			push(s.workflows[e].Activities[step.Activity].Run, given)
 		case world.StepWait:
 			pop()
-			s.later(pending{at: s.now() + step.WaitMS, resume: e, fiber: id})
+			ms := step.WaitMS
+			if step.Wait != "" {
+				n, _ := strconv.ParseFloat(arg(step.Wait, args), 64)
+				ms = int64(max(n, 0))
+			}
+			s.later(pending{at: s.now() + ms, resume: e, fiber: id})
 			return out
+		case world.StepAsk:
+			if !top.started {
+				top.started = true
+				out = append(out, s.ask(e, id, step, args)...)
+				if f.asking > 0 {
+					return out
+				}
+				continue
+			}
+			// Every answer is in.
+			pop()
+			switch {
+			case !f.refused:
+				if step.Done != nil {
+					push(step.Done, args)
+				}
+			case step.Refused != nil:
+				inner := maps.Clone(args)
+				if inner == nil {
+					inner = map[string]string{}
+				}
+				inner[world.WhyArg] = f.why
+				// The refused branch is where this fiber goes instead of
+				// carrying on: it ends the fiber's way through.
+				f.stack = []frame{{step: step.Refused, args: inner}}
+			default:
+				// Nothing handles a refusal, so the run stops here.
+				f.stack = nil
+			}
+		case world.StepDone, world.StepRefuse:
+			pop()
+			ok := step.Kind == world.StepDone
+			out = append(out, s.answer(s.takeReply(e, id), ok, step.Text)...)
+			if !ok {
+				f.stack = nil
+			}
+		case world.StepLet:
+			pop()
+			inner := maps.Clone(args)
+			if inner == nil {
+				inner = map[string]string{}
+			}
+			inner[step.As] = s.let(e, step, args)
+			// The name holds for the steps after it in the frame below.
+			if n := len(f.stack); n > 0 {
+				f.stack[n-1].args = inner
+			}
 		default:
 			pop()
 			news, ok := s.perform(e, f.actor, step, args)
@@ -310,29 +390,32 @@ func (s *State) fork(e entity, id int, children []frame) []Delivery {
 	f.waiting = len(children)
 	var out []Delivery
 	for _, c := range children {
-		out = append(out, s.spawn(e, id, f.actor, c)...)
+		out = append(out, s.spawn(e, id, f.actor, reply{}, c)...)
 	}
 	return out
 }
 
 // end removes a finished fiber. Its parent carries on once all its
 // children have ended; when no fiber is left, the run is over and the
-// next queued event starts.
+// next queued event starts. A run asked for something that ends without
+// refusing has done it, and its asker hears so once the run is cleared
+// away.
 func (s *State) end(e entity, id int) []Delivery {
 	r := s.runs[e]
-	parent := r.fibers[id].parent
+	f := r.fibers[id]
 	delete(r.fibers, id)
-	if p := r.fibers[parent]; p != nil {
+	if p := r.fibers[f.parent]; p != nil {
 		if p.waiting--; p.waiting == 0 {
-			return s.advance(e, parent)
+			return s.advance(e, f.parent)
 		}
 		return nil
 	}
 	if len(r.fibers) > 0 {
-		return nil
+		return s.answer(f.reply, true, "")
 	}
 	delete(s.runs, e)
-	return s.drain(e)
+	out := s.answer(f.reply, true, "")
+	return append(out, s.drain(e)...)
 }
 
 // drain starts e's queued events in turn while no run is under way. Only
@@ -390,6 +473,8 @@ func (s *State) perform(owner, actor entity, step *world.Step, args map[string]s
 		return out, true
 	case world.StepSend:
 		return s.raise(owner, actor, step, args), true
+	case world.StepTell:
+		return s.tell(owner, step, args), true
 	}
 	change := world.Change{Entity: string(owner), Set: step.Key, Remove: step.Offstage, MoveTo: arg(step.MoveTo, args)}
 	if step.Kind == world.StepClear {
@@ -412,6 +497,160 @@ func (s *State) raise(owner, actor entity, step *world.Step, args map[string]str
 	return out
 }
 
+// ask sends an ask step's event to every entity its target finds. Each
+// answers in its own time; the fiber carries on once all have. An ask
+// that finds nobody is refused.
+func (s *State) ask(owner entity, id int, step *world.Step, args map[string]string) []Delivery {
+	f := s.runs[owner].fibers[id]
+	s.asks++
+	// asking starts at one more than the asks, so answers given while
+	// they are still being sent can't finish the ask early.
+	f.ask, f.asking, f.refused, f.why = s.asks, 1, false, ""
+	given := map[string]string{}
+	for name, value := range step.Args {
+		given[name] = arg(value, args)
+	}
+	to := s.targets(owner, step.Target, args)
+	if len(to) == 0 {
+		f.refused = true
+	}
+	var out []Delivery
+	for _, t := range to {
+		f.asking++
+		out = append(out, s.send(t, event{name: step.Event, actor: f.actor, args: given, reply: reply{owner: owner, fiber: id, id: f.ask}})...)
+	}
+	f.asking--
+	return out
+}
+
+// answer gives an asker one answer; the last one due carries it on.
+func (s *State) answer(to reply, ok bool, why string) []Delivery {
+	if to.owner == "" {
+		return nil
+	}
+	r := s.runs[to.owner]
+	if r == nil {
+		return nil
+	}
+	f := r.fibers[to.fiber]
+	if f == nil || f.ask != to.id || f.asking == 0 {
+		return nil
+	}
+	if !ok && !f.refused {
+		f.refused, f.why = true, why
+	}
+	if f.asking--; f.asking > 0 {
+		return nil
+	}
+	return s.advance(to.owner, to.fiber)
+}
+
+// takeReply removes and returns the ask that started fiber id's run.
+func (s *State) takeReply(e entity, id int) reply {
+	r := s.runs[e]
+	for f := r.fibers[id]; f != nil; f = r.fibers[f.parent] {
+		if f.parent == 0 {
+			to := f.reply
+			f.reply = reply{}
+			return to
+		}
+	}
+	return reply{}
+}
+
+// let works out a let step's value.
+func (s *State) let(owner entity, step *world.Step, args map[string]string) string {
+	number := func(v string) float64 {
+		n, _ := strconv.ParseFloat(arg(v, args), 64)
+		return n
+	}
+	format := func(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
+	switch step.Let {
+	case world.LetWhere:
+		if t := s.targets(owner, step.Target, args); len(t) > 0 {
+			return string(s.parent(t[0]))
+		}
+	case world.LetLevel:
+		if f, ok := s.floors[s.floorOf(s.entityOf(arg(step.A, args)))]; ok {
+			return strconv.Itoa(f.Order)
+		}
+	case world.LetDifference:
+		return format(math.Abs(number(step.A) - number(step.B)))
+	case world.LetProduct:
+		return format(number(step.A) * number(step.B))
+	}
+	return ""
+}
+
+// floorOf is the floor e is on: its own, its room's or its dock's, or
+// that of whatever it is in.
+func (s *State) floorOf(e entity) string {
+	for ; e != ""; e = s.parent(e) {
+		if _, ok := s.floors[string(e)]; ok {
+			return string(e)
+		}
+		if f := s.rooms[e].Floor; f != "" {
+			return f
+		}
+		if f := s.docks[e].Floor; f != "" {
+			return f
+		}
+	}
+	return ""
+}
+
+// tell gives a tell step's text, with `{name}` filled in by the names of
+// the entities args name, to each player its target finds, or to everyone
+// in the room of anything else it finds, except the players except finds.
+func (s *State) tell(owner entity, step *world.Step, args map[string]string) []Delivery {
+	text := placeholder.ReplaceAllStringFunc(step.Text, func(m string) string {
+		value := args[m[1:len(m)-1]]
+		if name := s.name(s.entityOf(value)); name != "" {
+			return name
+		}
+		return value
+	})
+	var except []string
+	if step.Except != nil {
+		for _, e := range s.targets(owner, step.Except, args) {
+			except = append(except, e.clientID())
+		}
+	}
+	var ids []string
+	add := func(id string) {
+		if !slices.Contains(except, id) && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	for _, t := range s.targets(owner, step.Target, args) {
+		if _, ok := s.players[t]; ok {
+			add(t.clientID())
+			continue
+		}
+		for _, id := range s.audience(s.roomOf(t), entity("")) {
+			add(id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	return []Delivery{s.Event(ids, "world", "effect", text, nil)}
+}
+
+// placeholder is `{name}` in a tell's text.
+var placeholder = regexp.MustCompile(`\{[A-Za-z_][A-Za-z0-9_]*\}`)
+
+// entityOf is the entity an id names: an authored one or a player.
+func (s *State) entityOf(id string) entity {
+	if e, ok := s.authored[id]; ok {
+		return e
+	}
+	if _, ok := s.players[entity(id)]; ok {
+		return entity(id)
+	}
+	return ""
+}
+
 // targets are the entities a target names for owner.
 func (s *State) targets(owner entity, t *world.Target, args map[string]string) []entity {
 	var ids []string
@@ -431,7 +670,7 @@ func (s *State) targets(owner entity, t *world.Target, args map[string]string) [
 	}
 	var out []entity
 	for _, id := range ids {
-		if e, ok := s.authored[id]; ok {
+		if e := s.entityOf(id); e != "" {
 			out = append(out, e)
 		}
 	}
