@@ -376,3 +376,16 @@ func TestPlacePlotsEveryRoomOnce(t *testing.T) {
 		t.Fatalf("v1 world: %v", err)
 	}
 }
+
+func TestPlaceRefusesABrokenBase(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("../../tests/worlds/observatory")); err != nil {
+		t.Fatal(err)
+	}
+	editFile(t, filepath.Join(dir, "world.textproto"), func(s string) string {
+		return s + `entities: { id: "stray" based_on: "nowhere" }` + "\n"
+	})
+	if files, _, err := Place(dir); err == nil || files != nil || !strings.Contains(err.Error(), "nowhere") {
+		t.Fatalf("files %d, err %v", len(files), err)
+	}
+}

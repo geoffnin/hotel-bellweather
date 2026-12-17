@@ -518,6 +518,9 @@ func Place(dir string) (files []File, placed []string, err error) {
 	if err := prototext.Unmarshal(data, c); err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", root, err)
 	}
+	if _, err := world.Resolve(c.GetEntities()); err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", root, err)
+	}
 	if placed = world.Place(c); len(placed) == 0 {
 		return nil, nil, nil
 	}

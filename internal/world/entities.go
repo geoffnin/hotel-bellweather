@@ -402,7 +402,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	// Both directions keep the same ID for actions and mutable state.
 	for _, id := range order {
 		l := table[id]
-		if !slices.Contains(l.components, "exit") {
+		if !slices.Contains(l.components, "exit") || l.entity.GetPrototype() != nil {
 			continue
 		}
 		x := l.entity.GetExit()

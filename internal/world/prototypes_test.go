@@ -72,6 +72,15 @@ entities: {
   based_on: "study"
   location: { in: "observatory" }
 }
+entities: {
+  id: "study-door"
+  prototype: {}
+  exit: { from: "atrium" direction: "down" to: "study-1" back: "up" }
+}
+entities: {
+  id: "study-door-1"
+  based_on: "study-door"
+}
 `
 
 func withPatterns(extra string) func(string) string {
@@ -108,6 +117,10 @@ func TestPrototypes(t *testing.T) {
 	}
 	if r, ok := w.Rooms["study-1"]; !ok || w.Names["study-1"] != "First study" || r.Zone != "observatory" || desc("study-1") != "A quiet study." {
 		t.Errorf("study-1 %+v %q %q", r, w.Names["study-1"], desc("study-1"))
+	}
+	// study-door-1 inherits its whole Exit; the prototype itself links nothing.
+	if down := w.Rooms["atrium"].Exits["down"]; down.ID != "study-door-1" || down.To != "study-1" || w.Rooms["study-1"].Exits["up"].To != "atrium" {
+		t.Errorf("atrium down = %+v, study-1 up = %+v", down, w.Rooms["study-1"].Exits["up"])
 	}
 }
 
