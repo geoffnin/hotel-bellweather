@@ -374,21 +374,24 @@ func (b *bots) stop() {
 	<-run.done
 }
 
-func (b *bots) routes(mux *http.ServeMux, w *Workspace, worldDir string) {
+func (b *bots) routes(mux *http.ServeMux, w *Workspace) {
+	// The world folder is read per request, so a Handler built before a
+	// world is opened (as the desktop app does) still works.
+	worldDir := func() string { return w.root.Name() }
 	after := func(r *http.Request) int {
 		n := -1
 		_, _ = fmt.Sscan(r.URL.Query().Get("after"), &n)
 		return n
 	}
 	mux.HandleFunc("GET /api/bots", func(rw http.ResponseWriter, r *http.Request) {
-		writeJSON(rw, http.StatusOK, b.status(worldDir, after(r)))
+		writeJSON(rw, http.StatusOK, b.status(worldDir(), after(r)))
 	})
 	mux.HandleFunc("POST /api/bots/start", func(rw http.ResponseWriter, r *http.Request) {
 		var req botStart
 		if !decode(rw, r, &req) {
 			return
 		}
-		if err := b.start(w, worldDir, req); err != nil {
+		if err := b.start(w, worldDir(), req); err != nil {
 			code := http.StatusUnprocessableEntity
 			if errors.Is(err, errBotsRunning) {
 				code = http.StatusConflict
@@ -396,10 +399,10 @@ func (b *bots) routes(mux *http.ServeMux, w *Workspace, worldDir string) {
 			fail(rw, code, err)
 			return
 		}
-		writeJSON(rw, http.StatusOK, b.status(worldDir, -1))
+		writeJSON(rw, http.StatusOK, b.status(worldDir(), -1))
 	})
 	mux.HandleFunc("POST /api/bots/stop", func(rw http.ResponseWriter, _ *http.Request) {
 		b.stop()
-		writeJSON(rw, http.StatusOK, b.status(worldDir, -1))
+		writeJSON(rw, http.StatusOK, b.status(worldDir(), -1))
 	})
 }
