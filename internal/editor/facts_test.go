@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -12,6 +13,12 @@ func TestFactsIndexTheHotel(t *testing.T) {
 	}
 	defer w.Close()
 	fx := w.Facts()
+	// The index comes out the same every time, moments in the same order.
+	for range 5 {
+		if again := w.Facts(); !reflect.DeepEqual(again.Moments, fx.Moments) {
+			t.Fatal("two indexes of the same world list moments differently")
+		}
+	}
 	facts := map[string]Fact{}
 	for _, f := range fx.Facts {
 		facts[f.ID] = f
