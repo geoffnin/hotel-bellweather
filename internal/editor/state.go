@@ -53,7 +53,7 @@ func (w *Workspace) State() (State, error) {
 		Author:    w.author,
 		Revision:  w.revision,
 		Problem:   w.problem,
-		Dirty:     w.dirty,
+		Dirty:     w.unsaved(),
 		Entities:  []EntityState{},
 		Dialogues: append([]string{}, w.dialogues()...),
 		Flags:     []string{},
@@ -136,9 +136,12 @@ type Field struct {
 	Enum     string `json:"enum,omitempty"`
 	// Ref is the schema's (ref) option: components, "flag" or "dialogue".
 	Ref string `json:"ref,omitempty"`
+	// Oneof names the oneof the field belongs to, if any: at most one of
+	// its fields is set, such as the kind of a workflow step.
+	Oneof string `json:"oneof,omitempty"`
 }
 
-// BuildSchema describes worldpb.Entity.
+// BuildSchema describes worldpb.Entity and worldpb.Dialogue.
 func BuildSchema() Schema {
 	ts := make([]template, len(templates))
 	for i, t := range templates {
@@ -164,6 +167,9 @@ func BuildSchema() Schema {
 			out := Field{Name: string(f.Name()), Repeated: f.IsList(), Optional: f.HasOptionalKeyword()}
 			if opts := f.Options(); opts != nil {
 				out.Ref, _ = proto.GetExtension(opts, worldpb.E_Ref).(string)
+			}
+			if o := f.ContainingOneof(); o != nil && !o.IsSynthetic() {
+				out.Oneof = string(o.Name())
 			}
 			switch f.Kind() {
 			case protoreflect.StringKind:
@@ -193,6 +199,8 @@ func BuildSchema() Schema {
 		s.Messages[name] = shape
 	}
 	describe(entity)
+	// Dialogue files are edited with the same forms as entities.
+	describe((&worldpb.Dialogue{}).ProtoReflect().Descriptor())
 	fields := entity.Fields()
 	for i := range fields.Len() {
 		f := fields.Get(i)

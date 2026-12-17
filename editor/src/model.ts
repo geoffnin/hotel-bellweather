@@ -42,16 +42,18 @@ export function addable(row: { components: string[] }, schema: Schema): string[]
     .filter((c) => !row.components.includes(c) && row.components.every((have) => schema.rules[c]?.with.includes(have)));
 }
 
-/** Components a ref field accepts (an entity with any of them), or [] for
- * flag and dialogue refs. */
+/** Components a ref field accepts (an entity with any of them), ["*"] for
+ * any entity, or [] for flag and dialogue refs. */
 export function refAccepts(ref: string | undefined): string[] {
   if (!ref || ref === "flag" || ref === "dialogue") return [];
+  if (ref === "entity") return ["*"];
   return ref.split(",");
 }
 
 /** Entities a ref field can point at. */
 export function refOptions(state: State, ref: string | undefined): EntityRow[] {
   const accepts = refAccepts(ref);
+  if (accepts.includes("*")) return state.entities;
   return state.entities.filter((r) => r.components.some((c) => accepts.includes(c)));
 }
 
@@ -129,6 +131,10 @@ export function summary(entity: Entity, component: string, rows?: Map<string, En
       return String(v.dialogue ?? "");
     case "usable":
       return ((v.actions as Json[]) ?? []).map((a) => String(a.command || a.verb || "").replace(/^VERB_/, "").toLowerCase()).join(", ");
+    case "button":
+      return String(v.value ?? "");
+    case "workflow":
+      return ((v.handlers as Json[]) ?? []).map((h) => `on ${h.event}`).join(", ");
     case "clock":
       return String(get(v, "near", "value") ?? "");
     case "intro":

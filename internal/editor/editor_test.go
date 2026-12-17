@@ -292,6 +292,24 @@ func TestSchemaCarriesRefs(t *testing.T) {
 	}
 }
 
+func TestSchemaMarksOneofs(t *testing.T) {
+	s := BuildSchema()
+	oneofs := map[string]string{}
+	for _, f := range s.Messages["bellweather.world.v2.Step"].Fields {
+		oneofs[f.Name] = f.Oneof
+	}
+	if oneofs["sequence"] != "node" || oneofs["wait_ms"] != "node" {
+		t.Errorf("step oneofs = %v", oneofs)
+	}
+	// A proto3 optional field sits in a synthetic oneof, which the editor
+	// shows as a plain field.
+	for _, f := range s.Messages["bellweather.world.v2.World"].Fields {
+		if f.Optional && f.Oneof != "" {
+			t.Errorf("optional %s has oneof %q", f.Name, f.Oneof)
+		}
+	}
+}
+
 func TestGuard(t *testing.T) {
 	h := Handler(open(t, hotel(t)))
 	do := func(method, host, origin string, header bool) int {

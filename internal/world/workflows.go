@@ -3,7 +3,10 @@ package world
 import (
 	"fmt"
 	"maps"
+	"math"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -39,6 +42,19 @@ const (
 	StepSay
 	StepSend
 	StepWait
+	StepAsk
+	StepDone
+	StepRefuse
+	StepTell
+	StepLet
+)
+
+// Let kinds: what a let works out.
+const (
+	LetWhere      = "where"
+	LetLevel      = "level"
+	LetDifference = "difference"
+	LetProduct    = "product"
 )
 
 // Step is one node of a workflow. Which fields mean anything depends on
@@ -68,6 +84,15 @@ type Step struct {
 	Text     string
 	Event    string
 	WaitMS   int64
+	// Wait is a wait's time as a value, such as `$time`, when WaitMS is 0.
+	Wait string
+	// Done and Refused are what an ask runs after its answers.
+	Done, Refused *Step
+	// Except is who a tell leaves out.
+	Except *Target
+	// Let: the name As is bound to, what kind of value (Let*), and its
+	// operands A and B, or Target for where.
+	Let, A, B string
 }
 
 // Target names entities: Self, an entity id, an argument, or a query.
@@ -93,6 +118,9 @@ type Handler struct {
 	Event      string
 	Conditions []Condition
 	Run        *Step
+	// From is what the handler listens to, for events other entities
+	// raise, such as a button's pressed. Nil for events sent to it.
+	From *Target
 }
 
 // Query finds the entities with all of With whose fields match Where.
@@ -103,8 +131,12 @@ type Query struct {
 	Params []string
 }
 
-// Match compares Component.Field with a value or `$param`.
-type Match struct{ Component, Field, Equals string }
+// Match compares Component.Field with a value or `$param`; Not matches
+// when they differ.
+type Match struct {
+	Component, Field, Equals string
+	Not                      bool
+}
 
 // Activity is a shared step, run by a call.
 type Activity struct {
@@ -117,6 +149,9 @@ type Activity struct {
 const (
 	DockedEvent   = "docked"
 	UndockedEvent = "undocked"
+	// PressedEvent is raised by a button a player presses, at the handlers
+	// whose From finds it, with the arguments `button` and `value`.
+	PressedEvent = "pressed"
 )
 
 func loadArgs(list []*worldpb.Arg) map[string]string {
@@ -198,6 +233,47 @@ func loadStep(p *worldpb.Step) (*Step, error) {
 		s.Target, err = loadTarget(n.Send.GetTo())
 	case *worldpb.Step_WaitMs:
 		s.Kind, s.WaitMS = StepWait, int64(n.WaitMs)
+	case *worldpb.Step_Wait:
+		s.Kind, s.Wait = StepWait, n.Wait
+	case *worldpb.Step_Ask:
+		a := n.Ask
+		s.Kind, s.Event, s.Args = StepAsk, a.GetEvent(), loadArgs(a.GetArgs())
+		if s.Target, err = loadTarget(a.GetTo()); err != nil {
+			break
+		}
+		if a.GetDone() != nil {
+			if s.Done, err = loadStep(a.GetDone()); err != nil {
+				break
+			}
+		}
+		if a.GetRefused() != nil {
+			s.Refused, err = loadStep(a.GetRefused())
+		}
+	case *worldpb.Step_Done:
+		s.Kind = StepDone
+	case *worldpb.Step_Refuse:
+		s.Kind, s.Text = StepRefuse, n.Refuse
+	case *worldpb.Step_Tell:
+		s.Kind, s.Text = StepTell, text(n.Tell.GetText())
+		if s.Target, err = loadTarget(n.Tell.GetTo()); err == nil {
+			s.Except, err = loadTarget(n.Tell.GetExcept())
+		}
+	case *worldpb.Step_Let:
+		l := n.Let
+		s.Kind, s.As = StepLet, l.GetAs()
+		switch of := l.GetOf().(type) {
+		case *worldpb.Let_Where:
+			s.Let = LetWhere
+			s.Target, err = loadTarget(of.Where)
+		case *worldpb.Let_Level:
+			s.Let, s.A = LetLevel, of.Level
+		case *worldpb.Let_Difference:
+			s.Let, s.A, s.B = LetDifference, of.Difference.GetA(), of.Difference.GetB()
+		case *worldpb.Let_Product:
+			s.Let, s.A, s.B = LetProduct, of.Product.GetA(), of.Product.GetB()
+		default:
+			err = fmt.Errorf("let %s needs a value", s.As)
+		}
 	default:
 		return nil, fmt.Errorf("empty step")
 	}
@@ -245,7 +321,17 @@ func loadWorkflow(wf *worldpb.Workflow) (Workflow, error) {
 		if err != nil {
 			return out, fmt.Errorf("handler for %s: %w", h.GetEvent(), err)
 		}
-		out.Handlers = append(out.Handlers, Handler{Event: h.GetEvent(), Conditions: conditions(h.GetConditions()), Run: run})
+		from, err := loadTarget(h.GetFrom())
+		if err != nil {
+			return out, fmt.Errorf("handler for %s: from: %w", h.GetEvent(), err)
+		}
+		if from != nil && (from.Self || from.Arg != "") {
+			return out, fmt.Errorf("handler for %s: from must name an entity or a query", h.GetEvent())
+		}
+		if (from != nil) != (h.GetEvent() == PressedEvent) {
+			return out, fmt.Errorf("handler for %s: a handler needs from exactly when it handles %s", h.GetEvent(), PressedEvent)
+		}
+		out.Handlers = append(out.Handlers, Handler{Event: h.GetEvent(), Conditions: conditions(h.GetConditions()), Run: run, From: from})
 	}
 	return out, nil
 }
@@ -286,7 +372,7 @@ func loadQuery(q *worldpb.Query) (Query, error) {
 		if p, ok := strings.CutPrefix(m.GetEquals(), "$"); ok && !slices.Contains(out.Params, p) {
 			return out, fmt.Errorf("%s isn't one of the params", m.GetEquals())
 		}
-		out.Where = append(out.Where, Match{component, name, m.GetEquals()})
+		out.Where = append(out.Where, Match{component, name, m.GetEquals(), m.GetNot()})
 	}
 	if out.Select != "" {
 		if _, _, err := field(out.Select, protoreflect.StringKind); err != nil {
@@ -311,6 +397,22 @@ func loadActivity(a *worldpb.Activity) (Activity, error) {
 // Find returns the entities a query finds with these values for its
 // params, in the order of the world file.
 func (w *World) Find(query Query, args map[string]string) []string {
+	return w.FindLive(query, args, nil)
+}
+
+// FindLive is Find with some field values coming from a running game:
+// live, when it reports ok, gives an entity's value of component.field.
+func (w *World) FindLive(query Query, args map[string]string, live func(id, component, field string) (string, bool)) []string {
+	// Filtering and select read a field the same way: live when the game
+	// has it, else from the world file.
+	value := func(id string, m protoreflect.Message, component, field string) string {
+		if live != nil {
+			if v, ok := live(id, component, field); ok {
+				return v
+			}
+		}
+		return fieldValue(m, component, field)
+	}
 	var out []string
 	for _, id := range w.entityOrder {
 		m := w.entities[id].ProtoReflect()
@@ -327,15 +429,15 @@ func (w *World) Find(query Query, args map[string]string) []string {
 			if p, ok := strings.CutPrefix(want, "$"); ok {
 				want = args[p]
 			}
-			match = fieldValue(m, cond.Component, cond.Field) == want
+			match = (value(id, m, cond.Component, cond.Field) == want) != cond.Not
 		}
 		if !match {
 			continue
 		}
 		if query.Select == "" {
 			out = append(out, id)
-		} else if c, f, _ := strings.Cut(query.Select, "."); fieldValue(m, c, f) != "" {
-			out = append(out, fieldValue(m, c, f))
+		} else if c, f, _ := strings.Cut(query.Select, "."); value(id, m, c, f) != "" {
+			out = append(out, value(id, m, c, f))
 		}
 	}
 	return out
@@ -378,6 +480,8 @@ func (wf Workflow) walk(s *Step, called map[string]bool, visit func(*Step)) {
 	wf.walk(s.Each, called, visit)
 	wf.walk(s.Then, called, visit)
 	wf.walk(s.Otherwise, called, visit)
+	wf.walk(s.Done, called, visit)
+	wf.walk(s.Refused, called, visit)
 	if s.Kind == StepCall && !called[s.Activity] {
 		called[s.Activity] = true
 		if a, ok := wf.Activities[s.Activity]; ok {
@@ -415,6 +519,17 @@ func (c *stepCheck) name(value string, bound map[string]bool) (string, bool) {
 func (c *stepCheck) conditions(list []Condition, bound map[string]bool) error {
 	var rest []Condition
 	for _, cond := range list {
+		if cond.Value != "" || cond.Equals != "" {
+			if cond.Value == "" || cond.Equals == "" || cond.Entity != "" || cond.State != "" || cond.In != "" || cond.Running != "" {
+				return fmt.Errorf("a compare condition needs value and equals, and nothing else")
+			}
+			for _, v := range []string{cond.Value, cond.Equals} {
+				if name, ok := c.name(v, bound); ok && !identifier.MatchString(name) {
+					return fmt.Errorf("compare: invalid argument %s", v)
+				}
+			}
+			continue
+		}
 		name, ok := c.name(cond.In, bound)
 		if !ok {
 			rest = append(rest, cond)
@@ -472,9 +587,19 @@ func (c *stepCheck) args(args map[string]string, params []string, bound map[stri
 func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 	change := c.w.validateChange
 	switch s.Kind {
-	case StepSequence, StepParallel:
+	case StepSequence:
+		// A let names a value for the steps after it in its own sequence,
+		// and nowhere else.
+		inner := maps.Clone(bound)
 		for _, child := range s.Steps {
-			if err := c.step(child, bound); err != nil {
+			if err := c.step(child, inner); err != nil {
+				return err
+			}
+		}
+	case StepParallel:
+		// Branches run side by side, so none sees another's names.
+		for _, child := range s.Steps {
+			if err := c.step(child, maps.Clone(bound)); err != nil {
 				return err
 			}
 		}
@@ -494,11 +619,11 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 		if err := c.conditions(s.Conditions, bound); err != nil {
 			return err
 		}
-		if err := c.step(s.Then, bound); err != nil {
+		if err := c.step(s.Then, maps.Clone(bound)); err != nil {
 			return err
 		}
 		if s.Otherwise != nil {
-			return c.step(s.Otherwise, bound)
+			return c.step(s.Otherwise, maps.Clone(bound))
 		}
 	case StepCall:
 		a, ok := c.wf.Activities[s.Activity]
@@ -573,9 +698,114 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 			c.name(value, bound)
 		}
 	case StepWait:
+		if s.Wait != "" {
+			return c.duration(s.Wait, bound)
+		}
 		if s.WaitMS <= 0 {
 			return fmt.Errorf("wait_ms must be positive")
 		}
+	case StepAsk:
+		if !identifier.MatchString(s.Event) {
+			return fmt.Errorf("invalid event name %q", s.Event)
+		}
+		if err := c.target(s.Target, bound); err != nil {
+			return err
+		}
+		for name, value := range s.Args {
+			if !identifier.MatchString(name) || value == "" {
+				return fmt.Errorf("invalid argument %s=%q", name, value)
+			}
+			c.name(value, bound)
+		}
+		if s.Done != nil {
+			if err := c.step(s.Done, maps.Clone(bound)); err != nil {
+				return err
+			}
+		}
+		if s.Refused != nil {
+			// The refused branch also hears why: the first refusal's reason.
+			inner := maps.Clone(bound)
+			inner[WhyArg] = true
+			if err := c.step(s.Refused, inner); err != nil {
+				return err
+			}
+		}
+	case StepTell:
+		if strings.TrimSpace(s.Text) == "" {
+			return fmt.Errorf("tell needs text")
+		}
+		if err := c.target(s.Target, bound); err != nil {
+			return err
+		}
+		if s.Except != nil {
+			if err := c.target(s.Except, bound); err != nil {
+				return err
+			}
+		}
+		for _, m := range placeholder.FindAllStringSubmatch(s.Text, -1) {
+			c.name("$"+m[1], bound)
+		}
+	case StepLet:
+		if !identifier.MatchString(s.As) {
+			return fmt.Errorf("let needs a valid name, not %q", s.As)
+		}
+		var err error
+		switch s.Let {
+		case LetWhere:
+			err = c.target(s.Target, bound)
+		case LetLevel:
+			if _, ok := c.name(s.A, bound); !ok && !c.w.exists(s.A) {
+				err = fmt.Errorf("let %s: level of unknown entity %q", s.As, s.A)
+			}
+		default:
+			if err = c.number(s.A, bound, "let "+s.As); err == nil {
+				err = c.number(s.B, bound, "let "+s.As)
+			}
+		}
+		if err != nil {
+			return err
+		}
+		// The name holds for the steps after it.
+		bound[s.As] = true
+	}
+	return nil
+}
+
+// ByArg is the argument every event carries: the entity that caused it.
+const ByArg = "by"
+
+// WorksArg is the argument a pressed event carries to say whether the
+// button's works_if conditions hold: "true" or "false".
+const WorksArg = "works"
+
+// WhyArg is what an ask's refused branch hears: the reason given.
+const WhyArg = "why"
+
+// placeholder is `{name}` in a tell's text.
+var placeholder = regexp.MustCompile(`\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// MaxWaitMS is the longest a wait worked out from a value lasts: a week.
+const MaxWaitMS = 7 * 24 * 60 * 60 * 1000
+
+// number checks a value that must be a number: a literal, or an argument.
+func (c *stepCheck) number(value string, bound map[string]bool, what string) error {
+	if _, ok := c.name(value, bound); ok {
+		return nil
+	}
+	if n, err := strconv.ParseFloat(value, 64); err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+		return fmt.Errorf("%s: %q is not a number", what, value)
+	}
+	return nil
+}
+
+// duration checks a wait given as a value: a number, and for a literal,
+// more than 0 ms and no more than MaxWaitMS.
+func (c *stepCheck) duration(value string, bound map[string]bool) error {
+	if err := c.number(value, bound, "wait"); err != nil || strings.HasPrefix(value, "$") {
+		return err
+	}
+	if n, _ := strconv.ParseFloat(value, 64); n < 1 || n > MaxWaitMS {
+		return fmt.Errorf("wait: %s ms must be from 1 to %d", value, MaxWaitMS)
 	}
 	return nil
 }
@@ -635,10 +865,12 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 		for _, h := range w.Workflows[id].Handlers {
 			where := fmt.Sprintf("workflow %s, handler for %s", id, h.Event)
 			c := newCheck(w, states, id)
-			if err := c.conditions(h.Conditions, nil); err != nil {
+			// Every event says who caused it: $by is always there,
+			// empty for the engine's own events.
+			if err := c.conditions(h.Conditions, map[string]bool{ByArg: true}); err != nil {
 				return fmt.Errorf("%s: %w", where, err)
 			}
-			if err := c.step(h.Run, map[string]bool{}); err != nil {
+			if err := c.step(h.Run, map[string]bool{ByArg: true}); err != nil {
 				return fmt.Errorf("%s: %w", where, err)
 			}
 			if h.Event == DockedEvent || h.Event == UndockedEvent {
@@ -648,6 +880,16 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 					}
 				}
 			}
+			if h.From != nil {
+				if err := w.checkPressed(id, h, c); err != nil {
+					return fmt.Errorf("%s: %w", where, err)
+				}
+			}
+			if h.From != nil {
+				// Only a button's press reaches it: a direct send must
+				// find a handler without from.
+				continue
+			}
 			needs[[2]string{id, h.Event}] = append(needs[[2]string{id, h.Event}], handlerUse{c.free, c.moves, c.parents})
 		}
 	}
@@ -656,7 +898,7 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 	// reach whatever they find at run time, and entities without a handler
 	// for the event ignore it.
 	check := func(from string, s *Step) error {
-		if s.Kind != StepSend || s.Target == nil || s.Target.Entity == "" {
+		if (s.Kind != StepSend && s.Kind != StepAsk) || s.Target == nil || s.Target.Entity == "" {
 			return nil
 		}
 		to := s.Target.Entity
@@ -712,7 +954,7 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 				}
 				// A run sending to its own owner is dropped or queued
 				// behind itself, never handled at once.
-				if s.Kind == StepSend && s.Target != nil && (s.Target.Self || s.Target.Entity == id) {
+				if (s.Kind == StepSend || s.Kind == StepAsk) && s.Target != nil && (s.Target.Self || s.Target.Entity == id) {
 					err = fmt.Errorf("workflow %s sends %s to itself; use an activity instead", id, s.Event)
 					return
 				}
@@ -721,6 +963,60 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 		}
 	}
 	return err
+}
+
+// Sources are the entities a handler's From finds: an entity, or what a
+// query finds in the world file.
+func (w *World) Sources(owner string, h Handler) []string {
+	switch {
+	case h.From == nil:
+		return nil
+	case h.From.Entity != "":
+		return []string{h.From.Entity}
+	default:
+		return w.Find(w.Workflows[owner].Queries[h.From.Query], nil)
+	}
+}
+
+// checkPressed checks a handler for pressed: it listens to buttons, uses
+// only $button and $value, and every button's value works where the
+// handler moves to it or tests a location against it.
+func (w *World) checkPressed(owner string, h Handler, c *stepCheck) error {
+	if q := h.From.Query; q != "" {
+		query, ok := w.Workflows[owner].Queries[q]
+		if !ok {
+			return fmt.Errorf("from: unknown query %q", q)
+		}
+		if len(query.Params) > 0 {
+			return fmt.Errorf("from: query %s has params, which from can't give", q)
+		}
+	}
+	sources := w.Sources(owner, h)
+	if len(sources) == 0 {
+		return fmt.Errorf("from finds no button")
+	}
+	for name := range c.free {
+		if name != "button" && name != "value" && name != WorksArg {
+			return fmt.Errorf("%s events carry only $button, $value and $%s, not $%s", PressedEvent, WorksArg, name)
+		}
+	}
+	for _, b := range sources {
+		value, ok := w.Buttons[b]
+		if !ok {
+			return fmt.Errorf("from finds %s, which isn't a button", b)
+		}
+		for name, v := range map[string]string{"button": b, "value": value} {
+			if c.moves[name] {
+				if err := w.validateChange(Change{Entity: owner, MoveTo: v}); err != nil {
+					return fmt.Errorf("button %s: %w", b, err)
+				}
+			}
+			if err := w.checkParent(c.parents[name], v); err != nil {
+				return fmt.Errorf("button %s: %w", b, err)
+			}
+		}
+	}
+	return nil
 }
 
 // activityUse is what an activity of this workflow needs of its params:
@@ -755,7 +1051,7 @@ func (c *stepCheck) collect(s *Step, bound map[string]bool) {
 		inner = maps.Clone(bound)
 		inner[s.As] = true
 	}
-	for _, child := range append(slices.Clone(s.Steps), s.Each, s.Then, s.Otherwise) {
+	for _, child := range append(slices.Clone(s.Steps), s.Each, s.Then, s.Otherwise, s.Done, s.Refused) {
 		c.collect(child, inner)
 	}
 	if s.Kind == StepCall {

@@ -44,19 +44,59 @@ func TestHotelContentSurvivesConversion(t *testing.T) {
 		t.Fatalf("bell action: %+v", a)
 	}
 	clerk := w.Speech["clerk"]
-	for question, want := range map[string]string{
-		"where did you leave the brass key?": "I left the brass key in the lounge, beside the cold tea.",
-		"what is the bell for":               "It calls me to the desk. That's what it's supposed to do.",
-		"about the key and the bell":         "Which did you want to ask about, the key or the bell?",
-		"sing me a song":                     "What would you like to know? I can tell you about the key, the bell, or the hotel itself.",
+	never := func(int) int { return 0 }
+	for _, tc := range []struct {
+		topic   string
+		tone    Tone
+		rapport int
+		flags   map[string]bool
+		want    string
+	}{
+		{"key", ToneAsk, 0, nil, "I left the brass key in the {lounge}, beside the cold tea."},
+		{"key", ToneCharm, 0, nil, "Between us?"},
+		{"bell", ToneAsk, 0, map[string]bool{"door-revealed": true}, "It rang here."},
+		{"hotel", ToneAsk, 2, nil, "Older than it looks"},
+		{"radio", ToneAsk, 0, nil, "Couldn't say."},
+		{"", ToneAsk, -1, nil, "You again."},
 	} {
-		if got, _, _ := clerk.Answer(question, nil); got != want {
-			t.Errorf("%q: got %q, want %q", question, got, want)
+		l, ok := clerk.Pick(tc.topic, tc.tone, tc.rapport, tc.flags, never)
+		if !ok || !strings.HasPrefix(l.Text, tc.want) {
+			t.Errorf("%s %v %d: %q", tc.topic, tc.tone, tc.rapport, l.Text)
 		}
 	}
-	if got, _, _ := clerk.Answer("what did the bell do", map[string]bool{"door-revealed": true}); got != "It rang here. Something answered from the hallway." {
-		t.Errorf("flag variant: %q", got)
+}
+
+func TestLinesAreChecked(t *testing.T) {
+	cases := []struct{ from, to, want string }{
+		{`topic: "bell"`, `topic: "nobody"`, `topic "nobody" is not an entity`},
+		{`{lounge}`, `{nowhere}`, `{nowhere} is not an entity`},
+		{`on: LINE_ON_ANYTHING`, `on: LINE_ON_GREETING`, "needs a greeting line and an anything line"},
+		{`rapport_at_least: 2`, `flags: "no-such-flag"`, `unknown flag "no-such-flag"`},
 	}
+	for _, tc := range cases {
+		dir := copyWorld(t, "../../worlds/hotel", "dialogue/clerk.textproto", func(s string) string { return strings.Replace(s, tc.from, tc.to, 1) })
+		if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s -> %s: %v", tc.from, tc.to, err)
+		}
+	}
+}
+
+// questionHotel is the hotel with the clerk's dialogue as questions and
+// phrasings, as it was before topic dialogue, for the matcher's checks.
+func questionHotel(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS("../../worlds/hotel")); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("testdata/clerk-questions.textproto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "dialogue", "clerk.textproto"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return root
 }
 
 // copyWorld copies a world into a temporary directory and applies one edit.
@@ -156,7 +196,7 @@ func TestInvalidDialogueFailsAtLoad(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rel := filepath.Join("dialogue", "clerk.textproto")
-			root := copyWorld(t, "../../worlds/hotel", rel, tc.edit)
+			root := copyWorld(t, questionHotel(t), rel, tc.edit)
 			if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "npc clerk") ||
 				!strings.Contains(err.Error(), rel) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("expected contextual error containing %q for %s, got %v", tc.want, rel, err)
@@ -166,11 +206,12 @@ func TestInvalidDialogueFailsAtLoad(t *testing.T) {
 }
 
 func TestWorldFingerprintIncludesDialogueFiles(t *testing.T) {
-	before, err := Load("../../worlds/hotel")
+	src := questionHotel(t)
+	before, err := Load(src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := copyWorld(t, "../../worlds/hotel", filepath.Join("dialogue", "clerk.textproto"), func(s string) string {
+	root := copyWorld(t, src, filepath.Join("dialogue", "clerk.textproto"), func(s string) string {
 		return strings.Replace(s, "where can i find", "where do i find", 1)
 	})
 	after, err := Load(root)

@@ -266,3 +266,164 @@ pre.text{margin:0;padding:14px 16px;font:12px/1.6 "JetBrains Mono","DejaVu Sans 
 .rubber .target{fill:none;stroke:var(--teal);stroke-width:2}
 .rubber.thing .target{stroke:var(--amber)}
 .mapsvg.pulling{cursor:crosshair}
+
+/* Logic workspace */
+.logicws{position:relative}
+.logicws .hint{font-size:11.5px}
+.logicsplit{flex:1;min-height:0;display:grid;grid-template-rows:minmax(200px,1fr) minmax(180px,42%)}
+.logicws .graph{overflow:auto;position:relative;border-bottom:1px solid var(--line);background:var(--bg)}
+.logicws .chip .swatch{width:10px;height:3px;border-radius:2px;background:currentColor}
+.chip.w-send{color:var(--acc)} .chip.w-engine{color:var(--amber)} .chip.w-move{color:var(--teal)} .chip.w-say{color:var(--pink)}
+.chip.w-send:not(.on),.chip.w-engine:not(.on),.chip.w-move:not(.on),.chip.w-say:not(.on){opacity:.55}
+.wire path{fill:none;stroke-width:1.6}
+.wire.w-send path{stroke:var(--acc)} .wire.w-engine path{stroke:var(--amber)} .wire.w-move path{stroke:var(--teal)} .wire.w-say path{stroke:var(--pink)}
+.ah.w-send{fill:var(--acc)} .ah.w-engine{fill:var(--amber)} .ah.w-move{fill:var(--teal)} .ah.w-say{fill:var(--pink)}
+.wire.maybe path{stroke-dasharray:5 4}
+.wire.dim{opacity:.16}
+.wire rect{fill:var(--panel2);stroke:var(--line2)}
+.wire text{fill:var(--text);font-size:11px;text-anchor:middle;font-family:ui-monospace,monospace}
+.lnode{cursor:pointer}
+.lnode rect{fill:var(--panel2);stroke:var(--line2)}
+.lnode.flow rect{stroke:var(--accline)}
+.lnode.engine rect{fill:rgba(245,158,11,.1);stroke:rgba(245,158,11,.5)}
+.lnode.sel rect{stroke:var(--acc);stroke-width:2;fill:var(--accbg)}
+.lnode foreignObject svg{width:16px;height:16px;color:var(--dim)}
+.lnode .lname{fill:var(--text);font-size:12.5px;font-weight:600}
+.lnode .lsub{fill:var(--mute);font-size:10.5px}
+.lnode:focus{outline:none}
+.lnode:focus-visible rect{stroke:var(--acc);stroke-width:2;stroke-dasharray:none}
+.behaviour{overflow:auto;padding:12px 16px}
+.bview .bhead{font-size:14px;margin-bottom:6px}
+.bview section{margin:10px 0 14px}
+.bview h4{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+.bview .bblock{margin:6px 0 10px}
+.bline{padding:2px 0;line-height:1.5}
+.bline code{font-family:ui-monospace,monospace;color:var(--amber);margin-right:4px}
+.bline.d1{padding-left:18px} .bline.d2{padding-left:36px} .bline.d3{padding-left:54px} .bline.d4{padding-left:72px} .bline.d5{padding-left:90px} .bline.d6{padding-left:108px}
+.bline .refs{margin-left:6px;display:inline-flex;gap:2px;vertical-align:middle}
+.bline .ref{background:none;border:0;padding:0 2px;color:var(--mute);cursor:pointer}
+.bline .ref:hover{color:var(--acc)}
+.bline .ref svg{width:13px;height:13px}
+button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
+
+/* Docks on the map: a slot a moving room fills */
+.mdock .mbox{fill:none;stroke-dasharray:6 4}
+.mdock .mcar{fill:var(--accbg);stroke:var(--accline)}
+.mdock .mcartext{fill:#ddd6fe;font-size:11.5px;text-anchor:middle;font-weight:600}
+.mappick{display:flex;align-items:center;gap:6px;min-width:0}
+.mappick select{max-width:260px}
+.mappick .iconbtn{font-size:10px;width:24px;height:24px}
+.wire.w-member path{stroke:var(--mute);stroke-width:1.2}
+.ah.w-member{fill:var(--mute)}
+.lnode.query rect{fill:rgba(96,165,250,.08);stroke:rgba(96,165,250,.55);stroke-dasharray:4 3}
+.mappick .muted{white-space:nowrap;font-size:11.5px}
+/* Overview / Flow switch and the Bolt-style flow graph */
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden;margin-right:10px}
+.seg button{padding:3px 10px;font-size:12px;color:var(--dim);background:var(--panel)}
+.seg button.on{background:var(--accbg);color:var(--text)}
+.flowgraph{padding:4px;outline:none}
+.flowbar{display:flex;gap:10px;align-items:center;padding:4px 8px;color:var(--mute);font-size:12px}
+.flowbar button{margin-left:auto}
+.flowcanvas{position:relative}
+.flowcanvas svg{user-select:none;-webkit-user-select:none;touch-action:none}
+.funit.sel .fbody{stroke:#fbbf24;stroke-width:2}
+.funit.k-value .fhead{fill:#5a4a1a}
+.funit.k-answer .fhead{fill:#2f3f55}
+.funit .fhit{fill:transparent}
+.funit .fhit.grab{cursor:crosshair}
+.funit .fin.editable .fport{cursor:text}
+.funit .fin.droppable .fhit{fill:rgba(251,191,36,.25);stroke:#fbbf24}
+.funit .fval.empty{fill:var(--mute)}
+.funit .faded{opacity:.35}
+.funit .fadd{cursor:pointer}
+.funit .fadd circle{fill:#3f3f46;stroke:#fbbf24}
+.funit .fadd path{stroke:#fbbf24;stroke-width:1.6}
+.fwire.dragging{stroke-dasharray:5 4;pointer-events:none}
+.flowedit,.flowfinder{position:absolute;z-index:5;background:#27272a;border:1px solid var(--line2);border-radius:6px;padding:6px;box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:12px}
+.flowedit{display:flex;flex-direction:column;gap:4px;min-width:240px}
+.flowedit label,.flowedit small{color:var(--mute)}
+.flowfinder{width:280px}
+.flowfinder input,.flowedit input{width:100%;box-sizing:border-box}
+.flowfinder ul{list-style:none;margin:6px 0 0;padding:0;max-height:300px;overflow:auto}
+.flowfinder li{display:grid;grid-template-columns:auto 1fr;gap:0 8px;padding:4px 6px;border-radius:4px;cursor:pointer}
+.flowfinder li:hover{background:#3f3f46}
+.flowfinder li .g{color:var(--mute);text-align:right;font-size:11px}
+.flowfinder li small{grid-column:1/3;color:var(--dim)}
+.funit .fbody{fill:#232328;stroke:var(--line2)}
+.funit .fhead{fill:#34343c}
+.funit.k-event .fhead{fill:#6b4a12}
+.funit.k-entry .fhead{fill:#3d3570}
+.funit.k-query .fhead{fill:#1e3a5f}
+.funit.k-query .fbody{stroke:rgba(96,165,250,.55);stroke-dasharray:4 3}
+.funit.k-branch .fhead,.funit.k-loop .fhead{fill:#43303f}
+.funit.k-flow .fhead{fill:#2f4a3c}
+.funit .ftitle{fill:var(--text);font-size:12px;font-weight:600}
+.funit .fsub{fill:var(--mute);font-size:10.5px}
+.funit .fport{fill:var(--dim);font-size:11px}
+.funit .fval{fill:#e4e4e7;font-family:ui-monospace,monospace;font-size:10.5px}
+.funit .fval:not(.ref){cursor:pointer;text-decoration:underline;text-decoration-color:var(--line2)}
+.fpin{stroke:#18181b;stroke-width:1.5}
+.fpin.t-control{fill:#e4e4e7}
+.fpin.t-entity{fill:#60a5fa}
+.fpin.t-list{fill:#a78bfa}
+.fpin.t-text{fill:#f472b6}
+.fpin.t-number{fill:#fbbf24}
+.fwire{fill:none;stroke-width:2;opacity:.85}
+.fwire.t-control{stroke:#d4d4d8;stroke-width:2.5}
+.fwire.t-entity{stroke:#60a5fa}
+.fwire.t-list{stroke:#a78bfa}
+.fwire.t-text{stroke:#f472b6}
+.fwire.t-number{stroke:#fbbf24}
+/* Dialogue workspace */
+.tree .row.dfile{width:100%;text-align:left}
+.tree .row.dfile svg{width:15px;height:15px;color:var(--pink);flex:none}
+.talk{padding:12px;display:flex;flex-direction:column;gap:12px}
+.talk .lines{display:block;width:100%;text-align:left;border:1px solid var(--line2);border-radius:9px;padding:10px 12px;background:var(--panel2)}
+.talk .lines.sel{border-color:var(--acc);box-shadow:0 0 0 3px rgba(139,92,246,.18)}
+.talk .lh{font-size:11px;letter-spacing:.08em;color:var(--mute);font-weight:600;text-transform:uppercase;margin-bottom:6px}
+.talk .line{display:grid;grid-template-columns:70px 1fr;gap:8px;margin:3px 0;line-height:1.45}
+.talk .who{color:var(--dim);font-size:12px}
+.sheet.qs{width:100%;border-collapse:collapse;border:1px solid var(--line)}
+.sheet.qs td{white-space:normal;height:auto;padding:7px 9px;vertical-align:top;max-width:none;cursor:pointer}
+.sheet.qs td.reply{line-height:1.45}
+.sheet.qs .chip{margin:0 4px 4px 0}
+.chip.warn{color:var(--amber);border-color:rgba(245,158,11,.45)}
+.said mark{background:rgba(236,72,153,.16);color:#f9a8d4;border-radius:3px;padding:0 2px}
+.qfoot{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn.on{border-color:var(--acc);background:var(--accbg)}
+/* Topic lines */
+.grid{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed}
+.grid th{font-size:11px;color:var(--dim);font-weight:500;text-align:left;padding:2px 6px}
+.grid th small,.grid td.t small{display:block;color:var(--mute);font-weight:400;font-size:11px}
+.grid td.t small.warn{color:var(--amber)}
+.grid td{vertical-align:top}
+.grid td.t{width:140px;padding:4px 6px}
+.grid td.t .ref{font-weight:600}
+.gcell{position:relative;border:1px solid var(--line2);border-radius:8px;background:var(--panel2);padding:5px 6px 18px;min-height:64px;font-size:11.5px;line-height:1.35;color:var(--dim)}
+.gcell.shared{background:transparent;color:var(--mute);font-style:italic}
+.gcell.gap{background:transparent;border-style:dashed;color:var(--amber)}
+.gline{display:block;width:100%;text-align:left;border-radius:5px;padding:3px 4px;color:var(--text)}
+.gline:hover{background:var(--accbg)}
+.gline.sel{background:#2a2440;box-shadow:inset 0 0 0 1.5px var(--acc)}
+.gline .cond{display:inline-block;font-size:10px;border:1px solid var(--line2);border-radius:5px;padding:0 4px;margin-right:4px;color:var(--dim)}
+.gadd{position:absolute;right:4px;bottom:3px;color:var(--mute);width:16px;height:16px;display:grid;place-items:center;opacity:.5}
+.gadd:hover{opacity:1;color:var(--acc)}
+.gadd svg{width:12px;height:12px}
+.talk .lh{font-size:11px;letter-spacing:.08em;color:var(--mute);font-weight:600;text-transform:uppercase}
+.reach{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.flow{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
+.flow .node{position:static;border:1px solid var(--line2);border-radius:7px;padding:3px 8px;background:var(--panel2);text-align:left}
+.flow .node.start{border-color:var(--teal);color:var(--teal)}
+.flow .node.lock{border-style:dashed;color:var(--amber)}
+.play{border:1px solid var(--line);border-radius:10px;background:#101013;padding:10px 12px;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:12px;line-height:1.6;display:flex;flex-direction:column;gap:4px}
+.play .lh{font-family:Inter,system-ui,sans-serif}
+.play .tryrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-family:Inter,system-ui,sans-serif;margin-bottom:4px}
+.play .you{color:var(--acc)}
+.play .sys{color:var(--mute)}
+.play .npcline{text-align:left;color:var(--text)}
+.compete{padding:0 14px 12px;display:flex;flex-direction:column;gap:3px}
+.compete button{display:grid;grid-template-columns:22px 1fr auto;gap:8px;text-align:left;padding:5px 8px;border-radius:6px;border:1px solid var(--line)}
+.compete button.on{background:var(--accbg);border-color:var(--accline)}
+.compete .s{font-family:monospace;color:var(--acc)}
+.play .tryrow select{width:auto;flex:none}
+.qfoot select{width:auto}

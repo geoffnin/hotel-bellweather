@@ -45,10 +45,18 @@ type State struct {
 	runs   map[entity]*run
 	queued map[entity][]event
 	depth  int
+	// asks numbers the asks made, so each answer finds its own.
+	asks int
 	// draining marks owners whose queue an end is draining right now.
 	draining map[entity]bool
 	// firing is the time a timer was due while it runs; 0 otherwise.
 	firing int64
+
+	// Topic dialogue: the party's rapport with each NPC, how often it has
+	// heard each line, and the topics it has heard NPCs mention.
+	rapport map[entity]int
+	heard   map[lineKey]int
+	topics  map[entity]bool
 
 	Code       string
 	host       entity
@@ -74,6 +82,7 @@ func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
 		players: map[entity]player{}, locations: maps.Clone(d.spawn),
 		visited: map[entity][]entity{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{}, states: map[property]bool{},
 		seen: map[entity]map[entity]roomMemory{}, runs: map[entity]*run{}, queued: map[entity][]event{}, openingNext: -1, waitingLast: -1, rng: seed(code),
+		rapport: map[entity]int{}, heard: map[lineKey]int{}, topics: map[entity]bool{},
 	}
 	if err := s.Add(id, name); err != nil {
 		return nil, err
@@ -104,6 +113,9 @@ func (s *State) Clone() *State {
 	n.queued = cloneQueues(s.queued)
 	n.draining = nil
 	n.Flags = maps.Clone(s.Flags)
+	n.rapport = maps.Clone(s.rapport)
+	n.heard = maps.Clone(s.heard)
+	n.topics = maps.Clone(s.topics)
 	n.states = maps.Clone(s.states)
 	if s.EmptySince != nil {
 		t := *s.EmptySince

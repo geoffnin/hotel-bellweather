@@ -459,27 +459,23 @@ func TestShippingHotelContent(t *testing.T) {
 	command(t, s, b[0], "start")
 	// The hotel paces its arrival; let it play out.
 	s.Process.Advance(t, 20_000)
+	// The clerk answers by topic: a bare topic is enough, a line heard
+	// before is said differently, and a topic he has nothing on gets his
+	// line for anything.
 	command(t, s, a[0], "talk clerk")
 	command(t, s, a[0], "ask clerk key")
 	command(t, s, a[0], "ask clerk brass key")
-	flush(t, s, a...)
-	if count(a[0], "dialogue", "beside the cold tea") != 0 ||
-		count(a[0], "dialogue", "What would you like to know?") != 2 {
-		t.Fatal("bare key phrases should prompt the player to ask a question")
-	}
 	command(t, s, a[0], "ask clerk Where did you leave the brass key?")
-	command(t, s, a[0], "ask clerk Could you tell me about the key?")
-	command(t, s, a[0], "ask clerk Where’s the key?")
-	command(t, s, a[0], "ask clerk about the key and the bell")
-	command(t, s, a[0], "ask clerk what does the key open?")
 	command(t, s, a[0], "ask clerk what does the bell do?")
+	command(t, s, a[0], "ask clerk do you sell pizza")
 	flush(t, s, a...)
 	if count(a[1], "dialogue", "") != 0 {
 		t.Fatal("the clerk replied to another player in the foyer")
 	}
-	if count(a[0], "dialogue", "beside the cold tea") != 3 ||
-		count(a[0], "dialogue", "Which did you want to ask about, the key or the bell?") != 1 ||
-		count(a[0], "dialogue", "What would you like to know?") != 3 ||
+	if count(a[0], "dialogue", "Go ahead and ask.") != 1 ||
+		count(a[0], "dialogue", "beside the cold tea") != 1 ||
+		count(a[0], "dialogue", "as I said") != 2 ||
+		count(a[0], "dialogue", "Couldn't say.") != 1 ||
 		count(a[0], "dialogue", "It calls me to the desk.") != 1 {
 		t.Fatal("unexpected dialogue before ringing the bell")
 	}
@@ -490,9 +486,6 @@ func TestShippingHotelContent(t *testing.T) {
 		data, ok := event.Data.(map[string]any)
 		if !ok || data["npc"] != "clerk" {
 			t.Fatalf("expected the clerk in the dialogue payload, got %#v", event.Data)
-		}
-		if _, advertised := data["topics"]; advertised {
-			t.Fatalf("scripted dialogue advertised bare topic commands: %#v", data)
 		}
 	}
 	command(t, s, a[1], "north")

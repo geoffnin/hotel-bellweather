@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	matcher "hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
 	"slices"
@@ -89,11 +90,18 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 			text = "You carry nothing."
 		}
 		c.direct("inventory", text, nil)
-	case "talk", "ask":
+	case "talk", "ask", "charm":
 		err = c.converse(verb, target, input, hook)
+	case "show":
+		err = c.show(target)
 	case "open", "use", "take", "drop":
 		err = c.interact(verb, target)
 	case "press", "push":
+		// Pressing a person is pressing them about something.
+		if verb == "press" && c.startsWithNPC(target) {
+			err = c.converse(verb, target, input, hook)
+			break
+		}
 		// Buttons are used by pressing them, unless the world
 		// gives the word an action of its own.
 		if !s.verbs[verb] {
@@ -145,6 +153,10 @@ var helpSections = []struct {
 	{"People", [][2]string{
 		{"talk <npc>", "Start a conversation"},
 		{"ask <npc> <words>", "Ask them something"},
+		{"ask <npc> about x", "Ask about a topic"},
+		{"charm <npc> <x>", "Ask warmly about x"},
+		{"press <npc> <x>", "Push them on x"},
+		{"show <x> to <npc>", "Show them a thing"},
 		{"say <words>", "Speak to the room"},
 		{"shout <words>", "Heard further away"},
 	}},
@@ -255,6 +267,30 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 		return protocol.Fail("NO_NPC", "That person is not here.")
 	}
 	n := c.speech[e]
+	if sp, ok := n.dialogue.(world.Speech); ok && sp.HasLines() {
+		said := afterFields(input, 1+skip+words)
+		if verb == "talk" || strings.TrimSpace(said) == "" {
+			_ = c.speakLine(e, n, "", tones[verb])
+			return nil
+		}
+		// A topic the party doesn't know, or none, gets a line for anything.
+		topic, ok := c.topicIn(e, said)
+		if !ok {
+			topic = noTopic
+		}
+		l := c.speakLine(e, n, topic, tones[verb])
+		if hook != nil {
+			turn := world.Turn{Normalized: said, Reply: l.Text, Sets: l.Sets}
+			if l.On == 0 && l.Topic != "" {
+				turn.Outcome, turn.Question = matcher.Answer, l.Topic
+			}
+			hook(e.clientID(), said, turn)
+		}
+		return nil
+	}
+	if verb == "charm" || verb == "press" {
+		return protocol.Fail("NO_TOPICS", capitalize(c.name(e))+" only answers questions. Try ask.")
+	}
 	// The NPC speaks under the name they had when they began.
 	speaker := capitalize(c.name(e))
 	var text string
