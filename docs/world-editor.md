@@ -78,7 +78,9 @@ A file written as topic lines (see [authoring-worlds.md](authoring-worlds.md#top
 
 ![Topic lines](../editor/docs/screenshots/dialogue-lines.png)
 
-The Playtest workspace is a placeholder that describes what is planned.
+The Playtest workspace plays the world as it is in the editor, unsaved edits included. Start runs a game in the editor's own process with you as its only player (the name box sets yours), and types `start` for you; there is no network listener, so nobody else can join. The left side is what a player reads, with the command and world streams in different colours and refused commands in red; type below it (up and down arrows bring back earlier commands). Under the transcript, the room you're in, the things there and what you carry link to their entities: click one to edit it in the Inspector. The right side logs every message the game sends, panes (room, map, vocab) included; click a row for its JSON. The game plays the world as it was when it started, so after an edit the header says so and Restart plays the new version. Dialogue matches authored phrasings only (no embedding model). LLM bot runs are still `make playtest` ([playtest.md](playtest.md)).
+
+![Playtest workspace](../editor/docs/screenshots/playtest.png)
 
 Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue test files.
 

@@ -125,7 +125,17 @@ func (w *Workspace) load() error {
 // check loads the working copy with the real loader and records its error.
 func (w *Workspace) check() {
 	w.revision++
-	_, err := world.LoadFrom(func(file string) ([]byte, error) {
+	_, err := w.loadCopy()
+	w.problem = ""
+	if err != nil {
+		w.problem = err.Error()
+	}
+}
+
+// loadCopy loads the working copy, unsaved edits included, with the real
+// loader. Call with w.mu held.
+func (w *Workspace) loadCopy() (*world.World, error) {
+	return world.LoadFrom(func(file string) ([]byte, error) {
 		if file == world.ManifestFile {
 			data, err := world.MarshalFile(w.table)
 			if err == nil && len(data) > maxFile {
@@ -138,10 +148,22 @@ func (w *Workspace) check() {
 		}
 		return w.readDisk(file)
 	}, nil)
-	w.problem = ""
+}
+
+// Playable loads the working copy as a world a game can play, unsaved
+// edits included, and the revision it was loaded at.
+func (w *Workspace) Playable() (*world.World, int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	pw, err := w.loadCopy()
 	if err != nil {
-		w.problem = err.Error()
+		return nil, w.revision, err
 	}
+	pw.ID = filepath.Base(w.root.Name())
+	if abs, err := filepath.Abs(w.root.Name()); err == nil {
+		pw.ID = filepath.Base(abs)
+	}
+	return pw, w.revision, nil
 }
 
 // find returns the index of an entity, or -1.

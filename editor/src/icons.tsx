@@ -26,6 +26,7 @@ graph:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="12" r="2.5"/><circle c
 sliders:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
 timeline:'<path d="M3 12h18"/><rect x="5" y="5" width="6" height="4" rx="1"/><rect x="11" y="15" width="8" height="4" rx="1"/>',
 play:'<path d="M7 4.5v15l12-7.5z"/>',
+stop:'<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
 dl:'<path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M4 19.5h16"/>',
 pin:'<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
 flag:'<path d="M5 21V4h11l-2 4 2 4H5"/>',
