@@ -1,54 +1,62 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type PlayEntry, type PlayItem, type PlayStatus, type State } from "./api";
+import { api, type PlayEdit, type PlayEntry, type PlayHistory, type PlayItem, type PlayStatus, type State } from "./api";
 import { Icon } from "./icons";
 import { label } from "./model";
-import { logRow, merge, transcript } from "./playmodel";
+import { clock, lately, logRow, merge, placements, relative, toggle, transcript } from "./playmodel";
 
+type Tab = "state" | "changes" | "breakpoints" | "messages";
 type Filter = "all" | "event" | "pane";
 
 /** The Playtest workspace: play the world being edited, unsaved edits
- * included, with every message the game sends in a log alongside. */
+ * included, with a debugger beside it: pause, step, the game's live state,
+ * what each change did, and breakpoints that pause on a change. */
 export function PlaytestView({ state, onSelect, onError }: { state: State; onSelect: (id: string) => void; onError: (text: string) => void }) {
   const [status, setStatus] = useState<PlayStatus>();
   const [entries, setEntries] = useState<PlayEntry[]>([]);
+  const [history, setHistory] = useState<PlayHistory[]>([]);
+  // Breakpoints live here too, so a restart keeps them.
+  const [breaks, setBreaks] = useState<string[]>([]);
   const [name, setName] = useState("Tester");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [open, setOpen] = useState<number>();
-  // The commands typed this game, for the up and down arrows.
+  const [tab, setTab] = useState<Tab>("state");
   const typed = useRef<string[]>([]);
   const back = useRef(0);
   const gen = useRef(-1);
   const last = useRef(-1);
+  const lastHistory = useRef(-1);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const take = useCallback((s: PlayStatus, fresh = false) => {
     if (fresh || s.generation !== gen.current) {
       gen.current = s.generation;
       last.current = -1;
+      lastHistory.current = -1;
       setEntries([]);
-      setOpen(undefined);
+      setHistory([]);
     }
     setStatus(s);
+    if (s.running) setBreaks(s.breakpoints);
     if (s.entries.length) {
       last.current = s.entries.at(-1)!.seq;
       setEntries((log) => merge(log, s.entries));
+    }
+    if (s.history.length) {
+      lastHistory.current = Math.max(lastHistory.current, s.history.at(-1)!.seq);
+      setHistory((h) => merge(h, s.history));
     }
   }, []);
 
   const poll = useCallback(async () => {
     const after = last.current;
-    const s = await api.playtest(after);
-    // A different game started: read its log from the start.
-    if (s.generation !== gen.current && after >= 0) take(await api.playtest(-1), true);
+    const s = await api.playtest(after, lastHistory.current);
+    if (s.generation !== gen.current && after >= 0) take(await api.playtest(-1, -1), true);
     else take(s);
   }, [take]);
 
   useEffect(() => {
     poll().catch((e) => onError(e.message));
   }, [poll, onError]);
-  // The game's clock moves it on between commands, so poll while it runs.
   const running = !!status?.running;
   useEffect(() => {
     if (!running) return;
@@ -56,11 +64,20 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
     return () => clearInterval(t);
   }, [running, poll]);
 
-  const start = async () => {
+  /** Runs a debugger call, then polls for what it changed. */
+  const act = async (f: () => Promise<unknown>) => {
+    try {
+      await f();
+    } catch (e) {
+      onError((e as Error).message);
+    }
+    await poll().catch(() => {});
+  };
+  const start = async (paused = false) => {
     setBusy(true);
     try {
       typed.current = [];
-      take(await api.playStart(name), true);
+      take(await api.playStart(name, breaks, paused), true);
       inputRef.current?.focus();
     } catch (e) {
       onError((e as Error).message);
@@ -68,13 +85,16 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
       setBusy(false);
     }
   };
-  const stop = async () => {
-    try {
-      take(await api.playStop());
-    } catch (e) {
-      onError((e as Error).message);
-    }
+  const stop = () => act(async () => take(await api.playStop()));
+  const pause = (p: boolean) => act(() => api.playPause(p));
+  const step = () => act(() => api.playStep());
+  const edit = (e: PlayEdit) => act(() => api.playEdit(e));
+  const setBreakpoints = (next: string[]) => {
+    setBreaks(next);
+    if (running) void act(() => api.playBreakpoints(next));
   };
+  const flip = (subject: string) => setBreakpoints(toggle(breaks, subject));
+
   const send = async () => {
     const text = input.trim();
     if (!text) return;
@@ -101,21 +121,30 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
   };
 
   const lines = useMemo(() => transcript(entries), [entries]);
-  const rows = useMemo(() => entries.map(logRow).filter((r) => filter === "all" || r.group === filter || (filter === "event" && r.group !== "pane")), [entries, filter]);
   const known = useMemo(() => new Map(state.entities.map((e) => [e.id, e])), [state.entities]);
   const stale = running && status?.revision !== undefined && status.revision !== state.revision;
   const game = status?.game;
+  const paused = !!status?.paused;
+  const hitEntry = status && status.hit >= 0 ? history.find((h) => h.seq === status.hit) : undefined;
 
   const transcriptEnd = useRef<HTMLDivElement>(null);
-  const logEnd = useRef<HTMLDivElement>(null);
   useEffect(() => {
     transcriptEnd.current?.scrollIntoView({ block: "end" });
   }, [lines.length]);
-  useEffect(() => {
-    logEnd.current?.scrollIntoView({ block: "end" });
-  }, [rows.length]);
 
-  const link = (x: PlayItem | { id: string; name?: string }, icon: string) =>
+  /** A name that opens its entity in the Inspector, when it is one. */
+  const ref: RefTo = (id, text) => {
+    const row = known.get(id);
+    const shown = text ?? (row ? label(row) || id : id);
+    return row ? (
+      <button className="ref" title={`Show ${id} in the inspector`} onClick={() => onSelect(id)}>
+        {shown}
+      </button>
+    ) : (
+      <span className="ref plain">{shown}</span>
+    );
+  };
+  const chip = (x: PlayItem | { id: string; name?: string }, icon: string) =>
     known.has(x.id) ? (
       <button key={x.id} className="chip" title={`Show ${x.id} in the inspector`} onClick={() => onSelect(x.id)}>
         <Icon name={icon} />
@@ -131,8 +160,8 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
         <Icon name="play" />
         <span className="t">Playtest</span>
         {running ? (
-          <span className="state">
-            Playing {status?.world} as {game?.self.name} · {game?.phase}
+          <span className={`state ${paused ? "paused" : ""}`}>
+            {paused ? "Paused" : "Playing"} {status?.world} · {clock(status?.state?.elapsedMs ?? 0)} played
           </span>
         ) : (
           <span className="state muted">No game running</span>
@@ -140,18 +169,25 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
         {stale && (
           <span className="stale" title="The game plays the world as it was when it started">
             <Icon name="warn" />
-            Edited since this game started
+            Edited since start
           </span>
         )}
         <span className="r">
           <input className="name" value={name} onChange={(e) => setName(e.target.value)} title="Player name" aria-label="Player name" maxLength={32} onKeyDown={(e) => e.key === "Enter" && void start()} />
-          <button className={`btn sm ${!running || stale ? "pri" : ""}`} disabled={busy || !!state.problem} onClick={start} title={state.problem ? "The world doesn't load, so it can't be played" : "Start a new game of the world as it is now, unsaved edits included"}>
+          <button className={`btn sm ${!running || stale ? "pri" : ""}`} disabled={busy || !!state.problem} onClick={() => start()} title={state.problem ? "The world doesn't load, so it can't be played" : "Start a new game of the world as it is now, unsaved edits included"}>
             <Icon name={running ? "reload" : "play"} />
-            {running ? "Restart" : "Start"}
+            {running ? "Restart" : "Play"}
+          </button>
+          <button className={`btn sm ${paused ? "pri" : ""}`} disabled={!running} onClick={() => pause(!paused)} title={paused ? "Let the clock run again" : "Stop the clock and hold commands"}>
+            <Icon name={paused ? "play" : "pause"} />
+            {paused ? "Resume" : "Pause"}
+          </button>
+          <button className="btn sm" disabled={!running} onClick={step} title="Pause, then move the clock to the next thing it has to do">
+            <Icon name="step" />
+            Step
           </button>
           <button className="btn sm" disabled={!running} onClick={stop} title="End the game">
             <Icon name="stop" />
-            Stop
           </button>
         </span>
       </div>
@@ -162,19 +198,34 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
           <div className="card">
             <Icon name="play" />
             <h1>Play the world you're editing</h1>
-            <p>Start runs a game of the world as it is in the editor, unsaved edits included, with you as its only player. Everything the game sends you is logged on the right. Room, things and inventory link back to their entities.</p>
+            <p>Play runs a game of the world as it is in the editor, unsaved edits included, with you as its only player. The debugger beside it shows the game's live state and what each command or tick changed. Pause stops the clock, Step moves it to the next thing it has to do, and breakpoints pause the game when something you watch changes.</p>
             <p className="muted">
               After an edit, Restart to play it. LLM bot runs are <span className="mono">make playtest</span> for now (docs/playtest.md).
             </p>
-            <button className="btn pri" disabled={busy || !!state.problem} onClick={start}>
-              <Icon name="play" />
-              Start as {name.trim() || "Tester"}
-            </button>
+            <div className="row">
+              <button className="btn pri" disabled={busy || !!state.problem} onClick={() => start()}>
+                <Icon name="play" />
+                Play as {name.trim() || "Tester"}
+              </button>
+              <button className="btn" disabled={busy || !!state.problem} onClick={() => start(true)} title="Start in the lobby with the clock stopped">
+                <Icon name="pause" />
+                Start paused
+              </button>
+            </div>
           </div>
         </div>
       ) : (
         <div className="playbody">
           <section className="game">
+            {hitEntry && paused && (
+              <div className="hitbar">
+                <span className="bp on" />
+                <span>
+                  Breakpoint on {hitEntry.hit?.map((h, i) => <span key={h}>{i > 0 && ", "}{ref(h)}</span>)} after {hitEntry.label}
+                </span>
+                <button className="btn sm" onClick={() => setTab("changes")}>Show</button>
+              </div>
+            )}
             <div className="lines">
               {lines.map((l) => (
                 <p key={l.seq} className={l.kind}>
@@ -189,43 +240,333 @@ export function PlaytestView({ state, onSelect, onError }: { state: State; onSel
                 {game.room.id && (
                   <>
                     <span className="k">Here</span>
-                    {link({ id: game.room.id, name: label(known.get(game.room.id)) }, "room")}
+                    {chip({ id: game.room.id, name: label(known.get(game.room.id)) }, "room")}
                   </>
                 )}
                 {!!game.items?.length && <span className="k">Things</span>}
-                {game.items?.map((i) => link(i, "item"))}
+                {game.items?.map((i) => chip(i, "item"))}
                 <span className="k">Carrying</span>
-                {game.inventory?.length ? game.inventory.map((i) => link(i, "item")) : <span className="muted">nothing</span>}
+                {game.inventory?.length ? game.inventory.map((i) => chip(i, "item")) : <span className="muted">nothing</span>}
               </div>
             )}
             <div className="prompt">
               <span className="caret">&gt;</span>
-              <input ref={inputRef} value={input} disabled={!running} placeholder={running ? "Type a command, such as look or help" : "Start a game to play"} onChange={(e) => setInput(e.target.value)} onKeyDown={key} aria-label="Command" />
+              <input ref={inputRef} value={input} disabled={!running} placeholder={!running ? "Play to start a game" : paused ? "Paused: commands are held until you resume" : "Type a command, such as look or help"} onChange={(e) => setInput(e.target.value)} onKeyDown={key} aria-label="Command" />
             </div>
           </section>
-          <section className="log">
+          <section className="debug">
             <div className="tabs left">
-              {(["all", "event", "pane"] as Filter[]).map((f) => (
-                <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
-                  {f === "all" ? "Everything" : f === "event" ? "Text" : "Panes"}
+              {(
+                [
+                  ["state", "State"],
+                  ["changes", `Changes${history.length ? ` · ${history.length}` : ""}`],
+                  ["breakpoints", `Breakpoints${breaks.length ? ` · ${breaks.length}` : ""}`],
+                  ["messages", "Messages"],
+                ] as [Tab, string][]
+              ).map(([t, text]) => (
+                <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+                  {text}
                 </button>
               ))}
-              <span className="r muted">{entries.length} messages</span>
             </div>
-            <div className="rows mono">
-              {rows.map((r) => (
-                <div key={r.seq} className={`row ${r.group} ${open === r.seq ? "open" : ""}`} onClick={() => setOpen(open === r.seq ? undefined : r.seq)}>
-                  <span className="time">{r.time}</span>
-                  <span className="label">{r.label}</span>
-                  <span className="text">{r.text}</span>
-                  {open === r.seq && <pre>{JSON.stringify(entries.find((e) => e.seq === r.seq)?.message ?? entries.find((e) => e.seq === r.seq), null, 2)}</pre>}
-                </div>
-              ))}
-              <div ref={logEnd} />
+            <div className="dbody">
+              {tab === "state" ? (
+                <StatePane status={status} history={history} breaks={breaks} known={known} state={state} refTo={ref} onBreak={flip} onEdit={edit} />
+              ) : tab === "changes" ? (
+                <ChangesPane history={history} hit={status.hit} breaks={breaks} refTo={ref} onBreak={flip} />
+              ) : tab === "breakpoints" ? (
+                <BreakpointsPane breaks={breaks} state={state} refTo={ref} onChange={setBreakpoints} />
+              ) : (
+                <MessagesPane entries={entries} />
+              )}
             </div>
           </section>
         </div>
       )}
+    </div>
+  );
+}
+
+type RefTo = (id: string, text?: string) => React.ReactNode;
+
+/** A breakpoint dot: filled when the subject is watched. */
+function Dot({ on, subject, onBreak }: { on: boolean; subject: string; onBreak: (s: string) => void }) {
+  return <button className={`bp ${on ? "on" : ""}`} title={on ? `Stop pausing when ${subject} changes` : `Pause when ${subject} changes`} aria-pressed={on} onClick={() => onBreak(subject)} />;
+}
+
+function StatePane({ status, history, breaks, known, state, refTo, onBreak, onEdit }: { status: PlayStatus; history: PlayHistory[]; breaks: string[]; known: Map<string, State["entities"][number]>; state: State; refTo: RefTo; onBreak: (s: string) => void; onEdit: (e: PlayEdit) => void }) {
+  const snap = status.state;
+  const [filter, setFilter] = useState("");
+  const [flag, setFlag] = useState("");
+  const [moving, setMoving] = useState("");
+  const recent = useMemo(() => lately(history), [history]);
+  const rooms = useMemo(() => state.entities.filter((e) => e.components.includes("room")).map((e) => e.id), [state.entities]);
+  if (!snap) return <div className="empty">No state yet.</div>;
+  const now = status.clock ?? snap.now;
+  const placed = placements(snap.locations, snap.players).filter((p) => !filter || `${p.id} ${p.name ?? ""} ${p.in}`.toLowerCase().includes(filter.toLowerCase()));
+  return (
+    <div className="pane">
+      <h3>Clock</h3>
+      <p className="kv">
+        <span>{snap.started ? `${clock(snap.elapsedMs)} played` : "In the lobby"}</span>
+        {snap.ending && <span className={snap.won ? "good" : "bad"}>{snap.won ? "Won" : "Lost"}: {snap.ending}</span>}
+        <span className="muted">{snap.next ? `next thing due ${relative(snap.next, now)}` : "nothing due"}</span>
+      </p>
+
+      <h3>Flags</h3>
+      <div className="flags">
+        {snap.flags.map((f) => (
+          <span key={f} className={`chip ${recent.has("flag:" + f) ? "new" : ""}`}>
+            <Dot on={breaks.includes("flag:" + f)} subject={"flag:" + f} onBreak={onBreak} />
+            {f}
+            <button className="x" title={`Clear ${f} in this game`} onClick={() => onEdit({ flag: f, on: false })}>
+              <Icon name="x" />
+            </button>
+          </span>
+        ))}
+        <form
+          className="add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (flag.trim()) onEdit({ flag: flag.trim(), on: true });
+            setFlag("");
+          }}
+        >
+          <input value={flag} onChange={(e) => setFlag(e.target.value)} placeholder="Set a flag…" list="play-flags" aria-label="Set a flag" />
+          <datalist id="play-flags">{state.flags.map((f) => <option key={f} value={f} />)}</datalist>
+        </form>
+      </div>
+
+      <h3>Workflows running</h3>
+      {snap.runs.length ? (
+        snap.runs.map((r) => (
+          <div key={r.owner} className={`run ${recent.has(r.owner) ? "new" : ""}`}>
+            <div>
+              <Dot on={breaks.includes(r.owner)} subject={r.owner} onBreak={onBreak} />
+              {refTo(r.owner)}
+            </div>
+            {r.fibers.map((f) => (
+              <div key={f.id} className="fiber mono">
+                {f.steps.join(" › ")}
+                {f.waiting && <span className="muted"> · waiting for {f.waiting}</span>}
+              </div>
+            ))}
+            {snap.queued[r.owner]?.length ? <div className="fiber muted">queued: {snap.queued[r.owner].join(", ")}</div> : null}
+          </div>
+        ))
+      ) : (
+        <p className="muted">None</p>
+      )}
+
+      <h3>Timers</h3>
+      {snap.timers.length ? (
+        <table className="grid">
+          <tbody>
+            {snap.timers.map((t, i) => (
+              <tr key={i}>
+                <td className="mono muted">{relative(t.at, now)}</td>
+                <td>{refTo(t.entity)}</td>
+                <td>{t.what}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="muted">None</p>
+      )}
+
+      <h3>States that hold</h3>
+      <div className="flags">
+        {snap.states.length ? (
+          snap.states.map((st) => {
+            const dot = st.lastIndexOf(".");
+            const [owner, key] = [st.slice(0, dot), st.slice(dot + 1)];
+            return (
+              <span key={st} className={`chip ${recent.has(owner) ? "new" : ""}`}>
+                {refTo(owner)}.{key}
+                <button className="x" title={`Clear ${st} in this game`} onClick={() => onEdit({ entity: owner, clear: key })}>
+                  <Icon name="x" />
+                </button>
+              </span>
+            );
+          })
+        ) : (
+          <span className="muted">None</span>
+        )}
+      </div>
+
+      {Object.keys(snap.rapport).length > 0 && (
+        <>
+          <h3>Rapport</h3>
+          <p className="kv">
+            {Object.entries(snap.rapport).map(([npc, n]) => (
+              <span key={npc}>
+                {refTo(npc)} {n > 0 ? `+${n}` : n}
+              </span>
+            ))}
+          </p>
+        </>
+      )}
+
+      <h3>
+        Where things are
+        <input className="filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" aria-label="Filter where things are" />
+      </h3>
+      <table className="grid where">
+        <tbody>
+          {placed.map((p) => (
+            <tr key={p.id} className={recent.has(p.id) ? "new" : ""}>
+              <td className="g">
+                <Dot on={breaks.includes(p.id)} subject={p.id} onBreak={onBreak} />
+              </td>
+              <td>{p.name ? <span className="player">{p.name}</span> : refTo(p.id)}</td>
+              <td className="muted">in</td>
+              <td>{refTo(p.in)}</td>
+              <td className="act">
+                {known.has(p.id) &&
+                  (moving === p.id ? (
+                    <select
+                      autoFocus
+                      value=""
+                      onBlur={() => setMoving("")}
+                      onChange={(e) => {
+                        if (e.target.value) onEdit({ entity: p.id, moveTo: e.target.value });
+                        setMoving("");
+                      }}
+                      aria-label={`Move ${p.id} to`}
+                    >
+                      <option value="">Move to…</option>
+                      {rooms.map((r) => (
+                        <option key={r} value={r}>
+                          {label(known.get(r)) || r}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <button className="iconbtn" title={`Move ${p.id} in this game`} onClick={() => setMoving(p.id)}>
+                      <Icon name="hand" />
+                    </button>
+                  ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ChangesPane({ history, hit, breaks, refTo, onBreak }: { history: PlayHistory[]; hit: number; breaks: string[]; refTo: RefTo; onBreak: (s: string) => void }) {
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [history.length]);
+  if (!history.length) return <div className="empty">Nothing has changed yet.</div>;
+  return (
+    <div className="pane changes">
+      {history.map((h) => (
+        <div key={h.seq} className={`change ${h.seq === hit ? "hit" : ""} ${h.label.startsWith(">") ? "typed" : ""}`}>
+          <div className="head">
+            <span className="time mono">{clock(h.elapsedMs)}</span>
+            <span className="label">{h.label}</span>
+            {!!h.hit?.length && <span className="tag">breakpoint</span>}
+          </div>
+          {h.changes.length ? (
+            <ul>
+              {h.changes.map((c, i) => (
+                <li key={i}>
+                  {c.subject ? <Dot on={breaks.includes(c.subject)} subject={c.subject} onBreak={onBreak} /> : <span className="bp none" />}
+                  <span>{c.text}</span>
+                  {c.subject && !c.subject.startsWith("flag:") && !c.subject.startsWith("player:") && refTo(c.subject, "↗")}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">No change to the game's state.</p>
+          )}
+        </div>
+      ))}
+      <div ref={end} />
+    </div>
+  );
+}
+
+function BreakpointsPane({ breaks, state, refTo, onChange }: { breaks: string[]; state: State; refTo: RefTo; onChange: (b: string[]) => void }) {
+  const [text, setText] = useState("");
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    const t = text.trim();
+    if (t && !breaks.includes(t)) onChange([...breaks, t]);
+    setText("");
+  };
+  return (
+    <div className="pane">
+      <p className="muted">The game pauses right after the command, tick or workflow step that changes what a breakpoint watches: an entity (where it is, its states, its workflow), a flag (flag:name) or a player. Click a dot anywhere in the debugger to add or remove one.</p>
+      <form className="add wide" onSubmit={add}>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Entity id, or flag:name" list="play-subjects" aria-label="New breakpoint" />
+        <datalist id="play-subjects">
+          {state.entities.map((e) => <option key={e.id} value={e.id} />)}
+          {state.flags.map((f) => <option key={f} value={"flag:" + f} />)}
+        </datalist>
+        <button className="btn sm" type="submit">
+          <Icon name="plus" />
+          Add
+        </button>
+      </form>
+      {breaks.length ? (
+        <table className="grid">
+          <tbody>
+            {breaks.map((b) => (
+              <tr key={b}>
+                <td className="g">
+                  <span className="bp on" />
+                </td>
+                <td>{b.startsWith("flag:") ? <span className="mono">{b}</span> : refTo(b)}</td>
+                <td className="act">
+                  <button className="iconbtn" title="Remove" onClick={() => onChange(breaks.filter((x) => x !== b))}>
+                    <Icon name="x" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="muted">No breakpoints.</p>
+      )}
+    </div>
+  );
+}
+
+function MessagesPane({ entries }: { entries: PlayEntry[] }) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [open, setOpen] = useState<number>();
+  const rows = useMemo(() => entries.map(logRow).filter((r) => filter === "all" || r.group === filter || (filter === "event" && r.group !== "pane")), [entries, filter]);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [rows.length]);
+  return (
+    <div className="log">
+      <div className="tabs left sub">
+        {(["all", "event", "pane"] as Filter[]).map((f) => (
+          <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
+            {f === "all" ? "Everything" : f === "event" ? "Text" : "Panes"}
+          </button>
+        ))}
+        <span className="r muted">{entries.length} messages</span>
+      </div>
+      <div className="rows mono">
+        {rows.map((r) => (
+          <div key={r.seq} className={`row ${r.group} ${open === r.seq ? "open" : ""}`} onClick={() => setOpen(open === r.seq ? undefined : r.seq)}>
+            <span className="time">{r.time}</span>
+            <span className="label">{r.label}</span>
+            <span className="text">{r.text}</span>
+            {open === r.seq && <pre>{JSON.stringify(entries.find((e) => e.seq === r.seq)?.message ?? entries.find((e) => e.seq === r.seq), null, 2)}</pre>}
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
     </div>
   );
 }

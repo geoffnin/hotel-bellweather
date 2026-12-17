@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,7 +85,89 @@ func TestPlaytestRefusesABrokenWorld(t *testing.T) {
 		t.Fatal(err)
 	}
 	pt := &playtest{}
-	if err := pt.start(t.Context(), w, "Ada"); err == nil || !strings.Contains(err.Error(), "doesn't load") {
+	if err := pt.start(t.Context(), w, "Ada", nil, false); err == nil || !strings.Contains(err.Error(), "doesn't load") {
 		t.Fatalf("broken world started: %v", err)
+	}
+}
+
+// playAPI drives a Handler's playtest API and decodes its answers.
+func playAPI(t *testing.T, w *Workspace) func(method, path string, body any) (int, playStatus) {
+	h := Handler(w)
+	call := func(method, path string, body any) (int, playStatus) {
+		t.Helper()
+		var buf bytes.Buffer
+		if body != nil {
+			if err := json.NewEncoder(&buf).Encode(body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := httptest.NewRequest(method, "http://localhost:4000"+path, &buf)
+		r.Header.Set("X-Bellweather-Editor", "1")
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, r)
+		var out playStatus
+		_ = json.Unmarshal(rw.Body.Bytes(), &out)
+		return rw.Code, out
+	}
+	t.Cleanup(func() { call("POST", "/api/playtest/stop", nil) })
+	return call
+}
+
+func TestPausedGameHoldsCommandsAndSteps(t *testing.T) {
+	call := playAPI(t, open(t, hotel(t)))
+	if code, s := call("POST", "/api/playtest/start", map[string]any{"name": "Ada"}); code != 200 || s.State == nil {
+		t.Fatalf("start: %d %+v", code, s)
+	}
+	_, s := call("POST", "/api/playtest/pause", map[string]bool{"paused": true})
+	if !s.Paused {
+		t.Fatal("not paused")
+	}
+	frozen := s.Clock
+	if code, _ := call("POST", "/api/playtest/command", map[string]string{"text": "look"}); code != 422 {
+		t.Fatalf("command while paused: %d", code)
+	}
+	_, s = call("GET", "/api/playtest", nil)
+	if last := s.Entries[len(s.Entries)-1]; last.Error == nil || last.Error.Code != "PAUSED" {
+		t.Fatalf("hold not logged: %+v", last)
+	}
+	if s.State.Next == 0 {
+		t.Fatal("the opening has lines to come, but nothing is due")
+	}
+	before := len(s.Entries)
+	_, s = call("POST", "/api/playtest/step", nil)
+	if !s.Paused || s.Clock < s.State.Now || s.Clock <= frozen || len(s.Entries) <= before {
+		t.Fatalf("step: paused %v clock %d (was %d) entries %d (were %d)", s.Paused, s.Clock, frozen, len(s.Entries), before)
+	}
+	_, s = call("POST", "/api/playtest/pause", map[string]bool{"paused": false})
+	if s.Paused {
+		t.Fatal("still paused")
+	}
+}
+
+func TestBreakpointPausesOnChange(t *testing.T) {
+	call := playAPI(t, open(t, hotel(t)))
+	call("POST", "/api/playtest/start", map[string]any{"name": "Ada", "breakpoints": []string{"flag:debugged", "car"}})
+	code, s := call("POST", "/api/playtest/edit", map[string]any{"flag": "debugged", "on": true})
+	if code != 200 || !s.Paused || s.Hit < 0 {
+		t.Fatalf("flag breakpoint: %d paused %v hit %d", code, s.Paused, s.Hit)
+	}
+	last := s.History[len(s.History)-1]
+	if last.Seq != s.Hit || last.Label != "editor sets flag debugged" || len(last.Changes) != 1 || last.Changes[0].Text != "flag debugged is set" {
+		t.Fatalf("history: %+v", last)
+	}
+	if !slices.Contains(s.State.Flags, "debugged") {
+		t.Fatalf("flags: %v", s.State.Flags)
+	}
+	call("POST", "/api/playtest/pause", map[string]bool{"paused": false})
+	_, s = call("POST", "/api/playtest/edit", map[string]any{"entity": "car", "set": "inspected"})
+	if !s.Paused || !slices.Contains(s.State.States, "car.inspected") {
+		t.Fatalf("entity breakpoint: paused %v states %v", s.Paused, s.State.States)
+	}
+	if code, _ := call("POST", "/api/playtest/edit", map[string]any{"entity": "nobody", "set": "x"}); code != 422 {
+		t.Fatalf("edit of a missing entity: %d", code)
+	}
+	_, s = call("PUT", "/api/playtest/breakpoints", map[string]any{"breakpoints": []string{" ", "car", "car"}})
+	if !slices.Equal(s.Breakpoints, []string{"car"}) {
+		t.Fatalf("breakpoints: %v", s.Breakpoints)
 	}
 }

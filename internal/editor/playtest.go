@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,12 +15,16 @@ import (
 	"hotel-bellweather/internal/admission"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/protocol"
+	"hotel-bellweather/internal/world"
 )
 
 // A playtest is one game of the world being edited, unsaved edits included,
-// played from the editor's Playtest workspace. It runs in this process with
-// its own admission manager and no network listener: the editor's page sends
-// commands through the API and polls for what the player was sent.
+// played from the editor's Playtest workspace with a debugger beside it. It
+// runs in this process with its own admission manager and a clock the
+// debugger owns: pausing stops the clock and holds commands, stepping moves
+// the clock to the next thing it has to do. After every change the game
+// makes, the debugger pictures its state, lists what changed, and pauses if
+// a breakpoint watches what changed.
 type playtest struct {
 	mu sync.Mutex
 	// run is the game being played, or nil.
@@ -32,15 +37,90 @@ type playtest struct {
 type playRun struct {
 	manager  *admission.Manager
 	peer     *playPeer
+	clock    *debugClock
 	stop     context.CancelFunc
 	ticking  sync.WaitGroup
 	world    string
 	revision int // The workspace revision the game was started from.
-	view     *protocol.GameView
+	code     string
+
+	mu      sync.Mutex // Guards the fields below.
+	view    *protocol.GameView
+	latest  game.Snapshot
+	have    bool // Whether latest has been set.
+	history []historyEntry
+	nextSeq int
+	watch   []string
+	// hit is the history entry a breakpoint paused on, or -1.
+	hit int
 }
 
-// maxLog caps the entries kept for one game; older ones are dropped.
+// historyEntry is one change the game made: what caused it, what the
+// clock said, and what it changed.
+type historyEntry struct {
+	Seq       int      `json:"seq"`
+	Label     string   `json:"label"`
+	Now       int64    `json:"now"`
+	ElapsedMS int64    `json:"elapsedMs"`
+	Changes   []change `json:"changes"`
+	// Hit are the breakpoints this entry hit.
+	Hit []string `json:"hit,omitempty"`
+}
+
+// maxLog caps the log entries and history kept for one game.
 const maxLog = 5000
+
+// debugClock is a game clock that can stop and jump. While running it
+// follows real time; paused, it stands still.
+type debugClock struct {
+	mu      sync.Mutex
+	virtual time.Time
+	real    time.Time // Real time when virtual was last brought up to date.
+	paused  bool
+}
+
+func newDebugClock() *debugClock {
+	now := time.Now()
+	return &debugClock{virtual: now, real: now}
+}
+
+func (c *debugClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sync()
+	return c.virtual
+}
+
+func (c *debugClock) sync() {
+	now := time.Now()
+	if !c.paused {
+		c.virtual = c.virtual.Add(now.Sub(c.real))
+	}
+	c.real = now
+}
+
+func (c *debugClock) setPaused(p bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sync()
+	c.paused = p
+}
+
+func (c *debugClock) isPaused() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.paused
+}
+
+// jump moves the clock forward to t; it never goes back.
+func (c *debugClock) jump(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sync()
+	if t.After(c.virtual) {
+		c.virtual = t
+	}
+}
 
 // playEntry is one line of a playtest's log: a message the server sent the
 // player, or a command the player typed.
@@ -97,16 +177,28 @@ func (p *playPeer) since(after int) []playEntry {
 // playStatus is what GET /api/playtest returns.
 type playStatus struct {
 	Running    bool               `json:"running"`
+	Paused     bool               `json:"paused"`
 	Generation int                `json:"generation"`
 	World      string             `json:"world,omitempty"`
 	Revision   int                `json:"revision,omitempty"`
 	Game       *protocol.GameView `json:"game,omitempty"`
-	Entries    []playEntry        `json:"entries"`
+	// State is the game as the last change left it.
+	State *game.Snapshot `json:"state,omitempty"`
+	// Clock is the game clock now, in Unix milliseconds.
+	Clock   int64          `json:"clock,omitempty"`
+	Entries []playEntry    `json:"entries"`
+	History []historyEntry `json:"history"`
+	// Breakpoints are what pauses the game when it changes: entity ids,
+	// "flag:<name>" or "player:<id>".
+	Breakpoints []string `json:"breakpoints"`
+	// Hit is the history entry the last breakpoint paused on, or -1.
+	Hit int `json:"hit"`
 }
 
 // start ends any game being played and starts a new one of the working
-// copy, with one player who has already typed start.
-func (pt *playtest) start(ctx context.Context, w *Workspace, name string) error {
+// copy, with one player who has typed start unless paused asks to wait in
+// the lobby with the clock stopped.
+func (pt *playtest) start(ctx context.Context, w *Workspace, name string, watch []string, paused bool) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = "Tester"
@@ -118,13 +210,28 @@ func (pt *playtest) start(ctx context.Context, w *Workspace, name string) error 
 	pt.mu.Lock()
 	defer pt.mu.Unlock()
 	pt.stopLocked()
+	clock := newDebugClock()
 	run := &playRun{
-		manager:  admission.New(game.RealClock{}, pw),
+		manager:  admission.New(clock, pw),
 		peer:     &playPeer{id: "playtest", start: time.Now()},
+		clock:    clock,
 		world:    pw.Name,
 		revision: revision,
+		watch:    clean(watch),
+		hit:      -1,
 	}
-	for _, r := range []protocol.Request{{Op: "login", Name: name}, {Op: "create"}, {Op: "command", Text: "start"}} {
+	run.manager.Observe = run.observe
+	run.manager.Hold = func(string) error {
+		if clock.isPaused() {
+			return protocol.Fail("PAUSED", "The game is paused in the editor. Resume or step it there.")
+		}
+		return nil
+	}
+	steps := []protocol.Request{{Op: "login", Name: name}, {Op: "create"}}
+	if !paused {
+		steps = append(steps, protocol.Request{Op: "command", Text: "start"})
+	}
+	for _, r := range steps {
 		if r.Op == "command" {
 			run.peer.add(playEntry{Typed: r.Text})
 		}
@@ -133,7 +240,15 @@ func (pt *playtest) start(ctx context.Context, w *Workspace, name string) error 
 			run.manager.Close()
 			return err
 		}
-		run.view = v.Game
+		run.setView(v.Game)
+		if v.Game != nil && run.code == "" {
+			run.mu.Lock()
+			run.code = v.Game.Code
+			run.mu.Unlock()
+		}
+	}
+	if paused {
+		clock.setPaused(true)
 	}
 	tick, stop := context.WithCancel(context.Background())
 	run.stop = stop
@@ -147,7 +262,9 @@ func (pt *playtest) start(ctx context.Context, w *Workspace, name string) error 
 			case <-tick.Done():
 				return
 			case <-t.C:
-				_ = run.manager.Tick(tick)
+				if !clock.isPaused() {
+					_ = run.manager.Tick(tick)
+				}
 			}
 		}
 	}()
@@ -156,25 +273,183 @@ func (pt *playtest) start(ctx context.Context, w *Workspace, name string) error 
 	return nil
 }
 
+// clean drops blank and repeated breakpoints.
+func clean(watch []string) []string {
+	out := []string{}
+	for _, w := range watch {
+		if w = strings.TrimSpace(w); w != "" && !slices.Contains(out, w) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func (r *playRun) setView(v *protocol.GameView) {
+	if v == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.view = v
+}
+
+// observe records a change the game made, and pauses the game if a
+// breakpoint watches what changed.
+func (r *playRun) observe(code, label string, snap game.Snapshot) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.code != "" && code != r.code {
+		return
+	}
+	changes := []change{}
+	if r.have {
+		changes = append(changes, diff(r.latest, snap)...)
+	}
+	r.latest, r.have = snap, true
+	// A command is worth listing even when it changes nothing; a clock
+	// tick or a sync that changes nothing isn't.
+	if len(changes) == 0 && !strings.HasPrefix(label, "> ") {
+		return
+	}
+	e := historyEntry{Seq: r.nextSeq, Label: label, Now: snap.Now, ElapsedMS: snap.ElapsedMS, Changes: changes}
+	r.nextSeq++
+	for _, c := range changes {
+		if c.Subject != "" && slices.Contains(r.watch, c.Subject) && !slices.Contains(e.Hit, c.Subject) {
+			e.Hit = append(e.Hit, c.Subject)
+		}
+	}
+	if len(e.Hit) > 0 {
+		r.clock.setPaused(true)
+		r.hit = e.Seq
+	}
+	r.history = append(r.history, e)
+	if len(r.history) > maxLog {
+		r.history = r.history[len(r.history)-maxLog:]
+	}
+}
+
+func (pt *playtest) current() (*playRun, error) {
+	pt.mu.Lock()
+	defer pt.mu.Unlock()
+	if pt.run == nil {
+		return nil, errNotPlaying
+	}
+	return pt.run, nil
+}
+
 // command sends one line the player typed.
 func (pt *playtest) command(ctx context.Context, text string) error {
-	pt.mu.Lock()
-	run := pt.run
-	pt.mu.Unlock()
-	if run == nil {
-		return errNotPlaying
+	run, err := pt.current()
+	if err != nil {
+		return err
 	}
 	run.peer.add(playEntry{Typed: text})
 	v, err := handle(ctx, run, protocol.Request{Op: "command", Text: text})
 	if p := (*protocol.Error)(nil); errors.As(err, &p) {
 		run.peer.add(playEntry{Error: p})
 	}
-	pt.mu.Lock()
-	defer pt.mu.Unlock()
-	if pt.run == run && err == nil {
-		run.view = v.Game
+	if err == nil {
+		run.setView(v.Game)
 	}
 	return err
+}
+
+// pause stops or restarts the game's clock.
+func (pt *playtest) pause(paused bool) error {
+	run, err := pt.current()
+	if err != nil {
+		return err
+	}
+	run.clock.setPaused(paused)
+	if !paused {
+		run.mu.Lock()
+		run.hit = -1
+		run.mu.Unlock()
+	}
+	return nil
+}
+
+// step pauses the game, moves its clock to the next thing it has to do
+// (or one second on, if nothing is due), and lets the clock tick once.
+func (pt *playtest) step(ctx context.Context) error {
+	run, err := pt.current()
+	if err != nil {
+		return err
+	}
+	run.clock.setPaused(true)
+	run.mu.Lock()
+	next := run.latest.Next
+	run.hit = -1
+	run.mu.Unlock()
+	to := run.clock.Now().Add(time.Second)
+	if next > 0 {
+		to = time.UnixMilli(next)
+	}
+	run.clock.jump(to)
+	return run.manager.Tick(ctx)
+}
+
+// playEdit changes the running game, not the world file: it sets or
+// clears a flag, or makes one change to an entity.
+type playEdit struct {
+	Flag   string `json:"flag,omitempty"`
+	On     bool   `json:"on,omitempty"`
+	Entity string `json:"entity,omitempty"`
+	Set    string `json:"set,omitempty"`
+	Clear  string `json:"clear,omitempty"`
+	MoveTo string `json:"moveTo,omitempty"`
+	Remove bool   `json:"remove,omitempty"`
+}
+
+func (pt *playtest) edit(ctx context.Context, e playEdit) error {
+	run, err := pt.current()
+	if err != nil {
+		return err
+	}
+	var label string
+	var op game.Operation
+	switch {
+	case e.Flag != "":
+		label = "editor clears flag " + e.Flag
+		if e.On {
+			label = "editor sets flag " + e.Flag
+		}
+		op = func(s *game.State, _ int64) (any, []game.Delivery, error) {
+			s.DebugFlag(e.Flag, e.On)
+			return nil, nil, nil
+		}
+	case e.Entity != "":
+		c := world.Change{Entity: e.Entity, Set: e.Set, Clear: e.Clear, MoveTo: e.MoveTo, Remove: e.Remove}
+		switch {
+		case c.Set != "":
+			label = "editor sets " + e.Entity + "." + c.Set
+		case c.Clear != "":
+			label = "editor clears " + e.Entity + "." + c.Clear
+		case c.MoveTo != "":
+			label = "editor moves " + e.Entity + " to " + c.MoveTo
+		default:
+			label = "editor takes " + e.Entity + " out of play"
+		}
+		op = func(s *game.State, _ int64) (any, []game.Delivery, error) {
+			out, err := s.DebugChange(c)
+			return nil, out, err
+		}
+	default:
+		return errors.New("name a flag or an entity to change")
+	}
+	_, err = run.manager.Debug(ctx, run.code, label, op)
+	return err
+}
+
+func (pt *playtest) breakpoints(watch []string) error {
+	run, err := pt.current()
+	if err != nil {
+		return err
+	}
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	run.watch = clean(watch)
+	return nil
 }
 
 func (pt *playtest) stop() {
@@ -193,24 +468,35 @@ func (pt *playtest) stopLocked() {
 	pt.run = nil
 }
 
-func (pt *playtest) status(after int) playStatus {
+func (pt *playtest) status(after, historyAfter int) playStatus {
 	pt.mu.Lock()
 	run, gen := pt.run, pt.generation
 	pt.mu.Unlock()
-	s := playStatus{Generation: gen, Entries: []playEntry{}}
+	s := playStatus{Generation: gen, Entries: []playEntry{}, History: []historyEntry{}, Breakpoints: []string{}, Hit: -1}
 	if run == nil {
 		return s
 	}
-	// The clock moves the game on between commands; sync reads where it is now.
-	if v, err := run.manager.Handle(context.Background(), run.peer, protocol.Request{Op: "sync"}); err == nil && v.Game != nil {
-		pt.mu.Lock()
-		run.view = v.Game
-		pt.mu.Unlock()
+	// sync reads where the game is now; it changes nothing.
+	if v, err := run.manager.Handle(context.Background(), run.peer, protocol.Request{Op: "sync"}); err == nil {
+		run.setView(v.Game)
 	}
-	pt.mu.Lock()
+	run.mu.Lock()
 	s.Game = run.view
-	pt.mu.Unlock()
+	if run.have {
+		snap := run.latest
+		s.State = &snap
+	}
+	for _, e := range run.history {
+		if e.Seq > historyAfter {
+			s.History = append(s.History, e)
+		}
+	}
+	s.Breakpoints = slices.Clone(run.watch)
+	s.Hit = run.hit
+	run.mu.Unlock()
 	s.Running, s.World, s.Revision = true, run.world, run.revision
+	s.Paused = run.clock.isPaused()
+	s.Clock = run.clock.Now().UnixMilli()
 	s.Entries = run.peer.since(after)
 	return s
 }
@@ -233,30 +519,52 @@ var errNotPlaying = errors.New("no game is being played; start one first")
 
 // routes adds the playtest API to mux.
 func (pt *playtest) routes(mux *http.ServeMux, w *Workspace) {
-	mux.HandleFunc("GET /api/playtest", func(rw http.ResponseWriter, r *http.Request) {
-		after := -1
-		if a := r.URL.Query().Get("after"); a != "" {
-			n, err := strconv.Atoi(a)
-			if err != nil {
-				fail(rw, http.StatusBadRequest, fmt.Errorf("after: %w", err))
-				return
+	number := func(r *http.Request, name string) (int, error) {
+		n := -1
+		if a := r.URL.Query().Get(name); a != "" {
+			var err error
+			if n, err = strconv.Atoi(a); err != nil {
+				return 0, fmt.Errorf("%s: %w", name, err)
 			}
-			after = n
 		}
-		writeJSON(rw, http.StatusOK, pt.status(after))
+		return n, nil
+	}
+	mux.HandleFunc("GET /api/playtest", func(rw http.ResponseWriter, r *http.Request) {
+		after, err := number(r, "after")
+		if err != nil {
+			fail(rw, http.StatusBadRequest, err)
+			return
+		}
+		history, err := number(r, "history")
+		if err != nil {
+			fail(rw, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(rw, http.StatusOK, pt.status(after, history))
 	})
+	// answer replies to a debugger request with the whole status, or the
+	// error: 409 when no game runs.
+	answer := func(rw http.ResponseWriter, err error) {
+		switch {
+		case errors.Is(err, errNotPlaying):
+			fail(rw, http.StatusConflict, err)
+		case err != nil:
+			fail(rw, http.StatusUnprocessableEntity, err)
+		default:
+			writeJSON(rw, http.StatusOK, pt.status(-1, -1))
+		}
+	}
 	mux.HandleFunc("POST /api/playtest/start", func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Name string `json:"name"`
+			Name        string   `json:"name"`
+			Breakpoints []string `json:"breakpoints"`
+			// Paused starts the game in the lobby with its clock stopped.
+			Paused bool `json:"paused"`
 		}
 		if !decode(rw, r, &req) {
 			return
 		}
-		if err := pt.start(r.Context(), w, req.Name); err != nil {
-			fail(rw, http.StatusUnprocessableEntity, err)
-			return
-		}
-		writeJSON(rw, http.StatusOK, pt.status(-1))
+		answer(rw, pt.start(r.Context(), w, req.Name, req.Breakpoints, req.Paused))
 	})
 	mux.HandleFunc("POST /api/playtest/command", func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {
@@ -265,21 +573,44 @@ func (pt *playtest) routes(mux *http.ServeMux, w *Workspace) {
 		if !decode(rw, r, &req) {
 			return
 		}
-		err := pt.command(r.Context(), req.Text)
-		if errors.Is(err, errNotPlaying) {
-			fail(rw, http.StatusConflict, err)
-			return
-		}
 		// A refused command is part of play: the log shows the error, and
 		// the page shows it too.
-		if err != nil {
-			fail(rw, http.StatusUnprocessableEntity, err)
+		if err := pt.command(r.Context(), req.Text); err != nil {
+			answer(rw, err)
 			return
 		}
 		writeJSON(rw, http.StatusOK, map[string]bool{"ok": true})
 	})
+	mux.HandleFunc("POST /api/playtest/pause", func(rw http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Paused bool `json:"paused"`
+		}
+		if !decode(rw, r, &req) {
+			return
+		}
+		answer(rw, pt.pause(req.Paused))
+	})
+	mux.HandleFunc("POST /api/playtest/step", func(rw http.ResponseWriter, r *http.Request) {
+		answer(rw, pt.step(r.Context()))
+	})
+	mux.HandleFunc("POST /api/playtest/edit", func(rw http.ResponseWriter, r *http.Request) {
+		var req playEdit
+		if !decode(rw, r, &req) {
+			return
+		}
+		answer(rw, pt.edit(r.Context(), req))
+	})
+	mux.HandleFunc("PUT /api/playtest/breakpoints", func(rw http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Breakpoints []string `json:"breakpoints"`
+		}
+		if !decode(rw, r, &req) {
+			return
+		}
+		answer(rw, pt.breakpoints(req.Breakpoints))
+	})
 	mux.HandleFunc("POST /api/playtest/stop", func(rw http.ResponseWriter, _ *http.Request) {
 		pt.stop()
-		writeJSON(rw, http.StatusOK, pt.status(-1))
+		writeJSON(rw, http.StatusOK, pt.status(-1, -1))
 	})
 }

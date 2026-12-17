@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlayEntry } from "./api";
-import { clock, logRow, merge, transcript } from "./playmodel";
+import { clock, lately, logRow, merge, placements, relative, toggle, transcript } from "./playmodel";
 
 const entries: PlayEntry[] = [
   { seq: 0, at: 0, message: { type: "event", stream: "command", kind: "lobby", text: "You start a game." } },
@@ -46,4 +46,28 @@ describe("merge", () => {
 it("clock", () => {
   expect(clock(0)).toBe("0:00");
   expect(clock(125_400)).toBe("2:05");
+});
+
+describe("debugger helpers", () => {
+  it("relative", () => {
+    expect(relative(12_500, 10_000)).toBe("in 2.5s");
+    expect(relative(10_000, 10_020)).toBe("now");
+    expect(relative(0, 75_000)).toBe("1:15 ago");
+  });
+  it("lately", () => {
+    expect([...lately([{ changes: [{ subject: "a" }] }, { changes: [{ subject: "b" }, { subject: "" }] }])]).toEqual(["b"]);
+    expect(lately([]).size).toBe(0);
+  });
+  it("placements puts players first, then by place", () => {
+    const got = placements({ key: "vault", "player:1": "foyer", bell: "foyer" }, [{ id: "player:1", name: "Ada" }]);
+    expect(got.map((p) => p.id)).toEqual(["player:1", "bell", "key"]);
+    expect(got[0].name).toBe("Ada");
+  });
+  it("toggle", () => {
+    expect(toggle(["a"], "b")).toEqual(["a", "b"]);
+    expect(toggle(["a", "b"], "a")).toEqual(["b"]);
+  });
+  it("merge works on history too", () => {
+    expect(merge([{ seq: 0 }], [{ seq: 0 }, { seq: 1 }]).map((h) => h.seq)).toEqual([0, 1]);
+  });
 });

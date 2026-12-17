@@ -68,10 +68,38 @@ export function clock(ms: number): string {
 }
 
 /** Appends newer entries to a log, ignoring ones it already has. */
-export function merge(log: PlayEntry[], more: PlayEntry[], cap = 5000): PlayEntry[] {
+export function merge<T extends { seq: number }>(log: T[], more: T[], cap = 5000): T[] {
   const last = log.at(-1)?.seq ?? -1;
   const fresh = more.filter((e) => e.seq > last);
   if (!fresh.length) return log;
   const out = [...log, ...fresh];
   return out.length > cap ? out.slice(out.length - cap) : out;
+}
+
+/** "in 2.5s", "now" or "2.5s ago", from a time and the clock. */
+export function relative(at: number, clockMs: number): string {
+  const d = at - clockMs;
+  if (Math.abs(d) < 50) return "now";
+  const s = Math.abs(d) / 1000;
+  const text = s < 60 ? `${s.toFixed(s < 10 ? 1 : 0)}s` : clock(Math.abs(d));
+  return d > 0 ? `in ${text}` : `${text} ago`;
+}
+
+/** The subjects the newest history entry changed, to highlight them. */
+export function lately(history: { changes: { subject: string }[] }[]): Set<string> {
+  return new Set(history.at(-1)?.changes.map((c) => c.subject).filter(Boolean) ?? []);
+}
+
+/** Where things are: each placed entity with its place, players first,
+ * then by place and id. Players are named by their names. */
+export function placements(locations: Record<string, string>, players: { id: string; name: string }[]): { id: string; name?: string; in: string }[] {
+  const names = new Map(players.map((p) => [p.id, p.name]));
+  return Object.entries(locations)
+    .map(([id, at]) => ({ id, name: names.get(id), in: at }))
+    .sort((a, b) => Number(!a.name) - Number(!b.name) || a.in.localeCompare(b.in) || a.id.localeCompare(b.id));
+}
+
+/** Adds or removes a breakpoint. */
+export function toggle(list: string[], subject: string): string[] {
+  return list.includes(subject) ? list.filter((x) => x !== subject) : [...list, subject];
 }

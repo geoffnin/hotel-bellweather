@@ -478,7 +478,7 @@ export function App() {
           {inspectorArea}
         </div>
       ) : ws === "Playtest" ? (
-        <div className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
+        <div className="main" style={{ gridTemplateColumns: "1fr 380px" }}>
           <PlaytestView state={state} onSelect={(id) => select(id)} onError={showError} />
           {inspectorArea}
         </div>
