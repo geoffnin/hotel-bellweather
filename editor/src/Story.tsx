@@ -30,7 +30,8 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
   /** Opens a dialogue file in the Dialogue workspace. */
   onDialogue: (file: string) => void;
   /** Starts a game from a setup in the Playtest workspace. */
-  onTry: (from: TryFrom) => void;
+  /** A setup as a function is worked out once queued edits are in. */
+  onTry: (from: TryFrom | ((s: State) => TryFrom | undefined)) => void;
   /** Shows where a fact matters on the Map. */
   /** Rings on the map the rooms of a beat (by id) or a fact. */
   onMap: (lens: string) => void;
@@ -120,8 +121,8 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
       <div className="mlist">{ids.length ? ids.map(momentRow) : <div className="muted pad">{empty}</div>}</div>
     </>
   );
-  const playButton = (from: TryFrom, text: string, what: string) => (
-    <button className="btn pri" disabled={!!state.problem} onClick={() => onTry(from)} title={state.problem ? "The world doesn't load, so it can't be played" : `Start a game ${from.room ? `in ${label(rows.get(from.room)) || from.room} ` : ""}with ${what}`}>
+  const playButton = (from: TryFrom, text: string, what: string, fresh: (s: State) => TryFrom) => (
+    <button className="btn pri" disabled={!!state.problem} onClick={() => onTry(fresh)} title={state.problem ? "The world doesn't load, so it can't be played" : `Start a game ${from.room ? `in ${label(rows.get(from.room)) || from.room} ` : ""}with ${what}`}>
       <Icon name="play" />
       {text}
     </button>
@@ -276,7 +277,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
         kicker={kicker}
         actions={
           <>
-            {playButton(from, b.number ? `Play from beat ${b.number}` : "Play from here", "every beat it needs reached")}
+            {playButton(from, b.number ? `Play from beat ${b.number}` : "Play from here", "every beat it needs reached", (st) => playFrom(b.id, readBeats(st.entities).all, st.facts).from)}
             {(f || worldFacts(b).length > 0 || b.reached.enters) && <button className="btn" onClick={() => onMap(b.id)} title="Ring the rooms where this beat happens or something waits for it"><Icon name="map" />Map</button>}
           </>
         }
@@ -435,7 +436,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
               <>
                 <div className="sec">Try it</div>
                 {setupLine(tryMoment(moment.id, index))}
-                <div className="pad">{playButton(tryMoment(moment.id, index), "Try from here", "everything it needs set")}</div>
+                <div className="pad">{playButton(tryMoment(moment.id, index), "Try from here", "everything it needs set", (st) => tryMoment(moment.id, st.facts))}</div>
               </>
             )}
           </div>
@@ -461,7 +462,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
             <div className="sec">Try it</div>
             {setupLine(tryFact(fact.id, index))}
             <div className="pad row2">
-              {playButton(tryFact(fact.id, index), "Try from here", "this fact set")}
+              {playButton(tryFact(fact.id, index), "Try from here", "this fact set", (st) => tryFact(fact.id, st.facts))}
               <button className="btn" onClick={() => onMap(fact.id)} title="Ring the rooms where this fact is set or needed"><Icon name="map" />Show on map</button>
             </div>
           </div>
