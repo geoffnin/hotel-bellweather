@@ -138,7 +138,9 @@ export function flagWhen(flag: string, not: boolean, all: Map<string, Beat>): st
  *  for it. */
 export function beatRooms(b: Beat, index: FactIndex): Map<string, { sets: boolean; reads: boolean }> {
   const out = new Map<string, { sets: boolean; reads: boolean }>();
-  for (const f of reachFacts(b)) {
+  // Every state it tests, set or unset: a room that clears one matters too.
+  const refs = b.reached.flag ? ["flag:" + b.reached.flag] : b.reached.conditions.filter((c) => c.state && !c.in).map((c) => `state:${c.entity}.${c.state}`);
+  for (const f of new Set(refs)) {
     for (const [room, u] of roomsTouching(f, index)) {
       const cur = out.get(room) ?? { sets: false, reads: false };
       out.set(room, { sets: cur.sets || u.sets, reads: cur.reads || u.reads });
@@ -202,6 +204,12 @@ export function playFrom(id: string, all: Map<string, Beat>, index: FactIndex): 
       if (c.in) missing.push(`${b.title}: ${c.entity} ${c.unset ? "not " : ""}in ${c.in}`);
       else if (c.unset) unset.push(`state:${c.entity}.${c.state}`);
     }
+  }
+  // A setup starts in one room, so a needed beat reached by walking into
+  // another one isn't reached at the start: say so.
+  for (const n of needsAll(id, all)) {
+    const e = all.get(n)?.reached.enters;
+    if (e && e !== room) missing.push(`${all.get(n)!.title}: someone in ${e}`);
   }
   // One needed beat waiting on a state and another on it being unset
   // can't both hold at the start: leave it unset and say so.

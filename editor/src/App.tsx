@@ -15,7 +15,8 @@ import { LogicView } from "./Logic";
 import { PlaytestView } from "./Playtest";
 import { DialogueView } from "./Dialogue";
 import { StoryView, type StorySel } from "./Story";
-import { tryEntity } from "./factsmodel";
+import { tryEntity, tryFact, tryMoment } from "./factsmodel";
+import { playFrom, readBeats } from "./beatsmodel";
 import { SettingsDialog } from "./Settings";
 import { withPlot } from "./mapmodel";
 
@@ -62,11 +63,6 @@ export function App() {
   const showFact = useCallback((id: string) => {
     setStorySel(id.includes(":") ? { fact: id } : { beat: id });
     setWs("Story");
-  }, []);
-  const startTry = useCallback((from: TryFrom) => {
-    setTryFrom(from);
-    setTryNonce((n) => n + 1);
-    setWs("Playtest");
   }, []);
 
 
@@ -277,6 +273,21 @@ export function App() {
         commitHistory({ done: [...h.done, s], undone: h.undone.slice(0, -1) });
       }),
     [enqueue, applyStep, commitHistory],
+  );
+
+  /** Starts Try once queued edits are in the working copy, so the game
+   * plays them; not if one of them failed. */
+  const startTry = useCallback(
+    (from: TryFrom) => {
+      const mark = failures.current;
+      void enqueue(async () => {
+        if (failures.current !== mark) return;
+        setTryFrom(from);
+        setTryNonce((n) => n + 1);
+        setWs("Playtest");
+      });
+    },
+    [enqueue],
   );
 
   const save = useCallback(() => {
@@ -492,8 +503,15 @@ export function App() {
         <button className="btn try" disabled={!state || !!state.problem} onClick={() => {
           if (!state) return;
           const rows = new Map(state.entities.map((e) => [e.id, e]));
+          // In Story, from what Story shows selected, not the entity
+          // selected elsewhere.
+          if (ws === "Story") {
+            const s = storySel;
+            startTry(s.moment ? tryMoment(s.moment, state.facts) : s.fact ? tryFact(s.fact, state.facts) : s.beat ? playFrom(s.beat, readBeats(state.entities).all, state.facts).from : { room: "", facts: [], carry: [] });
+            return;
+          }
           startTry(row ? tryEntity(row.id, state.facts, rows) : { room: "", facts: [], carry: [] });
-        }} title={state?.problem ? "The world doesn't load, so it can't be played" : row ? `Play from ${label(row)}, with what it needs already set` : "Play from the start"}><Icon name="play" />Try from here</button>
+        }} title={state?.problem ? "The world doesn't load, so it can't be played" : ws === "Story" ? (storySel.moment || storySel.fact || storySel.beat ? "Play from what's selected in Story, with what it needs already set" : "Play from the start") : row ? `Play from ${label(row)}, with what it needs already set` : "Play from the start"}><Icon name="play" />Try from here</button>
         <button className="iconbtn" disabled={!history.done.length} onClick={() => undo()} title={history.done.length ? `Undo ${describe(history.done.at(-1)!)} (Ctrl+Z)` : "Nothing to undo"}><Icon name="undo" /></button>
         <button className="iconbtn" disabled={!history.undone.length} onClick={redo} title={history.undone.length ? `Redo ${describe(history.undone.at(-1)!)} (Ctrl+Shift+Z)` : "Nothing to redo"}><Icon name="redo" /></button>
         <button className="btn" onClick={() => (dirty || inflight.current > 0 || drafts.size > 0 ? setConfirmRevert(true) : revert())} title={dirty ? "Drop unsaved edits and read the files again" : "Read the files again, to pick up changes made outside the editor"}><Icon name="reload" />Revert</button>

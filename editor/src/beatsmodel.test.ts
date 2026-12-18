@@ -71,6 +71,14 @@ describe("beats", () => {
     expect(beatRooms(all.get("arrive")!, index).size).toBe(0);
   });
 
+  it("says when a needed beat is reached in a room the setup doesn't start in", () => {
+    // Starts in the den, where the den beat is reached: nothing missing.
+    expect(playFrom("end", readBeats(entities).all, index).missing).toEqual([]);
+    const late = readBeats([...entities.filter((r) => r.id !== "end"), beat("end", "Waking", { order: 4, needs: ["door", "den-beat"], reached: { flag: "x" } })]).all;
+    // The door's setter room (hall) comes first, so the den beat isn't reached.
+    expect(playFrom("end", late, index)).toEqual({ from: { room: "hall", facts: ["flag:door"], carry: [] }, missing: ["The den: someone in den"] });
+  });
+
   it("scales the pace strip and writes times", () => {
     const { story } = readBeats(entities);
     expect(paceEnd(story)).toBe(40);
@@ -97,6 +105,9 @@ describe("beats reached by several things", () => {
     const both = beat("both", "Both", { order: 4, needs: ["lit", "dark"] });
     const q = readBeats([...entities, all.get("lit") && beat("lit", "Lit", { order: 1, reached: { conditions: [{ entity: "moon", state: "lit" }] } }), dark, both].filter(Boolean) as EntityRow[]);
     expect(playFrom("both", q.all, { facts: [], moments: [] })).toEqual({ from: { room: "", facts: [], carry: [] }, missing: ["moon.lit both set and unset"] });
+    // The map lens rings a room that clears a state the beat needs unset.
+    const lamp = { id: "lamp/use", kind: "action", label: "use lamp", entity: "lamp", room: "hall", sets: [], clears: ["state:pine.lit"], reads: [], reads_not: [] };
+    expect(beatRooms(b, { facts: [], moments: [lamp] })).toEqual(new Map([["hall", { sets: true, reads: false }]]));
     const snap = { started: true, flags: [], states: ["moon.lit", "crown.lit"], locations: { key: "hall" }, players: [] };
     expect(beatHolds(b, snap)).toBe(true);
     expect(beatHolds(b, { ...snap, locations: { key: "vault" } })).toBe(false);

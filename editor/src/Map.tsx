@@ -295,7 +295,7 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
               </optgroup>
             )}
             <optgroup label="Other story facts">
-              {state.facts.facts.filter((f) => !beatOfFact(f.id, beats.all)).map((f) => <option key={f.id} value={f.id}>{factName(f, rows)}</option>)}
+              {state.facts.facts.filter((f) => f.id === lens || !beatOfFact(f.id, beats.all)).map((f) => <option key={f.id} value={f.id}>{factName(f, rows)}</option>)}
             </optgroup>
           </select>
         </label>

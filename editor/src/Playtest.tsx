@@ -44,6 +44,10 @@ export function PlaytestView({ state, onSelect, onError, onSettings, from, onFro
 /** Play the world being edited, unsaved edits included, with a debugger
  * beside it: pause, step, the game's live state, what each change did, and
  * breakpoints that pause on a change. */
+// When each story beat was first seen reached, for the game of one
+// generation. Kept outside PlayView, which unmounts with its workspace.
+let keptReached = { gen: -1, at: new Map<string, number>() };
+
 function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { state: State; tabs: React.ReactNode; onSelect: (id: string) => void; onError: (text: string) => void; from?: TryFrom; onFrom: (from: TryFrom | undefined) => void; tryNonce: number }) {
   const [status, setStatus] = useState<PlayStatus>();
   const [entries, setEntries] = useState<PlayEntry[]>([]);
@@ -58,7 +62,7 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
   const beats = useMemo(() => readBeats(state.entities), [state.entities]);
   const beatsRef = useRef(beats);
   beatsRef.current = beats;
-  const reached = useRef(new Map<string, number>());
+  const reached = useRef(keptReached.at);
   const [, bump] = useState(0);
   const typed = useRef<string[]>([]);
   const back = useRef(0);
@@ -74,8 +78,11 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
       lastHistory.current = -1;
       setEntries([]);
       setHistory([]);
-      reached.current = new Map();
     }
+    // Reached times outlive this view, so leaving the workspace and coming
+    // back doesn't move them; a new game starts them again.
+    if (s.generation !== keptReached.gen) keptReached = { gen: s.generation, at: new Map() };
+    reached.current = keptReached.at;
     if (s.state && markReached(reached.current, beatsRef.current.all.values(), s.state)) bump((n) => n + 1);
     setStatus(s);
     if (s.running) setBreaks(s.breakpoints);
