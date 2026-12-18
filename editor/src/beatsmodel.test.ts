@@ -57,6 +57,8 @@ describe("beats", () => {
     expect(beatOfFact("flag:door", all)?.id).toBe("door");
     expect(beatOfFact("state:phone.answered", all)?.id).toBe("end");
     expect(beatOfFact("flag:other", all)).toBeUndefined();
+    // The engine's own flag for the start is the start beat.
+    expect(beatOfFact("flag:started", all)?.id).toBe("arrive");
     expect(beatLabel(all.get("door")!)).toBe("Beat 2 · A door");
     expect(beatLabel(all.get("show")!)).toBe("Side · The show");
     expect(flagWhen("door", false, all)).toBe("after beat 2");

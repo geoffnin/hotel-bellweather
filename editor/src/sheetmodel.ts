@@ -178,6 +178,10 @@ export function sheetOf(row: EntityRow, rows: Rows, beats: Map<string, Beat>): S
     }
     if (blocks.length) out.push({ title: "When they use it", edit: "usable", blocks });
   }
+  if (has("workflow")) {
+    const sum = text(get(e, "workflow", "summary"));
+    out.push({ title: "What it does", edit: "workflow", blocks: [sum ? { prose: sum } : { note: ["It has a workflow with no summary yet. The Logic workspace spells out its steps."] }] });
+  }
   return out;
 }
 

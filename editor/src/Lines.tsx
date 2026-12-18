@@ -8,7 +8,7 @@ import { MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
 import { APPEND, label, Removal } from "./model";
 import { beatOfFact, flagWhen, readBeats } from "./beatsmodel";
-import { ANYTHING, BANDS, bandLabel, cell, conditions, flagsUsed, GREETING, lines, pick, reach, rows as gridRows, TONES, type Band, type Row } from "./linesmodel";
+import { ANYTHING, BANDS, bandLabel, cell, type Cell, conditions, flagsUsed, GREETING, lines, pick, reach, rows as gridRows, TONES, type Band, type Row } from "./linesmodel";
 
 const LINE = "bellweather.world.v2.Line";
 
@@ -93,7 +93,32 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
                       {r.topic ? <button className="ref" onClick={() => onShow(r.topic)} title="Show in Data">{rowName(r)}</button> : <b>{rowName(r)}</b>}
                       <small className={heard.get(r.topic) === "" && !selves.includes(r.topic) ? "warn" : ""}>{rowNote(r)}</small>
                     </td>
-                    {BANDS.map((b) => {
+                    {(() => {
+                      // One set of lines at every rapport: a single wide
+                      // cell, not the same lines four times over.
+                      const neutral = BANDS.find((b) => b.name === "Neutral")!;
+                      const cells = BANDS.map((b) => cell(ls, r, b));
+                      if (!cells.every((c, i) => (BANDS[i] === neutral ? c.kind === "own" : c.kind === "shared"))) return null;
+                      const c = cells[BANDS.indexOf(neutral)] as Extract<Cell, { kind: "own" }>;
+                      return (
+                        <td colSpan={BANDS.length}>
+                          <div className="gcell own wide">
+                            <span className="anyr">at any rapport</span>
+                            {c.lines.map((l) => (
+                              <button key={l.index} className={`gline ${l.index === sel ? "sel" : ""}`} onClick={() => setSel(l.index)}>
+                                {tags(l).map((x) => <span key={x.title} className={`cond ${x.beat ? "when" : ""}`} title={x.beat ? `Flag ${x.title}` : undefined}>{x.text}</span>)}
+                                <Said text={l.text} name={name} empty="no text yet" />
+                              </button>
+                            ))}
+                            <span className="gadds">
+                              {BANDS.map((b) => (
+                                <button key={b.name} className="gadd" title={`Add a ${b.name.toLowerCase()} line`} onClick={() => add(r, b)}><Icon name="plus" />{b.name}</button>
+                              ))}
+                            </span>
+                          </div>
+                        </td>
+                      );
+                    })() ?? BANDS.map((b) => {
                       const c = cell(ls, r, b);
                       return (
                         <td key={b.name}>

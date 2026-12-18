@@ -43,6 +43,14 @@ A fact is a flag (`door-revealed`), a state on an entity (`switchboard: live`) o
 
 The story shows in the other workspaces too, in beats where it can. A fact that reaches a beat is named as that beat ("Beat 2 · A door that wasn't there") wherever it appears. The Inspector (Data, Map, Logic, Playtest) has a Story section for the selected entity: the beats it reaches or comes after, then any other facts it touches. The Dialogue file list shows the same for a file, and a line that tests a beat's flag says "after beat 2" or "before beat 2". The Map's story lens takes a beat, ringing the rooms where it happens and the rooms that wait for it, or any other fact. A beat chip opens the beat in Story; a fact chip opens the fact.
 
+Every workspace reads in the author's terms first and folds the mechanics away, as Story does:
+
+- **Inspector.** Above the components, the selected entity reads as players meet it: what they read, with each addition said in story time ("After beat 5", "Before beat 5", "On a return visit", "Looking at chair"), its ways out ("West to Hallway: open after beat 2"), what is here, where a thing or person is, what using it does and which beat that reaches, and what its workflow does. Names link to their entities. The components fold under How the world does it, which remembers whether it was left open; each section's Edit opens it at the component that holds what the section says. An entity with nothing a player reads, such as a zone or a beat, shows its components as before.
+- **Logic.** A workflow's `summary` (a sentence or two, written by the author; the engine doesn't read it) heads its Behaviour pane and labels its node on the graph, in place of "workflow · 2 handlers". The steps follow as before.
+- **Playtest.** Before a game, the beats are listed with Play from here, each starting the game with every beat it needs reached (the same setup as Play from beat in Story).
+- **Dialogue.** A topic whose lines are the same at every rapport shows them once, in one wide cell marked "at any rapport", with buttons to add a line for one band.
+- **Map.** With no room selected, the map with the most rooms opens first.
+
 ![Story workspace](../editor/docs/screenshots/story/story-beats.png)
 
 The **Data** workspace is the complete workflow:

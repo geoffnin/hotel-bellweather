@@ -203,7 +203,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
                       <Icon name={id === ENGINE ? "rule" : r ? iconOf(r, schema) : "box"} />
                     </foreignObject>
                     <text x={30} y={17} className="lname">{clip(id === ENGINE ? "Engine" : nodeName(rows, id), 21)}</text>
-                    <text x={30} y={30} className="lsub">{id === ENGINE ? "docked, undocked" : clip(hasFlow ? `workflow · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id, 25)}</text>
+                    <text x={30} y={30} className="lsub">{id === ENGINE ? "docked, undocked" : clip(hasFlow ? summaryOf(r!) || `workflow · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id, 30)}</text>
                   </g>
                 );
               })}
@@ -241,6 +241,7 @@ function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; stat
       <div className="bhead">
         <b>{nodeName(rows, row.id)}</b> <span className="mono muted">{row.id}</span>
       </div>
+      {flow && (summaryOf(row) ? <p className="bsummary">{summaryOf(row)}</p> : <p className="bsummary none">No summary yet. Say what this does in a sentence in its workflow's summary, so it reads here and on the graph.</p>)}
       {incoming.length > 0 && (
         <section>
           <h4>Receives</h4>
@@ -360,6 +361,11 @@ function Ref({ id, name, onSelect }: { id: string; name: string; onSelect: (id: 
 
 /** A short name for a node: an unnamed exit is its room and direction,
  * such as `Hallway, west`. */
+/** A workflow's summary, as its author wrote it. */
+export function summaryOf(row: EntityRow): string {
+  return String(get(row.entity, "workflow", "summary", "value") ?? "").trim();
+}
+
 export function nodeName(rows: Map<string, EntityRow>, id: string): string {
   const r = rows.get(id);
   if (!r) return id;

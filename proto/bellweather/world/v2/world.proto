@@ -515,6 +515,9 @@ message Workflow {
   // Queries and activities are nodes the handlers use, by name.
   repeated Query queries = 3;
   repeated Activity activities = 4;
+  // What the workflow does, in a sentence or two, for authors. The engine
+  // doesn't read it.
+  Text summary = 5;
 }
 
 enum Overlap {

@@ -119,6 +119,8 @@ export function reachedFact(b: Beat): string {
 /** The beat a fact reaches, if any: the story's own name for that fact. */
 export function beatOfFact(fact: string, all: Map<string, Beat>): Beat | undefined {
   for (const b of all.values()) if (reachFacts(b).includes(fact)) return b;
+  // The engine sets `started` when the game starts.
+  if (fact === "flag:started") for (const b of all.values()) if (b.reached.start) return b;
   return undefined;
 }
 
@@ -139,7 +141,7 @@ export function flagWhen(flag: string, not: boolean, all: Map<string, Beat>): st
 export function beatRooms(b: Beat, index: FactIndex): Map<string, { sets: boolean; reads: boolean }> {
   const out = new Map<string, { sets: boolean; reads: boolean }>();
   // Every state it tests, set or unset: a room that clears one matters too.
-  const refs = b.reached.flag ? ["flag:" + b.reached.flag] : b.reached.conditions.filter((c) => c.state && !c.in).map((c) => `state:${c.entity}.${c.state}`);
+  const refs = b.reached.start ? ["flag:started"] : b.reached.flag ? ["flag:" + b.reached.flag] : b.reached.conditions.filter((c) => c.state && !c.in).map((c) => `state:${c.entity}.${c.state}`);
   for (const f of new Set(refs)) {
     for (const [room, u] of roomsTouching(f, index)) {
       const cur = out.get(room) ?? { sets: false, reads: false };

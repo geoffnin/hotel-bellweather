@@ -4,7 +4,7 @@ import { factName } from "./factsmodel";
 import { BotsView } from "./Bots";
 import { Icon } from "./icons";
 import { label } from "./model";
-import { beatPace, clock as minutes, markReached, readBeats, type Beat } from "./beatsmodel";
+import { beatPace, clock as minutes, markReached, playFrom, readBeats, type Beat } from "./beatsmodel";
 import { clock, lately, logRow, merge, placements, relative, toggle, transcript } from "./playmodel";
 
 type Tab = "story" | "state" | "changes" | "breakpoints" | "messages";
@@ -122,11 +122,11 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
     }
     await poll().catch(() => {});
   };
-  const start = async (how: { paused?: boolean; lobby?: boolean } = {}) => {
+  const start = async (how: { paused?: boolean; lobby?: boolean } = {}, at: TryFrom | undefined = from) => {
     setBusy(true);
     try {
       typed.current = [];
-      take(await api.playStart(name, breaks, from && !how.lobby && !how.paused ? { ...how, from } : how), true);
+      take(await api.playStart(name, breaks, at && !how.lobby && !how.paused ? { ...how, from: at } : how), true);
       inputRef.current?.focus();
     } catch (e) {
       onError((e as Error).message);
@@ -299,13 +299,33 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
           <div className="card">
             <Icon name="play" />
             <h1>Play the world you're editing</h1>
-            <p>Play runs a game of the world as it is in the editor, unsaved edits included, with you as its only player. The debugger beside it shows the game's live state and what each command or tick changed. Pause stops the clock, Step moves it to the next thing it has to do, and breakpoints pause the game when something you watch changes.</p>
-            <p className="muted">
-              Play in game client opens the real Godot client (the command in BELLWEATHER_CLIENT, such as <span className="mono">godot --path client</span>) and joins it to a new game in the lobby. You play there, and the editor only watches: the debugger takes the whole panel.
-            </p>
-            <p className="muted">
-              After an edit, Restart to play it. To let LLM players try it, switch to Bots.
-            </p>
+            <p>A game of the world as it is in the editor, unsaved edits included, with you as its only player and the debugger beside it.</p>
+            {beats.story.length + beats.side.length > 0 && (
+              <div className="beatstart">
+                <div className="sec">Start from a beat</div>
+                {[...beats.story, ...beats.side].map((b) => {
+                  const p = playFrom(b.id, beats.all, state.facts);
+                  // A beat that needs nothing is the plain start.
+                  const at = p.from.room || p.from.facts.length || p.from.carry.length ? p.from : undefined;
+                  return (
+                    <div key={b.id} className="bsrow">
+                      <span className="n">{b.number || "◇"}</span>
+                      <span className="t">{b.title}{b.target ? <span className="muted"> · by {minutes(b.target)}</span> : null}</span>
+                      <button className="btn sm" disabled={busy || !!state.problem} onClick={() => { onFrom(at); void start({}, at); }} title={!at ? "Nothing it needs has to be set up, so this is the plain start" : p.missing.length ? `Every beat it needs reached first. The setup can't arrange ${p.missing.join("; ")}.` : "Every beat it needs reached first"}>
+                        <Icon name="play" />Play from here
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <details className="fold">
+              <summary><span className="k">More ways to play</span></summary>
+              <p className="muted">Pause stops the clock, Step moves it to the next thing it has to do, and breakpoints pause the game when something you watch changes. After an edit, Restart to play it. To let LLM players try it, switch to Bots.</p>
+              <p className="muted">
+                Play in game client opens the real Godot client (the command in BELLWEATHER_CLIENT, such as <span className="mono">godot --path client</span>) and joins it to a new game in the lobby. You play there, and the editor only watches: the debugger takes the whole panel.
+              </p>
+            </details>
             <div className="row">
               <button className="btn pri" disabled={busy || !!state.problem} onClick={() => start()}>
                 <Icon name="play" />

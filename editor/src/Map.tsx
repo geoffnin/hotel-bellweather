@@ -4,7 +4,7 @@ import { Icon } from "./icons";
 import { get, label, slug } from "./model";
 import { factName, roomsTouching } from "./factsmodel";
 import { beatLabel, beatOfFact, beatRooms, readBeats } from "./beatsmodel";
-import { adjacent, chip, heading, key, links, mapOf, maps, moveCells, plotOf, withPlot, wordsUsed, type Cell, type Link, type MapDef } from "./mapmodel";
+import { adjacent, busiest, chip, heading, key, links, mapOf, maps, moveCells, plotOf, withPlot, wordsUsed, type Cell, type Link, type MapDef } from "./mapmodel";
 
 // Grid pitch and room box size, in map units (pixels at zoom 1).
 const W = 220;
@@ -53,10 +53,10 @@ const center = (c: Cell) => ({ x: c.x * W, y: c.y * H });
 export function MapView({ state, selected, onSelect, onClear, onChangeMany, onArrange, onCreate, onError, lens, onLens: setLens }: MapProps) {
   const all = useMemo(() => maps(state), [state]);
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
-  // Open the map of the selected room, else the first.
+  // Open the map of the selected room, else the one with the most rooms.
   const [mapId, setMapId] = useState(() => {
     const m = mapFor(rows, selected[0] ?? "");
-    return all.some((d) => d.id === m) ? m : (all[0]?.id ?? "");
+    return all.some((d) => d.id === m) ? m : busiest(all, state);
   });
   const current = all.find((m) => m.id === mapId) ?? all[0];
   // Docks are drawn like rooms: a slot that a moving room, such as an

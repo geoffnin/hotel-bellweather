@@ -1435,6 +1435,9 @@ entities: {
         }
       }
     }
+    summary: {
+      value: "Pressing any of its buttons, in the car or on a landing, sends the car to that floor at 4 seconds a floor: the grille shuts and locks, the car rides, and the grille opens on arrival. If the car is already there nothing happens, and a button that needs the key refuses until the key is turned."
+    }
   }
 }
 entities: {
@@ -1506,6 +1509,9 @@ entities: {
         }
       }
     }
+    summary: {
+      value: "Chimes and folds open when the car arrives on the ground floor, and rattles shut when it leaves."
+    }
   }
 }
 entities: {
@@ -1546,6 +1552,9 @@ entities: {
         }
       }
     }
+    summary: {
+      value: "Chimes and folds open when the car arrives in the basement, and rattles shut when it leaves."
+    }
   }
 }
 entities: {
@@ -1585,6 +1594,9 @@ entities: {
           }
         }
       }
+    }
+    summary: {
+      value: "Chimes and folds open when the car arrives on the first floor, and rattles shut when it leaves."
     }
   }
 }
