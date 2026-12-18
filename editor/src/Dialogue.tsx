@@ -162,7 +162,7 @@ export function DialogueView({ state, schema, file, onFile, onNew, onChange, onS
     return (
       <>
         {files}
-        <LinesPanes d={d} state={state} ctx={ctx} onShow={onShow} selves={speakers(state.entities, file).map((r) => r.id)} head={head} text={view === "text" ? textView : undefined} />
+        <LinesPanes file={file} d={d} state={state} ctx={ctx} onShow={onShow} selves={speakers(state.entities, file).map((r) => r.id)} head={head} text={view === "text" ? textView : undefined} />
       </>
     );
   }

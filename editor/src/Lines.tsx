@@ -2,19 +2,19 @@
 // topics by rapport band, how players come to know each topic, a tester
 // that says which line wins in a situation, and the selected line's form
 // with the lines it competes with.
-import { useMemo, useState, type ReactNode } from "react";
-import type { Json, State } from "./api";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, type Hearing, type Json, type State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
 import { APPEND, label, Removal } from "./model";
 import { beatOfFact, flagWhen, readBeats } from "./beatsmodel";
-import { ANYTHING, BANDS, bandLabel, cell, type Cell, conditions, flagsUsed, GREETING, lines, pick, reach, rows as gridRows, TONES, type Band, type Row } from "./linesmodel";
+import { ANYTHING, BANDS, bandLabel, cell, type Cell, conditions, flagsUsed, GREETING, lines, pick, reach, rows as gridRows, sayWords, TONES, type Band, type Row } from "./linesmodel";
 
 const LINE = "bellweather.world.v2.Line";
 
 /** The middle and right panes. head is the middle pane's header; text,
  * when set, replaces the grid (the Textproto tab). */
-export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: Json; state: State; ctx: Ctx; onShow: (id: string) => void; head: ReactNode; text?: ReactNode; selves: string[] }) {
+export function LinesPanes({ file, d, state, ctx, onShow, head, text, selves }: { file: string; d: Json; state: State; ctx: Ctx; onShow: (id: string) => void; head: ReactNode; text?: ReactNode; selves: string[] }) {
   const ls = useMemo(() => lines(d), [d]);
   const grid = useMemo(() => gridRows(ls), [ls]);
   const heard = useMemo(() => reach(ls), [ls]);
@@ -43,6 +43,34 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
   const [rapport, setRapport] = useState(0);
   const [flags, setFlags] = useState<Set<string>>(new Set());
   const [topic, setTopic] = useState("");
+  // What a player types, heard by the game's own matching.
+  const [phrase, setPhrase] = useState("");
+  const [knowsAll, setKnowsAll] = useState(false);
+  const [hearing, setHearing] = useState<Hearing | { error: string }>();
+  // The party can always bring up this NPC's own topics and whatever its
+  // lines mention; the rest it has to learn elsewhere.
+  const known = useMemo(() => [...new Set([...grid.map((r) => r.topic).filter(Boolean), ...[...heard.entries()].filter(([, from]) => from !== "").map(([id]) => id)])], [grid, heard]);
+  useEffect(() => {
+    if (!phrase.trim()) {
+      setHearing(undefined);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      api.hear(file, phrase, known, knowsAll).then(
+        (h) => {
+          if (!live) return;
+          setHearing(h);
+          setTopic(!h.rule ? "?" : grid.some((r) => r.topic === h.topic) ? h.topic : "?");
+        },
+        (e: Error) => live && setHearing({ error: e.message }),
+      );
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [file, phrase, known, knowsAll, grid, state.revision]);
   const said = pick(ls, topic, tone, rapport, flags);
   const line = ls[sel];
 
@@ -92,6 +120,7 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
                     <td className="t">
                       {r.topic ? <button className="ref" onClick={() => onShow(r.topic)} title="Show in Data">{rowName(r)}</button> : <b>{rowName(r)}</b>}
                       <small className={heard.get(r.topic) === "" && !selves.includes(r.topic) ? "warn" : ""}>{rowNote(r)}</small>
+                      {r.topic && <small className="says" title="What players can type to bring it up">say {sayWords(r.topic, byId.get(r.topic)?.entity).map((w, i) => <span key={w}>{i > 0 && " · "}<q>{w}</q></span>)}</small>}
                     </td>
                     {(() => {
                       // One set of lines at every rapport: a single wide
@@ -179,10 +208,15 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
             <div className="play">
               <div className="lh">Try it</div>
               <div className="tryrow">
+                <input className="sayin" value={phrase} onChange={(e) => setPhrase(e.target.value)} placeholder="Type what a player says, e.g. where's the key?" aria-label="What a player says" />
+                <label className="muted" title="Off: the party knows this NPC's topics and what its lines mention. On: every name in the world."><input type="checkbox" checked={knowsAll} onChange={(e) => setKnowsAll(e.target.checked)} /> party knows every name</label>
+              </div>
+              {hearing && <HeardAs h={hearing} name={name} />}
+              <div className="tryrow">
                 <select value={tone} onChange={(e) => setTone(e.target.value)} aria-label="Tone">
                   {TONES.map((x) => <option key={x} value={x}>{x.replace("TONE_", "").toLowerCase()}</option>)}
                 </select>
-                <select value={topic} onChange={(e) => setTopic(e.target.value)} aria-label="Topic">
+                <select value={topic} onChange={(e) => { setTopic(e.target.value); setPhrase(""); }} aria-label="Topic">
                   <option value="">no topic (greeting)</option>
                   {grid.filter((r) => r.topic).map((r) => <option key={r.topic} value={r.topic}>about {name(r.topic)}</option>)}
                   <option value="?">about something else</option>
@@ -192,7 +226,7 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
                   <label key={f} className="muted" title={`Flag ${f}`}><input type="checkbox" checked={flags.has(f)} onChange={(e) => { const n = new Set(flags); if (e.target.checked) n.add(f); else n.delete(f); setFlags(n); }} /> {flagWhen(f, false, beats)}</label>
                 ))}
               </div>
-              <div className="you">&gt; {tone.replace("TONE_", "").toLowerCase()} {topic ? `about ${topic === "?" ? "something else" : name(topic)}` : ""}</div>
+              <div className="you">&gt; {tone.replace("TONE_", "").toLowerCase()} {phrase.trim() ? phrase.trim() : topic ? `about ${topic === "?" ? "something else" : name(topic)}` : ""}</div>
               {said ? (
                 <button className="npcline" onClick={() => setSel(said.index)}>
                   <Said text={said.text} name={name} empty="(no text yet)" />
@@ -242,6 +276,30 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
         </div>
       </div>
     </>
+  );
+}
+
+/** How the game took a phrase: which topic, by which rule, and the topic
+ * the party would reach if it knew more names. */
+function HeardAs({ h, name }: { h: Hearing | { error: string }; name: (id: string) => string }) {
+  if ("error" in h) return <div className="heard sys">{h.error}</div>;
+  const why = (x: Hearing["unknown"] & object) =>
+    x.rule === "id" ? <>“{x.word}” is its id</>
+    : x.rule === "name" ? <>“{x.word}” is one of its names</>
+    : x.rule === "name end" ? <>“{x.phrase}” ends its name “{x.word}”</>
+    : x.rule === "in phrase" ? <>the phrase has “{x.word}” in it</>
+    : x.rule === "about you" ? <>the phrase asks about the NPC</>
+    : null;
+  return (
+    <div className="heard">
+      <span className="muted">heard</span> <q>{h.phrase}</q> <span className="muted">→</span>{" "}
+      {h.rule ? <><b className="said"><mark>{name(h.topic)}</mark></b> <span className="muted">({h.topic}), because {why(h)}</span></> : <><b>no topic</b> <span className="muted">it names nothing the party knows, so an anything line answers</span></>}
+      {h.unknown && (
+        <div className="sys">
+          If the party had heard of <span className="said"><mark>{name(h.unknown.topic)}</mark></span>, it would be about that, because {why(h.unknown)}. Players learn a name when an NPC mentions it, when it is in reach, or, for a room, once they have been there.
+        </div>
+      )}
+    </div>
   );
 }
 

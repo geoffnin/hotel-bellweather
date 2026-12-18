@@ -382,6 +382,9 @@ export const api = {
   /** Replaces a dialogue file's working copy; restore puts back an exact
    * earlier version (undo, redo). */
   updateDialogue: (file: string, dialogue: Json, restore = false) => call<State>("PUT", "/api/dialogue", { file, dialogue, restore }),
+  /** Tries a phrase on the NPC who speaks a dialogue file: the topic the
+   * game hears in it, and why. */
+  hear: (file: string, phrase: string, known: string[], all: boolean) => call<Hearing>("POST", "/api/hear", { file, phrase, known, all }),
   /** Makes a starter dialogue file in the working copy; Save writes it. */
   newDialogue: (file: string) => call<State>("POST", "/api/dialogue/new", { file }),
   dialogueText: (file: string) => call<string>("GET", `/api/dialogue/text?file=${encodeURIComponent(file)}`),
@@ -414,3 +417,18 @@ export const api = {
   settingsConnect: (provider: string) => call<{ url: string; opened: boolean }>("POST", "/api/settings/connect", { provider }),
   revert: () => call<State>("POST", "/api/revert"),
 };
+
+/** How an NPC took a phrase (game.Heard). rule is "id", "name", "name
+ * end", "in phrase", "about you", or "" when it named nothing known. */
+export interface Heard {
+  phrase: string;
+  topic: string;
+  rule: string;
+  word: string;
+}
+
+export interface Hearing extends Heard {
+  speaker: string;
+  /** The topic if the party knew every name, when that differs. */
+  unknown?: Heard;
+}

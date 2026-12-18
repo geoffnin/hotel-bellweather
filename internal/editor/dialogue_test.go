@@ -248,3 +248,20 @@ func TestNewDialogueIsNotSavedOverAFileThatAppeared(t *testing.T) {
 		t.Fatal("the other file was overwritten")
 	}
 }
+
+func TestHearUsesTheGamesMatching(t *testing.T) {
+	w := open(t, hotel(t))
+	h, err := w.Hear(clerkFile, "Where's the key?", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Speaker != "clerk" || h.Topic == "key" || h.Unknown == nil || h.Unknown.Topic != "key" || h.Unknown.Word != "key" {
+		t.Fatalf("not knowing the key: %+v unknown %+v", h, h.Unknown)
+	}
+	if h, _ = w.Hear(clerkFile, "Where's the key?", []string{"key"}, false); h.Topic != "key" || h.Rule != "in phrase" {
+		t.Fatalf("knowing the key: %+v", h)
+	}
+	if _, err := w.Hear("dialogue/nobody.textproto", "hello", nil, true); err == nil {
+		t.Fatal("heard a file no one speaks")
+	}
+}
