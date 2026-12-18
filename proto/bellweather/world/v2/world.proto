@@ -108,8 +108,8 @@ message Entity {
 // doesn't read it, and the editor's playtest marks when each is reached.
 message Beat {
   // Where the beat comes in the story, from 1. Zero puts it on the side:
-  // something players can do at any time. Beats on different paths of a
-  // fork can share an order.
+  // something players can do at any time. Beats that share an order are
+  // variants of one beat; outcomes of the beat before pick between them.
   int32 order = 1;
   // What happens, told as story.
   Text story = 2;
@@ -134,8 +134,8 @@ message Beat {
   // What pushes players on while the beat is open, told as story. A beat
   // reached in the lobby has none: it is beat 0, and nothing hurries it.
   Text pressure = 11;
-  // How the beat can turn out, best first, and where each leads. Outcomes
-  // that lead to different beats fork the story into paths.
+  // How the beat can turn out, best first, and where each leads: to a
+  // variant of the next beat, or a jump anywhere else, such as an ending.
   repeated Outcome outcomes = 12;
 }
 

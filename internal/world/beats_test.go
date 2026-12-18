@@ -13,7 +13,7 @@ func TestBeatsAreChecked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(w.Beats) != 8 || w.Beats["beat-door"].Reached.Flag != "door-revealed" || w.Beats["beat-door"].LateMinutes != 9 {
+	if len(w.Beats) != 9 || w.Beats["beat-door"].Reached.Flag != "door-revealed" || w.Beats["beat-door"].LateMinutes != 9 {
 		t.Fatalf("beats = %+v", w.Beats)
 	}
 	if c := w.Beats["beat-matinee"].Carries; len(c) != 1 || c[0] != "beat-waking" {
@@ -22,7 +22,7 @@ func TestBeatsAreChecked(t *testing.T) {
 	if !w.Beats["beat-ride"].Reached.Lobby {
 		t.Fatal("the ride up isn't the lobby beat")
 	}
-	if n := w.Beats["beat-call"].Next; len(n) != 2 || n[0] != "beat-waking" || n[1] != "beat-coach-leaves" {
+	if n := w.Beats["beat-call"].Next; len(n) != 3 || n[0] != "beat-waking" || n[1] != "beat-coach-leaves" || n[2] != "beat-lights-out" {
 		t.Fatalf("call outcomes lead to %v", n)
 	}
 	if w.Things["beat-door"] {

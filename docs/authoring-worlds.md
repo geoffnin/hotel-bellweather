@@ -270,10 +270,10 @@ for the party, and nothing hurries them, so it has no times, needs or
 `pressure`, and it comes first. Every other beat can say what pushes players
 on in `pressure`, and list its `outcomes`, best first: each has a `name`,
 `when` (how players get it), `then` (what it means) and the `next` beat it
-leads to. Outcomes that lead to different beats fork the story: the first
-outcome's beat carries the path on, and each other one starts a path of its
-own, which the beats that need it follow. Beats on different paths can share
-an order; the editor numbers them 5 and 5b.
+leads to. Beats that share an order are variants of one beat, numbered 5A,
+5B: an outcome that leads to the next order picks a variant ("in time"
+leads to 5A, "too late" to 5B). An outcome that leads anywhere else jumps,
+for example straight to an ending.
 
 ## Ending a game
 

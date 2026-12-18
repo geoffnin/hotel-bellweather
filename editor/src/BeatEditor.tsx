@@ -8,7 +8,7 @@ import type { Entity, Schema, State } from "./api";
 import { Commit, MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
 import { APPEND, edit, label } from "./model";
-import { forks, pressured, type Beat } from "./beatsmodel";
+import { isNext, pressured, steps, type Beat } from "./beatsmodel";
 import { factName } from "./factsmodel";
 
 type Path = (string | number)[];
@@ -21,7 +21,7 @@ const reachKinds = [
   { k: "conditions", text: "States", hint: "Every state listed holds" },
 ] as const;
 
-export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPick, kicker, actions, workings, footer }: {
+export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPick, onNewBeat, kicker, actions, workings, footer }: {
   beat: Beat;
   all: Map<string, Beat>;
   story: Beat[];
@@ -29,6 +29,8 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
   schema: Schema;
   onChange: (id: string, mutate: (e: Entity) => Entity) => void;
   onPick: (id: string) => void;
+  /** Makes a beat at an order, needing a beat, and returns its id. */
+  onNewBeat: (order: number, needs: string, name: string) => string;
   kicker: string;
   actions: ReactNode;
   workings: ReactNode;
@@ -47,7 +49,14 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
   const reachKind = b.reached.lobby ? "lobby" : b.reached.start ? "start" : b.reached.flag ? "flag" : b.reached.enters ? "enters" : b.reached.conditions.length ? "conditions" : "";
   const late = b.turns.map((t, i) => ({ t, i })).filter(({ t }) => t.kind === "late");
   const others2 = b.turns.map((t, i) => ({ t, i })).filter(({ t }) => t.kind !== "late");
-  const paths = forks(b);
+  // The next step of the story: the variants an outcome can lead to. Any
+  // other beat is a jump.
+  const orders = steps(story).map((st) => st[0].order);
+  const nextOrder = orders[orders.indexOf(b.order) + 1];
+  const nextStep = story.filter((x) => x.order === nextOrder);
+  const nextNumber = nextStep[0]?.number.replace(/[A-Z]$/, "") ?? "";
+  const jumps = story.filter((x) => x.id !== b.id && x.order !== nextOrder);
+  const variantsLed = new Set(b.outcomes.map((o) => all.get(o.next)).filter((x) => x && isNext(b, x, orders)).map((x) => x!.id));
   const [rawOpen, setRawOpen] = useState(false);
 
   const reachTo = (k: string) => {
@@ -70,7 +79,10 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
         <div className="btitle">
           <Commit value={b.title} onCommit={(v) => onChange(b.id, edit(["name", "value"], v))} a={{ "aria-label": "Beat title", placeholder: "Name the beat" }} />
         </div>
-        <div className="row2">{actions}</div>
+        <div className="row2">
+          {actions}
+          {pressured(b) && <button className="btn" title={`Add another version of beat ${b.number.replace(/[A-Z]$/, "")}, for an outcome of the beat before to lead to`} onClick={() => onPick(onNewBeat(b.order, b.needs[0] ?? "", "New variant"))}><Icon name="plus" />Variant</button>}
+        </div>
       </header>
 
       <Section icon="fact" title="Story">
@@ -204,8 +216,8 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
       )}
 
       {pressured(b) && (
-        <Section icon="fork" title="Outcomes" meta={paths.length > 1 ? <span className="forkchip"><Icon name="fork" />Forks into {paths.length} paths</span> : undefined}>
-          {b.outcomes.length === 0 && <p className="bnote muted">How can the beat turn out? Best first. Outcomes that lead to different beats fork the story.</p>}
+        <Section icon="fork" title="Outcomes" meta={variantsLed.size > 1 ? <span className="forkchip">Picks between {variantsLed.size} variants of beat {nextNumber}</span> : undefined}>
+          {b.outcomes.length === 0 && <p className="bnote muted">How can the beat turn out? Best first. Each outcome leads to a variant of the next beat, or jumps elsewhere in the story, such as an ending.</p>}
           {b.outcomes.map((o, i) => (
             <div key={i} className={`boutcome ${i === 0 ? "best" : ""}`}>
               <div className="bline">
@@ -222,9 +234,19 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
               <Commit long grow value={o.then} onCommit={(v) => setText(["outcomes", i, "then"], v)} a={{ "aria-label": "Then", placeholder: "What it means next." }} />
               <label className="bleads">
                 <span>Leads to</span>
-                <select value={o.next} onChange={(e) => set(["outcomes", i, "next"], e.target.value || undefined)}>
+                <select value={o.next} onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === "+variant") set(["outcomes", i, "next"], onNewBeat(nextOrder ?? Math.max(0, ...orders) + 1, b.id, o.name || "New variant"));
+                  else set(["outcomes", i, "next"], v || undefined);
+                }}>
                   <option value="">nothing yet</option>
-                  {story.filter((x) => x.id !== b.id).map((x) => <option key={x.id} value={x.id}>{beatName(x)}</option>)}
+                  <optgroup label={nextStep.length ? `Beat ${nextNumber}, next` : "Next"}>
+                    {nextStep.map((x) => <option key={x.id} value={x.id}>{x.variant ? `Variant ${x.variant} · ${x.title}` : beatName(x)}</option>)}
+                    <option value="+variant">{nextStep.length ? `+ a new variant of beat ${nextNumber}` : "+ a new next beat"}</option>
+                  </optgroup>
+                  <optgroup label="Jump to">
+                    {jumps.map((x) => <option key={x.id} value={x.id}>{beatName(x)}</option>)}
+                  </optgroup>
                 </select>
                 {o.next && <button className="lnk" onClick={() => onPick(o.next)}>Open</button>}
               </label>
@@ -272,7 +294,7 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
         {rawOpen && (
           <div className="comp" style={{ borderTop: 0, padding: "8px 0 0" }}>
             <MessageFields message={schema.components.find((c) => c.name === "beat")!.message} value={raw} path={["beat"]} ctx={ctx} />
-            <p className="muted">Order puts the beat in the story, from 1; 0 puts it on the side. Beats on different paths can share an order.</p>
+            <p className="muted">Order puts the beat in the story, from 1; 0 puts it on the side. Beats that share an order are variants of one beat.</p>
           </div>
         )}
       </details>

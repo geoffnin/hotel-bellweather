@@ -8,7 +8,7 @@ import type { Entity, Fact, Moment, NewEntityRequest, Schema, State, TryFrom } f
 import { Icon } from "./icons";
 import { edit, label } from "./model";
 import { factName, factWarning, momentKind, tryFact, tryMoment } from "./factsmodel";
-import { clock, forks, laneRuns, newBeatId, onClock, paceEnd, paceTicks, playFrom, reachedFact, reachedText, readBeats, worldFacts, type Beat } from "./beatsmodel";
+import { clock, isNext, newBeatId, steps, onClock, paceEnd, paceTicks, playFrom, reachedFact, reachedText, readBeats, worldFacts, type Beat } from "./beatsmodel";
 import { BeatEditor } from "./BeatEditor";
 
 export interface StorySel {
@@ -44,12 +44,12 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
   const { story, side, all } = useMemo(() => readBeats(state.entities), [state.entities]);
   const end = paceEnd(story);
   const timed = story.filter(onClock);
-  // Pace rows: one per path, and a beat due at the same time as another on
-  // its path drops a row so neither covers the other.
+  // Pace rows: a beat due at the same time as another drops a row so
+  // neither covers the other.
   const rowsAt = new Map<string, number>();
   const taken = new Set<string>();
   for (const b of timed) {
-    let r = b.lane;
+    let r = 0;
     while (taken.has(`${r}:${b.target}`)) r++;
     taken.add(`${r}:${b.target}`);
     rowsAt.set(b.id, r);
@@ -57,14 +57,8 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
   const paceDepth = Math.max(0, ...rowsAt.values());
   const ending = story.find((b) => b.ending && b.target > 0);
   const lobby = story.find((b) => b.reached.lobby);
-  const runs = laneRuns(story);
-  const laneW = 18;
-  const firstRow = new Map<number, number>();
-  const lastRow = new Map<number, number>();
-  runs.through.forEach((ls, i) => ls.forEach((l) => {
-    if (!firstRow.has(l)) firstRow.set(l, i);
-    lastRow.set(l, i);
-  }));
+  const stepList = steps(story);
+  const orders = stepList.map((st) => st[0].order);
 
   const beat = sel.beat ? all.get(sel.beat) : undefined;
   const fact = sel.fact ? facts.get(sel.fact) : undefined;
@@ -133,103 +127,120 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
     </p>
   );
 
-  // The rail beside a card: one line per path running past this row, an
-  // elbow where a path forks off, and the beat's dot on its own path.
-  const rails = (b: Beat, i: number) => {
-    const through = i >= 0 ? runs.through[i] : [0];
-    const w = runs.lanes * laneW + 6;
+  // How an outcome goes on: to a variant of the next step, or a jump.
+  const outcomeTo = (from: Beat, next: string) => {
+    const to = all.get(next);
+    if (!to) return null;
+    const jump = !isNext(from, to, orders);
     return (
-      <div className="rails" style={{ width: w }} aria-hidden>
-        {through.map((l) => {
-          const forkHere = i >= 0 && l !== b.lane && firstRow.get(l) === i;
-          if (forkHere) return <span key={l} className={`el p${Math.min(l, 3)}`} style={{ left: b.lane * laneW + laneW / 2, width: (l - b.lane) * laneW }} />;
-          const starts = i >= 0 && firstRow.get(l) === i;
-          const ends = i < 0 ? i === -2 : lastRow.get(l) === i;
-          return <span key={l} className={`ln p${Math.min(l, 3)} ${starts ? "s" : ""} ${ends ? "e" : ""}`} style={{ left: l * laneW + laneW / 2 }} />;
-        })}
-        <span className={`dot p${Math.min(b.lane, 3)} ${b.reached.lobby ? "lobby" : ""} ${b.number ? "" : "side"}`} style={{ left: b.lane * laneW + laneW / 2 }} />
-      </div>
+      <button className={`lnk to ${jump ? "jump" : ""}`} onClick={() => pick(to.id)} title={jump ? `Jumps to ${name(to).toLowerCase()}, ${to.title}` : `Leads on to ${name(to).toLowerCase()}, ${to.title}`}>
+        {jump ? <>jumps to {name(to)}</> : <>→ {name(to)}</>}
+      </button>
     );
   };
 
-  const card = (b: Beat, i: number) => {
+  const cardBody = (b: Beat) => {
     const ifs = b.turns.filter((t) => t.kind !== "carry");
     const carries = b.turns.filter((t) => t.kind === "carry");
     const reached = reachedText(b, rows);
     const on = sel.beat === b.id;
-    const fork = forks(b).length > 1;
     return (
-      <section key={b.id} className={`beat ${b.number ? "" : "side"} ${b.lane ? "path" : ""} ${b.reached.lobby ? "lobbyb" : ""} ${on ? "sel" : ""} ${litBeats.has(b.id) ? "lit" : ""}`} aria-label={`${name(b)}: ${b.title}`}>
-        <div className="time">
-          {b.reached.lobby ? <span className="muted">before the start</span> : b.number ? (onClock(b) ? <>by {clock(b.target)}</> : <span className="muted">no target</span>) : "any time"}
-          {b.late > 0 && <span className="late">late {clock(b.late)}</span>}
-        </div>
-        {rails(b, i)}
-        <div className="card" onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) pick(b.id); }}>
-          {b.forkFrom && (
-            <div className="pathfrom"><Icon name="fork" />If {b.forkFrom.outcome ? <b>{b.forkFrom.outcome.toLowerCase()}</b> : "another outcome"} at <button className="lnk" onClick={() => pick(b.forkFrom!.beat)}>{name(all.get(b.forkFrom.beat)!).toLowerCase()}</button></div>
-          )}
-          <h3>
-            <span className="k">{name(b).toUpperCase()}</span>
-            <button className="bt" onClick={() => pick(b.id)} aria-pressed={on}>{b.title}</button>
-            {b.reached.lobby && <span className="chip calmchip">No pressure</span>}
-            {b.ending && <span className="chip endchip">Ending</span>}
-          </h3>
-          {b.because.map((c) => (
-            <div key={c.from + c.when} className="carry">
-              <span className="ck">Because of {all.get(c.from)?.number ? `beat ${all.get(c.from)!.number}` : title(c.from)}</span>
-              <b>{c.when}:</b> {c.then}
-            </div>
-          ))}
-          {b.story && <p className="prose">{b.story}</p>}
-          {b.strands.length > 0 && (
-            <div className="strands" style={{ gridTemplateColumns: `repeat(${Math.min(3, b.strands.length)}, 1fr)` }}>
-              {b.strands.map((s, j) => (
-                <div key={j} className="strand">
-                  <div className="sh">{s.title}</div>
-                  <p className="prose">{s.story}</p>
-                </div>
-              ))}
-            </div>
-          )}
-          {b.then && <p className="prose then"><span className="lbl">Then</span> {b.then}</p>}
-          {b.pressure && <p className="pressure"><Icon name="gauge" /><span>{b.pressure}</span></p>}
-          <div className="when">
-            {b.needs.length > 0 && <span><span className="lbl">After</span><b>{b.needs.map(title).join(", ")}</b></span>}
-            {reached && <span><span className="lbl">Reached when</span><b>{reached}</b></span>}
+      <div key={b.id} className={`card ${b.variant ? "variant" : ""} ${b.reached.lobby ? "lobbyc" : ""} ${on ? "sel" : ""} ${litBeats.has(b.id) ? "lit" : ""}`} aria-label={`${name(b)}: ${b.title}`} onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) pick(b.id); }}>
+        <h3>
+          <span className="k">{name(b).toUpperCase()}</span>
+          <button className="bt" onClick={() => pick(b.id)} aria-pressed={on}>{b.title}</button>
+          {b.reached.lobby && <span className="chip calmchip">No pressure</span>}
+          {b.ending && <span className="chip endchip">Ending</span>}
+        </h3>
+        {b.via.length > 0 && (
+          <div className="via">
+            {b.via.map((v, j) => (
+              <span key={j} className={v.jump ? "jump" : ""}>
+                {v.jump ? "Jumped to" : "Comes"} if <b>{(v.outcome || "an outcome").toLowerCase()}</b> at <button className="lnk" onClick={() => pick(v.beat)}>{all.get(v.beat) ? name(all.get(v.beat)!).toLowerCase() : v.beat}</button>
+              </span>
+            ))}
           </div>
-          {ifs.length > 0 && (
-            <div className="ifs">
-              {ifs.map((t, j) => (
-                <div key={j} className={`if ${t.kind}`}><b>{t.when}:</b> {t.then}</div>
-              ))}
-            </div>
-          )}
-          {carries.map((t, j) => (
-            <div key={j} className="carry">
-              <span className="ck">Carries forward</span>
-              <b>{t.when}:</b> {t.then} <span className="to">→ {name(all.get(t.to) ?? b)}, {title(t.to)}</span>
-            </div>
-          ))}
-          {b.outcomes.length > 0 && (
-            <div className={`outs ${fork ? "fork" : ""}`}>
-              <span className="ok">{fork ? <><Icon name="fork" />A fork in the road</> : "Outcomes"}</span>
-              {b.outcomes.map((o, j) => {
-                const to = all.get(o.next);
-                return (
-                  <div key={j} className={`out p${Math.min(to?.lane ?? 0, 3)}`}>
-                    <span className="rank">{j + 1}</span>
-                    <div>
-                      <b>{o.name || `Outcome ${j + 1}`}</b>{o.when && <span className="muted"> · {o.when}</span>}
-                      {o.then && <div>{o.then}</div>}
-                    </div>
-                    {to && <button className="lnk to" onClick={() => pick(to.id)}>→ {name(to)}</button>}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+        )}
+        {b.because.map((c) => (
+          <div key={c.from + c.when} className="carry">
+            <span className="ck">Because of {all.get(c.from)?.number ? `beat ${all.get(c.from)!.number}` : title(c.from)}</span>
+            <b>{c.when}:</b> {c.then}
+          </div>
+        ))}
+        {b.story && <p className="prose">{b.story}</p>}
+        {b.strands.length > 0 && (
+          <div className="strands" style={{ gridTemplateColumns: `repeat(${Math.min(3, b.strands.length)}, 1fr)` }}>
+            {b.strands.map((s, j) => (
+              <div key={j} className="strand">
+                <div className="sh">{s.title}</div>
+                <p className="prose">{s.story}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        {b.then && <p className="prose then"><span className="lbl">Then</span> {b.then}</p>}
+        {b.pressure && <p className="pressure"><Icon name="gauge" /><span>{b.pressure}</span></p>}
+        <div className="when">
+          {b.needs.length > 0 && <span><span className="lbl">After</span><b>{b.needs.map(title).join(", ")}</b></span>}
+          {reached && <span><span className="lbl">Reached when</span><b>{reached}</b></span>}
         </div>
+        {ifs.length > 0 && (
+          <div className="ifs">
+            {ifs.map((t, j) => (
+              <div key={j} className={`if ${t.kind}`}><b>{t.when}:</b> {t.then}</div>
+            ))}
+          </div>
+        )}
+        {carries.map((t, j) => (
+          <div key={j} className="carry">
+            <span className="ck">Carries forward</span>
+            <b>{t.when}:</b> {t.then} <span className="to">→ {name(all.get(t.to) ?? b)}, {title(t.to)}</span>
+          </div>
+        ))}
+        {b.outcomes.length > 0 && (
+          <div className="outs">
+            <span className="ok">Outcomes</span>
+            {b.outcomes.map((o, j) => (
+              <div key={j} className="out">
+                <span className="rank">{j + 1}</span>
+                <div>
+                  <b>{o.name || `Outcome ${j + 1}`}</b>{o.when && <span className="muted"> · {o.when}</span>}
+                  {o.then && <div>{o.then}</div>}
+                </div>
+                {outcomeTo(b, o.next)}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // One row of the sheet: a step of the story, its time, a dot on the rail
+  // and its card, or its variants grouped under one heading.
+  const stepRow = (st: Beat[], first: boolean, last: boolean) => {
+    const b = st[0];
+    const many = st.length > 1;
+    const on = st.some((x) => x.id === sel.beat);
+    const times = [...new Set(st.filter(onClock).map((x) => x.target))];
+    return (
+      <section key={b.id} className={`beat ${b.number ? "" : "side"} ${b.reached.lobby ? "lobbyb" : ""} ${on ? "sel" : ""}`}>
+        <div className="time">
+          {b.reached.lobby ? <span className="muted">before the start</span> : !b.number ? "any time" : times.length ? <>by {times.map(clock).join(" / ")}</> : <span className="muted">no target</span>}
+          {!many && b.late > 0 && <span className="late">late {clock(b.late)}</span>}
+        </div>
+        <div className="rails" aria-hidden>
+          <span className={`ln ${first ? "s" : ""} ${last ? "e" : ""}`} />
+          <span className={`dot ${b.reached.lobby ? "lobby" : ""} ${b.number ? "" : "side"} ${many ? "multi" : ""}`} />
+        </div>
+        {many ? (
+          <div className="variants">
+            <div className="vh"><span className="k">BEAT {b.number.replace(/[A-Z]$/, "")}</span> {st.length} variants, depending on how the beat before went</div>
+            {st.map(cardBody)}
+          </div>
+        ) : (
+          cardBody(b)
+        )}
       </section>
     );
   };
@@ -238,7 +249,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
     const f = reachedFact(b);
     const { from, missing } = playFrom(b.id, all, index);
     const setters = f ? facts.get(f)?.sets ?? [] : [];
-    const kicker = [name(b).toUpperCase(), b.target ? `BY ${clock(b.target)}` : "", b.lane && b.forkFrom ? "A PATH OFF THE FORK" : ""].filter(Boolean).join(" · ");
+    const kicker = [name(b).toUpperCase(), b.variant ? `VARIANT ${b.variant}` : "", b.target ? `BY ${clock(b.target)}` : ""].filter(Boolean).join(" · ");
     return (
       <BeatEditor
         key={b.id}
@@ -249,6 +260,12 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
         schema={schema}
         onChange={onChange}
         onPick={pick}
+        onNewBeat={(order, needs, name) => {
+          const id = newBeatId(all, rows);
+          onCreate({ template: "beat", id, name, in: "" });
+          onChange(id, (e) => ({ ...e, beat: { ...((e.beat as object) ?? {}), order, needs: [needs] } }));
+          return id;
+        }}
         kicker={kicker}
         actions={
           <>
@@ -292,7 +309,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
           <nav className="ol" aria-label="Beats">
             <div className="grp">The story</div>
             {story.map((b) => (
-              <button key={b.id} className={`it ${b.lane ? "path" : ""} ${sel.beat === b.id ? "sel" : ""} ${litBeats.has(b.id) ? "lit" : ""}`} aria-pressed={sel.beat === b.id} onClick={() => pick(b.id)}>
+              <button key={b.id} className={`it ${b.variant ? "variant" : ""} ${sel.beat === b.id ? "sel" : ""} ${litBeats.has(b.id) ? "lit" : ""}`} aria-pressed={sel.beat === b.id} onClick={() => pick(b.id)}>
                 <span className="n">{b.number}</span>
                 <span className="tt">{b.title}</span>
                 <span className="t">{timeText(b)}</span>
@@ -355,16 +372,16 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
                     </button>
                   )}
                   {timed.map((b) => (
-                    <button key={b.id} className={`mk p${Math.min(b.lane, 3)} ${sel.beat === b.id ? "sel" : ""}`} style={{ left: `${(b.target * 100) / end}%`, top: (rowsAt.get(b.id) ?? 0) * 28 }} onClick={() => pick(b.id)} title={`${b.title}, by ${clock(b.target)}${b.late ? `, late after ${clock(b.late)}` : ""}`}>
+                    <button key={b.id} className={`mk ${sel.beat === b.id ? "sel" : ""}`} style={{ left: `${(b.target * 100) / end}%`, top: (rowsAt.get(b.id) ?? 0) * 28 }} onClick={() => pick(b.id)} title={`${b.title}, by ${clock(b.target)}${b.late ? `, late after ${clock(b.late)}` : ""}`}>
                       <i />
                       {b.number}
                     </button>
                   ))}
                 </div>
               </div>
-              {story.map((b, i) => card(b, i))}
+              {stepList.map((st, i) => stepRow(st, i === 0, i === stepList.length - 1))}
               {side.length > 0 && <div className="sidehd">On the side: any time</div>}
-              {side.map((b, i) => card(b, i === side.length - 1 ? -2 : -1))}
+              {side.map((b, i) => stepRow([b], false, i === side.length - 1))}
             </>
           )}
         </div>

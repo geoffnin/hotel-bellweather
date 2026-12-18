@@ -57,11 +57,11 @@ export interface Beat {
   pressure: string;
   /** How it can turn out, best first. */
   outcomes: Outcome[];
-  /** The path it is on: 0 the main one, more for each fork's other ways. */
-  lane: number;
-  /** For the first beat of a path off a fork: the beat that forks, and the
-   * outcome that leads here. */
-  forkFrom?: { beat: string; outcome: string };
+  /** Its letter among beats that share its place in the story ("A", "B"),
+   * "" when it is the only one. */
+  variant: string;
+  /** The outcomes of other beats that lead here. */
+  via: { beat: string; outcome: string; jump: boolean }[];
   /** Carries from earlier beats that change this one. */
   because: Because[];
   /** Its number in the story, "" on the side. */
@@ -105,7 +105,8 @@ export function readBeats(entities: EntityRow[]): { story: Beat[]; side: Beat[];
       ending: get(b, "ending") === true,
       pressure: text(get(b, "pressure")),
       outcomes: list(get(b, "outcomes")).map((o) => ({ name: text(get(o, "name")), when: text(get(o, "when")), then: text(get(o, "then")), next: str(get(o, "next")) })),
-      lane: 0,
+      variant: "",
+      via: [],
       because: [],
       number: "",
     });
@@ -117,34 +118,30 @@ export function readBeats(entities: EntityRow[]): { story: Beat[]; side: Beat[];
     }
   }
   const story = beats.filter((b) => b.order > 0).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
-  // Paths: a beat follows the path of the beats it needs; a fork's first
-  // outcome carries its path on and each other one starts a new path.
-  const lanes = new Map<string, number>();
-  let fresh = 1;
-  for (const b of story) {
-    if (!lanes.has(b.id)) {
-      const from = b.needs.map((n) => lanes.get(n)).filter((l): l is number => l !== undefined);
-      lanes.set(b.id, from.length ? Math.min(...from) : 0);
-    }
-    const seen = new Set<string>();
-    for (const o of b.outcomes) {
-      if (!o.next || seen.has(o.next) || lanes.has(o.next) || !all.get(o.next) || all.get(o.next)!.order <= 0) continue;
-      const first = seen.size === 0;
-      seen.add(o.next);
-      lanes.set(o.next, first ? lanes.get(b.id)! : fresh++);
-      if (!first) all.get(o.next)!.forkFrom = { beat: b.id, outcome: o.name };
-    }
-  }
-  // Numbers count the story's steps: beats on different paths at the same
-  // order share a number, the other paths' with a letter. A lobby beat
-  // opens the story as beat 0.
+  // Beats that share an order are variants of one step of the story,
+  // lettered in the order earlier outcomes name them. An outcome leads to a
+  // variant of the next step, or jumps somewhere else in the story.
   const orders = [...new Set(story.map((b) => b.order))];
-  const base = story[0]?.reached.lobby ? 0 : 1;
+  const named = new Map<string, number>();
+  let n = 0;
   for (const b of story) {
-    b.lane = lanes.get(b.id) ?? 0;
-    b.number = String(orders.indexOf(b.order) + base) + (b.lane ? String.fromCharCode(97 + b.lane) : "");
+    for (const o of b.outcomes) {
+      const to = all.get(o.next);
+      if (!to) continue;
+      if (!named.has(to.id)) named.set(to.id, n++);
+      to.via.push({ beat: b.id, outcome: o.name, jump: !isNext(b, to, orders) });
+    }
   }
-  story.sort((a, b) => a.order - b.order || a.lane - b.lane || a.id.localeCompare(b.id));
+  story.sort((a, b) => a.order - b.order || (named.get(a.id) ?? Infinity) - (named.get(b.id) ?? Infinity) || a.id.localeCompare(b.id));
+  // A lobby beat opens the story as beat 0.
+  const base = story[0]?.reached.lobby ? 0 : 1;
+  for (const o of orders) {
+    const step = story.filter((b) => b.order === o);
+    step.forEach((b, i) => {
+      b.variant = step.length > 1 ? String.fromCharCode(65 + i) : "";
+      b.number = String(orders.indexOf(o) + base) + b.variant;
+    });
+  }
   const side = beats.filter((b) => b.order <= 0).sort((a, b) => a.title.localeCompare(b.title));
   return { story, side, all };
 }
@@ -357,22 +354,20 @@ export function pressured(b: Beat): boolean {
   return !!b.number && !b.reached.lobby;
 }
 
-/** The beats an outcome list leads to that differ: two or more is a fork. */
-export function forks(b: Beat): string[] {
-  return [...new Set(b.outcomes.map((o) => o.next).filter(Boolean))];
+/** Whether an outcome from one beat to another leads on to the next step
+ * of the story (a variant of it), rather than jumping elsewhere. */
+export function isNext(from: Beat, to: Beat, orders: number[]): boolean {
+  const i = orders.indexOf(from.order);
+  return to.order > 0 && i >= 0 && orders[i + 1] === to.order;
 }
 
-/** For each row of the sheet (beats in story order), the paths that run
- * past it: from the beat a path forks at down to its last beat. */
-export function laneRuns(story: Beat[]): { lanes: number; through: number[][] } {
-  const first = new Map<number, number>();
-  const last = new Map<number, number>();
-  story.forEach((b, i) => {
-    const start = b.forkFrom ? story.findIndex((x) => x.id === b.forkFrom!.beat) : i;
-    if (!first.has(b.lane) || start < first.get(b.lane)!) first.set(b.lane, start);
-    last.set(b.lane, i);
-  });
-  const lanes = Math.max(0, ...story.map((b) => b.lane)) + 1;
-  const through = story.map((_, i) => [...first.keys()].filter((l) => first.get(l)! <= i && last.get(l)! >= i).sort());
-  return { lanes, through };
+/** The story's steps: beats grouped by order, variants together. */
+export function steps(story: Beat[]): Beat[][] {
+  const out: Beat[][] = [];
+  for (const b of story) {
+    const last = out[out.length - 1];
+    if (last && last[0].order === b.order) last.push(b);
+    else out.push([b]);
+  }
+  return out;
 }

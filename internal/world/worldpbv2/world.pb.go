@@ -835,8 +835,8 @@ func (x *Entity) GetBeat() *Beat {
 type Beat struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Where the beat comes in the story, from 1. Zero puts it on the side:
-	// something players can do at any time. Beats on different paths of a
-	// fork can share an order.
+	// something players can do at any time. Beats that share an order are
+	// variants of one beat; outcomes of the beat before pick between them.
 	Order int32 `protobuf:"varint,1,opt,name=order,proto3" json:"order,omitempty"`
 	// What happens, told as story.
 	Story *Text `protobuf:"bytes,2,opt,name=story,proto3" json:"story,omitempty"`
@@ -861,8 +861,8 @@ type Beat struct {
 	// What pushes players on while the beat is open, told as story. A beat
 	// reached in the lobby has none: it is beat 0, and nothing hurries it.
 	Pressure *Text `protobuf:"bytes,11,opt,name=pressure,proto3" json:"pressure,omitempty"`
-	// How the beat can turn out, best first, and where each leads. Outcomes
-	// that lead to different beats fork the story into paths.
+	// How the beat can turn out, best first, and where each leads: to a
+	// variant of the next beat, or a jump anywhere else, such as an ending.
 	Outcomes      []*Outcome `protobuf:"bytes,12,rep,name=outcomes,proto3" json:"outcomes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

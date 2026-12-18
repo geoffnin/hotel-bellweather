@@ -2683,6 +2683,18 @@ entities: {
       }
       next: "beat-coach-leaves"
     }
+    outcomes: {
+      name: {
+        value: "Lights out"
+      }
+      when: {
+        value: "If they blow the board"
+      }
+      then: {
+        value: "The whole hotel goes dark, and the night ends there."
+      }
+      next: "beat-lights-out"
+    }
   }
 }
 entities: {
@@ -2715,6 +2727,20 @@ entities: {
     order: 6
     story: {
       value: "The midnight coach pulls away from the stop below the window with two seats empty. Upstairs, the telephone rings once more and stops."
+    }
+    needs: "beat-call"
+    ending: true
+  }
+}
+entities: {
+  id: "beat-lights-out"
+  name: {
+    value: "Lights out"
+  }
+  beat: {
+    order: 7
+    story: {
+      value: "Someone pulls the lever one time too many, and every bulb in the hotel goes out at once. In the dark, the bell on the desk rings by itself."
     }
     needs: "beat-call"
     ending: true
