@@ -45,5 +45,10 @@ describe("prose sheets", () => {
     expect(flagLead("door", true, beats)).toBe("Before beat 1");
     expect(flagLead("other", false, beats)).toBe("Once other is set");
     expect(conditionsText([{ entity: "bell", in: "den", unset: true }, { entity: "den", state: "lit" }], rows, beats)).toBe("bell is not in Den and Den is lit");
+    // No entity: the one it sits on.
+    expect(conditionsText([{ state: "rung" }], rows, beats, "bell")).toBe("bell is rung");
+    // A beat reached by several states is only a hint beside one of them.
+    const two = readBeats([...entities, row("lit", ["beat"], { name: { value: "Lit" }, beat: { order: 2, reached: { conditions: [{ entity: "den", state: "lit" }, { entity: "hall", state: "lit" }] } } })]).all;
+    expect(conditionsText([{ entity: "den", state: "lit" }], rows, two)).toBe("Den is lit (part of beat 2)");
   });
 });

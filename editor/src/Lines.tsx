@@ -99,6 +99,9 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
                       const neutral = BANDS.find((b) => b.name === "Neutral")!;
                       const cells = BANDS.map((b) => cell(ls, r, b));
                       if (!cells.every((c, i) => (BANDS[i] === neutral ? c.kind === "own" : c.kind === "shared"))) return null;
+                      // Only when Neutral's lines are the unbounded ones the
+                      // other bands share, not lines aimed at Neutral alone.
+                      if ((cells[BANDS.indexOf(neutral)] as Extract<Cell, { kind: "own" }>).lines.some((l) => l.atLeast !== undefined || l.atMost !== undefined)) return null;
                       const c = cells[BANDS.indexOf(neutral)] as Extract<Cell, { kind: "own" }>;
                       return (
                         <td colSpan={BANDS.length}>

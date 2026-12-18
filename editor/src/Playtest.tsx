@@ -122,7 +122,9 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
     }
     await poll().catch(() => {});
   };
-  const start = async (how: { paused?: boolean; lobby?: boolean } = {}, at: TryFrom | undefined = from) => {
+  // at overrides the setup for this start; null is the plain start.
+  const start = async (how: { paused?: boolean; lobby?: boolean } = {}, override?: TryFrom | null) => {
+    const at = override === undefined ? from : (override ?? undefined);
     setBusy(true);
     try {
       typed.current = [];
@@ -311,7 +313,7 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
                     <div key={b.id} className="bsrow">
                       <span className="n">{b.number || "◇"}</span>
                       <span className="t">{b.title}{b.target ? <span className="muted"> · by {minutes(b.target)}</span> : null}</span>
-                      <button className="btn sm" disabled={busy || !!state.problem} onClick={() => { onFrom(at); void start({}, at); }} title={!at ? "Nothing it needs has to be set up, so this is the plain start" : p.missing.length ? `Every beat it needs reached first. The setup can't arrange ${p.missing.join("; ")}.` : "Every beat it needs reached first"}>
+                      <button className="btn sm" disabled={busy || !!state.problem} onClick={() => { onFrom(at); void start({}, at ?? null); }} title={`${!at ? "Nothing it needs can be set up ahead, so this is the plain start." : "Every beat it needs reached first."}${p.missing.length ? ` The setup can't arrange ${p.missing.join("; ")}.` : ""}`}>
                         <Icon name="play" />Play from here
                       </button>
                     </div>

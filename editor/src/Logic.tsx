@@ -186,7 +186,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
                 const hasFlow = !!get(r?.entity, "workflow");
                 return (
                   <g key={id} className={`lnode ${selected.includes(id) ? "sel" : ""} ${id === ENGINE ? "engine" : ""} ${hasFlow ? "flow" : ""}`} transform={`translate(${p.x} ${p.y})`} data-id={id}
-                    role={id === ENGINE ? undefined : "button"} tabIndex={id === ENGINE ? undefined : 0} aria-label={id === ENGINE ? undefined : `${nodeName(rows, id)}, ${hasFlow ? `workflow · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id}`}
+                    role={id === ENGINE ? undefined : "button"} tabIndex={id === ENGINE ? undefined : 0} aria-label={id === ENGINE ? undefined : `${nodeName(rows, id)}, ${hasFlow ? `${summaryOf(r!) ? `${summaryOf(r!)} ` : ""}workflow · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id}`}
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       if (id !== ENGINE) onSelect(id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");

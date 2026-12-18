@@ -507,7 +507,14 @@ export function App() {
           // selected elsewhere.
           if (ws === "Story") {
             const s = storySel;
-            startTry(s.moment ? tryMoment(s.moment, state.facts) : s.fact ? tryFact(s.fact, state.facts) : s.beat ? playFrom(s.beat, readBeats(state.entities).all, state.facts).from : { room: "", facts: [], carry: [] });
+            if (s.beat && !s.moment && !s.fact) {
+              // Say what the setup can't arrange, as the beat's own button does.
+              const p = playFrom(s.beat, readBeats(state.entities).all, state.facts);
+              if (p.missing.length) setToast({ text: `The setup can't arrange ${p.missing.join("; ")}. Set it up by hand once the game starts.`, error: true });
+              startTry(p.from);
+              return;
+            }
+            startTry(s.moment ? tryMoment(s.moment, state.facts) : s.fact ? tryFact(s.fact, state.facts) : { room: "", facts: [], carry: [] });
             return;
           }
           startTry(row ? tryEntity(row.id, state.facts, rows) : { room: "", facts: [], carry: [] });

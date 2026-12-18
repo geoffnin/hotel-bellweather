@@ -3,7 +3,7 @@
 // The Inspector shows this above the components, which it folds away.
 // Pure helpers, unit tested.
 import type { EntityRow } from "./api";
-import { beatOfFact, type Beat } from "./beatsmodel";
+import { beatOfFact, reachFacts, type Beat } from "./beatsmodel";
 import { get, label } from "./model";
 
 /** A run of text: plain words and links to other entities. */
@@ -48,10 +48,11 @@ export function flagLead(flag: string, not: boolean, beats: Map<string, Beat>): 
 
 /** A list of conditions in words, each state in story time where a beat
  *  is reached by it. */
-export function conditionsText(cs: unknown[], rows: Rows, beats: Map<string, Beat>): string {
+export function conditionsText(cs: unknown[], rows: Rows, beats: Map<string, Beat>, owner = ""): string {
   return cs
     .map((c) => {
-      const entity = str(get(c, "entity"));
+      // A condition with no entity is about the entity it sits on.
+      const entity = str(get(c, "entity")) || owner;
       const state = str(get(c, "state"));
       const unset = get(c, "unset") === true;
       const inside = str(get(c, "in"));
@@ -60,9 +61,12 @@ export function conditionsText(cs: unknown[], rows: Rows, beats: Map<string, Bea
       if (running) return `${label(rows.get(running), rows) || running} is ${unset ? "not " : ""}running`;
       if (inside) return `${name} is ${unset ? "not " : ""}in ${label(rows.get(inside), rows) || inside}`;
       if (state) {
-        const b = beatOfFact(`state:${entity}.${state}`, beats);
-        if (b) return `${unset ? "before" : "after"} ${beatWord(b)}`;
-        return `${name} is ${unset ? "not " : ""}${state}`;
+        const fact = `state:${entity}.${state}`;
+        const b = beatOfFact(fact, beats);
+        // Only a beat reached by this state alone stands for it; one that
+        // needs others too is only a hint.
+        if (b && reachFacts(b).length === 1) return `${unset ? "before" : "after"} ${beatWord(b)}`;
+        return `${name} is ${unset ? "not " : ""}${state}${b ? ` (part of ${beatWord(b)})` : ""}`;
       }
       const v = str(get(c, "value"));
       if (v) return `${v} ${unset ? "is not" : "is"} ${str(get(c, "equals"))}`;
@@ -89,7 +93,7 @@ function exitsOf(id: string, rows: Rows, beats: Map<string, Beat>): Block[] {
     else continue;
     const gates = [
       str(get(ex, "requires")) && flagLead(str(get(ex, "requires")), false, beats).toLowerCase(),
-      conditionsText(list(get(ex, "conditions")), rows, beats),
+      conditionsText(list(get(ex, "conditions")), rows, beats, r.id),
     ].filter(Boolean);
     const note: Run[] = [dir ? dir[0].toUpperCase() + dir.slice(1) + " to " : "To ", link(there, rows)];
     if (gates.length) note.push(`: open ${gates.join(" and ")}`);
@@ -111,7 +115,7 @@ export function sheetOf(row: EntityRow, rows: Rows, beats: Map<string, Beat>): S
     if (text(get(d, "text"))) blocks.push({ prose: text(get(d, "text")) });
     for (const a of list(get(d, "additions"))) {
       const when = str(get(a, "when"));
-      const cs = conditionsText(list(get(a, "conditions")), rows, beats);
+      const cs = conditionsText(list(get(a, "conditions")), rows, beats, row.id);
       const lead = [when && flagLead(when, false, beats), cs && (when ? cs : cs[0].toUpperCase() + cs.slice(1))].filter(Boolean).join(", ");
       if (text(get(a, "text"))) blocks.push({ lead: lead || "Also", prose: text(get(a, "text")) });
     }
@@ -142,7 +146,7 @@ export function sheetOf(row: EntityRow, rows: Rows, beats: Map<string, Beat>): S
     const note: Run[] = ["From ", link(str(get(ex, "from")), rows), `, ${str(get(ex, "direction")) || "through"} to `, link(str(get(ex, "to")), rows)];
     if (str(get(ex, "back"))) note.push(`, and back ${str(get(ex, "back"))}`);
     const blocks: Block[] = [{ note }];
-    const gates = [str(get(ex, "requires")) && flagLead(str(get(ex, "requires")), false, beats), conditionsText(list(get(ex, "conditions")), rows, beats)].filter(Boolean);
+    const gates = [str(get(ex, "requires")) && flagLead(str(get(ex, "requires")), false, beats), conditionsText(list(get(ex, "conditions")), rows, beats, row.id)].filter(Boolean);
     if (gates.length) blocks.push({ lead: "Open", note: [gates.join(" and ")] });
     if (text(get(ex, "blocked"))) blocks.push({ lead: "When closed", prose: text(get(ex, "blocked")) });
     out.push({ title: "The way", edit: "exit", blocks });
@@ -167,7 +171,7 @@ export function sheetOf(row: EntityRow, rows: Rows, beats: Map<string, Beat>): S
       const verb = verbs[str(get(a, "verb"))] ?? (str(get(a, "command")) || "Use");
       const gates = [
         str(get(a, "requires_item")) && `with ${label(rows.get(str(get(a, "requires_item"))), rows) || str(get(a, "requires_item"))}`,
-        conditionsText(list(get(a, "conditions")), rows, beats) && `only ${conditionsText(list(get(a, "conditions")), rows, beats)}`,
+        conditionsText(list(get(a, "conditions")), rows, beats, row.id) && `only ${conditionsText(list(get(a, "conditions")), rows, beats, row.id)}`,
       ].filter(Boolean);
       const flag = str(get(a, "flag"));
       const b = flag ? beatOfFact("flag:" + flag, beats) : undefined;
