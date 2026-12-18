@@ -4,7 +4,7 @@ import { factName } from "./factsmodel";
 import { BotsView } from "./Bots";
 import { Icon } from "./icons";
 import { label } from "./model";
-import { beatPace, clock as minutes, markReached, playFrom, readBeats, type Beat } from "./beatsmodel";
+import { beatPace, clock as minutes, markReached, onClock, playFrom, readBeats, type Beat } from "./beatsmodel";
 import { clock, lately, logRow, merge, placements, relative, toggle, transcript } from "./playmodel";
 
 type Tab = "story" | "state" | "changes" | "breakpoints" | "messages";
@@ -464,7 +464,7 @@ function StoryPane({ beats, reached, nowMs }: { beats: Beat[]; reached: Map<stri
             return (
               <tr key={b.id} className={pace}>
                 <td><span className="muted">{b.number || "◇"}</span> {b.title}</td>
-                <td className="num">{b.number ? (b.target || b.order === 1 ? minutes(b.target) : "") : "any time"}{b.late ? <span className="muted"> · late {minutes(b.late)}</span> : null}</td>
+                <td className="num">{b.number ? (onClock(b) ? minutes(b.target) : b.reached.lobby ? "lobby" : "") : "any time"}{b.late ? <span className="muted"> · late {minutes(b.late)}</span> : null}</td>
                 <td className="num">{at !== undefined ? minutes(at / 60000) : ""}</td>
                 <td><span className={`pace ${pace}`}>{paceWord[pace]}</span></td>
               </tr>

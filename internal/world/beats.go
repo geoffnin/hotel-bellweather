@@ -18,11 +18,14 @@ type Beat struct {
 	Ending        bool
 	// Carries are the later beats this one changes.
 	Carries []string
+	// Next are the beats its outcomes lead to, best first.
+	Next []string
 }
 
-// Reached is what reaches a beat: the start, a flag, conditions or a room
-// a player walks into.
+// Reached is what reaches a beat: the lobby, the start, a flag,
+// conditions or a room a player walks into.
 type Reached struct {
+	Lobby      bool
 	Start      bool
 	Flag       string
 	Conditions []Condition
@@ -33,16 +36,22 @@ func beat(b *worldpb.Beat) Beat {
 	r := b.GetReached()
 	out := Beat{Order: int(b.GetOrder()), TargetMinutes: int(b.GetTargetMinutes()), LateMinutes: int(b.GetLateMinutes()),
 		Needs: b.GetNeeds(), Ending: b.GetEnding(),
-		Reached: Reached{Start: r.GetStart(), Flag: r.GetFlag(), Conditions: conditions(r.GetConditions()), Enters: r.GetEnters()}}
+		Reached: Reached{Lobby: r.GetLobby(), Start: r.GetStart(), Flag: r.GetFlag(), Conditions: conditions(r.GetConditions()), Enters: r.GetEnters()}}
 	for _, t := range b.GetTurns() {
 		if t.GetKind() == worldpb.TurnKind_TURN_KIND_CARRY {
 			out.Carries = append(out.Carries, t.GetTo())
+		}
+	}
+	for _, o := range b.GetOutcomes() {
+		if o.GetNext() != "" {
+			out.Next = append(out.Next, o.GetNext())
 		}
 	}
 	return out
 }
 
 func (w *World) validateBeats(flags map[string]bool, states map[stateKey]bool) error {
+	lobby := ""
 	for _, id := range Keys(w.Beats) {
 		b, e := w.Beats[id], w.entities[id]
 		fail := func(format string, a ...any) error {
@@ -60,13 +69,22 @@ func (w *World) validateBeats(flags map[string]bool, states map[stateKey]bool) e
 			}
 		}
 		r, set := b.Reached, 0
-		for _, on := range []bool{r.Start, r.Flag != "", len(r.Conditions) > 0, r.Enters != ""} {
+		for _, on := range []bool{r.Lobby, r.Start, r.Flag != "", len(r.Conditions) > 0, r.Enters != ""} {
 			if on {
 				set++
 			}
 		}
 		if set > 1 {
-			return fail("reached takes one of start, flag, conditions or enters")
+			return fail("reached takes one of lobby, start, flag, conditions or enters")
+		}
+		if r.Lobby {
+			if lobby != "" {
+				return fail("%s is reached in the lobby too; only one beat can be", lobby)
+			}
+			lobby = id
+			if b.Order == 0 || b.TargetMinutes > 0 || b.LateMinutes > 0 || len(b.Needs) > 0 || text(e.GetBeat().GetPressure()) != "" {
+				return fail("the lobby beat opens the story: it has an order, and no needs, times or pressure")
+			}
 		}
 		if r.Flag != "" && !flags[r.Flag] {
 			return fail("reached by unknown flag %s", r.Flag)
@@ -88,6 +106,16 @@ func (w *World) validateBeats(flags map[string]bool, states map[stateKey]bool) e
 			if !carry && t.GetTo() != "" {
 				return fail("only a carry turn names a beat it changes")
 			}
+		}
+		for _, n := range b.Next {
+			if _, ok := w.Beats[n]; !ok || n == id {
+				return fail("an outcome leads to %q, which isn't another beat", n)
+			}
+		}
+	}
+	for _, id := range Keys(w.Beats) {
+		if b := w.Beats[id]; lobby != "" && b.Order > 0 && b.Order <= w.Beats[lobby].Order && id != lobby {
+			return fmt.Errorf("beat %s: comes no later than the lobby beat %s, which opens the story", id, lobby)
 		}
 	}
 	return nil

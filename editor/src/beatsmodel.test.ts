@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, FactIndex } from "./api";
-import { beatLabel, beatOfFact, beatPace, beatHolds, beatRooms, flagWhen, clock, paceTicks, reachFacts, markReached, needsAll, paceEnd, playFrom, reachedFact, reachedText, readBeats } from "./beatsmodel";
+import { beatLabel, forks, laneRuns, pressured, beatOfFact, beatPace, beatHolds, beatRooms, flagWhen, clock, paceTicks, reachFacts, markReached, needsAll, paceEnd, playFrom, reachedFact, reachedText, readBeats } from "./beatsmodel";
 
 const row = (id: string, components: string[], entity: Record<string, unknown>): EntityRow => ({ id, template: "", components, entity: { id, ...entity } });
 const beat = (id: string, name: string, b: Record<string, unknown>) => row(id, ["beat"], { name: { value: name }, beat: b });
@@ -129,5 +129,23 @@ describe("beats in a game", () => {
     expect(beatPace(all.get("den-beat")!, 11 * 60000, 0)).toBe("late");
     expect(beatPace(all.get("end")!, undefined, 33 * 60000)).toBe("overdue");
     expect(beatPace(all.get("show")!, undefined, 99 * 60000)).toBe("waiting");
+  });
+
+  it("numbers a lobby beat 0 and lays a fork's other way on its own path", () => {
+    const { story, all } = readBeats([
+      beat("wait", "Waiting", { order: 1, reached: { lobby: true } }),
+      beat("go", "Go", { order: 2, reached: { start: true }, outcomes: [{ name: { value: "Well" }, next: "win" }, { name: { value: "Badly" }, next: "lose" }] }),
+      beat("win", "Win", { order: 3, needs: ["go"] }),
+      beat("lose", "Lose", { order: 3, needs: ["go"] }),
+      beat("after-lose", "After losing", { order: 4, needs: ["lose"] }),
+    ]);
+    expect(story.map((b) => [b.id, b.number, b.lane])).toEqual([["wait", "0", 0], ["go", "1", 0], ["win", "2", 0], ["lose", "2b", 1], ["after-lose", "3b", 1]]);
+    expect(all.get("lose")!.forkFrom).toEqual({ beat: "go", outcome: "Badly" });
+    expect(forks(all.get("go")!)).toEqual(["win", "lose"]);
+    expect(pressured(all.get("wait")!)).toBe(false);
+    expect(pressured(all.get("go")!)).toBe(true);
+    expect(reachedText(all.get("wait")!, new Map())).toBe("players are in the lobby, before the game starts");
+    // The fork's path runs from the fork down to its last beat.
+    expect(laneRuns(story).through).toEqual([[0], [0, 1], [0, 1], [1], [1]]);
   });
 });

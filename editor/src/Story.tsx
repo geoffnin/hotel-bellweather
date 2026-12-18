@@ -3,13 +3,13 @@
 // beat (or a fact chosen from another workspace) with how the world does
 // it and Play from here. Beats are world data (the beat component) that
 // players never see.
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Entity, Fact, Moment, NewEntityRequest, Schema, State, TryFrom } from "./api";
-import { MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
 import { edit, label } from "./model";
 import { factName, factWarning, momentKind, tryFact, tryMoment } from "./factsmodel";
-import { clock, newBeatId, paceEnd, paceRows, paceTicks, playFrom, reachedFact, reachedText, readBeats, worldFacts, type Beat } from "./beatsmodel";
+import { clock, forks, laneRuns, newBeatId, onClock, paceEnd, paceTicks, playFrom, reachedFact, reachedText, readBeats, worldFacts, type Beat } from "./beatsmodel";
+import { BeatEditor } from "./BeatEditor";
 
 export interface StorySel {
   beat?: string;
@@ -37,17 +37,34 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
   onChange: (id: string, mutate: (e: Entity) => Entity) => void;
   onCreate: (req: NewEntityRequest) => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const index = state.facts;
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state.entities]);
   const facts = useMemo(() => new Map(index.facts.map((f) => [f.id, f])), [index]);
   const moments = useMemo(() => new Map(index.moments.map((m) => [m.id, m])), [index]);
   const { story, side, all } = useMemo(() => readBeats(state.entities), [state.entities]);
   const end = paceEnd(story);
-  const timed = story.filter((b) => b.target > 0 || b.order === 1);
-  const rowsAt = paceRows(timed);
+  const timed = story.filter(onClock);
+  // Pace rows: one per path, and a beat due at the same time as another on
+  // its path drops a row so neither covers the other.
+  const rowsAt = new Map<string, number>();
+  const taken = new Set<string>();
+  for (const b of timed) {
+    let r = b.lane;
+    while (taken.has(`${r}:${b.target}`)) r++;
+    taken.add(`${r}:${b.target}`);
+    rowsAt.set(b.id, r);
+  }
   const paceDepth = Math.max(0, ...rowsAt.values());
   const ending = story.find((b) => b.ending && b.target > 0);
+  const lobby = story.find((b) => b.reached.lobby);
+  const runs = laneRuns(story);
+  const laneW = 18;
+  const firstRow = new Map<number, number>();
+  const lastRow = new Map<number, number>();
+  runs.through.forEach((ls, i) => ls.forEach((l) => {
+    if (!firstRow.has(l)) firstRow.set(l, i);
+    lastRow.set(l, i);
+  }));
 
   const beat = sel.beat ? all.get(sel.beat) : undefined;
   const fact = sel.fact ? facts.get(sel.fact) : undefined;
@@ -57,13 +74,13 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
 
   const title = (id: string) => all.get(id)?.title || id;
   const name = (b: Beat) => (b.number ? `Beat ${b.number}` : "On the side");
+  const timeText = (b: Beat) => (b.reached.lobby ? "lobby" : b.number ? (onClock(b) ? clock(b.target) : "") : "any");
   const pick = (id: string) => onSel({ beat: id });
   const addBeat = (sideBeat: boolean) => {
     const id = newBeatId(all, rows);
     onCreate({ template: "beat", id, name: "New beat", in: "" });
     if (!sideBeat) onChange(id, edit(["beat", "order"], Math.max(0, ...story.map((b) => b.order)) + 1));
     onSel({ beat: id });
-    setEditing(true);
   };
 
   const open = (m: Moment) => (m.file ? onDialogue(m.file) : m.entity ? onShow(m.entity) : undefined);
@@ -116,21 +133,46 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
     </p>
   );
 
-  const card = (b: Beat) => {
+  // The rail beside a card: one line per path running past this row, an
+  // elbow where a path forks off, and the beat's dot on its own path.
+  const rails = (b: Beat, i: number) => {
+    const through = i >= 0 ? runs.through[i] : [0];
+    const w = runs.lanes * laneW + 6;
+    return (
+      <div className="rails" style={{ width: w }} aria-hidden>
+        {through.map((l) => {
+          const forkHere = i >= 0 && l !== b.lane && firstRow.get(l) === i;
+          if (forkHere) return <span key={l} className={`el p${Math.min(l, 3)}`} style={{ left: b.lane * laneW + laneW / 2, width: (l - b.lane) * laneW }} />;
+          const starts = i >= 0 && firstRow.get(l) === i;
+          const ends = i < 0 ? i === -2 : lastRow.get(l) === i;
+          return <span key={l} className={`ln p${Math.min(l, 3)} ${starts ? "s" : ""} ${ends ? "e" : ""}`} style={{ left: l * laneW + laneW / 2 }} />;
+        })}
+        <span className={`dot p${Math.min(b.lane, 3)} ${b.reached.lobby ? "lobby" : ""} ${b.number ? "" : "side"}`} style={{ left: b.lane * laneW + laneW / 2 }} />
+      </div>
+    );
+  };
+
+  const card = (b: Beat, i: number) => {
     const ifs = b.turns.filter((t) => t.kind !== "carry");
     const carries = b.turns.filter((t) => t.kind === "carry");
     const reached = reachedText(b, rows);
     const on = sel.beat === b.id;
+    const fork = forks(b).length > 1;
     return (
-      <section key={b.id} className={`beat ${b.number ? "" : "side"} ${on ? "sel" : ""} ${litBeats.has(b.id) ? "lit" : ""}`} aria-label={`${name(b)}: ${b.title}`}>
+      <section key={b.id} className={`beat ${b.number ? "" : "side"} ${b.lane ? "path" : ""} ${b.reached.lobby ? "lobbyb" : ""} ${on ? "sel" : ""} ${litBeats.has(b.id) ? "lit" : ""}`} aria-label={`${name(b)}: ${b.title}`}>
         <div className="time">
-          {b.number ? (b.target || b.order === 1 ? <>by {clock(b.target)}</> : <span className="muted">no target</span>) : "any time"}
+          {b.reached.lobby ? <span className="muted">before the start</span> : b.number ? (onClock(b) ? <>by {clock(b.target)}</> : <span className="muted">no target</span>) : "any time"}
           {b.late > 0 && <span className="late">late {clock(b.late)}</span>}
         </div>
+        {rails(b, i)}
         <div className="card" onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) pick(b.id); }}>
+          {b.forkFrom && (
+            <div className="pathfrom"><Icon name="fork" />If {b.forkFrom.outcome ? <b>{b.forkFrom.outcome.toLowerCase()}</b> : "another outcome"} at <button className="lnk" onClick={() => pick(b.forkFrom!.beat)}>{name(all.get(b.forkFrom.beat)!).toLowerCase()}</button></div>
+          )}
           <h3>
             <span className="k">{name(b).toUpperCase()}</span>
             <button className="bt" onClick={() => pick(b.id)} aria-pressed={on}>{b.title}</button>
+            {b.reached.lobby && <span className="chip calmchip">No pressure</span>}
             {b.ending && <span className="chip endchip">Ending</span>}
           </h3>
           {b.because.map((c) => (
@@ -142,8 +184,8 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
           {b.story && <p className="prose">{b.story}</p>}
           {b.strands.length > 0 && (
             <div className="strands" style={{ gridTemplateColumns: `repeat(${Math.min(3, b.strands.length)}, 1fr)` }}>
-              {b.strands.map((s, i) => (
-                <div key={i} className="strand">
+              {b.strands.map((s, j) => (
+                <div key={j} className="strand">
                   <div className="sh">{s.title}</div>
                   <p className="prose">{s.story}</p>
                 </div>
@@ -151,114 +193,94 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
             </div>
           )}
           {b.then && <p className="prose then"><span className="lbl">Then</span> {b.then}</p>}
+          {b.pressure && <p className="pressure"><Icon name="gauge" /><span>{b.pressure}</span></p>}
           <div className="when">
-            {b.needs.length > 0 && <span><span className="lbl">Needs</span><b>{b.needs.map(title).join(", ")}</b></span>}
+            {b.needs.length > 0 && <span><span className="lbl">After</span><b>{b.needs.map(title).join(", ")}</b></span>}
             {reached && <span><span className="lbl">Reached when</span><b>{reached}</b></span>}
           </div>
           {ifs.length > 0 && (
             <div className="ifs">
-              {ifs.map((t, i) => (
-                <div key={i} className={`if ${t.kind}`}><b>{t.when}:</b> {t.then}</div>
+              {ifs.map((t, j) => (
+                <div key={j} className={`if ${t.kind}`}><b>{t.when}:</b> {t.then}</div>
               ))}
             </div>
           )}
-          {carries.map((t, i) => (
-            <div key={i} className="carry">
+          {carries.map((t, j) => (
+            <div key={j} className="carry">
               <span className="ck">Carries forward</span>
               <b>{t.when}:</b> {t.then} <span className="to">→ {name(all.get(t.to) ?? b)}, {title(t.to)}</span>
             </div>
           ))}
+          {b.outcomes.length > 0 && (
+            <div className={`outs ${fork ? "fork" : ""}`}>
+              <span className="ok">{fork ? <><Icon name="fork" />A fork in the road</> : "Outcomes"}</span>
+              {b.outcomes.map((o, j) => {
+                const to = all.get(o.next);
+                return (
+                  <div key={j} className={`out p${Math.min(to?.lane ?? 0, 3)}`}>
+                    <span className="rank">{j + 1}</span>
+                    <div>
+                      <b>{o.name || `Outcome ${j + 1}`}</b>{o.when && <span className="muted"> · {o.when}</span>}
+                      {o.then && <div>{o.then}</div>}
+                    </div>
+                    {to && <button className="lnk to" onClick={() => pick(to.id)}>→ {name(to)}</button>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
     );
   };
 
-  const ctx: Ctx | undefined = beat ? { schema, state, set: (path, value) => onChange(beat.id, edit(path, value)) } : undefined;
-  const beatRow = beat ? rows.get(beat.id) : undefined;
   const beatInspector = (b: Beat) => {
     const f = reachedFact(b);
     const { from, missing } = playFrom(b.id, all, index);
-    const late = b.turns.filter((t) => t.kind === "late");
-    const follows = [...all.values()].filter((x) => x.needs.includes(b.id));
     const setters = f ? facts.get(f)?.sets ?? [] : [];
+    const kicker = [name(b).toUpperCase(), b.target ? `BY ${clock(b.target)}` : "", b.lane && b.forkFrom ? "A PATH OFF THE FORK" : ""].filter(Boolean).join(" · ");
     return (
-      <div style={{ overflow: "auto" }}>
-        <div className="bhd">
-          <span className="k">{name(b).toUpperCase()}{b.target ? ` · BY ${clock(b.target)}` : ""}</span>
-          <h2>{b.title}</h2>
-        </div>
-        <div className="pad row2">
-          {playButton(from, b.number ? `Play from beat ${b.number}` : "Play from here", "every beat it needs reached")}
-          {(f || b.reached.enters) && <button className="btn" onClick={() => onMap(b.id)} title="Ring the rooms where this beat happens or something waits for it"><Icon name="map" />Show on map</button>}
-          <button className={`btn ${editing ? "on" : ""}`} aria-pressed={editing} onClick={() => setEditing(!editing)}><Icon name="sliders" />{editing ? "Done" : "Edit"}</button>
-        </div>
-        {editing && ctx && beatRow ? (
-          <div className="comp" style={{ borderTop: 0 }}>
-            <MessageFields message="bellweather.world.v2.Entity#name" value={beatRow.entity} path={[]} ctx={{ ...ctx, schema: withNameOnly(schema) }} />
-            <MessageFields message={schema.components.find((c) => c.name === "beat")!.message} value={beatRow.entity.beat as Record<string, unknown>} path={["beat"]} ctx={ctx} />
-            <p className="muted">Order 0 puts a beat on the side. Turns are told as story: kind Late helps players who are behind, Carry changes a later beat, named in to.</p>
-          </div>
-        ) : (
+      <BeatEditor
+        key={b.id}
+        beat={b}
+        all={all}
+        story={story}
+        state={state}
+        schema={schema}
+        onChange={onChange}
+        onPick={pick}
+        kicker={kicker}
+        actions={
           <>
-            <div className="box">
-              <span className="k">Reached when</span>
-              <p>{reachedText(b, rows) || <span className="muted">Not set. Edit the beat to say what reaches it.</span>}</p>
-            </div>
-            {b.needs.length > 0 && (
-              <div className="box">
-                <span className="k">Needs first</span>
-                <ul>{b.needs.map((n) => <li key={n}><button className="ref" onClick={() => pick(n)}>{title(n)}</button></li>)}</ul>
-              </div>
-            )}
-            {(b.target > 0 || b.late > 0) && (
-              <div className="box">
-                <span className="k">Pacing</span>
-                <p>
-                  {b.target > 0 && <>Aim to reach it by {clock(b.target)} into the game.</>}
-                  {b.late > 0 && <> After {clock(b.late)} it counts as late.</>}
-                </p>
-              </div>
-            )}
-            {late.length > 0 && (
-              <div className="box">
-                <span className="k">If late</span>
-                {late.map((t, i) => <p key={i}><b>{t.when}:</b> {t.then}</p>)}
-              </div>
-            )}
-            {(follows.length > 0 || b.turns.some((t) => t.kind === "carry")) && (
-              <div className="box">
-                <span className="k">What follows</span>
-                <ul>
-                  {follows.map((x) => <li key={x.id}><button className="ref" onClick={() => pick(x.id)}>{x.title}</button></li>)}
-                  {b.turns.filter((t) => t.kind === "carry").map((t, i) => <li key={"c" + i}>Changes <button className="ref" onClick={() => pick(t.to)}>{title(t.to)}</button></li>)}
-                </ul>
-              </div>
-            )}
-            <details className="fold">
-              <summary><span className="k">How the world does it</span></summary>
-              {f ? (
-                <>
-                  <div className="chips" style={{ margin: "8px 0" }}>{worldFacts(b).map((x) => factChip(x))}</div>
-                  {setters.length ? <div className="mlist flush">{setters.map(momentRow)}</div> : <p className="muted">Nothing in the world sets it yet.</p>}
-                </>
-              ) : b.reached.enters ? (
-                <p>Reached as soon as someone walks into <button className="ref" onClick={() => onShow(b.reached.enters)}>{label(rows.get(b.reached.enters)) || b.reached.enters}</button>.</p>
-              ) : b.reached.conditions.length ? (
-                <p>Reached as soon as {reachedText(b, rows)}. No flag or state stands for that, so nothing here sets it.</p>
-              ) : b.reached.start ? (
-                <p>Reached when the game starts.</p>
-              ) : (
-                <p className="muted">Nothing reaches it yet.</p>
-              )}
-            </details>
-            <div className="pad">
-              <p className="muted">{setupLineText(from, rows, facts)}</p>
-              {missing.length > 0 && <p className="warnline"><Icon name="warn" />The setup can't arrange {missing.join("; ")}. Set it up by hand once the game starts.</p>}
-              <button className="ref" onClick={() => onShow(b.id)}><Icon name="link" />Edit {b.title} in Data</button>
-            </div>
+            {playButton(from, b.number ? `Play from beat ${b.number}` : "Play from here", "every beat it needs reached")}
+            {(f || b.reached.enters) && <button className="btn" onClick={() => onMap(b.id)} title="Ring the rooms where this beat happens or something waits for it"><Icon name="map" />Map</button>}
           </>
-        )}
-      </div>
+        }
+        workings={
+          f ? (
+            <>
+              <div className="chips" style={{ margin: "8px 0" }}>{worldFacts(b).map((x) => factChip(x))}</div>
+              {setters.length ? <div className="mlist flush">{setters.map(momentRow)}</div> : <p className="muted">Nothing in the world sets it yet.</p>}
+            </>
+          ) : b.reached.enters ? (
+            <p>Reached as soon as someone walks into <button className="ref" onClick={() => onShow(b.reached.enters)}>{label(rows.get(b.reached.enters)) || b.reached.enters}</button>.</p>
+          ) : b.reached.conditions.length ? (
+            <p>Reached as soon as {reachedText(b, rows)}. No flag or state stands for that, so nothing here sets it.</p>
+          ) : b.reached.start ? (
+            <p>Reached when the game starts.</p>
+          ) : b.reached.lobby ? (
+            <p>Reached as soon as players join, in the lobby.</p>
+          ) : (
+            <p className="muted">Nothing reaches it yet.</p>
+          )
+        }
+        footer={
+          <div className="pad">
+            <p className="muted">{setupLineText(from, rows, facts)}</p>
+            {missing.length > 0 && <p className="warnline"><Icon name="warn" />The setup can't arrange {missing.join("; ")}. Set it up by hand once the game starts.</p>}
+          </div>
+        }
+      />
     );
   };
 
@@ -270,10 +292,10 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
           <nav className="ol" aria-label="Beats">
             <div className="grp">The story</div>
             {story.map((b) => (
-              <button key={b.id} className={`it ${sel.beat === b.id ? "sel" : ""} ${litBeats.has(b.id) ? "lit" : ""}`} aria-pressed={sel.beat === b.id} onClick={() => pick(b.id)}>
+              <button key={b.id} className={`it ${b.lane ? "path" : ""} ${sel.beat === b.id ? "sel" : ""} ${litBeats.has(b.id) ? "lit" : ""}`} aria-pressed={sel.beat === b.id} onClick={() => pick(b.id)}>
                 <span className="n">{b.number}</span>
                 <span className="tt">{b.title}</span>
-                <span className="t">{b.target || b.order === 1 ? clock(b.target) : ""}</span>
+                <span className="t">{timeText(b)}</span>
               </button>
             ))}
             {!story.length && <div className="muted pad">No beats yet.</div>}
@@ -315,27 +337,34 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
                 <span className="plbl">Pace</span>
                 <div className="axis">
                   {paceTicks(end).map((t) => <span key={t} style={{ left: `${(t * 100) / end}%` }}>{clock(t)}</span>)}
+                  {ending && <span className="endlbl" style={{ left: `${(ending.target * 100) / end}%` }} title={`${ending.title} ends the game`}>end</span>}
                 </div>
-                <div className="track" style={{ height: 36 + paceDepth * 30 }}>
-                  {story.filter((b) => b.late > b.target).map((b) => (
-                    <span key={"band" + b.id} className="band" style={{ left: `${(b.target * 100) / end}%`, width: `${((b.late - b.target) * 100) / end}%` }} title={`${b.title}: late after ${clock(b.late)}`} />
+                <div className="track" style={{ height: 34 + paceDepth * 28 }}>
+                  {Array.from({ length: paceDepth + 1 }, (_, r) => (
+                    <span key={"base" + r} className={`base ${r ? "alt" : ""}`} style={{ top: 9 + r * 28 }} />
                   ))}
+                  {paceTicks(end).map((t) => <span key={"tick" + t} className="tick" style={{ left: `${(t * 100) / end}%` }} />)}
+                  {timed.filter((b) => b.late > b.target).map((b) => (
+                    <span key={"band" + b.id} className="band" style={{ left: `${(b.target * 100) / end}%`, width: `${((b.late - b.target) * 100) / end}%`, top: 6 + (rowsAt.get(b.id) ?? 0) * 28 }} title={`${b.title}: late after ${clock(b.late)}`} />
+                  ))}
+                  {ending && <span className="end" style={{ left: `${(ending.target * 100) / end}%` }} />}
+                  {lobby && (
+                    <button className={`mk lobby ${sel.beat === lobby.id ? "sel" : ""}`} style={{ left: -40, top: 0 }} onClick={() => pick(lobby.id)} title={`${lobby.title}: the lobby, no pressure`}>
+                      <i />
+                      0
+                    </button>
+                  )}
                   {timed.map((b) => (
-                    <button key={b.id} className={`mk ${sel.beat === b.id ? "sel" : ""}`} style={{ left: `${(b.target * 100) / end}%`, top: 2 + (rowsAt.get(b.id) ?? 0) * 30 }} onClick={() => pick(b.id)} title={`${b.title}, by ${clock(b.target)}`}>
+                    <button key={b.id} className={`mk p${Math.min(b.lane, 3)} ${sel.beat === b.id ? "sel" : ""}`} style={{ left: `${(b.target * 100) / end}%`, top: (rowsAt.get(b.id) ?? 0) * 28 }} onClick={() => pick(b.id)} title={`${b.title}, by ${clock(b.target)}${b.late ? `, late after ${clock(b.late)}` : ""}`}>
                       <i />
                       {b.number}
                     </button>
                   ))}
-                  {ending && (
-                    <span className="end" style={{ left: `${(ending.target * 100) / end}%` }}>
-                      <b>aim to end {clock(ending.target)}</b>
-                    </span>
-                  )}
                 </div>
               </div>
-              {story.map(card)}
+              {story.map((b, i) => card(b, i))}
               {side.length > 0 && <div className="sidehd">On the side: any time</div>}
-              {side.map(card)}
+              {side.map((b, i) => card(b, i === side.length - 1 ? -2 : -1))}
             </>
           )}
         </div>
@@ -424,10 +453,4 @@ function setupLineText(from: TryFrom, rows: Map<string, import("./api").EntityRo
   const set = from.facts.length ? ` with ${from.facts.map((f) => (facts.get(f) ? factName(facts.get(f)!, rows) : f)).join(", ")} set` : "";
   const carry = from.carry.length ? `, carrying ${from.carry.map((c) => label(rows.get(c)) || c).join(", ")}` : "";
   return `Play from here starts ${room}${set}${carry}.`;
-}
-
-/** A schema whose pseudo message holds only Entity.name. */
-function withNameOnly(schema: Schema): Schema {
-  const name = schema.messages["bellweather.world.v2.Entity"].fields.find((f) => f.name === "name")!;
-  return { ...schema, messages: { ...schema.messages, "bellweather.world.v2.Entity#name": { fields: [name] } } };
 }

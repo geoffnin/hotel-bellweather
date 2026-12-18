@@ -13,11 +13,17 @@ func TestBeatsAreChecked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(w.Beats) != 6 || w.Beats["beat-door"].Reached.Flag != "door-revealed" || w.Beats["beat-door"].LateMinutes != 9 {
+	if len(w.Beats) != 8 || w.Beats["beat-door"].Reached.Flag != "door-revealed" || w.Beats["beat-door"].LateMinutes != 9 {
 		t.Fatalf("beats = %+v", w.Beats)
 	}
 	if c := w.Beats["beat-matinee"].Carries; len(c) != 1 || c[0] != "beat-waking" {
 		t.Fatalf("matinee carries = %v", c)
+	}
+	if !w.Beats["beat-ride"].Reached.Lobby {
+		t.Fatal("the ride up isn't the lobby beat")
+	}
+	if n := w.Beats["beat-call"].Next; len(n) != 2 || n[0] != "beat-waking" || n[1] != "beat-coach-leaves" {
+		t.Fatalf("call outcomes lead to %v", n)
 	}
 	if w.Things["beat-door"] {
 		t.Fatal("a beat loaded as a thing in the world")
@@ -29,7 +35,11 @@ func TestBeatsAreChecked(t *testing.T) {
 		{"a need that isn't a beat", "needs: \"beat-arrival\"", "needs: \"foyer\"", "isn't another beat"},
 		{"a carry to nowhere", "to: \"beat-waking\"", "to: \"beat-later\"", "isn't another beat"},
 		{"late before the target", "late_minutes: 9", "late_minutes: 3", "late_minutes comes before"},
-		{"two ways to reach it", "start: true", "start: true\n      flag: \"door-revealed\"", "one of start"},
+		{"two ways to reach it", "start: true", "start: true\n      flag: \"door-revealed\"", "one of lobby, start"},
+		{"an outcome to nowhere", "next: \"beat-waking\"", "next: \"beat-later\"", "isn't another beat"},
+		{"two lobby beats", "start: true", "lobby: true", "only one beat can be"},
+		{"a hurried lobby", "lobby: true\n    }", "lobby: true\n    }\n    target_minutes: 2", "no needs, times or pressure"},
+		{"a beat before the lobby", "order: 2\n    story: {\n      value: \"Rain", "order: 1\n    story: {\n      value: \"Rain", "comes no later than the lobby beat"},
 		{"a beat with a location", "id: \"beat-arrival\"", "id: \"beat-arrival\"\n  location: {\n    in: \"foyer\"\n  }", "can't be combined"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

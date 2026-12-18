@@ -258,12 +258,22 @@ entities: {
 
 `order` places the beat in the story from 1; 0 puts it on the side, for
 things players can do any time. `strands` are threads followed in any order
-before `then`. `reached` takes one of `start`, a known `flag`, `conditions`
-or `enters` (a room). A turn's kind is plain (something goes differently),
-`TURN_KIND_LATE` (help for players who are behind) or `TURN_KIND_CARRY`,
-which names the later beat it changes in `to`. Set `ending` on the beat that
-ends the game. The loader checks that `needs` and `to` name other beats and
-that what reaches a beat exists.
+before `then`. `reached` takes one of `lobby`, `start`, a known `flag`,
+`conditions` or `enters` (a room). A turn's kind is plain (something goes
+differently), `TURN_KIND_LATE` (help for players who are behind) or
+`TURN_KIND_CARRY`, which names the later beat it changes in `to`. Set
+`ending` on the beat that ends the game. The loader checks that `needs`,
+`to` and `next` name other beats and that what reaches a beat exists.
+
+A beat reached in the `lobby` opens the story as beat 0: players wait there
+for the party, and nothing hurries them, so it has no times, needs or
+`pressure`, and it comes first. Every other beat can say what pushes players
+on in `pressure`, and list its `outcomes`, best first: each has a `name`,
+`when` (how players get it), `then` (what it means) and the `next` beat it
+leads to. Outcomes that lead to different beats fork the story: the first
+outcome's beat carries the path on, and each other one starts a path of its
+own, which the beats that need it follow. Beats on different paths can share
+an order; the editor numbers them 5 and 5b.
 
 ## Ending a game
 

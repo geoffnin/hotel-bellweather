@@ -17,12 +17,22 @@ export interface Turn {
   to: string;
 }
 
+/** One way a beat can turn out, and the beat it leads to. */
+export interface Outcome {
+  name: string;
+  when: string;
+  then: string;
+  next: string;
+}
+
 /** A turn shown at the beat it changes: "Because of beat 4…". */
 export interface Because extends Turn {
   from: string;
 }
 
 export interface Reached {
+  /** Players are in the lobby, before the game starts: beat 0. */
+  lobby: boolean;
   start: boolean;
   flag: string;
   conditions: { entity: string; state: string; in: string; unset: boolean }[];
@@ -43,6 +53,15 @@ export interface Beat {
   reached: Reached;
   turns: Turn[];
   ending: boolean;
+  /** What pushes players on while the beat is open. */
+  pressure: string;
+  /** How it can turn out, best first. */
+  outcomes: Outcome[];
+  /** The path it is on: 0 the main one, more for each fork's other ways. */
+  lane: number;
+  /** For the first beat of a path off a fork: the beat that forks, and the
+   * outcome that leads here. */
+  forkFrom?: { beat: string; outcome: string };
   /** Carries from earlier beats that change this one. */
   because: Because[];
   /** Its number in the story, "" on the side. */
@@ -76,6 +95,7 @@ export function readBeats(entities: EntityRow[]): { story: Beat[]; side: Beat[];
       late: num(get(b, "late_minutes")),
       needs: list(get(b, "needs")).map(str),
       reached: {
+        lobby: get(reached, "lobby") === true,
         start: get(reached, "start") === true,
         flag: str(get(reached, "flag")),
         conditions: list(get(reached, "conditions")).map((c) => ({ entity: str(get(c, "entity")), state: str(get(c, "state")), in: str(get(c, "in")), unset: get(c, "unset") === true })),
@@ -83,6 +103,9 @@ export function readBeats(entities: EntityRow[]): { story: Beat[]; side: Beat[];
       },
       turns: list(get(b, "turns")).map((t) => ({ kind: turnKind(get(t, "kind")), when: text(get(t, "when")), then: text(get(t, "then")), to: str(get(t, "to")) })),
       ending: get(b, "ending") === true,
+      pressure: text(get(b, "pressure")),
+      outcomes: list(get(b, "outcomes")).map((o) => ({ name: text(get(o, "name")), when: text(get(o, "when")), then: text(get(o, "then")), next: str(get(o, "next")) })),
+      lane: 0,
       because: [],
       number: "",
     });
@@ -94,7 +117,34 @@ export function readBeats(entities: EntityRow[]): { story: Beat[]; side: Beat[];
     }
   }
   const story = beats.filter((b) => b.order > 0).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
-  story.forEach((b, i) => (b.number = String(i + 1)));
+  // Paths: a beat follows the path of the beats it needs; a fork's first
+  // outcome carries its path on and each other one starts a new path.
+  const lanes = new Map<string, number>();
+  let fresh = 1;
+  for (const b of story) {
+    if (!lanes.has(b.id)) {
+      const from = b.needs.map((n) => lanes.get(n)).filter((l): l is number => l !== undefined);
+      lanes.set(b.id, from.length ? Math.min(...from) : 0);
+    }
+    const seen = new Set<string>();
+    for (const o of b.outcomes) {
+      if (!o.next || seen.has(o.next) || lanes.has(o.next) || !all.get(o.next) || all.get(o.next)!.order <= 0) continue;
+      const first = seen.size === 0;
+      seen.add(o.next);
+      lanes.set(o.next, first ? lanes.get(b.id)! : fresh++);
+      if (!first) all.get(o.next)!.forkFrom = { beat: b.id, outcome: o.name };
+    }
+  }
+  // Numbers count the story's steps: beats on different paths at the same
+  // order share a number, the other paths' with a letter. A lobby beat
+  // opens the story as beat 0.
+  const orders = [...new Set(story.map((b) => b.order))];
+  const base = story[0]?.reached.lobby ? 0 : 1;
+  for (const b of story) {
+    b.lane = lanes.get(b.id) ?? 0;
+    b.number = String(orders.indexOf(b.order) + base) + (b.lane ? String.fromCharCode(97 + b.lane) : "");
+  }
+  story.sort((a, b) => a.order - b.order || a.lane - b.lane || a.id.localeCompare(b.id));
   const side = beats.filter((b) => b.order <= 0).sort((a, b) => a.title.localeCompare(b.title));
   return { story, side, all };
 }
@@ -156,6 +206,7 @@ export function beatRooms(b: Beat, index: FactIndex): Map<string, { sets: boolea
 export function reachedText(b: Beat, rows: Map<string, EntityRow>): string {
   const r = b.reached;
   const name = (id: string) => label(rows.get(id)) || id;
+  if (r.lobby) return "players are in the lobby, before the game starts";
   if (r.start) return "the game starts";
   if (r.enters) return `someone walks into ${name(r.enters)}`;
   if (r.flag) return `the ${r.flag.replaceAll("-", " ")} flag is set`;
@@ -267,6 +318,7 @@ export function newBeatId(all: Map<string, Beat>, rows: Map<string, EntityRow>):
  * and where the players are. */
 export function beatHolds(b: Beat, snap: Pick<PlaySnapshot, "started" | "flags" | "states" | "locations" | "players">): boolean {
   const r = b.reached;
+  if (r.lobby) return true;
   if (r.start) return snap.started;
   if (r.flag) return snap.flags.includes(r.flag);
   if (r.enters) return snap.players.some((p) => snap.locations[p.id] === r.enters);
@@ -293,4 +345,34 @@ export function beatPace(b: Beat, at: number | undefined, nowMs: number): "on-ti
   const due = (b.late || b.target) * 60000;
   if (at !== undefined) return due && b.number && at > due ? "late" : "on-time";
   return due && b.number && nowMs > due ? "overdue" : "waiting";
+}
+
+/** Whether a beat has a place on the clock: a target, or the start. */
+export function onClock(b: Beat): boolean {
+  return b.target > 0 || b.reached.start;
+}
+
+/** Whether a beat pushes players on: every story beat but the lobby one. */
+export function pressured(b: Beat): boolean {
+  return !!b.number && !b.reached.lobby;
+}
+
+/** The beats an outcome list leads to that differ: two or more is a fork. */
+export function forks(b: Beat): string[] {
+  return [...new Set(b.outcomes.map((o) => o.next).filter(Boolean))];
+}
+
+/** For each row of the sheet (beats in story order), the paths that run
+ * past it: from the beat a path forks at down to its last beat. */
+export function laneRuns(story: Beat[]): { lanes: number; through: number[][] } {
+  const first = new Map<number, number>();
+  const last = new Map<number, number>();
+  story.forEach((b, i) => {
+    const start = b.forkFrom ? story.findIndex((x) => x.id === b.forkFrom!.beat) : i;
+    if (!first.has(b.lane) || start < first.get(b.lane)!) first.set(b.lane, start);
+    last.set(b.lane, i);
+  });
+  const lanes = Math.max(0, ...story.map((b) => b.lane)) + 1;
+  const through = story.map((_, i) => [...first.keys()].filter((l) => first.get(l)! <= i && last.get(l)! >= i).sort());
+  return { lanes, through };
 }

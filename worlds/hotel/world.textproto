@@ -2509,12 +2509,27 @@ entities: {
   }
 }
 entities: {
+  id: "beat-ride"
+  name: {
+    value: "The ride up"
+  }
+  beat: {
+    order: 1
+    story: {
+      value: "The party gathers in the car on the drive up, rain on the windshield. There is an old radio to fiddle with and a glove box to rummage through, and none of it matters: this is where everyone waits until the party is ready and the driver starts the journey."
+    }
+    reached: {
+      lobby: true
+    }
+  }
+}
+entities: {
   id: "beat-arrival"
   name: {
     value: "Arrival"
   }
   beat: {
-    order: 1
+    order: 2
     story: {
       value: "Rain, a last exit, a hotel sign glowing through the trees. The car stops under the awning and the party steps into the foyer together. Mr. Alder, the night clerk, is at the desk, and the guest book is open."
     }
@@ -2537,7 +2552,7 @@ entities: {
     value: "A door that wasn’t there"
   }
   beat: {
-    order: 2
+    order: 3
     story: {
       value: "Somebody rings the brass bell on the desk. Upstairs, a stretch of bare wallpaper in the hallway turns out to have been a door all along."
     }
@@ -2556,6 +2571,9 @@ entities: {
         value: "Mr. Alder taps it himself while he talks, and looks up at the ceiling."
       }
     }
+    pressure: {
+      value: "Mr. Alder keeps glancing at the clock above the desk, as if the night were running to a timetable."
+    }
   }
 }
 entities: {
@@ -2564,7 +2582,7 @@ entities: {
     value: "Kit’s room"
   }
   beat: {
-    order: 3
+    order: 4
     story: {
       value: "Behind the unnumbered door, a chair faces the wall under a bare bulb, and a telephone hangs at a child’s height. This is where Kit sleeps. Nobody can wake her from here: the call has to come from downstairs."
     }
@@ -2581,7 +2599,7 @@ entities: {
     value: "Putting the call through"
   }
   beat: {
-    order: 4
+    order: 5
     story: {
       value: "To ring Kit’s telephone, the party has to put a call through at the old exchange in the basement, and the exchange only connects a registered guest on her own lines."
     }
@@ -2638,6 +2656,33 @@ entities: {
         value: "The telephone upstairs gives one short ring, as if someone were testing it."
       }
     }
+    pressure: {
+      value: "The midnight coach is due. Now and then the telephone upstairs gives a dry rattle, as if it were tired of waiting."
+    }
+    outcomes: {
+      name: {
+        value: "In time"
+      }
+      when: {
+        value: "If the call is through by 32:00"
+      }
+      then: {
+        value: "Kit wakes before the coach leaves."
+      }
+      next: "beat-waking"
+    }
+    outcomes: {
+      name: {
+        value: "Too late"
+      }
+      when: {
+        value: "If the line is still dead when the coach comes"
+      }
+      then: {
+        value: "Kit sleeps through it, and the story takes the sadder road."
+      }
+      next: "beat-coach-leaves"
+    }
   }
 }
 entities: {
@@ -2646,7 +2691,7 @@ entities: {
     value: "Waking her"
   }
   beat: {
-    order: 5
+    order: 6
     story: {
       value: "Someone lifts the receiver in the unnumbered room. Kit asks if they missed their stop. Out of the window, two girls in matching shirts wave from the midnight coach, and for the first time tonight there are birds."
     }
@@ -2658,6 +2703,20 @@ entities: {
         state: "answered"
       }
     }
+    ending: true
+  }
+}
+entities: {
+  id: "beat-coach-leaves"
+  name: {
+    value: "The coach leaves"
+  }
+  beat: {
+    order: 6
+    story: {
+      value: "The midnight coach pulls away from the stop below the window with two seats empty. Upstairs, the telephone rings once more and stops."
+    }
+    needs: "beat-call"
     ending: true
   }
 }

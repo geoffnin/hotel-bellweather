@@ -1,7 +1,7 @@
 // Forms built from the schema: every component and nested message is edited
 // by the same few field editors, so a new schema field shows up without UI
 // work. A Text field also shows who wrote it (provenance).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Field, Json, Schema, State } from "./api";
 import { Icon } from "./icons";
 import { APPEND, blank, Removal, get, label, refAccepts, refOptions, TEXT, title } from "./model";
@@ -236,8 +236,16 @@ type A11y = { id?: string; "aria-label"?: string; placeholder?: string };
  * warn about them. */
 export const drafts = new Set<symbol>();
 
-export function Commit({ value, onCommit, long, type, list, mono, a }: { value: string; onCommit: (v: string) => void; long?: boolean; type?: string; list?: string; mono?: boolean; a?: A11y }) {
+export function Commit({ value, onCommit, long, type, list, mono, a, grow }: { value: string; onCommit: (v: string) => void; long?: boolean; type?: string; list?: string; mono?: boolean; a?: A11y; grow?: boolean }) {
   const [draft, setDraft] = useState(value);
+  // A growing text area is as tall as its text, so prose reads whole.
+  const area = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const t = area.current;
+    if (!grow || !t) return;
+    t.style.height = "auto";
+    t.style.height = `${t.scrollHeight + 2}px`;
+  });
   const shown = useRef(value);
   useEffect(() => {
     // Follow the server's value unless the author has typed since the last
@@ -271,7 +279,7 @@ export function Commit({ value, onCommit, long, type, list, mono, a }: { value: 
       }
     },
   };
-  return long ? <textarea rows={Math.min(10, Math.max(2, Math.ceil((draft.length + 8) / 34)))} {...props} /> : <input type={type ?? "text"} list={list} {...props} />;
+  return long ? <textarea ref={area} rows={grow ? 1 : Math.min(10, Math.max(2, Math.ceil((draft.length + 8) / 34)))} {...props} /> : <input type={type ?? "text"} list={list} {...props} />;
 }
 
 const origins: Record<string, [string, string]> = {
