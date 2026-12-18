@@ -59,6 +59,8 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
   const jumps = story.filter((x) => x.id !== b.id && x.order !== nextOrder);
   const variantsLed = new Set(b.outcomes.map((o) => all.get(o.next)).filter((x) => x && isNext(b, x, orders)).map((x) => x!.id));
   const [rawOpen, setRawOpen] = useState(false);
+  // The thread just added, so its title takes the focus where it appears.
+  const [fresh, setFresh] = useState("");
 
   const reachTo = (k: string) => {
     if (k === reachKind) return;
@@ -93,7 +95,7 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
         {b.strands.map((s, i) => (
           <div key={i} className="bstrand">
             <div className="bline">
-              <Commit value={s.title} onCommit={(v) => setText(["strands", i, "title"], v)} a={{ "aria-label": `Strand ${i + 1} title`, placeholder: "Strand title" }} />
+              <Commit value={s.title} onCommit={(v) => setText(["strands", i, "title"], v)} a={{ "aria-label": `Strand ${i + 1} title`, placeholder: "Strand title", autoFocus: fresh === `${b.id}:${i}` }} />
               <Remove what="strand" onClick={() => set(["strands", i], undefined)} />
             </div>
             <div className="bprose small">
@@ -101,6 +103,14 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
             </div>
           </div>
         ))}
+        <Add
+          onClick={() => {
+            setFresh(`${b.id}:${b.strands.length}`);
+            set(["strands", APPEND], { title: { value: `Thread ${b.strands.length + 1}` } });
+          }}
+        >
+          {b.strands.length ? "Add another thread" : "Add a thread players can follow in any order"}
+        </Add>
         {(b.strands.length > 0 || b.then) && (
           <label className="bfield">
             <span>Then</span>
@@ -109,7 +119,6 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
             </div>
           </label>
         )}
-        <Add onClick={() => set(["strands", APPEND], { title: { value: `Thread ${b.strands.length + 1}` } })}>Add a thread players can follow in any order</Add>
       </Section>
 
       <Section icon="flag" title="Reached when">

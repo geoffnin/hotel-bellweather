@@ -230,7 +230,7 @@ function Scalar({ field, value, path, ctx, id, label: aria }: { field: Field; va
 }
 
 /** A text field that keeps typing local and commits on blur or Enter. */
-type A11y = { id?: string; "aria-label"?: string; placeholder?: string };
+type A11y = { id?: string; "aria-label"?: string; placeholder?: string; autoFocus?: boolean };
 
 /** Fields whose typing hasn't been committed yet, so leaving the page can
  * warn about them. */
