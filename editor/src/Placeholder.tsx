@@ -8,12 +8,6 @@ export interface Planned {
 }
 
 export const planned: Record<string, Planned> = {
-  Playtest: {
-    icon: "play",
-    title: "Playtest",
-    summary: "Start a game server on the world being edited and play it in a panel next to the editor, with the event log alongside.",
-    points: ["Uses unsaved edits", "Jump from an event to the entity that caused it", "Bot runs and their reports"],
-  },
 };
 
 export function Placeholder({ view }: { view: Planned }) {

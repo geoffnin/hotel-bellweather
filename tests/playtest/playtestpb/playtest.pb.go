@@ -107,7 +107,10 @@ type Run struct {
 	// What every bot is told about the game before it starts. Keep it short.
 	Brief string `protobuf:"bytes,10,opt,name=brief,proto3" json:"brief,omitempty"`
 	// Price table file, relative to this file.
-	PricesFile    string `protobuf:"bytes,11,opt,name=prices_file,json=pricesFile,proto3" json:"prices_file,omitempty"`
+	PricesFile string `protobuf:"bytes,11,opt,name=prices_file,json=pricesFile,proto3" json:"prices_file,omitempty"`
+	// Provider table file (endpoints, keys, rate limits), relative to this
+	// file. Needed for any provider other than "anthropic" and "script".
+	ProvidersFile string `protobuf:"bytes,12,opt,name=providers_file,json=providersFile,proto3" json:"providers_file,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -219,6 +222,144 @@ func (x *Run) GetPricesFile() string {
 	return ""
 }
 
+func (x *Run) GetProvidersFile() string {
+	if x != nil {
+		return x.ProvidersFile
+	}
+	return ""
+}
+
+// Providers lists model APIs that speak the OpenAI chat completions format
+// with json_schema structured output, such as Gemini, Groq, OpenRouter,
+// Cerebras or a local Ollama.
+type Providers struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Providers     []*Provider            `protobuf:"bytes,1,rep,name=providers,proto3" json:"providers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Providers) Reset() {
+	*x = Providers{}
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Providers) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Providers) ProtoMessage() {}
+
+func (x *Providers) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Providers.ProtoReflect.Descriptor instead.
+func (*Providers) Descriptor() ([]byte, []int) {
+	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Providers) GetProviders() []*Provider {
+	if x != nil {
+		return x.Providers
+	}
+	return nil
+}
+
+type Provider struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The name ModelChoice.provider and ModelPrice.provider refer to.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Base URL; the harness appends /chat/completions.
+	BaseUrl string `protobuf:"bytes,2,opt,name=base_url,json=baseUrl,proto3" json:"base_url,omitempty"`
+	// Environment variable holding the API key. Keys never go in files.
+	ApiKeyEnv string `protobuf:"bytes,3,opt,name=api_key_env,json=apiKeyEnv,proto3" json:"api_key_env,omitempty"`
+	// Most requests started per minute across every bot using this provider,
+	// to stay under a free tier's limit. 0 means no limit.
+	RequestsPerMinute float64 `protobuf:"fixed64,4,opt,name=requests_per_minute,json=requestsPerMinute,proto3" json:"requests_per_minute,omitempty"`
+	// How to ask for a plan: "json_schema" (the default; structured output
+	// against the plan schema) or "json_object" (any JSON object, for APIs
+	// that reject the schema; the harness still checks every field).
+	ResponseFormat string `protobuf:"bytes,5,opt,name=response_format,json=responseFormat,proto3" json:"response_format,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *Provider) Reset() {
+	*x = Provider{}
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Provider) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Provider) ProtoMessage() {}
+
+func (x *Provider) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Provider.ProtoReflect.Descriptor instead.
+func (*Provider) Descriptor() ([]byte, []int) {
+	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Provider) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Provider) GetBaseUrl() string {
+	if x != nil {
+		return x.BaseUrl
+	}
+	return ""
+}
+
+func (x *Provider) GetApiKeyEnv() string {
+	if x != nil {
+		return x.ApiKeyEnv
+	}
+	return ""
+}
+
+func (x *Provider) GetRequestsPerMinute() float64 {
+	if x != nil {
+		return x.RequestsPerMinute
+	}
+	return 0
+}
+
+func (x *Provider) GetResponseFormat() string {
+	if x != nil {
+		return x.ResponseFormat
+	}
+	return ""
+}
+
 type GroupSize struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 1 to 4 players.
@@ -231,7 +372,7 @@ type GroupSize struct {
 
 func (x *GroupSize) Reset() {
 	*x = GroupSize{}
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[1]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -243,7 +384,7 @@ func (x *GroupSize) String() string {
 func (*GroupSize) ProtoMessage() {}
 
 func (x *GroupSize) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[1]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -256,7 +397,7 @@ func (x *GroupSize) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupSize.ProtoReflect.Descriptor instead.
 func (*GroupSize) Descriptor() ([]byte, []int) {
-	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{1}
+	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GroupSize) GetSize() int32 {
@@ -300,7 +441,7 @@ type Persona struct {
 
 func (x *Persona) Reset() {
 	*x = Persona{}
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[2]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -312,7 +453,7 @@ func (x *Persona) String() string {
 func (*Persona) ProtoMessage() {}
 
 func (x *Persona) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[2]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -325,7 +466,7 @@ func (x *Persona) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Persona.ProtoReflect.Descriptor instead.
 func (*Persona) Descriptor() ([]byte, []int) {
-	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{2}
+	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Persona) GetId() string {
@@ -393,7 +534,8 @@ func (x *Persona) GetScript() []string {
 
 type ModelChoice struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// "anthropic", or "script" for the scripted mind used in tests.
+	// "anthropic", a name from the providers file, or "script" for the
+	// scripted mind used in tests.
 	Provider string `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
 	// The provider's model id, e.g. "claude-haiku-5-5".
 	Model string `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
@@ -407,7 +549,7 @@ type ModelChoice struct {
 
 func (x *ModelChoice) Reset() {
 	*x = ModelChoice{}
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[3]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -419,7 +561,7 @@ func (x *ModelChoice) String() string {
 func (*ModelChoice) ProtoMessage() {}
 
 func (x *ModelChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[3]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -432,7 +574,7 @@ func (x *ModelChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelChoice.ProtoReflect.Descriptor instead.
 func (*ModelChoice) Descriptor() ([]byte, []int) {
-	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{3}
+	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ModelChoice) GetProvider() string {
@@ -487,7 +629,7 @@ type Limits struct {
 
 func (x *Limits) Reset() {
 	*x = Limits{}
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[4]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -499,7 +641,7 @@ func (x *Limits) String() string {
 func (*Limits) ProtoMessage() {}
 
 func (x *Limits) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[4]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -512,7 +654,7 @@ func (x *Limits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Limits.ProtoReflect.Descriptor instead.
 func (*Limits) Descriptor() ([]byte, []int) {
-	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{4}
+	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Limits) GetBudgetUsd() float64 {
@@ -578,7 +720,7 @@ type Prices struct {
 
 func (x *Prices) Reset() {
 	*x = Prices{}
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[5]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -590,7 +732,7 @@ func (x *Prices) String() string {
 func (*Prices) ProtoMessage() {}
 
 func (x *Prices) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[5]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -603,7 +745,7 @@ func (x *Prices) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Prices.ProtoReflect.Descriptor instead.
 func (*Prices) Descriptor() ([]byte, []int) {
-	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{5}
+	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Prices) GetChecked() string {
@@ -635,13 +777,16 @@ type ModelPrice struct {
 	// Some models charge more once a prompt passes a size. Zero means never.
 	LongPromptTokens int64  `protobuf:"varint,4,opt,name=long_prompt_tokens,json=longPromptTokens,proto3" json:"long_prompt_tokens,omitempty"`
 	LongRates        *Rates `protobuf:"bytes,5,opt,name=long_rates,json=longRates,proto3" json:"long_rates,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// A free tier: calls cost nothing and rates must be left out. Without it
+	// every model needs input and output rates above zero.
+	Free          bool `protobuf:"varint,6,opt,name=free,proto3" json:"free,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ModelPrice) Reset() {
 	*x = ModelPrice{}
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[6]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -653,7 +798,7 @@ func (x *ModelPrice) String() string {
 func (*ModelPrice) ProtoMessage() {}
 
 func (x *ModelPrice) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[6]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -666,7 +811,7 @@ func (x *ModelPrice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelPrice.ProtoReflect.Descriptor instead.
 func (*ModelPrice) Descriptor() ([]byte, []int) {
-	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{6}
+	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ModelPrice) GetProvider() string {
@@ -704,6 +849,13 @@ func (x *ModelPrice) GetLongRates() *Rates {
 	return nil
 }
 
+func (x *ModelPrice) GetFree() bool {
+	if x != nil {
+		return x.Free
+	}
+	return false
+}
+
 type Rates struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Input         float64                `protobuf:"fixed64,1,opt,name=input,proto3" json:"input,omitempty"`
@@ -716,7 +868,7 @@ type Rates struct {
 
 func (x *Rates) Reset() {
 	*x = Rates{}
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[7]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -728,7 +880,7 @@ func (x *Rates) String() string {
 func (*Rates) ProtoMessage() {}
 
 func (x *Rates) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[7]
+	mi := &file_bellweather_playtest_v1_playtest_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -741,7 +893,7 @@ func (x *Rates) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Rates.ProtoReflect.Descriptor instead.
 func (*Rates) Descriptor() ([]byte, []int) {
-	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{7}
+	return file_bellweather_playtest_v1_playtest_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Rates) GetInput() float64 {
@@ -776,7 +928,7 @@ var File_bellweather_playtest_v1_playtest_proto protoreflect.FileDescriptor
 
 const file_bellweather_playtest_v1_playtest_proto_rawDesc = "" +
 	"\n" +
-	"&bellweather/playtest/v1/playtest.proto\x12\x17bellweather.playtest.v1\"\x90\x03\n" +
+	"&bellweather/playtest/v1/playtest.proto\x12\x17bellweather.playtest.v1\"\xb7\x03\n" +
 	"\x03Run\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05world\x18\x02 \x01(\tR\x05world\x12\x12\n" +
@@ -791,7 +943,16 @@ const file_bellweather_playtest_v1_playtest_proto_rawDesc = "" +
 	"\x05brief\x18\n" +
 	" \x01(\tR\x05brief\x12\x1f\n" +
 	"\vprices_file\x18\v \x01(\tR\n" +
-	"pricesFile\"7\n" +
+	"pricesFile\x12%\n" +
+	"\x0eproviders_file\x18\f \x01(\tR\rprovidersFile\"L\n" +
+	"\tProviders\x12?\n" +
+	"\tproviders\x18\x01 \x03(\v2!.bellweather.playtest.v1.ProviderR\tproviders\"\xb2\x01\n" +
+	"\bProvider\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x19\n" +
+	"\bbase_url\x18\x02 \x01(\tR\abaseUrl\x12\x1e\n" +
+	"\vapi_key_env\x18\x03 \x01(\tR\tapiKeyEnv\x12.\n" +
+	"\x13requests_per_minute\x18\x04 \x01(\x01R\x11requestsPerMinute\x12'\n" +
+	"\x0fresponse_format\x18\x05 \x01(\tR\x0eresponseFormat\"7\n" +
 	"\tGroupSize\x12\x12\n" +
 	"\x04size\x18\x01 \x01(\x05R\x04size\x12\x16\n" +
 	"\x06weight\x18\x02 \x01(\x01R\x06weight\"\xc1\x02\n" +
@@ -825,7 +986,7 @@ const file_bellweather_playtest_v1_playtest_proto_rawDesc = "" +
 	"\x06Prices\x12\x18\n" +
 	"\achecked\x18\x01 \x01(\tR\achecked\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12;\n" +
-	"\x06models\x18\x03 \x03(\v2#.bellweather.playtest.v1.ModelPriceR\x06models\"\xe1\x01\n" +
+	"\x06models\x18\x03 \x03(\v2#.bellweather.playtest.v1.ModelPriceR\x06models\"\xf5\x01\n" +
 	"\n" +
 	"ModelPrice\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
@@ -833,7 +994,8 @@ const file_bellweather_playtest_v1_playtest_proto_rawDesc = "" +
 	"\x05rates\x18\x03 \x01(\v2\x1e.bellweather.playtest.v1.RatesR\x05rates\x12,\n" +
 	"\x12long_prompt_tokens\x18\x04 \x01(\x03R\x10longPromptTokens\x12=\n" +
 	"\n" +
-	"long_rates\x18\x05 \x01(\v2\x1e.bellweather.playtest.v1.RatesR\tlongRates\"u\n" +
+	"long_rates\x18\x05 \x01(\v2\x1e.bellweather.playtest.v1.RatesR\tlongRates\x12\x12\n" +
+	"\x04free\x18\x06 \x01(\bR\x04free\"u\n" +
 	"\x05Rates\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\x01R\x05input\x12\x1f\n" +
 	"\vcache_write\x18\x02 \x01(\x01R\n" +
@@ -861,32 +1023,35 @@ func file_bellweather_playtest_v1_playtest_proto_rawDescGZIP() []byte {
 }
 
 var file_bellweather_playtest_v1_playtest_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_bellweather_playtest_v1_playtest_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_bellweather_playtest_v1_playtest_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_bellweather_playtest_v1_playtest_proto_goTypes = []any{
 	(Experience)(0),     // 0: bellweather.playtest.v1.Experience
 	(*Run)(nil),         // 1: bellweather.playtest.v1.Run
-	(*GroupSize)(nil),   // 2: bellweather.playtest.v1.GroupSize
-	(*Persona)(nil),     // 3: bellweather.playtest.v1.Persona
-	(*ModelChoice)(nil), // 4: bellweather.playtest.v1.ModelChoice
-	(*Limits)(nil),      // 5: bellweather.playtest.v1.Limits
-	(*Prices)(nil),      // 6: bellweather.playtest.v1.Prices
-	(*ModelPrice)(nil),  // 7: bellweather.playtest.v1.ModelPrice
-	(*Rates)(nil),       // 8: bellweather.playtest.v1.Rates
+	(*Providers)(nil),   // 2: bellweather.playtest.v1.Providers
+	(*Provider)(nil),    // 3: bellweather.playtest.v1.Provider
+	(*GroupSize)(nil),   // 4: bellweather.playtest.v1.GroupSize
+	(*Persona)(nil),     // 5: bellweather.playtest.v1.Persona
+	(*ModelChoice)(nil), // 6: bellweather.playtest.v1.ModelChoice
+	(*Limits)(nil),      // 7: bellweather.playtest.v1.Limits
+	(*Prices)(nil),      // 8: bellweather.playtest.v1.Prices
+	(*ModelPrice)(nil),  // 9: bellweather.playtest.v1.ModelPrice
+	(*Rates)(nil),       // 10: bellweather.playtest.v1.Rates
 }
 var file_bellweather_playtest_v1_playtest_proto_depIdxs = []int32{
-	2, // 0: bellweather.playtest.v1.Run.group_mix:type_name -> bellweather.playtest.v1.GroupSize
-	3, // 1: bellweather.playtest.v1.Run.personas:type_name -> bellweather.playtest.v1.Persona
-	5, // 2: bellweather.playtest.v1.Run.limits:type_name -> bellweather.playtest.v1.Limits
-	0, // 3: bellweather.playtest.v1.Persona.experience:type_name -> bellweather.playtest.v1.Experience
-	4, // 4: bellweather.playtest.v1.Persona.models:type_name -> bellweather.playtest.v1.ModelChoice
-	7, // 5: bellweather.playtest.v1.Prices.models:type_name -> bellweather.playtest.v1.ModelPrice
-	8, // 6: bellweather.playtest.v1.ModelPrice.rates:type_name -> bellweather.playtest.v1.Rates
-	8, // 7: bellweather.playtest.v1.ModelPrice.long_rates:type_name -> bellweather.playtest.v1.Rates
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	4,  // 0: bellweather.playtest.v1.Run.group_mix:type_name -> bellweather.playtest.v1.GroupSize
+	5,  // 1: bellweather.playtest.v1.Run.personas:type_name -> bellweather.playtest.v1.Persona
+	7,  // 2: bellweather.playtest.v1.Run.limits:type_name -> bellweather.playtest.v1.Limits
+	3,  // 3: bellweather.playtest.v1.Providers.providers:type_name -> bellweather.playtest.v1.Provider
+	0,  // 4: bellweather.playtest.v1.Persona.experience:type_name -> bellweather.playtest.v1.Experience
+	6,  // 5: bellweather.playtest.v1.Persona.models:type_name -> bellweather.playtest.v1.ModelChoice
+	9,  // 6: bellweather.playtest.v1.Prices.models:type_name -> bellweather.playtest.v1.ModelPrice
+	10, // 7: bellweather.playtest.v1.ModelPrice.rates:type_name -> bellweather.playtest.v1.Rates
+	10, // 8: bellweather.playtest.v1.ModelPrice.long_rates:type_name -> bellweather.playtest.v1.Rates
+	9,  // [9:9] is the sub-list for method output_type
+	9,  // [9:9] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_playtest_v1_playtest_proto_init() }
@@ -900,7 +1065,7 @@ func file_bellweather_playtest_v1_playtest_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_playtest_v1_playtest_proto_rawDesc), len(file_bellweather_playtest_v1_playtest_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
