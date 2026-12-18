@@ -182,6 +182,17 @@ func Handler(w *Workspace) http.Handler {
 		}
 		respond(rw, w, w.UpdateDialogue(req.File, d))
 	}))
+	// POST /api/dialogue/new makes an empty dialogue file, saved with the
+	// rest.
+	mux.HandleFunc("POST /api/dialogue/new", fresh(func(rw http.ResponseWriter, r *http.Request) {
+		var req struct {
+			File string `json:"file"`
+		}
+		if !decode(rw, r, &req) {
+			return
+		}
+		respond(rw, w, w.NewDialogue(req.File))
+	}))
 	// GET /api/dialogue/text?file= shows a dialogue file as Save writes it.
 	mux.HandleFunc("GET /api/dialogue/text", func(rw http.ResponseWriter, r *http.Request) {
 		text, err := w.DialogueText(r.URL.Query().Get("file"))

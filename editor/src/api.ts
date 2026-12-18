@@ -382,6 +382,8 @@ export const api = {
   /** Replaces a dialogue file's working copy; restore puts back an exact
    * earlier version (undo, redo). */
   updateDialogue: (file: string, dialogue: Json, restore = false) => call<State>("PUT", "/api/dialogue", { file, dialogue, restore }),
+  /** Makes a starter dialogue file in the working copy; Save writes it. */
+  newDialogue: (file: string) => call<State>("POST", "/api/dialogue/new", { file }),
   dialogueText: (file: string) => call<string>("GET", `/api/dialogue/text?file=${encodeURIComponent(file)}`),
   save: () => call<State>("POST", "/api/save"),
   /** The game being playtested, and its log after seq. */

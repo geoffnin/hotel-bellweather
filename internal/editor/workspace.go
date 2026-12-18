@@ -61,6 +61,9 @@ type talkCopy struct {
 	// disk is the file's hash when read or last saved.
 	disk  [sha256.Size]byte
 	dirty bool
+	// fresh marks a file made in the editor and not saved yet: Save
+	// creates it, and only if nothing has appeared at its path meanwhile.
+	fresh bool
 }
 
 // Open reads the world's entity table.
@@ -419,6 +422,12 @@ func (w *Workspace) Save() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	unchanged := func(file string, want [sha256.Size]byte) error {
+		if t := w.talk[file]; t != nil && t.fresh {
+			if _, err := w.root.Stat(file); !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("%s appeared on disk since the editor made it, so nothing was saved; revert to load it", file)
+			}
+			return nil
+		}
 		current, err := w.readDisk(file)
 		if err != nil {
 			return fmt.Errorf("reading %s again failed, so nothing was saved: %w", file, err)
@@ -511,7 +520,7 @@ func (w *Workspace) saved(file string, data []byte) {
 		return
 	}
 	if t := w.talk[file]; t != nil {
-		t.disk, t.dirty = sha256.Sum256(data), false
+		t.disk, t.dirty, t.fresh = sha256.Sum256(data), false, false
 	}
 }
 
@@ -527,6 +536,11 @@ func (w *Workspace) stage(file string, data []byte) (string, error) {
 		return "", err
 	}
 	tmp := fmt.Sprintf("%s.%x.edit-tmp", file, buf)
+	if dir := path.Dir(file); dir != "." {
+		if err := w.root.MkdirAll(dir, 0o755); err != nil {
+			return "", err
+		}
+	}
 	f, err := w.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return "", err
@@ -621,6 +635,11 @@ func (w *Workspace) dialogues() []string {
 		}
 		return nil
 	})
+	for file, t := range w.talk {
+		if t.fresh {
+			out = append(out, file)
+		}
+	}
 	sort.Strings(out)
 	return out
 }

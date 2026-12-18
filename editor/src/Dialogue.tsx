@@ -8,7 +8,7 @@ import { api, type Json, type Schema, type State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
 import { FactStrip } from "./FactStrip";
 import { Icon } from "./icons";
-import { APPEND, edit, label, Removal } from "./model";
+import { APPEND, edit, get, label, Removal } from "./model";
 import { LinesPanes } from "./Lines";
 import { count, hintedBy, lines, questions, speakers, spans, type Question } from "./dialoguemodel";
 
@@ -37,11 +37,13 @@ function withParts(schema: Schema): Schema {
 
 const base = (file: string) => file.split("/").pop() ?? file;
 
-export function DialogueView({ state, schema, file, onFile, onChange, onShow, onFact }: {
+export function DialogueView({ state, schema, file, onFile, onNew, onChange, onShow, onFact }: {
   state: State;
   schema: Schema;
   file: string;
   onFile: (file: string) => void;
+  /** Makes a dialogue file and, if given, has a character speak it. */
+  onNew: (file: string, speaker: string) => void;
   onChange: (file: string, mutate: (d: Json) => Json) => void;
   /** Shows an entity in the Data workspace. */
   onShow: (id: string) => void;
@@ -52,6 +54,7 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow, on
   const [pick, setPick] = useState<Pick>("settings");
   const [view, setView] = useState<"questions" | "text">("questions");
   const [text, setText] = useState("");
+  const [making, setMaking] = useState(false);
 
   // Read the file again after every change: an edit, an undo or a revert.
   useEffect(() => {
@@ -121,8 +124,23 @@ export function DialogueView({ state, schema, file, onFile, onChange, onShow, on
   );
   const files = (
       <div className="area">
-        <div className="ahead"><span className="t">Dialogue files</span></div>
+        <div className="ahead">
+          <span className="t">Dialogue files</span>
+          <span className="r">
+            <button className="btn sm" aria-expanded={making} onClick={() => setMaking((m) => !m)} title="Make a dialogue file for a character to speak"><Icon name="plus" />New</button>
+          </span>
+        </div>
         <div className="abody tree" style={{ overflow: "auto" }}>
+          {making && (
+            <NewDialogue
+              state={state}
+              onCancel={() => setMaking(false)}
+              onMake={(f, who) => {
+                setMaking(false);
+                onNew(f, who);
+              }}
+            />
+          )}
           {state.dialogues.length === 0 && <div className="empty">No dialogue files in this world.</div>}
           {state.dialogues.map((f) => {
             const who = speakers(state.entities, f);
@@ -251,5 +269,54 @@ function Said({ text, qs, own }: { text: string; qs: Question[]; own: string }) 
     <span className="said">
       {spans(text, qs, own).map((s, i) => (s.hints ? <mark key={i} title={`Hints at ${s.hints.join(", ")}`}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
     </span>
+  );
+}
+
+/** The form for a new dialogue file: its name and who speaks it. */
+function NewDialogue({ state, onMake, onCancel }: { state: State; onMake: (file: string, speaker: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const people = state.entities.filter((r) => r.components.includes("speech"));
+  const rows = new Map(state.entities.map((r) => [r.id, r]));
+  const [who, setWho] = useState(people.find((r) => !get(r.entity, "speech", "dialogue"))?.id ?? "");
+  const base = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const file = base ? `dialogue/${base}.textproto` : "";
+  const taken = !!file && state.dialogues.includes(file);
+  const now = who ? (get(rows.get(who)?.entity, "speech", "dialogue") as string | undefined) : undefined;
+  const ok = !!file && !taken;
+  return (
+    <form
+      className="newdlg"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ok) onMake(file, who);
+      }}
+      onKeyDown={(e) => e.key === "Escape" && onCancel()}
+    >
+      <label>
+        <span>Name</span>
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="The porter" />
+      </label>
+      <label>
+        <span>Spoken by</span>
+        <select value={who} onChange={(e) => setWho(e.target.value)}>
+          <option value="">No one yet</option>
+          {people.map((r) => (
+            <option key={r.id} value={r.id}>{label(r, rows)}</option>
+          ))}
+        </select>
+      </label>
+      <p className="muted">
+        {taken ? `${file} already exists.` : file ? <>Makes <span className="mono">{file}</span> with a greeting and a fallback line. Save writes it.</> : "Name the file."}
+        {now && now !== file && <> {label(rows.get(who), rows)} stops speaking {now.split("/").pop()}.</>}
+      </p>
+      <div className="row2">
+        <button className="btn pri" type="submit" disabled={!ok}>Make it</button>
+        <button className="btn" type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
   );
 }

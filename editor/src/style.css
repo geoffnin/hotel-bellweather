@@ -905,3 +905,10 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .pace .mk.ending{color:var(--red)}
 .pace .mk.ending i{background:var(--red)}
 .pace .mk.untimed.ending i{background:var(--bg);border-color:var(--red)}
+
+/* New dialogue file form, above the file list. */
+.newdlg{display:grid;gap:8px;margin:4px 6px 10px;padding:10px;border:1px solid var(--line2);border-radius:8px;background:var(--panel2)}
+.newdlg label{display:grid;gap:4px;font-size:12px;color:var(--dim)}
+.newdlg input,.newdlg select{padding:5px 8px;border-radius:6px;border:1px solid var(--line2);background:var(--bg);color:var(--text);font:inherit;font-size:13px}
+.newdlg p{margin:0;font-size:12px}
+.newdlg .row2{display:flex;gap:6px}

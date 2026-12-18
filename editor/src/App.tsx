@@ -219,6 +219,14 @@ export function App() {
     [enqueue, commitState, record],
   );
 
+  const newDialogue = (file: string, speaker: string) => {
+    enqueue(async () => {
+      commitState(await api.newDialogue(file));
+      setTalkFile(file);
+    });
+    if (speaker) change(speaker, (e) => ({ ...e, speech: { ...((e.speech as object) ?? {}), dialogue: file } }));
+  };
+
   const create = (req: NewEntityRequest) => {
     setCreating(false);
     enqueue(async () => {
@@ -563,7 +571,7 @@ export function App() {
         </main>
       ) : ws === "Dialogue" ? (
         <main className="main" style={{ gridTemplateColumns: "240px 1fr 440px" }}>
-          <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onChange={changeDialogue} onShow={(id) => { showOne(id); setWs("Data"); }} onFact={showFact} />
+          <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onNew={newDialogue} onChange={changeDialogue} onShow={(id) => { showOne(id); setWs("Data"); }} onFact={showFact} />
         </main>
       ) : (
         <main className="main"><Placeholder view={planned[ws]} /></main>
