@@ -50,5 +50,8 @@ describe("prose sheets", () => {
     // A beat reached by several states is only a hint beside one of them.
     const two = readBeats([...entities, row("lit", ["beat"], { name: { value: "Lit" }, beat: { order: 2, reached: { conditions: [{ entity: "den", state: "lit" }, { entity: "hall", state: "lit" }] } } })]).all;
     expect(conditionsText([{ entity: "den", state: "lit" }], rows, two)).toBe("Den is lit (part of beat 2)");
+    // So is one that also needs a state unset.
+    const mixed = readBeats([...entities, row("lit", ["beat"], { name: { value: "Lit" }, beat: { order: 2, reached: { conditions: [{ entity: "den", state: "lit" }, { entity: "hall", state: "lit", unset: true }] } } })]).all;
+    expect(conditionsText([{ entity: "den", state: "lit" }], rows, mixed)).toBe("Den is lit (part of beat 2)");
   });
 });

@@ -3,7 +3,7 @@
 // The Inspector shows this above the components, which it folds away.
 // Pure helpers, unit tested.
 import type { EntityRow } from "./api";
-import { beatOfFact, reachFacts, type Beat } from "./beatsmodel";
+import { beatOfFact, type Beat } from "./beatsmodel";
 import { get, label } from "./model";
 
 /** A run of text: plain words and links to other entities. */
@@ -64,8 +64,9 @@ export function conditionsText(cs: unknown[], rows: Rows, beats: Map<string, Bea
         const fact = `state:${entity}.${state}`;
         const b = beatOfFact(fact, beats);
         // Only a beat reached by this state alone stands for it; one that
-        // needs others too is only a hint.
-        if (b && reachFacts(b).length === 1) return `${unset ? "before" : "after"} ${beatWord(b)}`;
+        // needs anything else too (other states, unset states, places) is
+        // only a hint.
+        if (b && !b.reached.flag && b.reached.conditions.length === 1) return `${unset ? "before" : "after"} ${beatWord(b)}`;
         return `${name} is ${unset ? "not " : ""}${state}${b ? ` (part of ${beatWord(b)})` : ""}`;
       }
       const v = str(get(c, "value"));
