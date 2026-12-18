@@ -2,7 +2,7 @@
 // a shape the Story workspace lays out. Pure helpers, unit tested.
 import type { EntityRow, FactIndex, PlaySnapshot, TryFrom } from "./api";
 import { get, label } from "./model";
-import { tryFact } from "./factsmodel";
+import { roomsTouching, tryFact } from "./factsmodel";
 
 export interface Strand {
   title: string;
@@ -114,6 +114,38 @@ export function reachFacts(b: Beat): string[] {
 /** The first fact a beat is reached by, if any: for the map lens. */
 export function reachedFact(b: Beat): string {
   return reachFacts(b)[0] ?? "";
+}
+
+/** The beat a fact reaches, if any: the story's own name for that fact. */
+export function beatOfFact(fact: string, all: Map<string, Beat>): Beat | undefined {
+  for (const b of all.values()) if (reachFacts(b).includes(fact)) return b;
+  return undefined;
+}
+
+/** "Beat 2 · The door" for a beat in the story, "Side · …" for one beside it. */
+export function beatLabel(b: Pick<Beat, "number" | "title">): string {
+  return `${b.number ? `Beat ${b.number}` : "Side"} · ${b.title}`;
+}
+
+/** A flag a line tests, in story time: "after beat 2" or "before beat 2". */
+export function flagWhen(flag: string, not: boolean, all: Map<string, Beat>): string {
+  const b = beatOfFact("flag:" + flag, all);
+  if (!b) return (not ? "not " : "") + flag;
+  return `${not ? "before" : "after"} ${b.number ? `beat ${b.number}` : b.title.toLowerCase()}`;
+}
+
+/** The rooms a beat touches: where it is reached, and where something waits
+ *  for it. */
+export function beatRooms(b: Beat, index: FactIndex): Map<string, { sets: boolean; reads: boolean }> {
+  const out = new Map<string, { sets: boolean; reads: boolean }>();
+  for (const f of reachFacts(b)) {
+    for (const [room, u] of roomsTouching(f, index)) {
+      const cur = out.get(room) ?? { sets: false, reads: false };
+      out.set(room, { sets: cur.sets || u.sets, reads: cur.reads || u.reads });
+    }
+  }
+  if (b.reached.enters) out.set(b.reached.enters, { reads: out.get(b.reached.enters)?.reads ?? false, sets: true });
+  return out;
 }
 
 /** "Reached when …" in words. */

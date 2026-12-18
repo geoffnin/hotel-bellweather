@@ -7,6 +7,7 @@ import type { Json, State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
 import { Icon } from "./icons";
 import { APPEND, label, Removal } from "./model";
+import { beatOfFact, flagWhen, readBeats } from "./beatsmodel";
 import { ANYTHING, BANDS, bandLabel, cell, conditions, flagsUsed, GREETING, lines, pick, reach, rows as gridRows, TONES, type Band, type Row } from "./linesmodel";
 
 const LINE = "bellweather.world.v2.Line";
@@ -18,6 +19,14 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
   const grid = useMemo(() => gridRows(ls), [ls]);
   const heard = useMemo(() => reach(ls), [ls]);
   const byId = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
+  const beats = useMemo(() => readBeats(state.entities).all, [state.entities]);
+  // A line's tests, flags said in story time ("after beat 2") where a beat
+  // is reached by them.
+  const tags = (l: (typeof ls)[number]) => [
+    ...l.flags.map((f) => ({ text: flagWhen(f, false, beats), beat: !!beatOfFact("flag:" + f, beats), title: f })),
+    ...l.notFlags.map((f) => ({ text: flagWhen(f, true, beats), beat: !!beatOfFact("flag:" + f, beats), title: "not " + f })),
+    ...conditions(l).filter((x) => !x.startsWith("rapport") && !l.flags.includes(x) && !l.notFlags.some((f) => x === "not " + f)).map((x) => ({ text: x, beat: false, title: x })),
+  ];
   // Names as the game shows them mid-sentence: a place titled "Lounge"
   // reads "lounge".
   const name = (id: string) => {
@@ -96,7 +105,7 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
                             ) : (
                               c.lines.map((l) => (
                                 <button key={l.index} className={`gline ${l.index === sel ? "sel" : ""}`} onClick={() => setSel(l.index)}>
-                                  {conditions(l).filter((x) => !x.startsWith("rapport")).map((x) => <span key={x} className="cond">{x}</span>)}
+                                  {tags(l).map((x) => <span key={x.title} className={`cond ${x.beat ? "when" : ""}`} title={x.beat ? `Flag ${x.title}` : undefined}>{x.text}</span>)}
                                   <Said text={l.text} name={name} empty="no text yet" />
                                 </button>
                               ))
@@ -147,7 +156,7 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
                 </select>
                 <label className="muted">rapport <input type="number" value={rapport} onChange={(e) => setRapport(Number(e.target.value))} style={{ width: 56 }} /></label>
                 {flagsUsed(ls).map((f) => (
-                  <label key={f} className="muted"><input type="checkbox" checked={flags.has(f)} onChange={(e) => { const n = new Set(flags); if (e.target.checked) n.add(f); else n.delete(f); setFlags(n); }} /> {f}</label>
+                  <label key={f} className="muted" title={`Flag ${f}`}><input type="checkbox" checked={flags.has(f)} onChange={(e) => { const n = new Set(flags); if (e.target.checked) n.add(f); else n.delete(f); setFlags(n); }} /> {flagWhen(f, false, beats)}</label>
                 ))}
               </div>
               <div className="you">&gt; {tone.replace("TONE_", "").toLowerCase()} {topic ? `about ${topic === "?" ? "something else" : name(topic)}` : ""}</div>

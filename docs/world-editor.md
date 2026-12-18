@@ -41,7 +41,7 @@ A fact is a flag (`door-revealed`), a state on an entity (`switchboard: live`) o
 
 **Try from here** starts a game right before a moment: in its room, with every fact it needs set (and what their setters needed, all the way back) and the things it needs carried. It is in the Story inspector, and in the top bar for the selected entity. Playtest shows the setup above the game, where any of it can be changed, and Start as players do goes back to the normal start. The server applies it with the debugger's hooks right after start (`from` on `POST /api/playtest/start`).
 
-Facts show in the other workspaces too: the Inspector (Data, Map, Logic, Playtest) has a Story facts section for the selected entity, the Dialogue file list shows what a file's lines need and set, and the Map's story lens rings the rooms where a chosen fact is set or needed. Every fact chip opens the fact in Story.
+The story shows in the other workspaces too, in beats where it can. A fact that reaches a beat is named as that beat ("Beat 2 · A door that wasn't there") wherever it appears. The Inspector (Data, Map, Logic, Playtest) has a Story section for the selected entity: the beats it reaches or comes after, then any other facts it touches. The Dialogue file list shows the same for a file, and a line that tests a beat's flag says "after beat 2" or "before beat 2". The Map's story lens takes a beat, ringing the rooms where it happens and the rooms that wait for it, or any other fact. A beat chip opens the beat in Story; a fact chip opens the fact.
 
 ![Story workspace](../editor/docs/screenshots/story/story-beats.png)
 

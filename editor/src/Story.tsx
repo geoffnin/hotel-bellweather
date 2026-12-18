@@ -32,7 +32,8 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
   /** Starts a game from a setup in the Playtest workspace. */
   onTry: (from: TryFrom) => void;
   /** Shows where a fact matters on the Map. */
-  onMap: (fact: string) => void;
+  /** Rings on the map the rooms of a beat (by id) or a fact. */
+  onMap: (lens: string) => void;
   onChange: (id: string, mutate: (e: Entity) => Entity) => void;
   onCreate: (req: NewEntityRequest) => void;
 }) {
@@ -188,7 +189,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
         </div>
         <div className="pad row2">
           {playButton(from, b.number ? `Play from beat ${b.number}` : "Play from here", "every beat it needs reached")}
-          {f && <button className="btn" onClick={() => onMap(f)} title="Ring the rooms where this beat is reached or needed"><Icon name="map" />Show on map</button>}
+          {(f || b.reached.enters) && <button className="btn" onClick={() => onMap(b.id)} title="Ring the rooms where this beat happens or something waits for it"><Icon name="map" />Show on map</button>}
           <button className={`btn ${editing ? "on" : ""}`} aria-pressed={editing} onClick={() => setEditing(!editing)}><Icon name="sliders" />{editing ? "Done" : "Edit"}</button>
         </div>
         {editing && ctx && beatRow ? (

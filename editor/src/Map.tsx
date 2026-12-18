@@ -3,6 +3,7 @@ import type { Entity, EntityRow, NewEntityRequest, State } from "./api";
 import { Icon } from "./icons";
 import { get, label, slug } from "./model";
 import { factName, roomsTouching } from "./factsmodel";
+import { beatLabel, beatOfFact, beatRooms, readBeats } from "./beatsmodel";
 import { adjacent, chip, heading, key, links, mapOf, maps, moveCells, plotOf, withPlot, wordsUsed, type Cell, type Link, type MapDef } from "./mapmodel";
 
 // Grid pitch and room box size, in map units (pixels at zoom 1).
@@ -259,7 +260,14 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
     onSelect(id);
   };
 
-  const lensRooms = useMemo(() => (lens ? roomsTouching(lens, state.facts) : undefined), [lens, state.facts]);
+  const beats = useMemo(() => readBeats(state.entities), [state.entities]);
+  // The lens is a beat's id or a fact id (which has a colon).
+  const lensBeat = lens && !lens.includes(":") ? beats.all.get(lens) : undefined;
+  const lensRooms = useMemo(() => (lensBeat ? beatRooms(lensBeat, state.facts) : lens ? roomsTouching(lens, state.facts) : undefined), [lens, lensBeat, state.facts]);
+  const beatWord = lensBeat ? (lensBeat.number ? `beat ${lensBeat.number}` : lensBeat.title.toLowerCase()) : "";
+  // Short enough to sit inside a room's box.
+  const lensText = (u: { sets: boolean; reads: boolean } | undefined) =>
+    lensBeat ? (u?.sets ? `${beatWord} happens here` : `waits for ${beatWord}`) : u?.sets && u?.reads ? "set and needed here" : u?.sets ? "set here" : "needed here";
   // A new lens opens the map of the first room it rings, unless this one
   // already shows one.
   useEffect(() => {
@@ -277,11 +285,18 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
     <div className="area mapws">
       <div className="ahead">
         <MapPicker all={all} current={current} rows={rows} state={state} onPick={setMapId} />
-        <label className="lens" title="Ring the rooms where a story fact is set or needed">
-          <Icon name="fact" />
+        <label className="lens" title="Ring the rooms where a beat happens or something waits for it">
+          <Icon name="timeline" />
           <select value={lens} onChange={(e) => setLens(e.target.value)} aria-label="Story lens">
             <option value="">No story lens</option>
-            {state.facts.facts.map((f) => <option key={f.id} value={f.id}>{factName(f, rows)}</option>)}
+            {beats.story.length + beats.side.length > 0 && (
+              <optgroup label="Beats">
+                {[...beats.story, ...beats.side].map((b) => <option key={b.id} value={b.id}>{beatLabel(b)}</option>)}
+              </optgroup>
+            )}
+            <optgroup label="Other story facts">
+              {state.facts.facts.filter((f) => !beatOfFact(f.id, beats.all)).map((f) => <option key={f.id} value={f.id}>{factName(f, rows)}</option>)}
+            </optgroup>
           </select>
         </label>
         <span className="r">
@@ -319,7 +334,7 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
                     {lensRooms && docked.some((d) => lensRooms.has(d.id)) && (
                       <>
                         <rect x={-5} y={-5} width={BW + 10} height={BH + 10} rx={13} className={`mlens ${docked.some((d) => lensRooms.get(d.id)?.sets) ? "sets" : "reads"}`} />
-                        <text x={BW / 2} y={BH + 16} className="mlenstext">{docked.filter((d) => lensRooms.has(d.id)).map((d) => label(d)).join(", ")}: {[docked.some((d) => lensRooms.get(d.id)?.sets) && "set here", docked.some((d) => lensRooms.get(d.id)?.reads) && "needed here"].filter(Boolean).join(" · ")}</text>
+                        <text x={BW / 2} y={BH + 16} className="mlenstext">{docked.filter((d) => lensRooms.has(d.id)).map((d) => label(d)).join(", ")}: {lensText({ sets: docked.some((d) => lensRooms.get(d.id)?.sets), reads: docked.some((d) => lensRooms.get(d.id)?.reads) })}</text>
                       </>
                     )}
                     <title>{`${label(r)}: a dock. ${docked.length ? `${docked.map((d) => label(d)).join(", ")} is here at the start.` : "Empty at the start."} Exits into it lead to whatever room is docked.`}</title>
@@ -345,13 +360,16 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
                   {lensRooms?.has(r.id) && (
                     <>
                       <rect x={-5} y={-5} width={BW + 10} height={BH + 10} rx={13} className={`mlens ${lensRooms.get(r.id)!.sets ? "sets" : "reads"}`} />
-                      <text x={BW / 2} y={-10} className="mlenstext">{[lensRooms.get(r.id)!.sets && "set here", lensRooms.get(r.id)!.reads && "needed here"].filter(Boolean).join(" · ")}</text>
                     </>
                   )}
                   <rect width={BW} height={BH} rx={9} className="mbox" />
                   {fill && <rect x={9} y={10} width={9} height={9} rx={2} fill={fill} />}
                   <text x={BW / 2} y={28} className="mname">{clip(label(r), 17)}</text>
-                  <text x={BW / 2} y={44} className="msub">{ex} exit{ex === 1 ? "" : "s"}{n ? ` · ${n} thing${n === 1 ? "" : "s"}` : ""}</text>
+                  {lensRooms?.has(r.id) ? (
+                    <text x={BW / 2} y={44} className="mlenstext">{clip(lensText(lensRooms.get(r.id)), 24)}<title>{lensText(lensRooms.get(r.id))}</title></text>
+                  ) : (
+                    <text x={BW / 2} y={44} className="msub">{ex} exit{ex === 1 ? "" : "s"}{n ? ` · ${n} thing${n === 1 ? "" : "s"}` : ""}</text>
+                  )}
                   {icons.length > 0 && <text x={BW - 9} y={20} className="micons">{icons.slice(0, 3).join(" ")}</text>}
                   {contents(r.id).slice(0, 7).map((t, i) => (
                     <circle key={t.id} cx={BW / 2 - (Math.min(7, contents(r.id).length) - 1) * 7 + i * 14} cy={BH - 9} r={4.5}

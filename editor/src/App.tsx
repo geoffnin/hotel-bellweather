@@ -56,10 +56,11 @@ export function App() {
   // Where Try from here starts the next game, and a count that starts it.
   const [tryFrom, setTryFrom] = useState<TryFrom>();
   const [tryNonce, setTryNonce] = useState(0);
-  // The story fact the Map rings the rooms of.
+  // The beat or story fact the Map rings the rooms of.
   const [mapLens, setMapLens] = useState("");
+  // A fact id has a kind before a colon; anything else is a beat's id.
   const showFact = useCallback((id: string) => {
-    setStorySel({ fact: id });
+    setStorySel(id.includes(":") ? { fact: id } : { beat: id });
     setWs("Story");
   }, []);
   const startTry = useCallback((from: TryFrom) => {

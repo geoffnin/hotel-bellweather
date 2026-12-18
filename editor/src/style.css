@@ -674,13 +674,18 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .playbody .lines p.setup::before{content:"— "}
 .factstrip.narrow .frow{grid-template-columns:1fr;gap:4px}
 .factstrip .chip.fact{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.chip.storybeat{background:none;font:inherit;font-size:12px;padding:2px 9px;cursor:pointer;color:#fcd34d;border-color:rgba(245,158,11,.45)}
+.chip.storybeat svg{width:12px;height:12px}
+.chip.storybeat:hover,.chip.fact:hover{background:rgba(255,255,255,.05)}
+.factstrip .chip.storybeat{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.cond.when{color:#fcd34d;border-color:rgba(245,158,11,.45)}
 .pad.row2{display:flex;gap:8px;flex-wrap:wrap}
 .mapws .lens{display:inline-flex;align-items:center;gap:6px;margin-left:10px;color:var(--green)}
 .mapws .lens select{background:var(--bg);color:var(--text);border:1px solid var(--line2);border-radius:6px;padding:3px 6px;font:inherit;font-size:12px;max-width:220px}
 .mlens{fill:none;stroke-width:2.5}
 .mlens.sets{stroke:var(--green)}
 .mlens.reads{stroke:var(--acc);stroke-dasharray:5 3}
-.mlenstext{fill:var(--green);font-size:10px;text-anchor:middle;font-weight:600}
+.mlenstext{fill:var(--green);font-size:10px;text-anchor:middle;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
 .mroom.lensoff{opacity:.4}
 
 /* story beats */

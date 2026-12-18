@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, FactIndex } from "./api";
-import { beatPace, beatHolds, clock, paceTicks, reachFacts, markReached, needsAll, paceEnd, playFrom, reachedFact, reachedText, readBeats } from "./beatsmodel";
+import { beatLabel, beatOfFact, beatPace, beatHolds, beatRooms, flagWhen, clock, paceTicks, reachFacts, markReached, needsAll, paceEnd, playFrom, reachedFact, reachedText, readBeats } from "./beatsmodel";
 
 const row = (id: string, components: string[], entity: Record<string, unknown>): EntityRow => ({ id, template: "", components, entity: { id, ...entity } });
 const beat = (id: string, name: string, b: Record<string, unknown>) => row(id, ["beat"], { name: { value: name }, beat: b });
@@ -50,6 +50,25 @@ describe("beats", () => {
     // The room where the door flag was set, not where it is read.
     expect(playFrom("den-beat", all, index).from).toEqual({ room: "hall", facts: ["flag:door"], carry: [] });
     expect(playFrom("arrive", all, index)).toEqual({ from: { room: "", facts: [], carry: [] }, missing: [] });
+  });
+
+  it("names facts as the beats they reach, in story time", () => {
+    const { all } = readBeats(entities);
+    expect(beatOfFact("flag:door", all)?.id).toBe("door");
+    expect(beatOfFact("state:phone.answered", all)?.id).toBe("end");
+    expect(beatOfFact("flag:other", all)).toBeUndefined();
+    expect(beatLabel(all.get("door")!)).toBe("Beat 2 · A door");
+    expect(beatLabel(all.get("show")!)).toBe("Side · The show");
+    expect(flagWhen("door", false, all)).toBe("after beat 2");
+    expect(flagWhen("door", true, all)).toBe("before beat 2");
+    expect(flagWhen("other", true, all)).toBe("not other");
+  });
+
+  it("finds the rooms a beat touches", () => {
+    const { all } = readBeats(entities);
+    expect(beatRooms(all.get("door")!, index)).toEqual(new Map([["hall", { sets: true, reads: true }]]));
+    expect(beatRooms(all.get("den-beat")!, index)).toEqual(new Map([["den", { sets: true, reads: false }]]));
+    expect(beatRooms(all.get("arrive")!, index).size).toBe(0);
   });
 
   it("scales the pace strip and writes times", () => {
