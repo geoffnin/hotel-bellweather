@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Entity, EntityRow, Schema, State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
 import { FactStrip } from "./FactStrip";
+import { ProseSheet } from "./ProseSheet";
+import { sheetOf } from "./sheetmodel";
+import { readBeats } from "./beatsmodel";
 import { Icon } from "./icons";
 import { addable, blank, iconOf, label, edit, title, usages } from "./model";
 
@@ -45,6 +48,16 @@ export function Inspector({ row, state, schema, onChange, onSelect, onFact }: { 
   const used = usages(state, schema, row.id);
   const comps = schema.components.filter((c) => row.components.includes(c.name));
   const template = schema.templates.find((t) => t.name === row.template);
+  const beats = useMemo(() => readBeats(state.entities).all, [state.entities]);
+  const sheet = sheetOf(row, rows, beats);
+  // With a sheet to read, the components fold away under it, as a beat's
+  // workings do in Story; the fold remembers whether it was left open.
+  const [open, setOpen] = useState(() => localStorage.getItem("inspector.workings") === "open");
+  const toggle = (o: boolean) => {
+    setOpen(o);
+    localStorage.setItem("inspector.workings", o ? "open" : "closed");
+  };
+  const folded = sheet.length > 0 && !open;
   return (
     <>
       <div className="ent">
@@ -60,6 +73,19 @@ export function Inspector({ row, state, schema, onChange, onSelect, onFact }: { 
         <MessageFields message="bellweather.world.v2.Entity#name" value={row.entity} path={[]} ctx={{ ...ctx, schema: withNameOnly(schema) }} />
       </div>
       {onFact && <FactStrip state={state} entity={row.id} onFact={onFact} />}
+      {sheet.length > 0 && <ProseSheet sections={sheet} onSelect={onSelect} onEdit={(c) => {
+        toggle(true);
+        // Once the fold is open, bring that component into view.
+        requestAnimationFrame(() => document.querySelector(`.comp[data-component="${c}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+      }} />}
+      {sheet.length > 0 && (
+        <button className="workings" aria-expanded={open} onClick={() => toggle(!open)}>
+          <Icon name={open ? "down" : "chev"} />
+          How the world does it · {comps.length} component{comps.length === 1 ? "" : "s"}
+        </button>
+      )}
+      {!folded && (
+      <>
       <div className="sec">
         Components · {comps.length}
         <span className="r">
@@ -78,6 +104,8 @@ export function Inspector({ row, state, schema, onChange, onSelect, onFact }: { 
           <MessageFields message={c.message} value={row.entity[c.name] as Record<string, unknown>} path={[c.name]} ctx={ctx} />
         </div>
       ))}
+      </>
+      )}
       <div className="sec">Used by · {used.length}</div>
       <div className="uses">
         {used.length === 0 && <span className="muted">Nothing points at this entity.</span>}
