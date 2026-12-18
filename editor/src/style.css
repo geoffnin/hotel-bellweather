@@ -900,3 +900,8 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .beat .via .lnk{text-decoration:underline;text-underline-offset:2px}
 .beat .out .to.jump{color:var(--pink)}
 .ol .it.variant .n{color:var(--amber)}
+.pace .axis .notime{color:var(--mute);font-style:italic;transform:none}
+.pace .mk.untimed i{background:var(--bg);border:2px solid var(--amber);width:8px;height:8px}
+.pace .mk.ending{color:var(--red)}
+.pace .mk.ending i{background:var(--red)}
+.pace .mk.untimed.ending i{background:var(--bg);border-color:var(--red)}

@@ -55,7 +55,14 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
     rowsAt.set(b.id, r);
   }
   const paceDepth = Math.max(0, ...rowsAt.values());
-  const ending = story.find((b) => b.ending && b.target > 0);
+  // Every ending: those with a time get an end mark on the strip; those
+  // without one sit with the other untimed beats at its right.
+  const endings = story.filter((b) => b.ending);
+  const timedEnds = endings.filter((b) => b.target > 0);
+  const untimed = story.filter((b) => !onClock(b) && !b.reached.lobby);
+  // The clock takes the strip up to where the untimed beats begin.
+  const span = untimed.length ? 84 : 100;
+  const at = (t: number) => `${(t * span) / end}%`;
   const lobby = story.find((b) => b.reached.lobby);
   const stepList = steps(story);
   const orders = stepList.map((st) => st[0].order);
@@ -326,10 +333,16 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
               </button>
             ))}
             <button className="ref addb" onClick={() => addBeat(true)}><Icon name="plus" />Add a side beat</button>
-            {ending && (
+            {endings.length > 0 && (
               <>
-                <div className="grp">Ending</div>
-                <div className="it static"><span className="n" /><span className="tt">Aim to end by {clock(ending.target)}</span></div>
+                <div className="grp">{endings.length > 1 ? "Endings" : "Ending"}</div>
+                {endings.map((b) => (
+                  <button key={b.id} className={`it ${sel.beat === b.id ? "sel" : ""}`} aria-pressed={sel.beat === b.id} onClick={() => pick(b.id)}>
+                    <span className="n">{b.number}</span>
+                    <span className="tt">{b.title}</span>
+                    <span className="t">{b.target ? clock(b.target) : ""}</span>
+                  </button>
+                ))}
               </>
             )}
           </nav>
@@ -353,18 +366,19 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
               <div className="pace" aria-label="Pace">
                 <span className="plbl">Pace</span>
                 <div className="axis">
-                  {paceTicks(end).map((t) => <span key={t} style={{ left: `${(t * 100) / end}%` }}>{clock(t)}</span>)}
-                  {ending && <span className="endlbl" style={{ left: `${(ending.target * 100) / end}%` }} title={`${ending.title}: a planned ending`}>end</span>}
+                  {paceTicks(end).map((t) => <span key={t} style={{ left: at(t) }}>{clock(t)}</span>)}
+                  {timedEnds.map((b) => <span key={"el" + b.id} className="endlbl" style={{ left: at(b.target) }} title={`${b.title}: a planned ending`}>end</span>)}
+                  {untimed.length > 0 && <span className="notime" style={{ left: `${span + 5}%` }}>no time set</span>}
                 </div>
                 <div className="track" style={{ height: 34 + paceDepth * 28 }}>
                   {Array.from({ length: paceDepth + 1 }, (_, r) => (
-                    <span key={"base" + r} className={`base ${r ? "alt" : ""}`} style={{ top: 9 + r * 28 }} />
+                    <span key={"base" + r} className="base" style={{ top: 9 + r * 28, right: untimed.length ? `${100 - span}%` : 0 }} />
                   ))}
-                  {paceTicks(end).map((t) => <span key={"tick" + t} className="tick" style={{ left: `${(t * 100) / end}%` }} />)}
+                  {paceTicks(end).map((t) => <span key={"tick" + t} className="tick" style={{ left: at(t) }} />)}
                   {timed.filter((b) => b.late > b.target).map((b) => (
-                    <span key={"band" + b.id} className="band" style={{ left: `${(b.target * 100) / end}%`, width: `${((b.late - b.target) * 100) / end}%`, top: 6 + (rowsAt.get(b.id) ?? 0) * 28 }} title={`${b.title}: late after ${clock(b.late)}`} />
+                    <span key={"band" + b.id} className="band" style={{ left: at(b.target), width: `${((b.late - b.target) * span) / end}%`, top: 6 + (rowsAt.get(b.id) ?? 0) * 28 }} title={`${b.title}: late after ${clock(b.late)}`} />
                   ))}
-                  {ending && <span className="end" style={{ left: `${(ending.target * 100) / end}%` }} />}
+                  {timedEnds.map((b) => <span key={"end" + b.id} className="end" style={{ left: at(b.target) }} />)}
                   {lobby && (
                     <button className={`mk lobby ${sel.beat === lobby.id ? "sel" : ""}`} style={{ left: -40, top: 0 }} onClick={() => pick(lobby.id)} title={`${lobby.title}: the lobby, no pressure`}>
                       <i />
@@ -372,7 +386,13 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
                     </button>
                   )}
                   {timed.map((b) => (
-                    <button key={b.id} className={`mk ${sel.beat === b.id ? "sel" : ""}`} style={{ left: `${(b.target * 100) / end}%`, top: (rowsAt.get(b.id) ?? 0) * 28 }} onClick={() => pick(b.id)} title={`${b.title}, by ${clock(b.target)}${b.late ? `, late after ${clock(b.late)}` : ""}`}>
+                    <button key={b.id} className={`mk ${b.ending ? "ending" : ""} ${sel.beat === b.id ? "sel" : ""}`} style={{ left: at(b.target), top: (rowsAt.get(b.id) ?? 0) * 28 }} onClick={() => pick(b.id)} title={`${b.title}, by ${clock(b.target)}${b.late ? `, late after ${clock(b.late)}` : ""}${b.ending ? ", an ending" : ""}`}>
+                      <i />
+                      {b.number}
+                    </button>
+                  ))}
+                  {untimed.map((b, i) => (
+                    <button key={b.id} className={`mk untimed ${b.ending ? "ending" : ""} ${sel.beat === b.id ? "sel" : ""}`} style={{ left: `${span + 4 + (i * (96 - span - 4)) / Math.max(1, untimed.length - 1)}%`, top: 0 }} onClick={() => pick(b.id)} title={`${b.title}: no time set${b.ending ? ", an ending" : ""}`}>
                       <i />
                       {b.number}
                     </button>
