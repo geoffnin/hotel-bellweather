@@ -284,19 +284,20 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
         workings={
           f ? (
             <>
+              <p>The world reaches this beat by setting:</p>
               <div className="chips" style={{ margin: "8px 0" }}>{worldFacts(b).map((x) => factChip(x))}</div>
-              {setters.length ? <div className="mlist flush">{setters.map(momentRow)}</div> : <p className="muted">Nothing in the world sets it yet.</p>}
+              {setters.length ? <><p>These set it:</p><div className="mlist flush">{setters.map(momentRow)}</div></> : <p className="muted">Nothing in the world sets it yet, so players can't reach this beat.</p>}
             </>
           ) : b.reached.enters ? (
-            <p>Reached as soon as someone walks into <button className="ref" onClick={() => onShow(b.reached.enters)}>{label(rows.get(b.reached.enters)) || b.reached.enters}</button>.</p>
+            <p>Built on the room alone: walking into <button className="ref" onClick={() => onShow(b.reached.enters)}>{label(rows.get(b.reached.enters)) || b.reached.enters}</button> is enough, and nothing needs setting.</p>
           ) : b.reached.conditions.length ? (
-            <p>Reached as soon as {reachedText(b, rows)}. No flag or state stands for that, so nothing here sets it.</p>
+            <p>Built on states the world already changes. No flag stands for the beat; it counts once {reachedText(b, rows)}.</p>
           ) : b.reached.start ? (
-            <p>Reached when the game starts.</p>
+            <p>Needs nothing from the world: the beat begins with the game.</p>
           ) : b.reached.lobby ? (
-            <p>Reached as soon as players join, in the lobby.</p>
+            <p>Needs nothing from the world: the beat begins as players join the lobby.</p>
           ) : (
-            <p className="muted">Nothing reaches it yet.</p>
+            <p className="muted">Nothing in the world reaches it yet.</p>
           )
         }
         footer={
