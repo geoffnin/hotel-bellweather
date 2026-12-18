@@ -40,6 +40,7 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
   const raw = (row?.entity.beat ?? {}) as Record<string, unknown>;
   const set = (path: Path, value: unknown) => onChange(b.id, edit(["beat", ...path], value));
   const setText = (path: Path, v: string) => set([...path, "value"], v);
+  const onBeat = (f: (bt: Record<string, unknown>) => Record<string, unknown>) => onChange(b.id, (e) => ({ ...e, beat: f(((e.beat as Record<string, unknown>) ?? {})) }));
   const rows = new Map(state.entities.map((r) => [r.id, r]));
   const title = (id: string) => all.get(id)?.title || id;
   const others = [...all.values()].filter((x) => x.id !== b.id);
@@ -223,11 +224,14 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
               <div className="bline">
                 <span className="rank" title={i === 0 ? "The best outcome" : `Outcome ${i + 1}`}>{i + 1}</span>
                 <Commit value={o.name} onCommit={(v) => setText(["outcomes", i, "name"], v)} a={{ "aria-label": `Outcome ${i + 1} name`, placeholder: i === 0 ? "Did well" : "Did poorly" }} />
-                {i > 0 && <button className="iconbtn" title="Move up" aria-label="Move up" onClick={() => {
-                  const list = [...((raw.outcomes as unknown[]) ?? [])];
+                {i > 0 && <button className="iconbtn" title="Move up" aria-label="Move up" onClick={() => onBeat((bt) => {
+                  // From the beat as it is when the move runs, after any
+                  // edit queued before it.
+                  const list = [...((bt.outcomes as unknown[]) ?? [])];
+                  if (i >= list.length) return bt;
                   [list[i - 1], list[i]] = [list[i], list[i - 1]];
-                  set(["outcomes"], list);
-                }}><Icon name="chev" className="up" /></button>}
+                  return { ...bt, outcomes: list };
+                })}><Icon name="chev" className="up" /></button>}
                 <Remove what="outcome" onClick={() => set(["outcomes", i], undefined)} />
               </div>
               <Commit value={o.when} onCommit={(v) => setText(["outcomes", i, "when"], v)} a={{ "aria-label": "When", placeholder: "If they…" }} />
@@ -269,7 +273,18 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
               <span>Shows</span>
               <select value={t.kind === "carry" ? t.to : ""} onChange={(e) => {
                 const to = e.target.value;
-                set(["turns", i], { ...((raw.turns as Record<string, unknown>[])[i] ?? {}), kind: to ? "TURN_KIND_CARRY" : undefined, to: to || undefined });
+                onBeat((bt) => {
+                  const turns = [...((bt.turns as Record<string, unknown>[]) ?? [])];
+                  if (i >= turns.length) return bt;
+                  const t = { ...turns[i] };
+                  if (to) Object.assign(t, { kind: "TURN_KIND_CARRY", to });
+                  else {
+                    delete t.kind;
+                    delete t.to;
+                  }
+                  turns[i] = t;
+                  return { ...bt, turns };
+                });
               }}>
                 <option value="">in this beat</option>
                 {others.map((x) => <option key={x.id} value={x.id}>carried to {beatName(x)}</option>)}
@@ -282,7 +297,7 @@ export function BeatEditor({ beat: b, all, story, state, schema, onChange, onPic
 
       {!b.reached.lobby && <label className="bending">
         <input type="checkbox" checked={b.ending} onChange={(e) => set(["ending"], e.target.checked || undefined)} />
-        <span>Reaching this beat ends the game</span>
+        <span>A planned ending of the story</span>
       </label>}
 
       <details className="fold">

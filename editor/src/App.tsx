@@ -276,13 +276,17 @@ export function App() {
   );
 
   /** Starts Try once queued edits are in the working copy, so the game
-   * plays them; not if one of them failed. */
+   * plays them; not if one of them failed. A setup given as a function is
+   * worked out from the world as it is then. */
   const startTry = useCallback(
-    (from: TryFrom) => {
+    (from: TryFrom | ((s: State) => TryFrom | undefined)) => {
       const mark = failures.current;
       void enqueue(async () => {
         if (failures.current !== mark) return;
-        setTryFrom(from);
+        const s = stateRef.current;
+        const setup = typeof from === "function" ? (s ? from(s) : undefined) : from;
+        if (!setup) return;
+        setTryFrom(setup);
         setTryNonce((n) => n + 1);
         setWs("Playtest");
       });
@@ -502,22 +506,24 @@ export function App() {
         <div className="grow" />
         <button className="btn try" disabled={!state || !!state.problem} onClick={() => {
           if (!state) return;
-          const rows = new Map(state.entities.map((e) => [e.id, e]));
-          // In Story, from what Story shows selected, not the entity
+          // Worked out once queued edits are in, from the world as it is
+          // then. In Story, from what Story shows selected, not the entity
           // selected elsewhere.
+          const s = storySel;
+          const id = row?.id;
           if (ws === "Story") {
-            const s = storySel;
-            if (s.beat && !s.moment && !s.fact) {
-              // Say what the setup can't arrange, as the beat's own button does.
-              const p = playFrom(s.beat, readBeats(state.entities).all, state.facts);
-              if (p.missing.length) setToast({ text: `The setup can't arrange ${p.missing.join("; ")}. Set it up by hand once the game starts.`, error: true });
-              startTry(p.from);
-              return;
-            }
-            startTry(s.moment ? tryMoment(s.moment, state.facts) : s.fact ? tryFact(s.fact, state.facts) : { room: "", facts: [], carry: [] });
+            startTry((st) => {
+              if (s.beat && !s.moment && !s.fact) {
+                // Say what the setup can't arrange, as the beat's own button does.
+                const p = playFrom(s.beat, readBeats(st.entities).all, st.facts);
+                if (p.missing.length) setToast({ text: `The setup can't arrange ${p.missing.join("; ")}. Set it up by hand once the game starts.`, error: true });
+                return p.from;
+              }
+              return s.moment ? tryMoment(s.moment, st.facts) : s.fact ? tryFact(s.fact, st.facts) : { room: "", facts: [], carry: [] };
+            });
             return;
           }
-          startTry(row ? tryEntity(row.id, state.facts, rows) : { room: "", facts: [], carry: [] });
+          startTry((st) => (id ? tryEntity(id, st.facts, new Map(st.entities.map((e) => [e.id, e]))) : { room: "", facts: [], carry: [] }));
         }} title={state?.problem ? "The world doesn't load, so it can't be played" : ws === "Story" ? (storySel.moment || storySel.fact || storySel.beat ? "Play from what's selected in Story, with what it needs already set" : "Play from the start") : row ? `Play from ${label(row)}, with what it needs already set` : "Play from the start"}><Icon name="play" />Try from here</button>
         <button className="iconbtn" disabled={!history.done.length} onClick={() => undo()} title={history.done.length ? `Undo ${describe(history.done.at(-1)!)} (Ctrl+Z)` : "Nothing to undo"}><Icon name="undo" /></button>
         <button className="iconbtn" disabled={!history.undone.length} onClick={redo} title={history.undone.length ? `Redo ${describe(history.undone.at(-1)!)} (Ctrl+Shift+Z)` : "Nothing to redo"}><Icon name="redo" /></button>

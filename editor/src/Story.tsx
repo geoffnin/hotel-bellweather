@@ -263,14 +263,14 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
         onNewBeat={(order, needs, name) => {
           const id = newBeatId(all, rows);
           onCreate({ template: "beat", id, name, in: "" });
-          onChange(id, (e) => ({ ...e, beat: { ...((e.beat as object) ?? {}), order, needs: [needs] } }));
+          onChange(id, (e) => ({ ...e, beat: { ...((e.beat as object) ?? {}), order, needs: needs ? [needs] : [] } }));
           return id;
         }}
         kicker={kicker}
         actions={
           <>
             {playButton(from, b.number ? `Play from beat ${b.number}` : "Play from here", "every beat it needs reached")}
-            {(f || b.reached.enters) && <button className="btn" onClick={() => onMap(b.id)} title="Ring the rooms where this beat happens or something waits for it"><Icon name="map" />Map</button>}
+            {(f || worldFacts(b).length > 0 || b.reached.enters) && <button className="btn" onClick={() => onMap(b.id)} title="Ring the rooms where this beat happens or something waits for it"><Icon name="map" />Map</button>}
           </>
         }
         workings={
@@ -354,7 +354,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
                 <span className="plbl">Pace</span>
                 <div className="axis">
                   {paceTicks(end).map((t) => <span key={t} style={{ left: `${(t * 100) / end}%` }}>{clock(t)}</span>)}
-                  {ending && <span className="endlbl" style={{ left: `${(ending.target * 100) / end}%` }} title={`${ending.title} ends the game`}>end</span>}
+                  {ending && <span className="endlbl" style={{ left: `${(ending.target * 100) / end}%` }} title={`${ending.title}: a planned ending`}>end</span>}
                 </div>
                 <div className="track" style={{ height: 34 + paceDepth * 28 }}>
                   {Array.from({ length: paceDepth + 1 }, (_, r) => (
