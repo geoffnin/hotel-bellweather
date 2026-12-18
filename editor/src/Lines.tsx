@@ -121,14 +121,19 @@ export function LinesPanes({ d, state, ctx, onShow, head, text, selves }: { d: J
                           </div>
                         </td>
                       );
-                    })() ?? BANDS.map((b) => {
+                    })() ?? BANDS.map((b, _i, all) => {
                       const c = cell(ls, r, b);
+                      // "uses Neutral" only when Neutral shows these very
+                      // lines; when Neutral has lines of its own, the
+                      // unbounded ones are listed here instead.
+                      const nc = cell(ls, r, all.find((x) => x.name === "Neutral")!);
+                      const sameAsNeutral = c.kind === "shared" && nc.kind === "own" && nc.lines.length === c.lines.length && nc.lines.every((l, i) => l.index === c.lines[i].index);
                       return (
                         <td key={b.name}>
                           <div className={`gcell ${c.kind}`}>
                             {c.kind === "gap" ? (
                               <span>{r.on === GREETING ? "no greeting" : "falls back to anything"}</span>
-                            ) : c.kind === "shared" ? (
+                            ) : sameAsNeutral ? (
                               <span>uses Neutral</span>
                             ) : (
                               c.lines.map((l) => (
