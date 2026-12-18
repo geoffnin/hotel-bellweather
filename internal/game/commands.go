@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	matcher "hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
 	"slices"
@@ -36,7 +37,7 @@ type command struct {
 }
 
 func (c *command) direct(kind, text string, data any) {
-	c.out = append(c.out, c.Event([]string{c.actor.id}, "command", kind, text, data))
+	c.out = append(c.out, c.Event([]string{c.actor.clientID()}, "command", kind, text, data))
 }
 
 func (c *command) observe(room entity, kind, text string) {
@@ -89,9 +90,23 @@ func (s *State) Apply(id, input string, now int64, hook DialogueHook) ([]Deliver
 			text = "You carry nothing."
 		}
 		c.direct("inventory", text, nil)
-	case "talk", "ask":
+	case "talk", "ask", "charm":
 		err = c.converse(verb, target, input, hook)
+	case "show":
+		err = c.show(target)
 	case "open", "use", "take", "drop":
+		err = c.interact(verb, target)
+	case "press", "push":
+		// Pressing a person is pressing them about something.
+		if verb == "press" && c.startsWithNPC(target) {
+			err = c.converse(verb, target, input, hook)
+			break
+		}
+		// Buttons are used by pressing them, unless the world
+		// gives the word an action of its own.
+		if !s.verbs[verb] {
+			verb = "use"
+		}
 		err = c.interact(verb, target)
 	default:
 		if s.verbs[verb] {
@@ -138,6 +153,10 @@ var helpSections = []struct {
 	{"People", [][2]string{
 		{"talk <npc>", "Start a conversation"},
 		{"ask <npc> <words>", "Ask them something"},
+		{"ask <npc> about x", "Ask about a topic"},
+		{"charm <npc> <x>", "Ask warmly about x"},
+		{"press <npc> <x>", "Push them on x"},
+		{"show <x> to <npc>", "Show them a thing"},
 		{"say <words>", "Speak to the room"},
 		{"shout <words>", "Heard further away"},
 	}},
@@ -177,11 +196,15 @@ func (c *command) walk(direction string) error {
 	if !ok {
 		return protocol.Fail("NO_EXIT", "There is no visible exit that way.")
 	}
-	if !c.matches(exit.TraverseIf) {
+	if !c.passable(exit) {
+		if exit.Blocked != "" {
+			c.direct("blocked", exit.Blocked, nil)
+			return nil
+		}
 		return protocol.Fail("BLOCKED", "That way is closed.")
 	}
 	name := c.players[c.actor].name
-	dest := roomID(exit.To)
+	dest := entity(exit.To)
 	c.observe(from, "movement", name+" leaves "+direction+".")
 	c.out = append(c.out, c.enter(c.actor, dest, "moved")...)
 	if c.parent(c.actor) != dest {
@@ -197,9 +220,11 @@ func (c *command) showMap() {
 		exits := c.exits(room)
 		paths := []string{}
 		for _, dir := range world.Keys(exits) {
-			paths = append(paths, dir+" → "+c.rooms[roomID(exits[dir].To)].Name)
+			if to := exits[dir].To; to != "" {
+				paths = append(paths, dir+" → "+c.names[entity(to)])
+			}
 		}
-		lines = append(lines, c.rooms[room].Name+": "+strings.Join(paths, ", "))
+		lines = append(lines, c.names[room]+": "+strings.Join(paths, ", "))
 	}
 	c.direct("map", strings.Join(lines, "\n"), nil)
 }
@@ -208,9 +233,9 @@ func (c *command) speak(verb, arg string) error {
 	if arg == "" {
 		return protocol.Fail("MISSING_ARGUMENT", "Provide a message.")
 	}
-	data := map[string]string{"speaker": c.actor.id, "mode": verb}
+	data := map[string]string{"speaker": c.actor.clientID(), "mode": verb}
 	c.direct("speech", "You "+verb+": "+arg, data)
-	listeners := slices.DeleteFunc(c.speechRecipients(c.actor, verb == "shout"), func(other string) bool { return other == c.actor.id })
+	listeners := slices.DeleteFunc(c.speechRecipients(c.actor, verb == "shout"), func(other string) bool { return other == c.actor.clientID() })
 	if len(listeners) > 0 {
 		text := c.players[c.actor].name + " " + verb + "s: " + arg
 		c.out = append(c.out, c.Event(listeners, "world", "speech", text, data))
@@ -229,19 +254,43 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 	}
 	// The NPC is named by the first words: talk takes them all, and ask
 	// takes the most that name someone here and the rest as what is said.
-	e, words := entity{}, 0
+	e, words := entity(""), 0
 	for n := min(len(parts), 4); n > 0 && words == 0; n-- {
 		if verb == "talk" && n != len(parts) {
 			break
 		}
-		if found := c.npcHere(strings.Join(parts[:n], " ")); found != (entity{}) {
+		if found := c.npcHere(strings.Join(parts[:n], " ")); found != (entity("")) {
 			e, words = found, n
 		}
 	}
 	if words == 0 {
 		return protocol.Fail("NO_NPC", "That person is not here.")
 	}
-	n := c.npcs[e]
+	n := c.speech[e]
+	if sp, ok := n.dialogue.(world.Speech); ok && sp.HasLines() {
+		said := afterFields(input, 1+skip+words)
+		if verb == "talk" || strings.TrimSpace(said) == "" {
+			_ = c.speakLine(e, n, "", tones[verb])
+			return nil
+		}
+		// A topic the party doesn't know, or none, gets a line for anything.
+		topic, ok := c.topicIn(e, said)
+		if !ok {
+			topic = noTopic
+		}
+		l := c.speakLine(e, n, topic, tones[verb])
+		if hook != nil {
+			turn := world.Turn{Normalized: said, Reply: l.Text, Sets: l.Sets}
+			if l.On == 0 && l.Topic != "" {
+				turn.Outcome, turn.Question = matcher.Answer, l.Topic
+			}
+			hook(e.clientID(), said, turn)
+		}
+		return nil
+	}
+	if verb == "charm" || verb == "press" {
+		return protocol.Fail("NO_TOPICS", capitalize(c.name(e))+" only answers questions. Try ask.")
+	}
 	// The NPC speaks under the name they had when they began.
 	speaker := capitalize(c.name(e))
 	var text string
@@ -256,10 +305,10 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 			c.Flags[turn.Sets] = true
 		}
 		if hook != nil {
-			hook(e.id, said, turn)
+			hook(e.clientID(), said, turn)
 		}
 	}
-	data := map[string]any{"npc": e.id}
+	data := map[string]any{"npc": e.clientID()}
 	if len(topics) > 0 {
 		data["topics"] = topics
 	}
@@ -274,8 +323,8 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 // any of its names or the end of one ("alder" for "Mr. Alder").
 func (c *command) npcHere(target string) entity {
 	t := bare(strings.ToLower(target))
-	best, rank := entity{}, 0
-	for _, e := range c.npcOrder {
+	best, rank := entity(""), 0
+	for _, e := range c.speakers {
 		if !c.inReach(e) {
 			continue
 		}

@@ -4,6 +4,8 @@ import (
 	"maps"
 	"slices"
 	"testing"
+
+	"hotel-bellweather/internal/world"
 )
 
 func TestAdmissionIndependentOfLocation(t *testing.T) {
@@ -33,7 +35,7 @@ func TestAdmissionIndependentOfLocation(t *testing.T) {
 	apply(t, s, "b", "north", 0)
 	apply(t, s, "b", "south", 0)
 	hasCode(t, s.Add("c", "Carol"), "STARTED")
-	if !slices.Equal(s.visited[playerID("b")], []entity{roomID("atrium"), roomID("gallery")}) {
+	if !slices.Equal(s.visited[playerID("b")], []entity{entity("atrium"), entity("gallery")}) {
 		t.Fatal("revisiting the starting room duplicated map entries")
 	}
 	if !newGame(t, d, "c").View("c").AcceptingPlayers {
@@ -43,33 +45,31 @@ func TestAdmissionIndependentOfLocation(t *testing.T) {
 
 func TestLocationQueriesAndIsolation(t *testing.T) {
 	w := testWorld(t)
-	// Text IDs are allowed to collide across namespaces.
-	w.Items["atrium"] = w.Items["coin"]
-	w.NPCs["atrium"] = w.NPCs["keeper"]
 	d := Compile(w)
+	// A player's id may equal an authored id: players have their own prefix.
 	s := newGame(t, d, "atrium")
 	apply(t, s, "atrium", "start", 0)
-	room, owner, coin, keeper := roomID("atrium"), playerID("atrium"), itemID("atrium"), npcID("atrium")
+	room, owner, coin, keeper := entity("atrium"), playerID("atrium"), entity("coin"), entity("keeper")
 	candidates := []entity{room, owner, coin, keeper}
 	if got := slices.Collect(s.at(room, candidates)); !slices.Equal(got, []entity{owner, coin, keeper}) {
 		t.Fatal(got)
 	}
 	before := maps.Clone(s.locations)
 	candidate := s.Clone()
-	apply(t, candidate, "atrium", "take atrium", 0)
-	moveTo(t, candidate, keeper, roomID("gallery"))
-	_, err := candidate.Apply("atrium", "talk atrium", 0, nil)
+	apply(t, candidate, "atrium", "take coin", 0)
+	moveTo(t, candidate, keeper, entity("gallery"))
+	_, err := candidate.Apply("atrium", "talk keeper", 0, nil)
 	hasCode(t, err, "NO_NPC")
 	apply(t, candidate, "atrium", "north", 0)
-	apply(t, candidate, "atrium", "talk atrium", 0)
-	if v := candidate.View("atrium"); len(v.Inventory) != 1 || v.Inventory[0].ID != "atrium" || len(v.Items) != 0 {
+	apply(t, candidate, "atrium", "talk keeper", 0)
+	if v := candidate.View("atrium"); len(v.Inventory) != 1 || v.Inventory[0].ID != "coin" || len(v.Items) != 0 {
 		t.Fatal(v)
 	}
 	if candidate.parent(coin) != owner {
 		t.Fatal("moving the player detached their inventory")
 	}
-	apply(t, candidate, "atrium", "drop atrium", 0)
-	if candidate.parent(coin) != roomID("gallery") {
+	apply(t, candidate, "atrium", "drop coin", 0)
+	if candidate.parent(coin) != entity("gallery") {
 		t.Fatal("drop used the original room")
 	}
 	if !maps.Equal(s.locations, before) || len(s.visited[owner]) != 2 {
@@ -81,15 +81,15 @@ func TestRejectIllegalContainment(t *testing.T) {
 	s := party(t)
 	before := maps.Clone(s.locations)
 	for _, pair := range [][2]entity{
-		{roomID("atrium"), roomID("gallery")},
+		{entity("atrium"), entity("gallery")},
 		{playerID("a"), playerID("a")},
 		{playerID("b"), playerID("a")},
-		{npcID("keeper"), playerID("a")},
-		{itemID("switch"), playerID("a")},
-		{itemID("coin"), itemID("coin")},
-		{itemID("coin"), playerID("absent")},
-		{itemID("missing"), roomID("atrium")},
-		{playerID("a"), roomID("absent")},
+		{entity("keeper"), playerID("a")},
+		{entity("switch"), playerID("a")},
+		{entity("coin"), entity("coin")},
+		{entity("coin"), playerID("absent")},
+		{entity("missing"), entity("atrium")},
+		{playerID("a"), entity("absent")},
 	} {
 		if s.move(pair[0], pair[1]) == nil {
 			t.Errorf("accepted %v", pair)
@@ -105,11 +105,9 @@ func TestRejectIllegalContainment(t *testing.T) {
 func TestOffstageItem(t *testing.T) {
 	w := testWorld(t)
 	w.StartingRoom = w.Entry
-	coinDef := w.Items["coin"]
-	coinDef.Parent = ""
-	w.Items["coin"] = coinDef
+	delete(w.Spawn, "coin")
 	s := newGame(t, Compile(w), "a")
-	coin := itemID("coin")
+	coin := entity("coin")
 	if _, placed := s.locations[coin]; placed {
 		t.Fatal("offstage item has a location")
 	}
@@ -122,9 +120,41 @@ func TestOffstageItem(t *testing.T) {
 	if err == nil {
 		t.Fatal("took an offstage item")
 	}
-	moveTo(t, s, coin, roomID("atrium"))
+	moveTo(t, s, coin, entity("atrium"))
 	apply(t, s, "a", "take coin", 0)
 	if s.parent(coin) != playerID("a") {
 		t.Fatal("placed item could not be taken")
+	}
+}
+
+// Workflows bind and resolve canonical entity ids, so a player whose client id
+// equals an authored id is never mistaken for it (a player is found as
+// itself, for a tell); marker components hold only the entities that have
+// them.
+func TestCanonicalIDsAndMarkers(t *testing.T) {
+	d := Compile(testWorld(t))
+	s := newGame(t, d, "coin")
+	coin, player := entity("coin"), playerID("coin")
+	if player == coin || player.clientID() != coin.clientID() {
+		t.Fatal("player and authored ids should differ inside the engine and agree for clients")
+	}
+	for _, e := range []entity{coin, player} {
+		got := s.targets(coin, &world.Target{Arg: "x"}, map[string]string{"x": string(e)})
+		if !slices.Equal(got, []entity{e}) {
+			t.Fatalf("binding %q resolved to %v", e, got)
+		}
+	}
+	if !s.portable[coin] {
+		t.Fatal("coin should be portable")
+	}
+	for _, marker := range []map[entity]bool{s.portable, s.scenery} {
+		for e, v := range marker {
+			if !v {
+				t.Fatalf("%q is in a marker component without having it", e)
+			}
+		}
+	}
+	if _, ok := s.portable[entity("keeper")]; ok {
+		t.Fatal("keeper isn't portable")
 	}
 }

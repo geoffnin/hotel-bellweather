@@ -146,10 +146,58 @@ func Handler(w *Workspace) http.Handler {
 		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = rw.Write(text)
 	})
+	// GET /api/dialogue?file= reads a dialogue file's working copy.
+	mux.HandleFunc("GET /api/dialogue", func(rw http.ResponseWriter, r *http.Request) {
+		d, err := w.Dialogue(r.URL.Query().Get("file"))
+		if err != nil {
+			fail(rw, status(err), err)
+			return
+		}
+		data, err := marshal.Marshal(d)
+		if err != nil {
+			fail(rw, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(rw, http.StatusOK, map[string]any{"dialogue": json.RawMessage(data)})
+	})
+	// PUT /api/dialogue replaces a dialogue file's working copy; restore is
+	// undo or redo.
+	mux.HandleFunc("PUT /api/dialogue", fresh(func(rw http.ResponseWriter, r *http.Request) {
+		var req struct {
+			File     string          `json:"file"`
+			Dialogue json.RawMessage `json:"dialogue"`
+			Restore  bool            `json:"restore"`
+		}
+		if !decode(rw, r, &req) {
+			return
+		}
+		d := &worldpb.Dialogue{}
+		if err := unmarshal.Unmarshal(req.Dialogue, d); err != nil {
+			fail(rw, http.StatusBadRequest, err)
+			return
+		}
+		if req.Restore {
+			respond(rw, w, w.RestoreDialogue(req.File, d))
+			return
+		}
+		respond(rw, w, w.UpdateDialogue(req.File, d))
+	}))
+	// GET /api/dialogue/text?file= shows a dialogue file as Save writes it.
+	mux.HandleFunc("GET /api/dialogue/text", func(rw http.ResponseWriter, r *http.Request) {
+		text, err := w.DialogueText(r.URL.Query().Get("file"))
+		if err != nil {
+			fail(rw, status(err), err)
+			return
+		}
+		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = rw.Write(text)
+	})
 	// GET /api/placement suggests plots for unplaced rooms; it changes nothing.
 	mux.HandleFunc("GET /api/placement", func(rw http.ResponseWriter, _ *http.Request) {
 		writeJSON(rw, http.StatusOK, map[string]any{"plots": w.Placement()})
 	})
+	(&playtest{}).routes(mux, w)
+	(&bots{}).routes(mux, w)
 	mux.HandleFunc("POST /api/save", func(rw http.ResponseWriter, _ *http.Request) { respond(rw, w, w.Save()) })
 	mux.HandleFunc("POST /api/revert", func(rw http.ResponseWriter, _ *http.Request) { respond(rw, w, w.Revert()) })
 	ui, _ := fs.Sub(dist, "dist")

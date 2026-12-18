@@ -8,24 +8,6 @@ export interface Planned {
 }
 
 export const planned: Record<string, Planned> = {
-  Logic: {
-    icon: "graph",
-    title: "Logic",
-    summary: "Rules as a node graph: events in, conditions, effects out. Needs the State component and events to replace global flags first.",
-    points: ["Event nodes from components (bell rung, clock chime)", "Rules with conditions and once/each-time", "Effects that set components, narrate or swap behaviour sets", "A timeline of beats with author-named lanes"],
-  },
-  Dialogue: {
-    icon: "speech",
-    title: "Dialogue",
-    summary: "Topics as shared entities, responses as rows inside each NPC's Speech, grouped by behaviour set.",
-    points: ["Conversation grid: topics by behaviour set, gaps marked", "Topic view: phrasings, near misses, keywords and who answers", "Sentence tester using the real matcher", "Inbox of unmatched and wrong turns from play and bots"],
-  },
-  Playtest: {
-    icon: "play",
-    title: "Playtest",
-    summary: "Start a game server on the world being edited and play it in a panel next to the editor, with the event log alongside.",
-    points: ["Uses unsaved edits", "Jump from an event to the entity that caused it", "Bot runs and their reports"],
-  },
 };
 
 export function Placeholder({ view }: { view: Planned }) {

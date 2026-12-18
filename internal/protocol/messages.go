@@ -120,9 +120,14 @@ type MapNode struct {
 	Links     []MapLink `json:"links,omitempty"`
 }
 
-// MapLink is a way off the map from its room: Kind is "up", "down" or "named".
+// MapLink is a way off the map from its room: Kind is "up", "down" or
+// "named". Side ("n", "e", "s" or "w") is where it leaves the room, for a
+// compass exit; Seen is whether the player has been where it leads.
 type MapLink struct {
-	Kind string `json:"kind"`
+	Kind   string `json:"kind"`
+	Side   string `json:"side,omitempty"`
+	Seen   bool   `json:"seen,omitempty"`
+	Locked bool   `json:"locked,omitempty"`
 }
 
 // RoomPane is a {"type":"room"} message: the room a player is in.

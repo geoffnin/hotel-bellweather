@@ -5,6 +5,12 @@ name: Relay
 # Pull requests that touch it run its tests; pushes to main also deploy it.
 # Deploying needs the CLOUDFLARE_API_TOKEN secret (the account is in
 # relay/wrangler.jsonc); without it the deploy step is skipped.
+#
+# The Worker also serves the client's over-the-air updates at /v1/updates/:
+# every deploy first copies the update files of the release GitHub marks
+# latest (relay/fetch-updates.sh). A published client release redeploys it
+# (the workflow_run trigger below), so it serves the new release minutes after
+# GitHub does.
 
 on:
   pull_request:
@@ -13,6 +19,9 @@ on:
     branches: [main]
     paths: ["relay/**", ".github/workflows/relay.yml"]
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Client release"]
+    types: [completed]
 
 permissions:
   contents: read
@@ -36,7 +45,12 @@ jobs:
   deploy:
     name: Deploy
     needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # A client release's run on a pull request publishes nothing, so only a
+    # successful run for a pushed tag redeploys.
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -49,10 +63,12 @@ jobs:
       - name: Deploy to Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
             echo "::notice::CLOUDFLARE_API_TOKEN isn't set; skipping the deploy"
             exit 0
           fi
+          relay/fetch-updates.sh "$GITHUB_REPOSITORY"
           docker build --target deploy -t bellweather-relay relay
           docker run --rm -e CLOUDFLARE_API_TOKEN bellweather-relay

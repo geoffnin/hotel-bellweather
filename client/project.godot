@@ -27,7 +27,6 @@ StreamRouter="*res://src/model/stream_router.gd"
 
 [bellweather]
 
-updates/manifest_url="https://github.com/geoffnin/hotel-bellweather/releases/latest/download/manifest.textproto"
 updates/download_page="https://github.com/geoffnin/hotel-bellweather/releases/latest"
 
 [display]

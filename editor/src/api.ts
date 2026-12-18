@@ -59,6 +59,8 @@ export interface Field {
   message?: string;
   enum?: string;
   ref?: string;
+  /** The oneof the field belongs to: at most one of its fields is set. */
+  oneof?: string;
 }
 
 export interface Schema {
@@ -92,7 +94,7 @@ function noteRevision(data: unknown) {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const entityChange = method !== "GET" && path.startsWith("/api/entities");
+  const entityChange = method !== "GET" && (path.startsWith("/api/entities") || path.startsWith("/api/dialogue"));
   const res = await fetch(path, {
     method,
     headers: {
@@ -117,6 +119,202 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+/** One line of a playtest's log: a command the player typed, a message the
+ * game sent them, or why the game refused the command before it. */
+export interface PlayEntry {
+  seq: number;
+  /** Milliseconds since the game started. */
+  at: number;
+  typed?: string;
+  message?: PlayMessage;
+  error?: { code: string; message: string };
+  /** Who a message went to, when the editor only watches the game. */
+  to?: string[];
+}
+
+/** A message as the game sends it to a client (internal/protocol). */
+export type PlayMessage = Json & { type: string; stream?: string; kind?: string; text?: string };
+
+export interface PlayItem {
+  id: string;
+  name: string;
+}
+
+/** A picture of the running game (internal/game.Snapshot). */
+export interface PlaySnapshot {
+  now: number;
+  elapsedMs: number;
+  started: boolean;
+  ending?: string;
+  won?: boolean;
+  /** Each placed entity and the entity it is in. */
+  locations: Record<string, string>;
+  players: { id: string; name: string; connected: boolean }[];
+  flags: string[];
+  /** States that hold, as "entity.state". */
+  states: string[];
+  runs: { owner: string; fibers: { id: number; steps: string[]; waiting?: string }[] }[];
+  queued: Record<string, string[]>;
+  timers: { at: number; entity: string; what: string }[];
+  rapport: Record<string, number>;
+  /** When the clock next has something to do, or 0. */
+  next?: number;
+}
+
+/** One change the game made, and what caused it. */
+export interface PlayHistory {
+  seq: number;
+  label: string;
+  now: number;
+  elapsedMs: number;
+  /** subject is what a breakpoint watches: an entity id, flag:<name> or player:<id>. */
+  changes: { subject: string; text: string }[];
+  hit?: string[];
+}
+
+export interface PlayStatus {
+  running: boolean;
+  paused: boolean;
+  /** Counts games started, so a new game's log replaces the old one's. */
+  generation: number;
+  world?: string;
+  /** The revision of the working copy the game was started from. */
+  revision?: number;
+  game?: {
+    phase: string;
+    elapsedMs: number;
+    self: { name: string };
+    players: { id: string; name: string; room?: string }[];
+    room: { id: string };
+    items: PlayItem[] | null;
+    inventory: PlayItem[] | null;
+  };
+  state?: PlaySnapshot;
+  /** The game clock now, Unix milliseconds. */
+  clock?: number;
+  entries: PlayEntry[];
+  history: PlayHistory[];
+  breakpoints: string[];
+  /** The history entry a breakpoint paused on, or -1. */
+  hit: number;
+  /** The game's invite code, and where the Godot client joins it. */
+  code?: string;
+  server?: string;
+  /** The command that opens the Godot client (BELLWEATHER_CLIENT), or "". */
+  client: string;
+  /** The game is played in the Godot client; watching once the editor's
+   * own player has left it to the client. */
+  spectate: boolean;
+  watching: boolean;
+}
+
+/** A change to the running game (not the world file). */
+export interface PlayEdit {
+  flag?: string;
+  on?: boolean;
+  entity?: string;
+  set?: string;
+  clear?: string;
+  moveTo?: string;
+  remove?: boolean;
+}
+
+/** A run file in the repository's playtest/runs folder. */
+export interface BotProvider {
+  name: string;
+  keyEnv: string;
+  hasKey: boolean;
+  /** The key can come from a Connect button (OAuth) instead of .env. */
+  connect?: boolean;
+  /** The user is approving a Connect in the browser now. */
+  connecting?: boolean;
+}
+
+export interface Settings {
+  providers: BotProvider[];
+  /** Where keys are saved. */
+  envFile?: string;
+  problem?: string;
+}
+
+export interface BotRunFile {
+  file: string;
+  name: string;
+  groups: number;
+  budget: number;
+  speed: number;
+  personas: string[];
+  problem?: string;
+  /** Some persona has a model to play with: a script, or a provider whose key is set. */
+  ready: boolean;
+}
+
+export interface BotRow {
+  group: number;
+  name: string;
+  persona: string;
+  /** provider/model */
+  model: string;
+  turns: number;
+  commands: number;
+  refused: number;
+  interrupts: number;
+  notes: number;
+  cost: number;
+  stopped?: string;
+  /** The bot's newest line. */
+  last?: string;
+}
+
+export interface BotFeedLine {
+  seq: number;
+  /** Milliseconds since the run started. */
+  at: number;
+  group: number;
+  bot: string;
+  line: string;
+}
+
+export interface BotRun {
+  id: number;
+  file: string;
+  started: string;
+  /** The revision of the working copy the run plays. */
+  revision: number;
+  running: boolean;
+  budget: number;
+  spent: number;
+  /** Models left out because their key isn't set. */
+  skipped?: string[];
+  bots: BotRow[];
+  feed: BotFeedLine[];
+  /** The results folder, once the run has finished. */
+  dir?: string;
+  /** report.md, once the run has finished. */
+  report?: string;
+  error?: string;
+}
+
+export interface BotStatus {
+  setup: {
+    /** The playtest folder found above the world, if any. */
+    folder?: string;
+    runs: BotRunFile[];
+    /** Whether each provider's key is set; keys themselves never leave the editor. */
+    providers: BotProvider[];
+    problem?: string;
+  };
+  run?: BotRun;
+}
+
+export interface BotStart {
+  file: string;
+  /** 0 keeps the run file's value. */
+  groups: number;
+  budget: number;
+  speed: number;
+}
+
 export const api = {
   schema: () => call<Schema>("GET", "/api/schema"),
   state: () => call<State>("GET", "/api/state"),
@@ -132,6 +330,38 @@ export const api = {
   text: (ids: string[]) => call<string>("GET", `/api/text?${ids.map((id) => `id=${encodeURIComponent(id)}`).join("&")}`),
   /** Suggested plots for unplaced rooms, from their exits. Changes nothing. */
   placement: () => call<{ plots: Record<string, { x: number; y: number }> }>("GET", "/api/placement"),
+  /** A dialogue file's working copy. */
+  dialogue: (file: string) => call<{ dialogue: Json }>("GET", `/api/dialogue?file=${encodeURIComponent(file)}`),
+  /** Replaces a dialogue file's working copy; restore puts back an exact
+   * earlier version (undo, redo). */
+  updateDialogue: (file: string, dialogue: Json, restore = false) => call<State>("PUT", "/api/dialogue", { file, dialogue, restore }),
+  dialogueText: (file: string) => call<string>("GET", `/api/dialogue/text?file=${encodeURIComponent(file)}`),
   save: () => call<State>("POST", "/api/save"),
+  /** The game being playtested, and its log after seq. */
+  playtest: (after: number, history: number) => call<PlayStatus>("GET", `/api/playtest?after=${after}&history=${history}`),
+  /** Starts a game of the working copy, unsaved edits included. */
+  playStart: (name: string, breakpoints: string[], how: { paused?: boolean; lobby?: boolean } = {}) => call<PlayStatus>("POST", "/api/playtest/start", { name, breakpoints, ...how }),
+  /** Opens the Godot client, joined to the game. */
+  playClient: (name: string) => call<PlayStatus>("POST", "/api/playtest/client", { name }),
+  playPause: (paused: boolean) => call<PlayStatus>("POST", "/api/playtest/pause", { paused }),
+  playStep: () => call<PlayStatus>("POST", "/api/playtest/step"),
+  playEdit: (edit: PlayEdit) => call<PlayStatus>("POST", "/api/playtest/edit", edit),
+  playBreakpoints: (breakpoints: string[]) => call<PlayStatus>("PUT", "/api/playtest/breakpoints", { breakpoints }),
+  playCommand: (text: string) => call<{ ok: boolean }>("POST", "/api/playtest/command", { text }),
+  playStop: () => call<PlayStatus>("POST", "/api/playtest/stop"),
+  /** LLM bot runs: setup, and the current run with feed lines after seq. */
+  bots: (after: number) => call<BotStatus>("GET", `/api/bots?after=${after}`),
+  /** Starts bots playing the working copy, unsaved edits included. */
+  botsStart: (req: BotStart) => call<BotStatus>("POST", "/api/bots/start", req),
+  /** Stops the run; it still writes its report. */
+  botsStop: () => call<BotStatus>("POST", "/api/bots/stop"),
+  /** The editor's settings: for now, which AI providers have a key. */
+  settings: () => call<Settings>("GET", "/api/settings"),
+  /** Saves a provider's key to .env, or removes it when empty. The key is
+   * never sent back. */
+  settingsKey: (provider: string, key: string) => call<Settings>("POST", "/api/settings/key", { provider, key }),
+  /** Starts a provider's Connect flow: the URL where the user approves it,
+   * and whether the editor (the desktop app) already opened it. */
+  settingsConnect: (provider: string) => call<{ url: string; opened: boolean }>("POST", "/api/settings/connect", { provider }),
   revert: () => call<State>("POST", "/api/revert"),
 };

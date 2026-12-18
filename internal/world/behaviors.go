@@ -11,7 +11,7 @@ import (
 func conditions(list []*worldpb.Condition) []Condition {
 	var out []Condition
 	for _, c := range list {
-		out = append(out, Condition{Entity: c.GetEntity(), State: c.GetState(), Unset: c.GetUnset(), In: c.GetIn()})
+		out = append(out, Condition{Entity: c.GetEntity(), State: c.GetState(), Unset: c.GetUnset(), In: c.GetIn(), Running: c.GetRunning(), Value: c.GetValue(), Equals: c.GetEquals()})
 	}
 	return out
 }
@@ -45,8 +45,28 @@ func loadActions(u *worldpb.Usable) (map[string]Action, error) {
 		action := Action{Result: text(a.GetResult()), Observation: text(a.GetObservation()), Flag: a.GetFlag(), Repeat: text(a.GetRepeat()),
 			Undo: text(a.GetUndo()), UndoObservation: text(a.GetUndoObservation()), State: a.GetState(), RequiresItem: a.GetRequiresItem(),
 			Blocked: text(a.GetBlocked()), Conditions: conditions(a.GetConditions()), Changes: changes(a.GetChanges()), UndoChanges: changes(a.GetUndoChanges())}
+		if a.GetSend() != nil {
+			step, err := loadStep(&worldpb.Step{Node: &worldpb.Step_Send{Send: a.GetSend()}})
+			if err != nil {
+				return nil, fmt.Errorf("action send: %w", err)
+			}
+			action.Send = step
+		}
 		if ef := a.GetEffect(); ef != nil {
 			action.Effect = &Effect{Room: ef.GetRoom(), Text: text(ef.GetText())}
+		}
+		for _, l := range a.GetLater() {
+			if l.GetAfterMs() < 0 {
+				return nil, fmt.Errorf("later after_ms can't be negative")
+			}
+			later := Later{AfterMS: int64(l.GetAfterMs()), Changes: changes(l.GetChanges())}
+			if ef := l.GetEffect(); ef != nil {
+				later.Effect = &Effect{Room: ef.GetRoom(), Text: text(ef.GetText())}
+			}
+			if len(later.Changes) == 0 && later.Effect == nil {
+				return nil, fmt.Errorf("a later step needs changes or an effect")
+			}
+			action.Later = append(action.Later, later)
 		}
 		actions[verb] = action
 	}
@@ -69,11 +89,7 @@ func (w *World) validateContainers() error {
 			}
 			checked[parent] = false
 			path = append(path, parent)
-			if n, ok := w.NPCs[parent]; ok {
-				parent = n.Parent
-			} else {
-				parent = w.Items[parent].Parent
-			}
+			parent = w.Spawn[parent]
 		}
 		for _, node := range path {
 			checked[node] = true
@@ -92,7 +108,7 @@ func (w *World) validateBehaviors(flags map[string]bool) error {
 	if w.ShoutHops < 0 {
 		return fmt.Errorf("shout_hops must be nonnegative")
 	}
-	for id, n := range w.NPCs {
+	for id, n := range w.Speech {
 		if n.Clarification != "" && !strings.Contains(n.Clarification, "{choices}") {
 			return fmt.Errorf("npc %s: clarification needs {choices}", id)
 		}
@@ -102,7 +118,11 @@ func (w *World) validateBehaviors(flags map[string]bool) error {
 	if err := w.collectStates(flags, states); err != nil {
 		return err
 	}
-	return w.validateConditions(states)
+	w.collectWorkflowStates(states)
+	if err := w.validateConditions(states); err != nil {
+		return err
+	}
+	return w.validateWorkflows(states)
 }
 
 func (w *World) collectStates(flags map[string]bool, states map[stateKey]bool) error {
@@ -115,12 +135,18 @@ func (w *World) collectStates(flags map[string]bool, states map[stateKey]bool) e
 				flags[a.Flag] = true
 			}
 			if a.State != "" {
+				if _, owned := w.Workflows[id]; owned {
+					return fmt.Errorf("action %s/%s: %s has a workflow, so only the workflow changes its state", id, verb, id)
+				}
 				states[stateKey{id, a.State}] = true
 			}
-			for _, list := range [][]Change{a.Changes, a.UndoChanges} {
+			for _, list := range a.changeLists() {
 				for _, c := range list {
 					if err := w.validateChange(c); err != nil {
 						return fmt.Errorf("action %s/%s: %w", id, verb, err)
+					}
+					if _, owned := w.Workflows[c.Entity]; owned {
+						return fmt.Errorf("action %s/%s: %s has a workflow, so only the workflow changes it: send it an event instead", id, verb, c.Entity)
 					}
 					if c.Set != "" {
 						states[stateKey{c.Entity, c.Set}] = true
@@ -134,10 +160,17 @@ func (w *World) collectStates(flags map[string]bool, states map[stateKey]bool) e
 
 func (w *World) checkConditions(states map[stateKey]bool, id string, list []Condition) error {
 	for _, c := range list {
+		if c.Value != "" || c.Equals != "" {
+			return fmt.Errorf("entity %s: only a workflow can compare values", id)
+		}
+		if c.Running != "" {
+			if _, ok := w.Workflows[c.Running]; !ok || c.Entity != "" || c.State != "" || c.In != "" {
+				return fmt.Errorf("entity %s: a running condition names an entity with a workflow, and nothing else", id)
+			}
+			continue
+		}
 		if c.In != "" {
-			_, item := w.Items[c.Entity]
-			_, npc := w.NPCs[c.Entity]
-			if c.State != "" || (!item && !npc) || !w.validParent(c.Entity, c.In) {
+			if c.State != "" || !w.locatable(c.Entity) || !w.validParent(c.Entity, c.In) {
 				return fmt.Errorf("entity %s: invalid location condition on %s", id, c.Entity)
 			}
 			continue
@@ -155,7 +188,7 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 			if err := w.checkConditions(states, id, a.Conditions); err != nil {
 				return err
 			}
-			for _, list := range [][]Change{a.Changes, a.UndoChanges} {
+			for _, list := range a.changeLists() {
 				for _, c := range list {
 					if c.Clear != "" && !states[stateKey{c.Entity, c.Clear}] {
 						return fmt.Errorf("entity %s: cannot clear unknown state %s.%s", id, c.Entity, c.Clear)
@@ -164,19 +197,35 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 			}
 		}
 	}
-	for id, r := range w.Rooms {
-		for _, a := range r.Additions {
+	for id, list := range w.ButtonWorksIf {
+		if err := w.checkConditions(states, id, list); err != nil {
+			return err
+		}
+	}
+	for id, d := range w.Descriptions {
+		for _, a := range d.Additions {
 			if err := w.checkConditions(states, id, a.Conditions); err != nil {
 				return err
 			}
 		}
+	}
+	var exits []Exit
+	for _, d := range w.Docks {
+		for _, x := range d.Exits {
+			exits = append(exits, x)
+		}
+	}
+	for _, r := range w.Rooms {
 		for _, x := range r.Exits {
-			if err := w.checkConditions(states, x.ID, x.TraverseIf); err != nil {
-				return err
-			}
-			if err := w.checkConditions(states, x.ID, x.Conditions); err != nil {
-				return err
-			}
+			exits = append(exits, x)
+		}
+	}
+	for _, x := range exits {
+		if err := w.checkConditions(states, x.ID, x.TraverseIf); err != nil {
+			return err
+		}
+		if err := w.checkConditions(states, x.ID, x.Conditions); err != nil {
+			return err
 		}
 	}
 	for id, c := range w.Clocks {
@@ -191,11 +240,29 @@ func (w *World) validateConditions(states map[stateKey]bool) error {
 	return nil
 }
 
-func (w *World) portable(id string) bool { return w.Items[id].Takeable || w.NPCs[id].Takeable }
+func (w *World) portable(id string) bool { return w.Portable[id] }
+
+// thing is whether id is in the world rather than part of its layout.
+func (w *World) thing(id string) bool { return w.Things[id] }
+
+func (w *World) room(id string) bool { _, ok := w.Rooms[id]; return ok }
 
 func (w *World) validParent(id, parent string) bool {
+	if w.Rooms[id].Dock != "" {
+		_, dock := w.Docks[parent]
+		return dock
+	}
 	_, room := w.Rooms[parent]
 	return room || (id != parent && w.Containers[parent] && w.portable(id))
+}
+
+// changeLists are all the changes an action can make, now or later.
+func (a Action) changeLists() [][]Change {
+	lists := [][]Change{a.Changes, a.UndoChanges}
+	for _, l := range a.Later {
+		lists = append(lists, l.Changes)
+	}
+	return lists
 }
 
 func (w *World) validateAction(a Action) error {
@@ -221,8 +288,13 @@ func (w *World) validateAction(a Action) error {
 	if a.Undo != "" && (a.UndoObservation == "" || !once || a.Effect != nil) {
 		return fmt.Errorf("a switch needs a flag or state, undo and undo_observation, and no effect")
 	}
-	if a.Effect != nil && (!once || w.Rooms[a.Effect.Room].Name == "" || a.Effect.Text == "") {
+	if a.Effect != nil && (!once || !w.room(a.Effect.Room) || a.Effect.Text == "") {
 		return fmt.Errorf("invalid effect")
+	}
+	for _, l := range a.Later {
+		if l.Effect != nil && (!w.room(l.Effect.Room) || l.Effect.Text == "") {
+			return fmt.Errorf("invalid later effect")
+		}
 	}
 	return nil
 }
@@ -237,17 +309,23 @@ func (w *World) validateChange(c Change) error {
 	if n != 1 {
 		return fmt.Errorf("change on %q needs exactly one operation", c.Entity)
 	}
-	_, item := w.Items[c.Entity]
-	_, npc := w.NPCs[c.Entity]
+	thing := w.thing(c.Entity)
 	_, room := w.Rooms[c.Entity]
-	_, door := w.Doors[c.Entity]
+	door := w.Exits[c.Entity]
 	if c.Set != "" || c.Clear != "" {
-		if (!item && !npc && !room && !door) || !identifier.MatchString(c.Set+c.Clear) {
+		if (!thing && !room && !door) || !identifier.MatchString(c.Set+c.Clear) {
 			return fmt.Errorf("invalid state target or name on %q", c.Entity)
 		}
 		return nil
 	}
-	if !item && !npc {
+	if room && w.Rooms[c.Entity].Dock != "" {
+		// A moving room goes from dock to dock, or is removed to travel.
+		if c.GiveToActor || (c.MoveTo != "" && !w.validParent(c.Entity, c.MoveTo)) {
+			return fmt.Errorf("a moving room can only move to a dock or be removed: %q", c.Entity)
+		}
+		return nil
+	}
+	if !thing {
 		return fmt.Errorf("cannot move %q", c.Entity)
 	}
 	if c.GiveToActor && !w.portable(c.Entity) {

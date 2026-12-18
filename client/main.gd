@@ -177,7 +177,9 @@ func show_title(o: LaunchOptions) -> void:
 		await ready
 	_options = o
 	root_box.visible = false
-	title.open(o.name if o.name_given or Settings.player_name == "" else Settings.player_name)
+	# The login line starts with --name, else the name used last time, else
+	# empty: never the computer's account name.
+	title.open(o.name if o.name_given else Settings.player_name)
 
 
 ## Logged in on the terminal: connect, so its ls can list the server's

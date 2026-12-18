@@ -6,7 +6,9 @@ import (
 	"testing"
 )
 
-// The shipping world's regression sentences must all reach their questions.
+// A shipping world's regression sentences must all reach their questions.
+// The hotel's clerk uses topic lines, so Kings Road's steward is the one
+// with sentences.
 // CI fetches the model; without it locally the test is skipped.
 func TestShippingWorldRegressions(t *testing.T) {
 	dir := embed.Locate()
@@ -17,11 +19,11 @@ func TestShippingWorldRegressions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w, err := world.LoadWith("../../worlds/hotel", m)
+	w, err := world.LoadWith("../../worlds/kings-road", m)
 	if err != nil {
 		t.Fatal(err)
 	}
-	results, err := Run(w, "../../worlds/hotel")
+	results, err := Run(w, "../../worlds/kings-road")
 	if err != nil {
 		t.Fatal(err)
 	}

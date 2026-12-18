@@ -48,7 +48,7 @@ func (s *State) waitingLine() string {
 func (s *State) everyone() []string {
 	ids := []string{}
 	for _, e := range s.party {
-		ids = append(ids, e.id)
+		ids = append(ids, e.clientID())
 	}
 	return ids
 }
@@ -78,6 +78,10 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 		return nil, changed
 	}
 	var out []Delivery
+	if len(s.pending) > 0 && s.pending[0].at <= now {
+		out = append(out, s.due(now)...)
+		changed = true
+	}
 	if lines := s.manifest.Waiting; !s.started && len(lines) > 0 && s.EmptySince == nil && now >= s.waitingAt {
 		// One line per tick, however long the stall: the wait doesn't catch up.
 		line := s.waitingLine()
@@ -98,13 +102,13 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 			continue
 		}
 		room := e
-		for room != (entity{}) {
+		for room != (entity("")) {
 			if _, ok := s.rooms[room]; ok {
 				break
 			}
 			room = s.parent(room)
 		}
-		if room == (entity{}) {
+		if room == (entity("")) {
 			continue
 		}
 		var heard map[entity]bool
@@ -121,7 +125,7 @@ func (s *State) Advance(now int64) ([]Delivery, bool) {
 			if near {
 				text, style = clock.Near, "chime.near"
 			}
-			d := s.Event([]string{p.id}, "world", "chime", text, map[string]any{"clock": e.id, "number": due, "elapsedMs": due * clock.IntervalMS, "near": near})
+			d := s.Event([]string{p.clientID()}, "world", "chime", text, map[string]any{"clock": e.clientID(), "number": due, "elapsedMs": due * clock.IntervalMS, "near": near})
 			d.Message.Style = style
 			out = append(out, d)
 		}
@@ -144,11 +148,11 @@ func (s *State) open() []Delivery {
 	var out []Delivery
 	for _, e := range s.party {
 		if s.manifest.Entry != "" && !s.manifest.KeepPositions {
-			out = append(out, s.enter(e, roomID(s.manifest.Entry), "arrived")...)
+			out = append(out, s.enter(e, entity(s.manifest.Entry), "arrived")...)
 			continue
 		}
 		room := s.parent(e)
-		out = append(out, s.Event([]string{e.id}, "command", "arrived", s.lookText(e, room), map[string]any{"room": room.id}))
+		out = append(out, s.Event([]string{e.clientID()}, "command", "arrived", s.lookText(e, room), map[string]any{"room": room.clientID()}))
 		s.see(e, room)
 	}
 	return out

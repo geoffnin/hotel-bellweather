@@ -27,18 +27,20 @@ import (
 	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
-// The types below are the engine's view of a world. Load builds them from the
-// entity table in the typed textproto files described by
-// proto/bellweather/world/v2/world.proto (see entities.go).
-type Door struct{ Name, Description string }
+// The types below are the engine's view of a world: one map per component,
+// by entity id. Load builds them from the entity table in the typed
+// textproto files described by proto/bellweather/world/v2/world.proto (see
+// entities.go).
 type Exit struct {
 	ID          string
 	Conditions  []Condition
 	BeforeStart bool
 	TraverseIf  []Condition
-	To          string
-	Sound       bool
-	Requires    string
+	// Blocked is shown when TraverseIf keeps the exit locked.
+	Blocked  string
+	To       string
+	Sound    bool
+	Requires string
 }
 type Addition struct {
 	Conditions []Condition
@@ -57,16 +59,21 @@ type Room struct {
 	Zone string
 	// Floor is the id of the floor entity the room is on, or empty in a
 	// zone without floors.
-	Floor       string
-	Name        string
-	Description string
-	// Summary stands in for the description on a return visit.
-	Summary   string
-	Details   []Detail
-	Exits     map[string]Exit
-	Additions []Addition
-	// Plot is where the room sits on its map; nil while it is unplaced.
-	Plot *Plot
+	Floor string
+	Exits map[string]Exit
+	// Dock is the dock a moving room starts in. A room that docks has no
+	// exits of its own: its ways out come from the dock it is in.
+	Dock string
+}
+
+// Dock is a slot on a map that a moving room attaches to.
+type Dock struct {
+	Zone, Floor string
+	// Exits are the ways back along the exits that lead to the dock: the
+	// docked room's ways out.
+	Exits map[string]Exit
+	// Arrival and Departure are told to the rooms beside the dock.
+	Arrival, Departure string
 }
 
 // Plot is a room's cell on its map and what is drawn in it.
@@ -88,9 +95,22 @@ type Effect struct {
 	Room string
 	Text string
 }
+
+// Later is part of an action that happens after AfterMS.
+type Later struct {
+	AfterMS int64
+	Changes []Change
+	Effect  *Effect
+}
 type Condition struct {
 	Entity, State, In string
-	Unset             bool
+	// Running, instead of Entity, holds while that entity's workflow has a
+	// run under way.
+	Running string
+	// Value and Equals, only in a workflow, compare two values once `$name`
+	// arguments are filled in.
+	Value, Equals string
+	Unset         bool
 }
 type Change struct {
 	Entity, Set, Clear, MoveTo string
@@ -105,6 +125,10 @@ type Action struct {
 	Flag                         string
 	Repeat                       string
 	Effect                       *Effect
+	// Later happens after delays, in order.
+	Later []Later
+	// Send raises an event at workflows after the action's result.
+	Send *Step
 	// Undo makes the action a switch: while the flag or local state is set, a use clears it
 	// and shows Undo (and UndoObservation to others) instead of Repeat.
 	Undo, UndoObservation string
@@ -123,34 +147,54 @@ type Naming struct {
 	// Introduction, when set, renames it once its flag is set.
 	Introduction *Introduction
 }
-type Item struct {
-	Naming
-	Name string
-	// Parent is where the item starts; empty means offstage.
-	Parent      string
-	Description string
-	Takeable    bool
-	// Scenery is part of the room: it can be looked at but isn't listed.
-	Scenery bool
+
+// Description is what players see when they look at an entity.
+type Description struct {
+	Text string
+	// Summary stands in for the text on a return visit to a room.
+	Summary string
+	// Details are things in a room's text that players can look at.
+	Details []Detail
+	// Additions follow the text while their conditions hold.
+	Additions []Addition
 }
-type NPC struct {
-	Naming
-	PublicReplies, Takeable bool
-	Clarification           string
-	Name                    string
-	// Parent is where the NPC starts; empty means offstage.
-	Parent      string
-	Dialogue    string
-	Description string
-	dialogue    *npcDialogue
+
+// Speech is an entity players can talk to.
+type Speech struct {
+	PublicReplies bool
+	Clarification string
+	Dialogue      string
+	dialogue      *npcDialogue
 }
+
 type Area struct {
-	// Zones maps each zone's id to its name.
-	Zones  map[string]string
+	// Names are every named entity's names.
+	Names map[string]string
+	// Zones are the zone entities.
+	Zones  map[string]bool
 	Floors map[string]Floor
 	Rooms  map[string]Room
-	Items  map[string]Item
-	NPCs   map[string]NPC
+	Docks  map[string]Dock
+	// Things are the entities in the world rather than part of its layout:
+	// those with components, none of them structural (world, zone, floor,
+	// room, exit, dock, player).
+	Things map[string]bool
+	// Plots are where rooms and docks are drawn on their maps.
+	Plots map[string]*Plot
+	// Exits are the exit entities; rooms' Exits are the ways they open.
+	Exits        map[string]bool
+	Descriptions map[string]Description
+	// Spawn is where each thing starts: the location of an entity that
+	// isn't a room, dock or floor. A thing with none starts offstage.
+	Spawn    map[string]string
+	Portable map[string]bool
+	Scenery  map[string]bool
+	// Buttons are things players press, with the value each stands for.
+	Buttons map[string]string
+	// ButtonWorksIf holds the conditions under which a button works.
+	ButtonWorksIf map[string][]Condition
+	Speech        map[string]Speech
+	Naming        map[string]Naming
 }
 type Clock struct {
 	IntervalMS int64
@@ -210,8 +254,12 @@ type World struct {
 	ID         string
 	Containers map[string]bool
 	Clocks     map[string]Clock
-	Doors      map[string]Door
 	Actions    map[string]map[string]Action
+	// Workflows are behaviour owned by their entities, by entity id.
+	Workflows map[string]Workflow
+	// entities are the authored entities, read by queries, in id order.
+	entities    map[string]*worldpb.Entity
+	entityOrder []string
 	Manifest
 	Area
 	Fingerprint string
@@ -480,43 +528,59 @@ func (w *World) validate(flags map[string]bool) error {
 		}
 	}
 	flags[StartedFlag] = true
-	for id, item := range w.Items {
-		if err := item.check(flags); err != nil {
-			return fmt.Errorf("item %s: %w", id, err)
+	for id, n := range w.Naming {
+		if err := n.check(flags); err != nil {
+			return fmt.Errorf("entity %s: %w", id, err)
 		}
-		if !identifier.MatchString(id) || item.Name == "" || item.Description == "" {
-			return fmt.Errorf("invalid item %s", id)
+	}
+	// Things need a name, and a description unless they talk.
+	for _, id := range w.entityOrder {
+		_, talks := w.Speech[id]
+		if w.thing(id) && (strings.TrimSpace(w.Names[id]) == "" || (!talks && w.Descriptions[id].Text == "")) {
+			return fmt.Errorf("entity %s needs a name and a description", id)
 		}
 	}
 	if err := w.validateBehaviors(flags); err != nil {
 		return err
 	}
+	for _, id := range Keys(w.Docks) {
+		for _, e := range w.Docks[id].Exits {
+			if e.Requires != "" && !flags[e.Requires] {
+				return fmt.Errorf("unknown flag %s", e.Requires)
+			}
+		}
+	}
+	docked := map[string]string{}
+	for _, id := range Keys(w.Rooms) {
+		if d := w.Rooms[id].Dock; d != "" {
+			if other, dup := docked[d]; dup {
+				return fmt.Errorf("rooms %s and %s both start in dock %s", other, id, d)
+			}
+			docked[d] = id
+		}
+	}
 	for id, room := range w.Rooms {
-		if !identifier.MatchString(id) || room.Name == "" || room.Description == "" {
+		if !identifier.MatchString(id) || w.Names[id] == "" || w.Descriptions[id].Text == "" {
 			return fmt.Errorf("invalid room %s", id)
 		}
 		for dir, e := range room.Exits {
-			if !identifier.MatchString(dir) || w.Rooms[e.To].Name == "" {
+			_, dock := w.Docks[e.To]
+			if _, room := w.Rooms[e.To]; !identifier.MatchString(dir) || (!room && !dock) {
 				return fmt.Errorf("unknown exit target or invalid direction: %s/%s", id, dir)
 			}
 			if e.Requires != "" && !flags[e.Requires] {
 				return fmt.Errorf("unknown flag %s", e.Requires)
 			}
 		}
-		for _, a := range room.Additions {
+	}
+	for id, d := range w.Descriptions {
+		for _, a := range d.Additions {
 			if (a.When == "" && len(a.Conditions) == 0) || (a.When != "" && !flags[a.When]) || a.Text == "" {
-				return fmt.Errorf("invalid room addition %s", id)
+				return fmt.Errorf("invalid addition on %s: it needs text and a flag or conditions", id)
 			}
 		}
 	}
-
-	for id, npc := range w.NPCs {
-		if err := npc.check(flags); err != nil {
-			return fmt.Errorf("npc %s: %w", id, err)
-		}
-		if !identifier.MatchString(id) || strings.TrimSpace(npc.Name) == "" {
-			return fmt.Errorf("invalid npc %s", id)
-		}
+	for id, npc := range w.Speech {
 		if !filepath.IsLocal(npc.Dialogue) {
 			return fmt.Errorf("npc %s: dialogue must be a relative file within the world: %q", id, npc.Dialogue)
 		}

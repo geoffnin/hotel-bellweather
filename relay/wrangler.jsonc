@@ -9,6 +9,11 @@
   // the CLOUDFLARE_API_TOKEN secret, which only the workflow has.
   "account_id": "9de46afbee1dd033606708e05f839580",
   "main": "src/index.ts",
+  // The client's over-the-air updates: a copy of the latest GitHub release's
+  // update files (manifest, its signature, packs, server zips), served at
+  // /v1/updates/. fetch-updates.sh fills public/v1/updates/ before each
+  // deploy; requests that match no file go on to the Worker.
+  "assets": { "directory": "./public" },
   "compatibility_date": "2026-12-01",
   "durable_objects": {
     "bindings": [{ "name": "GAMES", "class_name": "Game" }]

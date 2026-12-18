@@ -13,20 +13,11 @@ func (c *command) inReach(e entity) bool {
 	return parent == c.actor || parent == c.parent(c.actor)
 }
 
-// names are the words that refer to an entity: its name now, the name it
+// words are the words that refer to an entity: its name now, the name it
 // started with and its aliases, all lowercase and without a leading article.
-func (s *State) names(e entity) []string {
-	var base string
-	switch e.namespace {
-	case "item":
-		base = s.items[e].name
-	case "npc":
-		base = s.npcs[e].name
-	case "room":
-		base = s.rooms[e].Name
-	case "exit":
-		base = s.doors[e].Name
-	default:
+func (s *State) words(e entity) []string {
+	base, ok := s.names[e]
+	if !ok {
 		base = s.players[e].name
 	}
 	out := []string{}
@@ -46,8 +37,8 @@ func (s *State) names(e entity) []string {
 // names, 1 for the end of a name ("kit" for "first aid kit"), 0 for not at
 // all.
 func (s *State) nameRank(e entity, target string) int {
-	names := s.names(e)
-	if e.id == target {
+	names := s.words(e)
+	if e.clientID() == target {
 		return 3
 	}
 	if slices.Contains(names, target) {
@@ -74,12 +65,12 @@ func (c *command) resolve(target string) (entity, bool) {
 		return c.actor, true
 	}
 	var candidates []entity
-	for _, e := range c.itemOrder {
+	for _, e := range c.quiet {
 		if c.inReach(e) {
 			candidates = append(candidates, e)
 		}
 	}
-	for _, e := range c.npcOrder {
+	for _, e := range c.speakers {
 		if c.inReach(e) {
 			candidates = append(candidates, e)
 		}
@@ -89,7 +80,7 @@ func (c *command) resolve(target string) (entity, bool) {
 	exits := c.exits(room)
 	doors := map[entity]bool{}
 	for _, dir := range world.Keys(exits) {
-		e := exitID(exits[dir].ID)
+		e := entity(exits[dir].ID)
 		candidates = append(candidates, e)
 		if t == dir {
 			doors[e] = true
@@ -102,7 +93,7 @@ func (c *command) resolve(target string) (entity, bool) {
 			}
 		}
 	}
-	return entity{}, false
+	return entity(""), false
 }
 
 // name is what players call an entity now: its introduced name once that
@@ -111,17 +102,8 @@ func (s *State) name(e entity) string {
 	if i := s.naming[e].Introduction; i != nil && s.Flags[i.When] {
 		return i.Name
 	}
-	if i, ok := s.items[e]; ok {
-		return i.name
-	}
-	if n, ok := s.npcs[e]; ok {
-		return n.name
-	}
-	if r, ok := s.rooms[e]; ok {
-		return r.Name
-	}
-	if d, ok := s.doors[e]; ok {
-		return d.Name
+	if name, ok := s.names[e]; ok {
+		return name
 	}
 	return s.players[e].name
 }
@@ -129,7 +111,7 @@ func (s *State) name(e entity) string {
 // detail finds a detail of the room's description by one of its names.
 func (s *State) detail(room entity, target string) (world.Detail, bool) {
 	t := strings.Join(strings.Fields(bare(strings.ToLower(target))), " ")
-	for _, d := range s.rooms[room].Details {
+	for _, d := range s.descriptions[room].Details {
 		if slices.Contains(d.Names, t) {
 			return d, true
 		}
@@ -137,8 +119,59 @@ func (s *State) detail(room entity, target string) (world.Detail, bool) {
 	return world.Detail{}, false
 }
 
+// splitTool splits "panel with key" or "key on panel" into the thing and
+// what it's used with. Without one, tool is empty.
+func splitTool(target string) (thing, tool string) {
+	for _, sep := range []string{" with ", " on ", " in "} {
+		if a, b, ok := strings.Cut(target, sep); ok && strings.TrimSpace(a) != "" && strings.TrimSpace(b) != "" {
+			return strings.TrimSpace(a), strings.TrimSpace(b)
+		}
+	}
+	return target, ""
+}
+
+// unlocks finds the thing in reach that needs item to work: using a key is
+// using it on the lock it fits, when that lock is here.
+func (c *command) unlocks(verb string, item entity) (entity, bool) {
+	var candidates []entity
+	candidates = append(candidates, c.quiet...)
+	candidates = append(candidates, c.speakers...)
+	room := c.parent(c.actor)
+	candidates = append(candidates, room)
+	exits := c.exits(room)
+	for _, dir := range world.Keys(exits) {
+		candidates = append(candidates, entity(exits[dir].ID))
+	}
+	for _, e := range candidates {
+		if e == item || (e != room && !c.isExit(e) && !c.inReach(e)) {
+			continue
+		}
+		if a, ok := c.actions[e][verb]; ok && a.RequiresItem != "" && c.authored[a.RequiresItem] == item {
+			return e, true
+		}
+	}
+	return entity(""), false
+}
+
 func (c *command) interact(verb, target string) error {
 	e := c.parent(c.actor)
+	if _, whole := c.resolve(target); !whole && verb != "take" && verb != "drop" {
+		if thing, tool := splitTool(target); tool != "" {
+			// "use panel with key" and "use key on panel" are the same: the
+			// one with the action is the target, as long as both are here.
+			a, okA := c.resolve(thing)
+			b, okB := c.resolve(tool)
+			if !okA || !okB {
+				return protocol.Fail("NO_ITEM", "You cannot see that here.")
+			}
+			if _, has := c.actions[a][verb]; !has {
+				if _, has := c.actions[b][verb]; has {
+					a = b
+				}
+			}
+			return c.act(verb, a)
+		}
+	}
 	if target == "" {
 		if _, ok := c.actions[e][verb]; !ok {
 			return protocol.Fail("MISSING_ARGUMENT", "Name a target.")
@@ -156,7 +189,21 @@ func (c *command) interact(verb, target string) error {
 	if verb == "take" || verb == "drop" {
 		return c.transfer(verb, e)
 	}
+	return c.act(verb, e)
+}
+
+// act runs e's action for verb. A thing with no action of its own, such as
+// a key, works the thing here that needs it.
+func (c *command) act(verb string, e entity) error {
+	if _, ok := c.actions[e][verb]; !ok {
+		if lock, ok := c.unlocks(verb, e); ok {
+			e = lock
+		}
+	}
 	action, ok := c.actions[e][verb]
+	if _, button := c.buttons[e]; !ok && button && verb == "use" {
+		return c.pressButton(e)
+	}
 	if !ok {
 		return protocol.Fail("NO_ACTION", "You cannot "+verb+" that.")
 	}
@@ -195,14 +242,34 @@ func (c *command) interact(verb, target string) error {
 	if err := c.change(action.Changes); err != nil {
 		return err
 	}
+	c.schedule(c.actor, action.Later)
+	if send := action.Send; send != nil {
+		c.out = append(c.out, c.raise(e, c.actor, send, nil)...)
+	}
 	if action.Flag == world.WonFlag || action.Flag == world.LostFlag {
 		c.ending = c.players[c.actor].name + " " + action.Observation
 		c.won = action.Flag == world.WonFlag
 	}
 	if effect := action.Effect; effect != nil {
-		recipients := c.audience(roomID(effect.Room), entity{})
+		recipients := c.audience(entity(effect.Room), entity(""))
 		c.out = append(c.out, c.Event(recipients, "world", "effect", effect.Text, nil))
 	}
+	return nil
+}
+
+// pressButton presses a button: the player and the room see it pressed,
+// and whatever listens decides what happens.
+func (c *command) pressButton(e entity) error {
+	name := c.name(e)
+	for _, a := range []string{"the ", "a ", "an "} {
+		if len(name) > len(a) && strings.EqualFold(name[:len(a)], a) {
+			name = strings.TrimSpace(name[len(a):])
+			break
+		}
+	}
+	c.direct("interaction", "You press the "+name+".", nil)
+	c.observe(c.parent(c.actor), "interaction", c.players[c.actor].name+" presses the "+name+".")
+	c.out = append(c.out, c.press(e, c.actor)...)
 	return nil
 }
 
@@ -254,25 +321,25 @@ func (c *command) look(target string) error {
 	room := c.parent(c.actor)
 	target = strings.TrimSpace(strings.TrimPrefix(target+" ", "at "))
 	if t := bare(target); t == "" || t == "room" || t == "here" || t == "around" {
-		c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.id})
+		c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.clientID()})
 		c.see(c.actor, room)
 		return nil
 	}
 	if e, ok := c.resolve(target); ok {
-		switch e {
-		case room:
-			c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.id})
+		switch {
+		case e == room:
+			c.direct("examine", c.lookText(c.actor, room), map[string]string{"room": room.clientID()})
 			c.see(c.actor, room)
-		case exitID(e.id):
-			text := c.doors[e].Description
+		case c.isExit(e):
+			text := c.descriptions[e].Text
 			if text == "" {
 				return protocol.Fail("NO_ITEM", "You cannot see that here.")
 			}
 			c.direct("examine", text, nil)
 		default:
 			var data map[string]string
-			if _, ok := c.npcs[e]; ok {
-				data = map[string]string{"npc": e.id}
+			if _, ok := c.speech[e]; ok {
+				data = map[string]string{"npc": e.clientID()}
 			}
 			c.direct("examine", c.describeThing(e), data)
 		}
@@ -287,14 +354,18 @@ func (c *command) look(target string) error {
 
 // describeThing is what a player sees looking at an item, NPC or player.
 func (c *command) describeThing(e entity) string {
-	if i, ok := c.items[e]; ok {
-		return i.description
-	}
-	if n, ok := c.npcs[e]; ok {
-		if n.description != "" {
-			return n.description
+	if c.isThing(e) {
+		d := c.descriptions[e]
+		if d.Text == "" {
+			return capitalize(c.name(e)) + " is here."
 		}
-		return capitalize(c.name(e)) + " is here."
+		lines := []string{d.Text}
+		for _, a := range d.Additions {
+			if (a.When == "" || c.Flags[a.When]) && c.matches(a.Conditions) {
+				lines = append(lines, a.Text)
+			}
+		}
+		return strings.Join(lines, " ")
 	}
 	name := c.players[e].name
 	if c.playerDescription != "" {
@@ -304,4 +375,9 @@ func (c *command) describeThing(e entity) string {
 		return "You look yourself over. Still in one piece."
 	}
 	return name + " is here with you."
+}
+
+// isExit is whether e has the exit component.
+func (s *State) isExit(e entity) bool {
+	return s.doors[e]
 }

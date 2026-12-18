@@ -62,6 +62,6 @@ The end-to-end suite points the server at `tests/worlds/observatory` and starts 
 
 LLM-driven playtests run with `make playtest`; see [LLM playtests](docs/playtest.md).
 
-To edit a world in the browser, run `make editor WORLD=path/to/world` and open <http://localhost:4000>; see [World editor](docs/world-editor.md).
+To edit a world in the browser, run `make editor WORLD=path/to/world` and open <http://localhost:4000>, or use the editor as one desktop app (`make editor-app`); see [World editor](docs/world-editor.md).
 
 See the [wire protocol](docs/protocol.md), [world authoring guide](docs/authoring-worlds.md), and [decision log](docs/decisions.md).

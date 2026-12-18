@@ -9,6 +9,18 @@ make editor WORLD=path/to/world   # any world folder
 
 Then open <http://localhost:4000>. Stop it with Ctrl+C.
 
+## Desktop app
+
+The same editor also comes as one desktop app, [cmd/world-editor-app](../cmd/world-editor-app): it runs the editor server inside the app on a free local port and shows the UI in a native window ([Wails](https://v3.wails.io), the system's own webview, not a bundled browser). There is nothing else to start, and closing the window stops the server. Closing (or Cmd+Q) with unsaved work asks first: the app asks the page, which runs the same check as the browser's leave-page warning, so typing not yet committed from a field and edits still on their way count too ([editor/src/desktop.ts](../editor/src/desktop.ts)).
+
+![The desktop app](../editor/docs/screenshots/desktop-app.png)
+
+- **Download it**: every pull request and push to main that touches the editor runs the "World editor app" workflow, which builds Linux, macOS and Windows versions. Open the run's Summary page and download `world-editor-<os>`.
+- **Build it yourself**: `make editor-app` (or `scripts/build-editor-app.sh`) writes it to `bin/editor-app/`. It builds natively, not in Docker, so it needs Go and Node on your computer, plus the Xcode command line tools on macOS or `libgtk-4-dev libwebkitgtk-6.0-dev` on Linux.
+- **Run it**: open the app and choose a world folder, such as `worlds/hotel` in your checkout. From a terminal, `world-editor -world path/to/world` skips the question. Text you write is credited to `-author`, else `BELLWEATHER_AUTHOR`, else the world folder's own `git config user.name`, else your user name.
+
+On macOS the app is ad hoc signed, not notarized, so the first time right-click it and choose Open (or run `xattr -dr com.apple.quarantine "Bellweather World Editor.app"`). Windows needs the WebView2 runtime, which Windows 10 and 11 already have. Linux needs the GTK 4 and WebKitGTK 6 libraries (`libgtk-4-1 libwebkitgtk-6.0-4` on Ubuntu 24.04).
+
 ## How it works
 
 - **An entity is an id, a name and components.** There are no entity types. What an entity does follows from its components, and the loader checks that they combine in ways the engine supports, for example that an exit stands alone, or that intro needs world. Templates (Zone, Room, Exit, Character, Item, Empty) are only starting sets of components, each with a default icon. An entity shows the icon of the first template its components match.
@@ -36,9 +48,52 @@ The Map workspace draws each map (a floor, or a zone without floors) from the ro
 
 ![Map workspace](../editor/docs/screenshots/map.png)
 
-The other workspaces are placeholders that describe what is planned: Logic, Dialogue and Playtest.
+Docks are drawn as dashed slots on their floor's map, with the room docked there at the start (such as the elevator car) inside; click the car to inspect it, and exits into a dock are drawn like any other.
 
-Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue files.
+The Logic workspace shows how entities work together. The graph draws an arrow for each event one entity sends another: buttons, whose `pressed` reaches a workflow that listens through a query (drawn as a dashed box with its rule, such as `location.in = elevator`, and what it finds in the world file now; the engine runs it again at each press), actions that `send`, workflow steps that `send` (the car telling the grilles to open), and the engine's `docked` and `undocked`. Turn on Moves and Says in to also see where workflows move their entity and which rooms they speak in. A dashed arrow means "one of these": the target is an argument or a query, and the editor works out every entity it could be from the values the world sends. Select an entity, in the graph or any other workspace, and the pane below writes out what it does: the events it receives and from whom, each handler and activity as plain steps (`When pressed arrives from what elevator-buttons finds: Do ride-to with dock = $value`), and what each query can find. Edit it in the Inspector beside it, where a step shows one picker for its kind (Sequence, Call, Say, Send, Wait…) and only the fields of the kind chosen.
+
+![Logic workspace](../editor/docs/screenshots/logic.png)
+
+Switch to Flow, or double-click a workflow in the overview, to see that workflow as a flow graph in the manner of Bolt. Each handler starts at an event unit (`On pressed`) whose outputs are the event's arguments; a handler listening through a query has that query's unit wired into its `from` input. White control wires run from step to step in the order they happen, through `If` units for conditions and `For each` units for loops, and parallel steps branch onto rows of their own. Coloured value wires carry arguments to the inputs that use them (`$value` into the `dock` of `Do ride-to`); a literal value is written on its input. Activities are chains of their own, starting at an `Activity` unit. `Ask` units have two control outputs, `done` and `refused`; a `refused` nothing is wired to is drawn faded, since the run stops there if it happens. `Let` steps are value units (`Where is`, `Level of`, `Difference`, `Multiply`) whose output is the value's name, wired on to whatever uses it.
+
+The flow graph edits the workflow in place, like any other edit (undo, Save and the loader's check all apply):
+
+- Select a unit, then press **+** beside one of its control outputs to open the unit finder; type to filter and press Enter or pick one. The new unit goes after that output: after the step, into an `If` branch, a loop body, or an ask's refused branch.
+- **Delete unit** (or the Delete key) removes the selected unit and everything inside it.
+- Click an input to type its value: a literal, `$name` for a value, or `self`. A wait's seconds become milliseconds.
+- Drag from a value output (an event's argument, a loop's item, a `Let`'s value, an activity's param) onto an input to wire it; this writes `$name` there.
+- Click a value output's name to rename it; uses of the old name aren't renamed, and the loader will say where.
+
+Conditions, queries and new handlers are still edited in the Inspector.
+
+![Adding a unit after Wait](../editor/docs/screenshots/flow-edit.png)
+
+![Flow graph](../editor/docs/screenshots/flow.png)
+
+The Dialogue workspace edits NPC dialogue files (`dialogue/<npc>.textproto`, any file with the Dialogue header). Pick a file on the left; the middle lists its greeting and fallback, then every question with its label, reply, how many phrasings, examples and near misses it has, and which lines hint at it. A word in a line is highlighted when it is one of another question's keywords (the words of its phrasings and label, minus common words and plural s), since that is how players learn what to ask. A question no greeting, fallback or reply hints at is marked "not hinted": players can only find it by guessing. Select the greeting box, a question or Clarifications to edit it on the right with the same schema forms as the Inspector; Add question and the bin icon add and delete questions. Edits go to a working copy of the file: the loader checks them like entity edits, undo and redo work, the Textproto tab shows the file as Save will write it, and Save writes only the files that changed, refusing if any changed on disk. Saving rewrites a dialogue file in the editor's own layout (one field per line). Rapport and topic markup aren't in the game yet, so there is nothing for them here. Dialogue test files (`tests/`) are not edited here yet.
+
+![Dialogue workspace](../editor/docs/screenshots/dialogue.png)
+
+A file written as topic lines (see [authoring-worlds.md](authoring-worlds.md#topic-lines-trial)) shows as a grid instead: the greeting, each topic and "anything else" down the side, rapport bands (Cold, Neutral, Warm, Trusted) across the top. A cell lists the lines aimed at that band, with chips for their tone and flag conditions; "uses Neutral" means only lines with no rapport bounds apply there, and a dashed cell means nothing in that row can be said, so the NPC falls back to anything. The + in a cell adds a line for that row and band, and Add a topic starts a row for any entity. Below the grid, "How a party learns each topic" follows the {id} marks from the greeting outwards and flags topics nothing mentions. Try it picks a tone, topic, rapport and flags and shows the line that wins, by the game's rule. Select a line to edit it on the right, where Competing lines lists the other lines for the same row by how specific they are.
+
+![Topic lines](../editor/docs/screenshots/dialogue-lines.png)
+
+The Playtest workspace plays the world as it is in the editor, unsaved edits included, with a debugger beside it, like a game engine's Play mode. Play runs a game in the editor's own process with you as its only player (the name box sets yours) and types `start` for you; Start paused waits in the lobby with the clock stopped instead. There is no network listener, so nobody else can join. The left side is what a player reads, split like the game client into the world stream above and your commands and their replies below, with refused commands in red; type below it (up and down arrows bring back earlier commands). Under the transcript, the room you're in, the things there and what you carry link to their entities.
+
+- **Pause** stops the game's clock: nothing timed happens, and commands are held (refused with "paused") until you Resume. **Step** pauses, moves the clock straight to the next thing it has to do (a workflow's wait ending, an action's later step, the opening's next line, a clock chime) and lets it happen. The editor owns this clock; the game itself is unchanged.
+- **State** shows the game as the last change left it: play time and when the next thing is due, flags, workflows running and the step each branch is on, timers, entity states that hold, rapport, and where every entity is. What the last change touched is highlighted. While playing you can set or clear a flag, clear a state, or move an entity; these change the running game, never the world file, and are listed as editor changes.
+- **Changes** lists, for each command, clock tick or edit that changed something, what it changed: moves, flags, states, workflows starting, moving on and ending, rapport, players joining.
+- **Breakpoints** watch an entity (where it is, its states, its workflow), a flag (`flag:name`) or a player. Click the dot beside anything in State or Changes, or add one by name. The game pauses right after the command or tick that changes something watched, and the banner names it. A command or tick runs to the end before the game pauses: the engine can't stop in the middle of one.
+- **Game client** (or Play in game client) opens the real Godot client and joins it to the game, so you play in the client while the debugger watches. Set `BELLWEATHER_CLIENT` to the command that opens it, such as `godot --path client` in a checkout or an exported client's path; the editor adds `-- --server=ws://127.0.0.1:PORT/ws --join=CODE`. Each game listens on its own loopback port for this. A client can only join before anyone types start, so the button starts a new game in the lobby when one is under way. The editor's own player only opens that lobby: it leaves when the client joins, the client's player (named by the name box) becomes host and types start, and the editor just watches. The player's side of the panel goes away, the debugger takes its place, and Messages shows every message the game sends, with who it went to. Without `BELLWEATHER_CLIENT`, the editor says how to start a client by hand.
+- **Messages** logs every message the game sends, panes (room, map, vocab) included; click a row for its JSON.
+
+The game plays the world as it was when it started, so after an edit the header says so and Restart plays the new version. Dialogue matches authored phrasings only (no embedding model). The **Bots** tab beside **You** runs LLM playtest bots on the same working copy: pick a run file, press Run bots, and watch each bot's plans, commands and notes, then read the run's report ([playtest.md](playtest.md#running-from-the-world-editor)). Not yet: going back to an earlier moment, or pausing inside a workflow step.
+
+**Settings** (the gear at the top right) holds settings for the editor itself, not the world. For now that is the AI providers' keys for the bots: Connect OpenRouter, or set and remove a pasted key per provider. Keys are saved to `.env` in the repository root, which git ignores, and never reach the page.
+
+![Playtest workspace](../editor/docs/screenshots/playtest.png)
+
+Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue test files.
 
 ## Developing the UI
 

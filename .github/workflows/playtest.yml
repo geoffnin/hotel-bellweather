@@ -5,9 +5,12 @@ name: Playtest
 # workflow_dispatch needs write access to the repository, and fork pull
 # requests never get the API key: it lives in the `playtest` environment.
 #
-# Setup: Settings > Environments > New environment "playtest", add the
-# secret ANTHROPIC_API_KEY. Optionally add yourself as a required reviewer
-# so every run waits for your approval before it can spend.
+# Setup: add the API keys for the providers you use as secrets, ideally in a
+# "playtest" environment (Settings > Environments): GEMINI_API_KEY and
+# GROQ_API_KEY for the free tiers in playtest/providers.textproto, or
+# ANTHROPIC_API_KEY. Models whose key is missing are skipped. Optionally add
+# yourself as the environment's required reviewer so every run waits for
+# your approval.
 #
 # The repository is public, so the logs and the results artifact are too:
 # transcripts can spoil the world's secrets.
@@ -75,9 +78,11 @@ jobs:
       - name: Play
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          [[ -n "$ANTHROPIC_API_KEY" ]] || { echo "::error::Add ANTHROPIC_API_KEY to the playtest environment"; exit 1; }
-          make playtest
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+        run: make playtest
 
       - name: Report
         if: always()

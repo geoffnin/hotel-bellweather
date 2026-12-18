@@ -8,10 +8,11 @@ import (
 
 func (s *State) exits(room entity) map[string]world.Exit {
 	exits := map[string]world.Exit{}
-	for dir, e := range s.rooms[room].Exits {
+	authored := s.authoredExits(room)
+	for dir, e := range s.waysOut(room) {
 		// Until the game starts, only exits within the lobby zone, or marked
-		// before_start, can be used.
-		if !s.started && !e.BeforeStart && s.rooms[roomID(e.To)].Zone != s.lobby() {
+		// before_start, can be used. An exit into a dock is in its zone.
+		if !s.started && !e.BeforeStart && s.zoneOf(authored[dir].To) != s.lobby() {
 			continue
 		}
 		if (e.Requires == "" || s.Flags[e.Requires]) && s.matches(e.Conditions) {
@@ -23,11 +24,10 @@ func (s *State) exits(room entity) map[string]world.Exit {
 
 // lobby is the zone players gather in before the game starts: the zone of
 // the room they appear in.
-func (s *State) lobby() string { return s.rooms[roomID(s.manifest.StartingRoom)].Zone }
+func (s *State) lobby() string { return s.rooms[entity(s.manifest.StartingRoom)].Zone }
 
 func (s *State) describe(room entity) string {
-	r := s.rooms[room]
-	lines := []string{r.Name, r.Description}
+	lines := []string{s.names[room], s.descriptions[room].Text}
 	lines = append(lines, s.additions(room)...)
 	dirs := world.Keys(s.exits(room))
 	exits := "none"
@@ -39,12 +39,12 @@ func (s *State) describe(room entity) string {
 
 func (s *State) itemViews(parent entity) []protocol.ItemView {
 	items := []protocol.ItemView{}
-	for e := range s.at(parent, s.itemOrder) {
-		items = append(items, protocol.ItemView{ID: e.id, Name: s.name(e)})
+	for e := range s.at(parent, s.quiet) {
+		items = append(items, protocol.ItemView{ID: e.clientID(), Name: s.name(e)})
 	}
 	if _, inventory := s.players[parent]; inventory {
-		for e := range s.at(parent, s.npcOrder) {
-			items = append(items, protocol.ItemView{ID: e.id, Name: s.npcs[e].name})
+		for e := range s.at(parent, s.speakers) {
+			items = append(items, protocol.ItemView{ID: e.clientID(), Name: s.names[e]})
 		}
 	}
 	return items
@@ -66,16 +66,16 @@ func (s *State) View(id string) *protocol.GameView {
 	}
 	v := &protocol.GameView{
 		World:            s.world,
-		AcceptingPlayers: s.joinError() == nil,
-		Code:             s.Code, Phase: phase, Host: s.host.id, ElapsedMS: s.ElapsedMS, Paused: s.Paused,
-		Room:  protocol.RoomView{ID: room.id, Description: s.describe(room)},
+		AcceptingPlayers: s.JoinError() == nil,
+		Code:             s.Code, Phase: phase, Host: s.host.clientID(), ElapsedMS: s.ElapsedMS, Paused: s.Paused,
+		Room:  protocol.RoomView{ID: room.clientID(), Description: s.describe(room)},
 		Items: s.itemViews(room), Inventory: s.itemViews(self),
 	}
 	for _, e := range s.party {
 		p := s.players[e]
-		pv := protocol.PlayerView{ID: e.id, Name: p.name, Connected: p.connected}
+		pv := protocol.PlayerView{ID: e.clientID(), Name: p.name, Connected: p.connected}
 		if s.parent(e) == room {
-			pv.Room = room.id
+			pv.Room = room.clientID()
 		}
 		if e == self {
 			v.Self = pv
@@ -94,14 +94,14 @@ func (s *State) Arrival(id string, announce bool) []Delivery {
 		out = append(out, s.Event(s.audience(room, e), "world", "joined", s.players[e].name+" "+s.manifest.JoinText, nil))
 	}
 	s.see(e, room)
-	return append(out, s.Event([]string{id}, "command", "room", s.lookText(e, room), map[string]string{"room": room.id}))
+	return append(out, s.Event([]string{id}, "command", "room", s.lookText(e, room), map[string]string{"room": room.clientID()}))
 }
 
 func (s *State) audience(room, exclude entity) []string {
 	ids := []string{}
 	for e := range s.at(room, s.party) {
 		if e != exclude {
-			ids = append(ids, e.id)
+			ids = append(ids, e.clientID())
 		}
 	}
 	return ids
@@ -117,7 +117,7 @@ func (s *State) speechRecipients(speaker entity, shout bool) []string {
 	ids := []string{}
 	for _, other := range s.party {
 		if rooms[s.parent(other)] {
-			ids = append(ids, other.id)
+			ids = append(ids, other.clientID())
 		}
 	}
 	return ids
@@ -132,8 +132,8 @@ func (s *State) audible(room entity, hops int) map[entity]bool {
 		var next []entity
 		for _, from := range frontier {
 			for _, x := range s.exits(from) {
-				to := roomID(x.To)
-				if x.Sound && !heard[to] && s.matches(x.TraverseIf) {
+				to := entity(x.To)
+				if x.Sound && !heard[to] && s.passable(x) {
 					heard[to] = true
 					next = append(next, to)
 				}

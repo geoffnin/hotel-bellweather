@@ -19,7 +19,7 @@ const (
 
 // PromptVersion changes whenever the bot prompt or turn shape changes, so
 // runs with different prompts can be told apart in the event log.
-const PromptVersion = "2026-12-13.1"
+const PromptVersion = "2026-12-14.1"
 
 // Exchange is one past turn: what the bot was shown and what it answered.
 type Exchange struct {
@@ -98,7 +98,7 @@ func planSchema() map[string]any {
 	return map[string]any{
 		"type":                 "object",
 		"additionalProperties": false,
-		"required":             []string{"goal", "want", "commands", "interrupt_on", "wait_seconds", "note_kind", "note", "done"},
+		"required":             planFields,
 		"properties": map[string]any{
 			"goal":         str,
 			"want":         str,
@@ -114,7 +114,20 @@ func planSchema() map[string]any {
 
 // parsePlan decodes and tidies a reply. Limits are enforced here, whatever the
 // model was told.
+// planFields are the fields every plan must have. APIs in json_object mode
+// don't enforce the schema, so parsePlan checks them itself.
+var planFields = []string{"goal", "want", "commands", "interrupt_on", "wait_seconds", "note_kind", "note", "done"}
+
 func parsePlan(text string) (Plan, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &fields); err != nil {
+		return Plan{}, fmt.Errorf("reply is not a plan: %w", err)
+	}
+	for _, f := range planFields {
+		if _, ok := fields[f]; !ok {
+			return Plan{}, fmt.Errorf("reply is not a plan: it has no %q", f)
+		}
+	}
 	var p Plan
 	if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &p); err != nil {
 		return Plan{}, fmt.Errorf("reply is not a plan: %w", err)

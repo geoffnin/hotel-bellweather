@@ -94,7 +94,7 @@ func TestWaitingAndPacedOpening(t *testing.T) {
 	if text, _ := find(out, "a", "world", "travel"); text != s.manifest.Opening[0] {
 		t.Fatalf("start plays the first arrival line: %v", out)
 	}
-	if s.parent(playerID("a")) != roomID(s.manifest.StartingRoom) {
+	if s.parent(playerID("a")) != entity(s.manifest.StartingRoom) {
 		t.Fatal("the party waits for the arrival to play out")
 	}
 	if out, _ := s.Advance(6000); len(out) == 0 {
@@ -103,7 +103,7 @@ func TestWaitingAndPacedOpening(t *testing.T) {
 		t.Fatalf("arrival line: %v", out)
 	}
 	s.Advance(60_000)
-	if s.parent(playerID("a")) != roomID(s.manifest.Entry) || s.parent(playerID("d")) != roomID(s.manifest.Entry) {
+	if s.parent(playerID("a")) != entity(s.manifest.Entry) || s.parent(playerID("d")) != entity(s.manifest.Entry) {
 		t.Fatal("the party arrives after the last line")
 	}
 }
@@ -113,7 +113,7 @@ func must(out []Delivery, _ bool) []Delivery { return out }
 func TestASwitchTurnsOnAndOff(t *testing.T) {
 	s := party(t)
 	apply(t, s, "a", "start", 0)
-	s.actions[itemID("switch")]["use"] = world.Action{Result: "ON", Observation: "turns it on.", Flag: "on", Repeat: "ALREADY ON",
+	s.actions[entity("switch")]["use"] = world.Action{Result: "ON", Observation: "turns it on.", Flag: "on", Repeat: "ALREADY ON",
 		Undo: "OFF", UndoObservation: "turns it off."}
 	for _, want := range []string{"ON", "OFF", "ON"} {
 		out := apply(t, s, "a", "use test switch", 0)

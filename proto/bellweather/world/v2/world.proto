@@ -15,7 +15,8 @@ import "google/protobuf/descriptor.proto";
 // ref tells the world editor what a string field points at, so it can offer
 // a picker and find what uses an entity: components separated by commas,
 // meaning an entity that has any of them ("room", "zone,room"), "flag" for a
-// flag name, or "dialogue" for a dialogue file in the world. The loader still does all validation.
+// flag name, "dialogue" for a dialogue file in the world, or "entity" for any
+// entity. The loader still does all validation.
 extend google.protobuf.FieldOptions {
   string ref = 50001;
 }
@@ -80,6 +81,7 @@ message Entity {
   Room room = 12;
   Exit exit = 13;
   Floor floor = 14;
+  Dock dock = 15;
 
   Location location = 20;
   Description description = 21;
@@ -95,6 +97,8 @@ message Entity {
   Player player = 31;
   Aliases aliases = 32;
   Introduction introduction = 33;
+  Workflow workflow = 34;
+  Button button = 35;
 }
 
 // Aliases are more words players can use for a thing or character, besides
@@ -154,6 +158,21 @@ message Floor {
   int32 order = 2;
 }
 
+// Dock is a slot on the map that a moving room, such as an elevator car,
+// attaches to. Nobody can stand in a dock: exits that lead to it lead into
+// the room docked there, and are locked while it is empty. A room docks by
+// having a dock as its location; changes move it from dock to dock, or
+// remove it to send it on its way. While docked, its ways out are the
+// ways back along the exits that lead to its dock, and the map draws it
+// at the dock's plot.
+message Dock {
+  // Shown to players in the rooms beside the dock when a room docks, such
+  // as a chime and doors opening.
+  Text arrival = 1;
+  // Shown to the same players when the docked room leaves.
+  Text departure = 2;
+}
+
 // Plot places a room on its map, one room per grid cell. The map is only a
 // drawing for players and authors: exits are the truth, and an exit may join
 // any two rooms whatever their plots, with no check that its direction
@@ -177,11 +196,11 @@ message Plot {
 // one state whichever side players see it from.
 message Exit {
   // The room the exit leads from.
-  string from = 1 [(ref) = "room"];
+  string from = 1 [(ref) = "room,dock"];
   // The word players type in `from`, such as `north`.
   string direction = 2;
   // The room the exit leads to.
-  string to = 3 [(ref) = "room"];
+  string to = 3 [(ref) = "room,dock"];
   // The word players type in `to` to come back, such as `south`. Empty
   // means the exit is one-way.
   string back = 4;
@@ -195,6 +214,9 @@ message Exit {
   bool before_start = 8;
   // Unlike visibility conditions, keep the door in reach while locked.
   repeated Condition traverse_if = 9;
+  // What players see when they try the exit while traverse_if keeps it
+  // locked, such as "The grille is shut." Empty says the way is closed.
+  Text blocked = 10;
 }
 
 // Location says where an entity is: a floor's zone, a room's zone or floor,
@@ -203,7 +225,7 @@ message Exit {
 // nowhere, until something places it.
 message Location {
   // The id of the containing entity.
-  string in = 1 [(ref) = "zone,floor,room,container"];
+  string in = 1 [(ref) = "zone,floor,room,container,dock"];
 }
 
 // Description makes an entity describable: it is what players see when
@@ -211,7 +233,9 @@ message Location {
 message Description {
   // The full description: a room's on a first visit or a look.
   Text text = 1;
-  // Text added once a flag is set. Supported on rooms only.
+  // Text added while its flag or conditions hold: on a room, to what the
+  // room shows; on a thing, to what looking at it shows, such as whether a
+  // switch is on.
   repeated Addition additions = 2;
   // A line or two that stands in for the full text when players come back
   // to a room they have seen. Empty shows only the room's name. Rooms only.
@@ -282,6 +306,19 @@ message Scenery {}
 // Portable things can be picked up and carried.
 message Portable {}
 
+// Button is a thing players press (`press`, `push` or `use`). It has no
+// behaviour of its own: pressing it raises `pressed` at every workflow
+// handler whose `from` finds it, with the arguments `button` (its id) and
+// `value`, so one handler can serve a whole panel of buttons.
+message Button {
+  // What this button stands for, such as the floor it calls.
+  string value = 1;
+  // The button works only while these hold, such as a keyhole turned. Its
+  // pressed event says so in `$works`: "true" or "false". The workflow
+  // that hears it decides what a press that doesn't work does.
+  repeated Condition works_if = 2;
+}
+
 // Holds portable entities. Contents are reachable through authored actions.
 message Container {}
 
@@ -324,8 +361,17 @@ message Condition {
   string entity = 1 [(ref) = "room,exit,description,speech"];
   string state = 2;
   bool unset = 3;
-  // Test the direct parent instead of a state key.
-  string in = 4 [(ref) = "room,container"];
+  // Test the direct parent instead of a state key. In a workflow, `$name`
+  // stands for the event's argument of that name.
+  string in = 4 [(ref) = "room,container,dock"];
+  // Instead of entity: holds while this entity's workflow has a run under
+  // way, such as an elevator on its way to a floor.
+  string running = 5 [(ref) = "workflow"];
+  // Compare, only in a workflow: holds when value is the same as equals,
+  // once each `$name` is filled in from the event, such as value "$from"
+  // and equals "$value". Unset makes it hold when they differ.
+  string value = 6;
+  string equals = 7;
 }
 
 // Apply one operation to the named entity.
@@ -333,7 +379,7 @@ message Change {
   string entity = 1 [(ref) = "room,exit,description,speech"];
   string set = 2;
   string clear = 3;
-  string move_to = 4 [(ref) = "room,container"];
+  string move_to = 4 [(ref) = "room,container,dock"];
   bool remove = 5;
   bool give_to_actor = 6;
 }
@@ -369,6 +415,258 @@ message Action {
   Text blocked = 14;
   repeated Change changes = 15;
   repeated Change undo_changes = 16;
+  // What happens a while after the action, in order: an elevator car
+  // leaves at once and docks at another floor a few seconds later.
+  repeated Later later = 17;
+  // An event sent to an entity's workflow after the action's own result,
+  // such as a call button telling the elevator which floor called it.
+  SendEvent send = 18;
+}
+
+// Later is part of an action that happens after a delay, even if the
+// player who acted has moved on.
+message Later {
+  int32 after_ms = 1;
+  repeated Change changes = 2;
+  // Text for the players in a room when it happens.
+  Effect effect = 3;
+}
+
+// Workflow is behaviour owned by its entity, such as an elevator answering
+// calls. Its handlers react to events: they can read any entity, but their
+// actions change only this entity; to change another, they send it an
+// event and its own workflow decides.
+message Workflow {
+  // What happens to an event from elsewhere that arrives while a run is
+  // under way. Events about this entity's own changes, such as `docked`,
+  // are always handled at once.
+  Overlap overlap = 1;
+  repeated Handler handlers = 2;
+  // Queries and activities are nodes the handlers use, by name.
+  repeated Query queries = 3;
+  repeated Activity activities = 4;
+}
+
+enum Overlap {
+  // The same as OVERLAP_DROP.
+  OVERLAP_UNSPECIFIED = 0;
+  // Ignore it, like a busy elevator ignoring its buttons.
+  OVERLAP_DROP = 1;
+  // Handle it when the run ends, like calls lining up for an elevator.
+  OVERLAP_QUEUE = 2;
+}
+
+// Handler is what a workflow does with one event. The first handler for
+// the event whose conditions hold runs its step.
+//
+// Events come from actions and other workflows (`send`), and from the
+// engine: a room that docks gets `docked` and one that leaves gets
+// `undocked`, each with the argument `dock`.
+message Handler {
+  string event = 1;
+  repeated Condition conditions = 2;
+  Step run = 3;
+  // For an event raised by other entities, such as a button's `pressed`:
+  // the entities this handler listens to. A query here finds them once,
+  // from the world file, with no params.
+  Target from = 4;
+}
+
+// Step is one node of a workflow: an action, or a flow node that runs
+// other steps. Exactly one is set.
+message Step {
+  oneof node {
+    // Flow: run steps one after another, or all at once.
+    Steps sequence = 1;
+    Steps parallel = 2;
+    // Flow: run a step for each entity a target finds.
+    ForEach for_each = 3;
+    // Flow: run one step or another, by conditions.
+    When when = 4;
+    // Flow: run an activity's step.
+    Call call = 5;
+    // Action: set or clear a state key on this entity.
+    string set = 6;
+    string clear = 7;
+    // Action: move this entity, or take it offstage.
+    Move move = 8;
+    // Action: text for players in rooms.
+    Say say = 9;
+    // Action: raise an event at the entities a target finds.
+    SendEvent send = 10;
+    // Action: pause this branch for this much game time.
+    int32 wait_ms = 11;
+    // Action: ask the entities a target finds to do something, and wait
+    // for every one to answer: then run done, or refused if any refused.
+    Ask ask = 12;
+    // Action: answer the ask that started this run: done, or refused with
+    // a reason. A run that ends without answering answers done.
+    bool done = 13;
+    string refuse = 14;
+    // Action: text for particular players, or for the rooms of things.
+    Tell tell = 15;
+    // Value: work out a value and give it a name for the steps after it.
+    Let let = 16;
+    // Action: pause this branch for a number of milliseconds given as a
+    // value, such as `$time`.
+    string wait = 17;
+  }
+}
+
+message Ask {
+  Target to = 1;
+  string event = 2;
+  repeated Arg args = 3;
+  // What runs when every entity asked answered done, before the steps
+  // after the ask.
+  Step done = 4;
+  // What runs instead of the rest of the branch when any of them refused,
+  // didn't handle the event, or was busy; it hears `$why`, the first
+  // reason given. Without it, the branch stops there.
+  Step refused = 5;
+}
+
+message Tell {
+  // `{name}` in the text is replaced by the name of the entity the
+  // argument `name` holds, such as `{by}` for the player who pressed.
+  Text text = 1;
+  // Who hears it: a player hears it alone; for anything else, everyone
+  // in its room does.
+  Target to = 2;
+  // Players who don't hear it, such as `$by` when the room is told.
+  Target except = 3;
+}
+
+message Let {
+  // The name the value goes by, used as `$as` afterwards.
+  string as = 1;
+  oneof of {
+    // Where the first entity the target finds is: its location.
+    Target where = 2;
+    // The order of the floor an entity is on, such as a dock: `$from`.
+    string level = 3;
+    // How far apart two numbers are, never negative.
+    Pair difference = 4;
+    // Two numbers multiplied.
+    Pair product = 5;
+  }
+}
+
+// Pair is two values, each a number or an argument such as `$floors`.
+message Pair {
+  string a = 1;
+  string b = 2;
+}
+
+message Steps {
+  repeated Step steps = 1;
+}
+
+message ForEach {
+  Target over = 1;
+  // The argument name each entity is bound to, as `$name`. Empty means
+  // `each`.
+  string as = 2;
+  // One entity after another instead of all at once.
+  bool in_turn = 3;
+  // With in_turn, the pause between one entity and the next.
+  int32 gap_ms = 4;
+  Step each = 5;
+}
+
+message When {
+  repeated Condition conditions = 1;
+  Step then = 2;
+  Step otherwise = 3;
+}
+
+message Call {
+  // The activity's name in this workflow.
+  string activity = 1;
+  // A value for each of the activity's params.
+  repeated Arg args = 2;
+}
+
+message Move {
+  // A room, container or dock, or `$name` for an argument.
+  string to = 1 [(ref) = "room,container,dock"];
+  // Take it offstage instead; a docked room leaves to travel.
+  bool offstage = 2;
+}
+
+message Say {
+  Text text = 1;
+  // The rooms to say it in. Empty means this entity's room: itself, if it
+  // is a room.
+  Target to = 2;
+}
+
+message SendEvent {
+  Target to = 1;
+  string event = 2;
+  repeated Arg args = 3;
+}
+
+// Target names entities for a step to act on. Exactly one is set.
+message Target {
+  oneof of {
+    // The workflow's own entity.
+    bool self = 1;
+    string entity = 2 [(ref) = "workflow,room,exit,description,container,dock"];
+    // The entity an argument names, without the `$`.
+    string arg = 3;
+    // The entities one of the workflow's queries finds.
+    QueryCall query = 4;
+  }
+}
+
+message QueryCall {
+  // The query's name in this workflow.
+  string query = 1;
+  // A value for each of the query's params.
+  repeated Arg args = 2;
+}
+
+// Arg is a named value, such as the dock to go to. In a workflow, a value
+// of `$name` passes on the argument of that name.
+message Arg {
+  string name = 1;
+  string value = 2;
+}
+
+// Query is a node of a workflow that finds entities when a step asks:
+// those with all the components in `with` whose fields match `where`. It
+// holds no state and is worked out afresh each time.
+message Query {
+  // What steps call it by.
+  string name = 5;
+  // Component names, such as `exit`.
+  repeated string with = 1;
+  repeated Match where = 2;
+  // Return the entity a field of each match names, such as `exit.from`,
+  // instead of the match itself.
+  string select = 3;
+  // Names the requester gives values for, used as `$name` in `where`.
+  repeated string params = 4;
+}
+
+// Match compares a component's field, as `component.field`, with a value
+// or `$param`.
+message Match {
+  string field = 1;
+  string equals = 2;
+  // Match when the field differs from the value instead.
+  bool not = 3;
+}
+
+// Activity is a named step that a workflow's handlers share, run with
+// `call`.
+message Activity {
+  // What steps call it by.
+  string name = 3;
+  // Names the caller gives values for, used as `$name` in the step.
+  repeated string params = 1;
+  Step run = 2;
 }
 
 message Effect {
@@ -394,6 +692,63 @@ message Dialogue {
   // Lines this NPC should not understand at all (asking for a room, the
   // weather): a player's line closest to one of these is not understood.
   repeated Text off_topic = 7;
+  // Topic dialogue (trial). When a file has lines, the NPC answers by topic
+  // and the fields above other than the thresholds are not used: players
+  // ask, charm or press the NPC about a topic, or show it a thing, and of
+  // the lines whose conditions hold, the most specific is said.
+  repeated Line lines = 8;
+}
+
+// Line is one thing an NPC can say. In its text, {id} names an entity as a
+// topic: players read the entity's name, and the party learns it as a
+// topic it can ask about.
+message Line {
+  // When the line is said. Unset means a reply about topic.
+  LineOn on = 1;
+  // The entity the line is about: a thing, a room, a person, or an entity
+  // with only a name that stands for a rumour or idea.
+  string topic = 2 [(ref) = "entity"];
+  Text text = 3;
+  // All must hold for the line to be said. Each condition set makes the
+  // line more specific, and the most specific line wins.
+  LineWhen when = 4;
+  // How the party's rapport with this NPC changes when the line is said.
+  int32 rapport = 5;
+  // A flag the line sets.
+  string sets = 6 [(ref) = "flag"];
+  // Said instead of text when the party has heard this line before.
+  Text again = 7;
+  // What others in the room hear, such as "He whispers to {asker}." Empty:
+  // they hear the line itself if the NPC's replies are public.
+  Text overheard = 8;
+}
+
+enum LineOn {
+  // A reply about the line's topic.
+  LINE_ON_UNSPECIFIED = 0;
+  // Said when a player talks to the NPC without a topic.
+  LINE_ON_GREETING = 1;
+  // Said when no line about the topic holds, or the NPC doesn't know it.
+  LINE_ON_ANYTHING = 2;
+}
+
+message LineWhen {
+  optional int32 rapport_at_least = 1;
+  optional int32 rapport_at_most = 2;
+  repeated string flags = 3 [(ref) = "flag"];
+  repeated string not_flags = 4 [(ref) = "flag"];
+  // Only when the player speaks in one of these tones. Empty means any.
+  repeated Tone tones = 5;
+}
+
+// How a player puts a topic to an NPC: ask, charm or press it, or show it a
+// thing they carry.
+enum Tone {
+  TONE_UNSPECIFIED = 0;
+  TONE_ASK = 1;
+  TONE_CHARM = 2;
+  TONE_PRESS = 3;
+  TONE_SHOW = 4;
 }
 
 message Question {

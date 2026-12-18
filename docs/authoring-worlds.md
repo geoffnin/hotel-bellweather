@@ -30,6 +30,10 @@ The loader classifies an entity with `speech` as a character. Actions and clocks
 
 The world editor offers templates, such as Room or Item, that start a new entity with a useful set of components. They are only starting points.
 
+## Writing prose
+
+All text players read follows [review-guidelines.md](review-guidelines.md): no commands in prose, no feelings put on the player, shared text that speaks to everyone, and things that show their state when looked at.
+
 ## Files
 
 - Every entity lives in `world.textproto`, a `Collection` of `entities`. There are no other entity files and no `include`.
@@ -117,6 +121,116 @@ changes: { entity: "signal" set: "lit" }
 
 Use `clear` to reset a state. `remove` moves an entity offstage. `move_to` accepts a room or, for portable entities, a container. `give_to_actor: true` moves a portable entity directly into the player's inventory. Changes can target distant entities. To hand out a ticket only while the guide holds it, combine `conditions: { entity: "ticket" in: "guide" }` with `changes: { entity: "ticket" give_to_actor: true }`.
 
+## Workflows
+
+A `workflow` component gives an entity behaviour of its own, such as an elevator that answers calls. Its `handlers` react to events sent to the entity. The first handler for the event whose `conditions` hold runs its `run` step.
+
+A step is one node. Flow nodes hold other steps:
+
+- `sequence` runs its steps one after another.
+- `parallel` runs them all at once, and ends when the slowest ends.
+- `for_each` runs a step for each entity a target finds, binding it to `$each`, or to the name in `as`. The steps run all at once, or `in_turn` with an optional `gap_ms`.
+- `when` runs `then` or `otherwise`, by conditions.
+- `call` runs one of the workflow's `activities`: a named step with `params`, shared by its handlers.
+
+Action nodes do one thing. `set` and `clear` change a state of the workflow's own entity, and `move` moves it (`to`) or takes it `offstage`. `say` gives text to the players in the entity's room, or in the rooms of the entities a target finds (a room, or the room a thing such as a button is in). `tell` gives text to particular players: a target that finds a player tells that player alone, and one that finds anything else tells everyone in its room, leaving out the players `except` finds. `{name}` in a tell's text becomes the name of the entity the argument `name` holds, so `{by}` names whoever pressed. `send` raises an event at the entities a target finds. `wait_ms` pauses the branch for that much game time, and `wait` for a number of milliseconds given as a value, such as `"$ms"`. A wait lasts at least 1 ms, even when its value works out to 0 or less, and at most a week.
+
+`ask` sends an event like `send` and then waits for every entity it reached to answer. When all answer done, its `done` step runs (if any) and the branch carries on. If any refuses, its `refused` step runs instead of the rest of the branch, with `$why`, the reason given; with no `refused` step, the branch stops there. An entity with no workflow, no handler for the event, or a run under way that drops the event counts as refusing, and so does an ask that finds nobody. So does an ask that would queue behind a run that is itself waiting, however indirectly, on the asker, since it could never be answered. The receiver answers with `done: true` or `refuse: "reason"` (a refusal ends its branch); a run that ends without answering answers done.
+
+`let` works out a value and names it, in `as`, for the steps after it in the same sequence (not for parallel branches beside it, or for steps after an enclosing sequence or branch): `where` is the place the first entity a target finds is in, `level` is the `order` of the floor an entity is on (a dock's floor for a docked car), `difference` is how far apart two numbers are, never negative, and `product` is two numbers multiplied. Each number is a literal or a `$name`.
+
+Every event carries `$by`, the entity that caused it: the player who pressed a button, or for a send, whoever caused the run that sent it. It is empty for the engine's own events.
+
+A target is `self`, an `entity` id, an `arg`, or a `query`. A query is a node of the workflow, listed in its `queries`. It finds the entities that have all the components in `with` and whose fields match `where`, such as exits whose `exit.to` is `$dock`. It can also return the entity a field names (`select: "exit.from"`). A query keeps no state, and it is worked out each time a step asks.
+
+Only an entity's own workflow changes it. An action can't change an entity that has a workflow. Instead it uses `send`, after its own result. An event can carry `args`. In a step, condition or query argument, `$name` stands for the argument of that name. The loader checks what each direct sender gives against the handlers it reaches. The engine raises `docked` and `undocked`, with `$dock`, at a room that docks or leaves a dock.
+
+A workflow does one run at a time. With `overlap: OVERLAP_DROP`, the default, events from elsewhere that arrive mid-run are ignored. With `OVERLAP_QUEUE` they are handled in turn after the run. Engine events about the entity's own changes are always handled at once. Any condition can test `running: "elevator"` to check whether a run is under way.
+
+A condition in a workflow can also compare two values: `value` and `equals`, each a literal or a `$name`, such as `value: "$from" equals: "$value"`. It holds when they are the same, or with `unset: true` when they differ. In the Flow view, its two values are inputs of the If unit, so a `let`'s output can be wired into them.
+
+### Buttons
+
+A `button` component makes a thing players press (`press`, `push` or `use`). The engine tells the player and the room that it was pressed, and nothing else: what happens is up to the workflows listening. A button has a `value`, what it stands for, such as the dock a floor button calls. `works_if` lists conditions the button needs, such as a keyhole turned; they don't stop the press, but the event says whether they held.
+
+A handler for `pressed` names what it listens to in `from`: one entity, or a query of the workflow, which then finds every button it matches. So one handler serves a whole panel, and adding a floor is adding a button. The event carries `$button`, the button pressed, `$value`, its value, `$works`, `"true"` or `"false"` by the button's `works_if`, and `$by`, the player who pressed it. So one handler can work out everything from the event: which button, where it is, whether it works and who pressed it. The query runs at each press, against where things are at that moment, so a button carried or moved into the car during play counts as a car button. A query compares `location.in` with where the entity is now; other fields come from the world file. The loader also checks every button the query finds in the world file against the handler, so a value the handler can't move to is caught before the game runs. A `where` match with `not: true` matches when the field differs.
+
+```textproto
+entities: {
+  id: "elevator"
+  room: {}
+  workflow: {
+    queries: {
+      name: "elevator-buttons"
+      with: "button"
+    }
+    queries: {
+      name: "shaft-grilles"
+      with: "exit"
+      where: { field: "exit.to" equals: "$dock" }
+      params: "dock"
+    }
+    activities: {
+      name: "ride"
+      params: "from"
+      params: "to"
+      run: {
+        sequence: {
+          # The grille must agree to shut, or the car stays.
+          steps: { ask: { to: { query: { query: "shaft-grilles" args: { name: "dock" value: "$from" } } } event: "shut" } }
+          steps: { move: { offstage: true } }
+          # 4 s for each floor between the two docks.
+          steps: { let: { as: "a" level: "$from" } }
+          steps: { let: { as: "b" level: "$to" } }
+          steps: { let: { as: "floors" difference: { a: "$a" b: "$b" } } }
+          steps: { let: { as: "ms" product: { a: "$floors" b: "4000" } } }
+          steps: { wait: "$ms" }
+          steps: { move: { to: "$to" } }
+        }
+      }
+    }
+    # One handler for every button, inside the car or on a landing.
+    handlers: {
+      event: "pressed"
+      from: { query: { query: "elevator-buttons" } }
+      run: { sequence: {
+        steps: { let: { as: "from" where: { self: true } } }
+        steps: { let: { as: "at" where: { arg: "button" } } }
+        steps: { when: {
+          # Already there, or a button that doesn't work: nothing happens.
+          conditions: { value: "$from" equals: "$value" }
+          then: { tell: { text: { value: "The button clicks, but nothing changes." } to: { arg: "by" } } }
+          otherwise: { when: {
+            conditions: { value: "$works" equals: "false" }
+            then: { tell: { text: { value: "The button clicks, but nothing changes." } to: { arg: "by" } } }
+            otherwise: { sequence: {
+              # A button in the car, or one on a landing.
+              steps: { when: {
+                conditions: { value: "$at" equals: "elevator" }
+                then: { tell: { text: { value: "The grille rattles shut, and the car starts to move." } to: { self: true } } }
+                otherwise: { tell: { text: { value: "Somewhere in the shaft, chains clatter." } to: { arg: "button" } } }
+              } }
+              steps: { call: { activity: "ride" args: { name: "from" value: "$from" } args: { name: "to" value: "$value" } } }
+            } }
+          } }
+        } }
+      } }
+    }
+    handlers: {
+      event: "docked"
+      run: { send: { to: { query: { query: "shaft-grilles" args: { name: "dock" value: "$dock" } } } event: "open" } }
+    }
+  }
+}
+entities: {
+  id: "b-button"
+  name: { value: "B button" }
+  location: { in: "elevator" }
+  # Only B needs the key.
+  button: { value: "shaft-b" works_if: { entity: "panel" state: "powered" } }
+}
+```
+
 ## Ending a game
 
 Set an action's `flag` to `game-won` or `game-lost` to finish the whole
@@ -142,7 +256,26 @@ over. `leave` takes a player back to the lobby to start or join another game.
 
 ## Dialogue
 
-A dialogue file has a `greeting`, a `fallback` for questions it doesn't understand (name a question or two worth asking), and `questions`. Each question has an `id`, the `phrasings` players might type, and a `reply`. A question can have one `variant` whose reply replaces the default once its `when_flag` is set.
+A dialogue file holds one NPC's dialogue in one of two forms: topic lines (a trial, used by the hotel's clerk) or questions with phrasings (used by Kings Road's steward).
+
+### Topic lines (trial)
+
+Players put a topic to the NPC: `ask clerk about the key`, `charm clerk about the key`, `press clerk about the key`, `show key to clerk`, or just `talk clerk` for a greeting. A topic is any entity: a thing, a room, a person, or an entity with only a name that stands for an idea, such as the hotel's `manager`. Free text works too: "ask clerk where did you leave the key?" finds the key in the sentence. "Who are you" is about the NPC.
+
+Each `lines` entry is one thing the NPC can say:
+
+- `on`: unset for a reply about `topic`; `LINE_ON_GREETING` for `talk`; `LINE_ON_ANYTHING` when no line about the topic holds, or the player names nothing the NPC can take up. Every file needs a greeting and an anything line with no conditions.
+- `when`: conditions that must all hold: `rapport_at_least`, `rapport_at_most`, `flags`, `not_flags`, and `tones` (`TONE_ASK`, `TONE_CHARM`, `TONE_PRESS`, `TONE_SHOW`). Of the lines that hold, the one with the most conditions wins; a tie goes to the line the party has heard least, then to the first.
+- `rapport`: how the party's rapport with this NPC changes the first time the party hears the line. Rapport starts at 0.
+- `sets`: a flag the line sets.
+- `again`: said instead of `text` once the party has heard the line, so repeats aren't word for word.
+- `overheard`: what others in the room hear, such as "Mr. Alder leans close and murmurs something to {asker}." Without it, others hear the line itself only if the NPC's `public_replies` is set.
+
+In `text`, `again` and `overheard`, `{id}` names an entity: players read its name, highlighted, and the party learns it as a topic ("New topic: manager."). Naming topics in lines is how players find out what to ask; the editor's Dialogue tab shows which topics nothing mentions. A player can still guess a topic the NPC has lines about.
+
+### Questions and phrasings
+
+A question-style file has a `greeting`, a `fallback` for questions it doesn't understand (name a question or two worth asking), and `questions`. Each question has an `id`, the `phrasings` players might type, and a `reply`. A question can have one `variant` whose reply replaces the default once its `when_flag` is set.
 
 Phrasings are lowercase patterns: `(where is|have you seen)` for alternatives, `[please]` for optional words (up to 16 per phrasing) and `*` for a wildcard. The best-matching phrasing wins, and the same phrasing can't appear twice in one file. When a phrase could mean two questions, add a `clarifications` entry with its phrasings and the question ids to choose between, and the NPC asks the player which they meant. Common contractions such as “where’s” are matched as “where is”.
 
