@@ -888,10 +888,11 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .beated .fold{margin:10px 14px 0}
 .bsec textarea{overflow:hidden;resize:none}
 .beat .rails .dot.multi{box-shadow:0 0 0 3px var(--bg),0 0 0 4px var(--amber)}
-.beat .variants{margin-left:14px;max-width:860px;border:1px solid var(--line2);border-radius:12px;padding:8px 8px 0;background:rgba(255,255,255,.015)}
-.beat .variants .vh{font-size:12px;color:var(--dim);padding:2px 6px 8px}
+.beat .variants{margin-left:14px;max-width:860px}
+.beat .variants .vh{font-size:12px;color:var(--dim);padding:14px 0 8px;margin-top:-2px}
 .beat .variants .vh .k{font-size:11px;color:var(--amber);letter-spacing:.06em;font-weight:600;margin-right:4px}
-.beat .variants .card{margin:0 0 8px}
+.beat .variants .card{margin:0 0 12px}
+.beat .variants .card:last-child{margin-bottom:0}
 .beat .via{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--dim);margin:-2px 0 7px}
 .beat .via b{color:var(--text);font-weight:600}
 .beat .via .jump{color:var(--pink)}
