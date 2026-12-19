@@ -1,0 +1,126 @@
+# proto-message: bellweather.world.v2.TopicCases
+
+cases: {
+  says: {
+    value: "do you know where my key went"
+  }
+  topic: "key"
+}
+cases: {
+  says: {
+    value: "I lost the key, help"
+  }
+  topic: "key"
+}
+cases: {
+  says: {
+    value: "key please"
+  }
+  topic: "key"
+}
+cases: {
+  says: {
+    value: "has anyone handed in a brass key"
+  }
+  topic: "key"
+}
+cases: {
+  says: {
+    value: "which way to the lounge"
+  }
+  topic: "lounge"
+}
+cases: {
+  says: {
+    value: "where can we sit down and have tea"
+  }
+  topic: "lounge"
+}
+cases: {
+  says: {
+    value: "who rang that bell"
+  }
+  topic: "bell"
+}
+cases: {
+  says: {
+    value: "what happens if I ring the bell"
+  }
+  topic: "bell"
+}
+cases: {
+  says: {
+    value: "what kind of hotel is this"
+  }
+  topic: "hotel"
+}
+cases: {
+  says: {
+    value: "how long has this hotel been here"
+  }
+  topic: "hotel"
+}
+cases: {
+  says: {
+    value: "I'd like to see whoever runs this place"
+  }
+  topic: "manager"
+}
+cases: {
+  says: {
+    value: "is the boss in"
+  }
+  topic: "manager"
+}
+cases: {
+  says: {
+    value: "what do people call you"
+  }
+  topic: "clerk"
+}
+cases: {
+  says: {
+    value: "are you the night clerk"
+  }
+  topic: "clerk"
+}
+cases: {
+  says: {
+    value: "asdf qwerty zxcv"
+  }
+}
+cases: {
+  says: {
+    value: "brass key blorp fnord wibble"
+  }
+}
+cases: {
+  says: {
+    value: "skdjfh brass key lkjsdf"
+  }
+}
+cases: {
+  says: {
+    value: "my grandfather collected brass keys, anyway"
+  }
+}
+cases: {
+  says: {
+    value: "lovely weather tonight"
+  }
+}
+cases: {
+  says: {
+    value: "do you like cheese"
+  }
+}
+cases: {
+  says: {
+    value: "lol"
+  }
+}
+cases: {
+  says: {
+    value: "the key to a good life is sleep"
+  }
+}

@@ -30,3 +30,22 @@ func LoadDialogueTests(directory, npc string) (tests *worldpb.DialogueTests, fou
 	}
 	return tests, true, nil
 }
+
+// TopicCasesFile is where a character's topic test sentences live in a
+// world directory.
+func TopicCasesFile(npc string) string { return filepath.Join("tests", npc+".topics.textproto") }
+
+// LoadTopicCases reads a character's topic test sentences; none when the
+// file doesn't exist.
+func LoadTopicCases(directory, npc string) (*worldpb.TopicCases, error) {
+	file := TopicCasesFile(npc)
+	data, err := os.ReadFile(filepath.Join(directory, file))
+	if errors.Is(err, fs.ErrNotExist) {
+		return &worldpb.TopicCases{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	cases := &worldpb.TopicCases{}
+	return cases, decodeWorldFile(file, data, cases)
+}

@@ -44,6 +44,15 @@ message Run {
 // Cerebras or a local Ollama.
 message Providers {
   repeated Provider providers = 1;
+  // Models the world editor's AI help writes with, in order of preference:
+  // it uses the first whose provider has a key. Only providers from this
+  // file (OpenAI-compatible) can write.
+  repeated ModelChoice writers = 2;
+  // Fast judgment models (Gemini's Decisions API) the world editor's tone
+  // matrix uses to score a line's tone and a player's topic, in order of
+  // preference; their provider needs decisions_url. With none available,
+  // the first writer answers the same questions in JSON instead.
+  repeated ModelChoice deciders = 3;
 }
 
 message Provider {
@@ -60,6 +69,10 @@ message Provider {
   // against the plan schema) or "json_object" (any JSON object, for APIs
   // that reject the schema; the harness still checks every field).
   string response_format = 5;
+  // The provider's Decisions API endpoint, for judgments without written
+  // answers (Gemini: https://generativelanguage.googleapis.com/v1beta/decisions).
+  // The key goes in an x-goog-api-key header.
+  string decisions_url = 6;
 }
 
 message GroupSize {

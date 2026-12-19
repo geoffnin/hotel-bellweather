@@ -12,6 +12,7 @@ providers: {
   base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
   api_key_env: "GEMINI_API_KEY"
   requests_per_minute: 12
+  decisions_url: "https://generativelanguage.googleapis.com/v1beta/decisions"
 }
 # Groq: free key from console.groq.com. gpt-oss-120b allows 30 requests and
 # 8,000 tokens a minute and 200,000 tokens a day, so a bot turn of a few
@@ -32,4 +33,26 @@ providers: {
   api_key_env: "OPENROUTER_API_KEY"
   requests_per_minute: 10
   response_format: "json_object"
+}
+# The world editor's AI help (Dialogue > Chat, and Characters) writes with
+# the first of these whose provider has a key.
+writers: {
+  provider: "openrouter"
+  model: "openai/gpt-oss-120b:free"
+}
+writers: {
+  provider: "gemini"
+  model: "gemini-3.5-flash"
+}
+writers: {
+  provider: "groq"
+  model: "openai/gpt-oss-120b"
+}
+# The world editor's tone matrix scores tone and topics with the first of
+# these whose provider has a key; with none, the first writer stands in.
+# Gemini's Decisions API returns probabilities without writing text, and
+# bills input tokens only (aistudio.google.com/docs/decisions-api).
+deciders: {
+  provider: "gemini"
+  model: "gemini-decision-2"
 }

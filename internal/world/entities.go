@@ -35,7 +35,7 @@ type Rule struct {
 // rules covers every component. Pairs not listed in With are not supported
 // yet, so an author never sets a component the engine would ignore.
 var rules = map[string]Rule{
-	"container":   {With: []string{"workflow", "aliases", "introduction", "speech", "location", "portable", "description", "usable", "clock", "scenery"}},
+	"container":   {With: []string{"workflow", "aliases", "introduction", "speech", "location", "portable", "description", "usable", "clock", "scenery", "profile"}},
 	"world":       {With: []string{"intro", "spawn"}},
 	"intro":       {With: []string{"world", "spawn"}, Requires: []string{"world"}},
 	"spawn":       {With: []string{"world", "intro"}, Requires: []string{"world"}},
@@ -45,23 +45,25 @@ var rules = map[string]Rule{
 	"room":        {With: []string{"workflow", "usable", "location", "description", "clock", "plot"}, Requires: []string{"location"}},
 	"dock":        {With: []string{"location", "plot"}, Requires: []string{"location", "plot"}},
 	"plot":        {With: []string{"workflow", "usable", "room", "dock", "location", "description", "clock"}, Requires: []string{"location"}},
-	"location":    {With: []string{"workflow", "aliases", "introduction", "container", "scenery", "floor", "room", "dock", "plot", "description", "clock", "portable", "usable", "speech", "button"}},
-	"description": {With: []string{"workflow", "aliases", "introduction", "player", "container", "exit", "scenery", "room", "plot", "location", "clock", "portable", "usable", "speech", "button"}},
-	"clock":       {With: []string{"workflow", "aliases", "introduction", "container", "speech", "portable", "scenery", "room", "plot", "location", "description", "usable"}},
-	"portable":    {With: []string{"aliases", "introduction", "container", "speech", "clock", "location", "description", "usable"}},
+	"location":    {With: []string{"workflow", "aliases", "introduction", "container", "scenery", "floor", "room", "dock", "plot", "description", "clock", "portable", "usable", "speech", "button", "profile"}},
+	"description": {With: []string{"workflow", "aliases", "introduction", "player", "container", "exit", "scenery", "room", "plot", "location", "clock", "portable", "usable", "speech", "button", "profile"}},
+	"clock":       {With: []string{"workflow", "aliases", "introduction", "container", "speech", "portable", "scenery", "room", "plot", "location", "description", "usable", "profile"}},
+	"portable":    {With: []string{"aliases", "introduction", "container", "speech", "clock", "location", "description", "usable", "profile"}},
 	"scenery":     {With: []string{"workflow", "aliases", "introduction", "container", "location", "description", "usable", "clock", "button"}, Requires: []string{"location", "description"}},
-	"usable":      {With: []string{"workflow", "aliases", "introduction", "container", "speech", "plot", "room", "exit", "scenery", "location", "description", "clock", "portable"}},
-	"speech":      {With: []string{"workflow", "aliases", "introduction", "container", "clock", "portable", "usable", "location", "description"}},
+	"usable":      {With: []string{"workflow", "aliases", "introduction", "container", "speech", "plot", "room", "exit", "scenery", "location", "description", "clock", "portable", "profile"}},
+	"speech":      {With: []string{"workflow", "aliases", "introduction", "container", "clock", "portable", "usable", "location", "description", "profile"}},
 	"player":      {With: []string{"description"}},
-	"aliases":     {With: []string{"workflow", "introduction", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock", "button"}},
+	"aliases":     {With: []string{"workflow", "introduction", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock", "button", "profile"}},
 	// A workflow changes its own entity, so not yet a portable one, which
 	// players also move.
-	"workflow": {With: []string{"exit", "container", "room", "plot", "location", "description", "clock", "scenery", "usable", "speech", "aliases", "introduction"}},
+	"workflow": {With: []string{"exit", "container", "room", "plot", "location", "description", "clock", "scenery", "usable", "speech", "aliases", "introduction", "profile"}},
 	// A button is pressed, not used, so not usable too.
 	"button":       {With: []string{"location", "description", "aliases", "scenery", "introduction"}, Requires: []string{"location"}},
-	"introduction": {With: []string{"workflow", "aliases", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock", "button"}},
+	"introduction": {With: []string{"workflow", "aliases", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock", "button", "profile"}},
 	// A beat is the author's plan of the story, never part of the world.
 	"beat": {},
+	// A profile is the author's notes on a character who speaks.
+	"profile": {With: []string{"workflow", "aliases", "introduction", "container", "clock", "portable", "usable", "location", "description", "speech"}, Requires: []string{"speech"}},
 }
 
 var color = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -431,6 +433,13 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 		if x.GetBack() != "" {
 			if err := link(x.GetTo(), x.GetBack(), x.GetFrom()); err != nil {
 				return nil, err
+			}
+		}
+	}
+	for _, id := range order {
+		if p := table[id].entity.GetProfile(); p != nil {
+			if err := checkProfile(p, func(ref string) bool { _, ok := table[ref]; return ok }); err != nil {
+				return nil, fmt.Errorf("%s: entity %s's profile %w", manifestFile, id, err)
 			}
 		}
 	}

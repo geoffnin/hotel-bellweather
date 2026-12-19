@@ -100,7 +100,7 @@ var templates = []template{
 		In: "room", InLabel: "Room", Offstage: true,
 		Hint: "Someone players can talk to.",
 		build: func(in string, dialogues []string) *worldpb.Entity {
-			e := &worldpb.Entity{Speech: &worldpb.Speech{}}
+			e := &worldpb.Entity{Speech: &worldpb.Speech{}, Profile: defaultProfile()}
 			if in != "" {
 				e.Location = &worldpb.Location{In: in}
 			}
@@ -177,4 +177,14 @@ func templateOf(components []string) string {
 		}
 	}
 	return ""
+}
+
+// defaultProfile starts a character's profile with three tone axes. The
+// author can rename or replace them.
+func defaultProfile() *worldpb.Profile {
+	return &worldpb.Profile{Axes: []*worldpb.ToneAxis{
+		{Id: "politeness", Low: "rude", High: "polite"},
+		{Id: "formality", Low: "casual", High: "formal"},
+		{Id: "mood", Low: "annoyed", High: "warm"},
+	}}
 }

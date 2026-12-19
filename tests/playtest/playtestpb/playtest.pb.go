@@ -233,8 +233,17 @@ func (x *Run) GetProvidersFile() string {
 // with json_schema structured output, such as Gemini, Groq, OpenRouter,
 // Cerebras or a local Ollama.
 type Providers struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Providers     []*Provider            `protobuf:"bytes,1,rep,name=providers,proto3" json:"providers,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Providers []*Provider            `protobuf:"bytes,1,rep,name=providers,proto3" json:"providers,omitempty"`
+	// Models the world editor's AI help writes with, in order of preference:
+	// it uses the first whose provider has a key. Only providers from this
+	// file (OpenAI-compatible) can write.
+	Writers []*ModelChoice `protobuf:"bytes,2,rep,name=writers,proto3" json:"writers,omitempty"`
+	// Fast judgment models (Gemini's Decisions API) the world editor's tone
+	// matrix uses to score a line's tone and a player's topic, in order of
+	// preference; their provider needs decisions_url. With none available,
+	// the first writer answers the same questions in JSON instead.
+	Deciders      []*ModelChoice `protobuf:"bytes,3,rep,name=deciders,proto3" json:"deciders,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -276,6 +285,20 @@ func (x *Providers) GetProviders() []*Provider {
 	return nil
 }
 
+func (x *Providers) GetWriters() []*ModelChoice {
+	if x != nil {
+		return x.Writers
+	}
+	return nil
+}
+
+func (x *Providers) GetDeciders() []*ModelChoice {
+	if x != nil {
+		return x.Deciders
+	}
+	return nil
+}
+
 type Provider struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The name ModelChoice.provider and ModelPrice.provider refer to.
@@ -291,8 +314,12 @@ type Provider struct {
 	// against the plan schema) or "json_object" (any JSON object, for APIs
 	// that reject the schema; the harness still checks every field).
 	ResponseFormat string `protobuf:"bytes,5,opt,name=response_format,json=responseFormat,proto3" json:"response_format,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The provider's Decisions API endpoint, for judgments without written
+	// answers (Gemini: https://generativelanguage.googleapis.com/v1beta/decisions).
+	// The key goes in an x-goog-api-key header.
+	DecisionsUrl  string `protobuf:"bytes,6,opt,name=decisions_url,json=decisionsUrl,proto3" json:"decisions_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Provider) Reset() {
@@ -356,6 +383,13 @@ func (x *Provider) GetRequestsPerMinute() float64 {
 func (x *Provider) GetResponseFormat() string {
 	if x != nil {
 		return x.ResponseFormat
+	}
+	return ""
+}
+
+func (x *Provider) GetDecisionsUrl() string {
+	if x != nil {
+		return x.DecisionsUrl
 	}
 	return ""
 }
@@ -944,15 +978,18 @@ const file_bellweather_playtest_v1_playtest_proto_rawDesc = "" +
 	" \x01(\tR\x05brief\x12\x1f\n" +
 	"\vprices_file\x18\v \x01(\tR\n" +
 	"pricesFile\x12%\n" +
-	"\x0eproviders_file\x18\f \x01(\tR\rprovidersFile\"L\n" +
+	"\x0eproviders_file\x18\f \x01(\tR\rprovidersFile\"\xce\x01\n" +
 	"\tProviders\x12?\n" +
-	"\tproviders\x18\x01 \x03(\v2!.bellweather.playtest.v1.ProviderR\tproviders\"\xb2\x01\n" +
+	"\tproviders\x18\x01 \x03(\v2!.bellweather.playtest.v1.ProviderR\tproviders\x12>\n" +
+	"\awriters\x18\x02 \x03(\v2$.bellweather.playtest.v1.ModelChoiceR\awriters\x12@\n" +
+	"\bdeciders\x18\x03 \x03(\v2$.bellweather.playtest.v1.ModelChoiceR\bdeciders\"\xd7\x01\n" +
 	"\bProvider\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x19\n" +
 	"\bbase_url\x18\x02 \x01(\tR\abaseUrl\x12\x1e\n" +
 	"\vapi_key_env\x18\x03 \x01(\tR\tapiKeyEnv\x12.\n" +
 	"\x13requests_per_minute\x18\x04 \x01(\x01R\x11requestsPerMinute\x12'\n" +
-	"\x0fresponse_format\x18\x05 \x01(\tR\x0eresponseFormat\"7\n" +
+	"\x0fresponse_format\x18\x05 \x01(\tR\x0eresponseFormat\x12#\n" +
+	"\rdecisions_url\x18\x06 \x01(\tR\fdecisionsUrl\"7\n" +
 	"\tGroupSize\x12\x12\n" +
 	"\x04size\x18\x01 \x01(\x05R\x04size\x12\x16\n" +
 	"\x06weight\x18\x02 \x01(\x01R\x06weight\"\xc1\x02\n" +
@@ -1042,16 +1079,18 @@ var file_bellweather_playtest_v1_playtest_proto_depIdxs = []int32{
 	5,  // 1: bellweather.playtest.v1.Run.personas:type_name -> bellweather.playtest.v1.Persona
 	7,  // 2: bellweather.playtest.v1.Run.limits:type_name -> bellweather.playtest.v1.Limits
 	3,  // 3: bellweather.playtest.v1.Providers.providers:type_name -> bellweather.playtest.v1.Provider
-	0,  // 4: bellweather.playtest.v1.Persona.experience:type_name -> bellweather.playtest.v1.Experience
-	6,  // 5: bellweather.playtest.v1.Persona.models:type_name -> bellweather.playtest.v1.ModelChoice
-	9,  // 6: bellweather.playtest.v1.Prices.models:type_name -> bellweather.playtest.v1.ModelPrice
-	10, // 7: bellweather.playtest.v1.ModelPrice.rates:type_name -> bellweather.playtest.v1.Rates
-	10, // 8: bellweather.playtest.v1.ModelPrice.long_rates:type_name -> bellweather.playtest.v1.Rates
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	6,  // 4: bellweather.playtest.v1.Providers.writers:type_name -> bellweather.playtest.v1.ModelChoice
+	6,  // 5: bellweather.playtest.v1.Providers.deciders:type_name -> bellweather.playtest.v1.ModelChoice
+	0,  // 6: bellweather.playtest.v1.Persona.experience:type_name -> bellweather.playtest.v1.Experience
+	6,  // 7: bellweather.playtest.v1.Persona.models:type_name -> bellweather.playtest.v1.ModelChoice
+	9,  // 8: bellweather.playtest.v1.Prices.models:type_name -> bellweather.playtest.v1.ModelPrice
+	10, // 9: bellweather.playtest.v1.ModelPrice.rates:type_name -> bellweather.playtest.v1.Rates
+	10, // 10: bellweather.playtest.v1.ModelPrice.long_rates:type_name -> bellweather.playtest.v1.Rates
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_playtest_v1_playtest_proto_init() }

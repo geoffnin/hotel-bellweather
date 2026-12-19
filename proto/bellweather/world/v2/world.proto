@@ -100,6 +100,7 @@ message Entity {
   Workflow workflow = 34;
   Button button = 35;
   Beat beat = 36;
+  Profile profile = 37;
 }
 
 // Beat is one step of the story as the author tells it: what happens, by
@@ -427,6 +428,92 @@ message Speech {
   bool public_replies = 2;
   // Include {choices} where the question labels should appear.
   Text clarification = 3;
+}
+
+// Profile is the author's notes on a character, for writing their lines:
+// who they are, how they talk, what they want, and a tone matrix of sample
+// lines. Players never see it and the engine doesn't read it; it sits on
+// an entity with speech.
+message Profile {
+  // Who they are in the story, in a line.
+  Text role = 1;
+  // How they talk: words they use, rhythm, habits, what they call people.
+  Text voice = 2;
+  // What they want, from the party and in general, and what they'll do
+  // to get it.
+  Text wants = 3;
+  // Where they come from and what happened to them before the game.
+  Text background = 4;
+  // What they know, and what they hide.
+  Text secrets = 5;
+  // What they would never say or do.
+  Text never = 6;
+  // How they feel about the other characters.
+  Text relationships = 7;
+  // The tone dimensions of the matrix, one to four. Each runs in five steps
+  // from low to high, with neutral in the middle.
+  repeated ToneAxis axes = 8;
+  // Sample lines, at most one per topic and point of the matrix.
+  repeated Sample samples = 9;
+  // How close (cosine similarity, 0 to 1) a player's line must come to a
+  // topic's asks before the character answers about it. Below it, nothing
+  // matches and the fallback applies. The matcher is the local embedding
+  // model the server ships with, so it needs no service; calibrate the
+  // threshold on tests/<id>.topics.textproto, which the matcher never sees.
+  float topic_threshold = 10;
+  // The embedding model the threshold was calibrated on. Similarities
+  // differ between models, so a new model needs a new calibration.
+  string threshold_model = 11;
+  // Example lines players might say about each topic: what the matcher
+  // compares a player's line with.
+  repeated TopicAsks asks = 12;
+}
+
+// TopicAsks are example lines players might say about one topic.
+message TopicAsks {
+  string topic = 1 [(ref) = "entity"];
+  repeated Text says = 2;
+}
+
+// ToneAxis is one dimension of a character's tone, such as casual to
+// formal.
+message ToneAxis {
+  // Lowercase identifier, such as `formality`.
+  string id = 1;
+  // The words for its two ends, such as "casual" and "formal".
+  string low = 2;
+  string high = 3;
+}
+
+// Sample is one point of the tone matrix: what the character says about a
+// topic in one tone. The author writes the line, or describes it for an AI
+// to write; either way an AI can add variants.
+message Sample {
+  // A greeting, a fallback, or (unset) a reply about topic, as in Line.
+  LineOn on = 1;
+  string topic = 2 [(ref) = "entity"];
+  // The step on each axis, in the profile's axis order: -2 (very low) to 2
+  // (very high), 0 neutral.
+  repeated int32 at = 3;
+  // The line itself, when the author wrote it.
+  Text line = 4;
+  // What the line should do, when an AI is to write it: "annoyed, he
+  // refuses the key but pretends to look for it".
+  Text instruction = 5;
+  // How many AI variants the author wants. Zero means none.
+  int32 variants = 6;
+  // Variants an AI wrote, kept until the author picks or drops them.
+  repeated Text drafts = 7;
+  // An anchor is a point the author decided: they wrote its line or
+  // described it, or marked it as one that matters. The points between
+  // anchors are filled in by an AI, from the profile and the anchors near
+  // them, and stay fixed text once written.
+  bool anchor = 8;
+  // How sure a first-pass model is that an AI-written line sits at this
+  // point, 0 to 1: the lowest, over the axes, of its probability for this
+  // point's step. Low ones are put to the author to confirm or replace;
+  // a confirmed line's provenance is marked reviewed.
+  float fit = 9;
 }
 
 // Clock chimes on a schedule. Players in its room hear `near`, everyone else
@@ -883,6 +970,21 @@ message Clarification {
 
 // Test sentences for one NPC's dialogue, in tests/<npc id>.textproto in the
 // world directory. The dialogue eval runs them on every change.
+// Topic test sentences for one character, in tests/<id>.topics.textproto
+// in the world directory, kept apart from everything the model is shown.
+// The editor runs them to pick the character's topic threshold.
+message TopicCases {
+  repeated TopicCase cases = 1;
+}
+
+message TopicCase {
+  // What a player says.
+  Text says = 1;
+  // The topic it must match. Empty: it must match no topic, as with
+  // gibberish, or a line that mentions a topic without being about it.
+  string topic = 2 [(ref) = "entity"];
+}
+
 message DialogueTests {
   repeated DialogueCase cases = 1;
 }
