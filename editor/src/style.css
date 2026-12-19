@@ -237,15 +237,19 @@ pre.text{margin:0;padding:14px 16px;font:12px/1.6 "JetBrains Mono","DejaVu Sans 
 .mspawn{fill:var(--acc);font-size:11px;text-anchor:middle}
 .mmark{cursor:pointer}
 .mmark rect{fill:var(--panel);stroke:var(--teal);stroke-width:1}
-.mmark rect.locked{stroke:var(--amber);stroke-dasharray:3 3}
+.mmark rect.hidden{stroke-dasharray:2 3;opacity:.7}
+.mmark rect.locked{stroke:var(--amber)}
 .mmark text{fill:var(--teal);font-size:10.5px}
 .mmark:hover rect{fill:#1d2f2d}
 .mexit{cursor:pointer}
 .mexit .hit{stroke:transparent;stroke-width:14;fill:none}
 .mexit .line{stroke:var(--teal);stroke-width:2;fill:none;opacity:.8}
 .mexit.sound .line{stroke-width:2.6}
-.mexit.far .line{stroke-dasharray:2 5;stroke-linecap:round}
-.mexit.locked .line{stroke:var(--amber);stroke-dasharray:7 5}
+/* One meaning per mark: a curve is only geometry (a passage between rooms
+   that aren't side by side), dots mean hidden until something happens,
+   amber and a lock mean in sight but locked. */
+.mexit.hidden .line{stroke-dasharray:2 5;stroke-linecap:round;opacity:.55}
+.mexit.locked .line{stroke:var(--amber)}
 .mexit rect{fill:var(--panel);stroke:var(--line2)}
 .mexit text{fill:var(--dim);font-size:11px;text-anchor:middle;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
 .mexit.locked text{fill:var(--amber)}
@@ -685,6 +689,7 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .mlens{fill:none;stroke-width:2.5}
 .mlens.sets{stroke:var(--green)}
 .mlens.reads{stroke:var(--acc);stroke-dasharray:5 3}
+.mlens.clears{stroke:var(--pink)}
 .mlenstext{fill:var(--green);font-size:10px;text-anchor:middle;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
 .mroom.lensoff{opacity:.4}
 

@@ -4,7 +4,7 @@ import { factName } from "./factsmodel";
 import { BotsView } from "./Bots";
 import { Icon } from "./icons";
 import { label } from "./model";
-import { beatPace, clock as minutes, markReached, onClock, playFrom, readBeats, type Beat } from "./beatsmodel";
+import { beatPace, clock as minutes, markReached, onClock, playFrom, playWords, readBeats, tracked, type Beat } from "./beatsmodel";
 import { clock, lately, logRow, merge, placements, relative, toggle, transcript } from "./playmodel";
 
 type Tab = "story" | "state" | "changes" | "breakpoints" | "messages";
@@ -313,8 +313,8 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
                     <div key={b.id} className="bsrow">
                       <span className="n">{b.number || "◇"}</span>
                       <span className="t">{b.title}{b.target ? <span className="muted"> · by {minutes(b.target)}</span> : null}</span>
-                      <button className="btn sm" disabled={busy || !!state.problem} onClick={() => { onFrom(at); void start({}, at ?? null); }} title={`${!at ? "Nothing it needs can be set up ahead, so this is the plain start." : "Every beat it needs reached first."}${p.missing.length ? ` The setup can't arrange ${p.missing.join("; ")}.` : ""}`}>
-                        <Icon name="play" />Play from here
+                      <button className="btn sm" disabled={busy || !!state.problem} onClick={() => { onFrom(at); void start({}, at ?? null); }} title={`${!at ? "Nothing it needs can be set up ahead, so this is the plain start." : playWords(b, beats.all).title}${p.missing.length ? ` The setup can't arrange ${p.missing.join("; ")}.` : ""}`}>
+                        <Icon name="play" />{tracked(b) ? "Play from here" : playWords(b, beats.all).text}
                       </button>
                     </div>
                   );
@@ -452,7 +452,8 @@ function StoryPane({ beats, reached, nowMs }: { beats: Beat[]; reached: Map<stri
   if (!beats.length) return <div className="empty">This world has no story beats yet. Add them in the Story workspace to see here when each one is reached.</div>;
   return (
     <div className="pane">
-      <h3>Beats reached · {reached.size} of {beats.length}</h3>
+      {/* No "of N": endings exclude each other, and a good run skips beats. */}
+      <h3>Beats reached · {reached.size}</h3>
       <table className="beatrun">
         <thead>
           <tr><th>Beat</th><th>Target</th><th>Reached</th><th /></tr>
@@ -466,7 +467,7 @@ function StoryPane({ beats, reached, nowMs }: { beats: Beat[]; reached: Map<stri
                 <td><span className="muted">{b.number || "◇"}</span> {b.title}</td>
                 <td className="num">{b.number ? (onClock(b) ? minutes(b.target) : b.reached.lobby ? "lobby" : "") : "any time"}{b.late ? <span className="muted"> · late {minutes(b.late)}</span> : null}</td>
                 <td className="num">{at !== undefined ? minutes(at / 60000) : ""}</td>
-                <td><span className={`pace ${pace}`}>{paceWord[pace]}</span></td>
+                <td>{tracked(b) ? <span className={`pace ${pace}`}>{paceWord[pace]}</span> : <span className="muted" title="Nothing in the world marks this beat, so the editor can't see it happen. Give it a Reached when in the Story workspace.">not tracked</span>}</td>
               </tr>
             );
           })}

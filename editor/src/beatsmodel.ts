@@ -2,7 +2,7 @@
 // a shape the Story workspace lays out. Pure helpers, unit tested.
 import type { EntityRow, FactIndex, PlaySnapshot, TryFrom } from "./api";
 import { get, label } from "./model";
-import { roomsTouching, tryFact } from "./factsmodel";
+import { roomsTouching, tryFact, type Touch } from "./factsmodel";
 
 export interface Strand {
   title: string;
@@ -185,17 +185,28 @@ export function flagWhen(flag: string, not: boolean, all: Map<string, Beat>): st
 
 /** The rooms a beat touches: where it is reached, and where something waits
  *  for it. */
-export function beatRooms(b: Beat, index: FactIndex): Map<string, { sets: boolean; reads: boolean }> {
-  const out = new Map<string, { sets: boolean; reads: boolean }>();
-  // Every state it tests, set or unset: a room that clears one matters too.
-  const refs = b.reached.start ? ["flag:started"] : b.reached.flag ? ["flag:" + b.reached.flag] : b.reached.conditions.filter((c) => c.state && !c.in).map((c) => `state:${c.entity}.${c.state}`);
-  for (const f of new Set(refs)) {
-    for (const [room, u] of roomsTouching(f, index)) {
-      const cur = out.get(room) ?? { sets: false, reads: false };
-      out.set(room, { sets: cur.sets || u.sets, reads: cur.reads || u.reads });
+export function beatRooms(b: Beat, index: FactIndex): Map<string, Touch> {
+  const out = new Map<string, Touch>();
+  // Every state it tests: sets means the room moves the story toward the
+  // beat, clears away from it. A beat reached when a state is unset is
+  // moved toward by clearing it.
+  const refs: { fact: string; unset: boolean }[] = b.reached.start
+    ? [{ fact: "flag:started", unset: false }]
+    : b.reached.flag
+      ? [{ fact: "flag:" + b.reached.flag, unset: false }]
+      : b.reached.conditions.filter((c) => c.state && !c.in).map((c) => ({ fact: `state:${c.entity}.${c.state}`, unset: c.unset }));
+  for (const { fact, unset } of refs) {
+    for (const [room, u] of roomsTouching(fact, index)) {
+      const cur = out.get(room) ?? { sets: false, clears: false, reads: false };
+      const toward = unset ? u.clears : u.sets;
+      const away = unset ? u.sets : u.clears;
+      out.set(room, { sets: cur.sets || toward, clears: cur.clears || away, reads: cur.reads || u.reads });
     }
   }
-  if (b.reached.enters) out.set(b.reached.enters, { reads: out.get(b.reached.enters)?.reads ?? false, sets: true });
+  if (b.reached.enters) {
+    const cur = out.get(b.reached.enters) ?? { sets: false, clears: false, reads: false };
+    out.set(b.reached.enters, { ...cur, sets: true });
+  }
   return out;
 }
 
@@ -342,6 +353,25 @@ export function beatPace(b: Beat, at: number | undefined, nowMs: number): "on-ti
   const due = (b.late || b.target) * 60000;
   if (at !== undefined) return due && b.number && at > due ? "late" : "on-time";
   return due && b.number && nowMs > due ? "overdue" : "waiting";
+}
+
+/** Whether anything in the world marks a beat reached. A beat without
+ * is a plan: the editor can't tell when it happens, and starting from it
+ * only starts after the beats it needs. */
+export function tracked(b: Beat): boolean {
+  const r = b.reached;
+  return r.lobby || r.start || !!r.flag || !!r.enters || r.conditions.length > 0;
+}
+
+/** The words on a beat's Play button: what the setup really is. */
+export function playWords(b: Beat, all: Map<string, Beat>): { text: string; title: string } {
+  if (tracked(b)) return { text: b.number ? `Play from beat ${b.number}` : "Play from here", title: "Starts with every beat it needs reached." };
+  const before = b.needs.map((id) => all.get(id)).filter((x): x is Beat => !!x);
+  const names = before.map((x) => (x.number ? `beat ${x.number}` : x.title)).join(" and ");
+  return {
+    text: before.length ? `Play from the end of ${names}` : "Play from the start",
+    title: `Nothing in the world marks this beat yet, so this starts ${before.length ? `just after ${names}` : "at the start"}, not inside it. Give it a "Reached when" to track it.`,
+  };
 }
 
 /** Whether a beat has a place on the clock: a target, or the start. */

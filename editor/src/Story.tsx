@@ -8,7 +8,7 @@ import type { Entity, Fact, Moment, NewEntityRequest, Schema, State, TryFrom } f
 import { Icon } from "./icons";
 import { edit, label } from "./model";
 import { factName, factWarning, momentKind, tryFact, tryMoment } from "./factsmodel";
-import { clock, isNext, newBeatId, steps, onClock, paceEnd, paceTicks, playFrom, reachedFact, reachedText, readBeats, worldFacts, type Beat } from "./beatsmodel";
+import { clock, isNext, playWords, tracked, newBeatId, steps, onClock, paceEnd, paceTicks, playFrom, reachedFact, reachedText, readBeats, worldFacts, type Beat } from "./beatsmodel";
 import { BeatEditor } from "./BeatEditor";
 
 export interface StorySel {
@@ -277,7 +277,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
         kicker={kicker}
         actions={
           <>
-            {playButton(from, b.number ? `Play from beat ${b.number}` : "Play from here", "every beat it needs reached", (st) => playFrom(b.id, readBeats(st.entities).all, st.facts).from)}
+            {playButton(from, playWords(b, all).text, tracked(b) ? "every beat it needs reached" : "the beats before it reached, since nothing marks this one", (st) => playFrom(b.id, readBeats(st.entities).all, st.facts).from)}
             {(f || worldFacts(b).length > 0 || b.reached.enters) && <button className="btn" onClick={() => onMap(b.id)} title="Ring the rooms where this beat happens or something waits for it"><Icon name="map" />Map</button>}
           </>
         }
@@ -425,7 +425,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
                 <button className="ref" onClick={() => open(moment)}><Icon name="link" />{moment.file ? `Open ${moment.file.split("/").pop()} in Dialogue` : `Edit ${label(rows.get(moment.entity!)) || moment.entity} in Data`}</button>
               </p>
             )}
-            {[["Needs", moment.reads, ""], ["Needs unset", moment.reads_not, "not"], ["Sets", moment.sets, ""], ["Clears", moment.clears, ""]].map(([heading, ids, how]) =>
+            {[["Needs", moment.reads, ""], ["Needs unset", moment.reads_not, "not"], ["Checks, to pick a branch", moment.tests ?? [], ""], ["Sets", moment.sets, ""], ["Clears", moment.clears, ""]].map(([heading, ids, how]) =>
               (ids as string[]).length ? (
                 <div key={heading as string}>
                   <div className="sec">{heading as string}</div>
@@ -460,6 +460,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
             {fact.clears.length > 0 && section("Cleared by", fact.clears, "")}
             {section("Needed by", fact.reads, "Nothing needs it.")}
             {fact.reads_not.length > 0 && section("Needs it unset", fact.reads_not, "")}
+            {(fact.tests ?? []).length > 0 && section("Checked in a branch by", fact.tests ?? [], "")}
             <div className="sec">Try it</div>
             {setupLine(tryFact(fact.id, index))}
             <div className="pad row2">

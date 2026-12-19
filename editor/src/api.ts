@@ -41,6 +41,8 @@ export interface Fact {
   clears: string[];
   reads: string[];
   reads_not: string[];
+  /** Moments that check it inside one branch of a workflow. */
+  tests?: string[];
 }
 
 /** A place in the world that sets, clears or reads facts. */
@@ -56,6 +58,9 @@ export interface Moment {
   clears: string[];
   reads: string[];
   reads_not: string[];
+  /** Facts checked inside a workflow's branches: they pick which way the
+   * run goes, but the moment can start without them. */
+  tests?: string[];
 }
 
 export interface FactIndex {

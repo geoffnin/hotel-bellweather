@@ -3,6 +3,7 @@ import type { Entity, EntityRow, NewEntityRequest, State } from "./api";
 import { Icon } from "./icons";
 import { get, label, slug } from "./model";
 import { factName, roomsTouching } from "./factsmodel";
+import { gateText } from "./sheetmodel";
 import { beatLabel, beatOfFact, beatRooms, readBeats } from "./beatsmodel";
 import { adjacent, busiest, chip, heading, key, links, mapOf, maps, moveCells, plotOf, withPlot, wordsUsed, type Cell, type Link, type MapDef } from "./mapmodel";
 
@@ -261,13 +262,18 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
   };
 
   const beats = useMemo(() => readBeats(state.entities), [state.entities]);
+  // What gates a passage, in words, for its tooltip.
+  const gates = (l: Link) =>
+    [l.hidden && `hidden until ${gateText(l.hidden, rows, beats.all, l.exit.id)}`, l.locked && `locked until ${gateText(l.locked, rows, beats.all, l.exit.id)}`, l.intoDock && "locked while nothing is docked"].filter(Boolean).join("; ");
   // The lens is a beat's id or a fact id (which has a colon).
   const lensBeat = lens && !lens.includes(":") ? beats.all.get(lens) : undefined;
   const lensRooms = useMemo(() => (lensBeat ? beatRooms(lensBeat, state.facts) : lens ? roomsTouching(lens, state.facts) : undefined), [lens, lensBeat, state.facts]);
   const beatWord = lensBeat ? (lensBeat.number ? `beat ${lensBeat.number}` : lensBeat.title.toLowerCase()) : "";
   // Short enough to sit inside a room's box.
-  const lensText = (u: { sets: boolean; reads: boolean } | undefined) =>
-    lensBeat ? (u?.sets ? `${beatWord} happens here` : `waits for ${beatWord}`) : u?.sets && u?.reads ? "set and needed here" : u?.sets ? "set here" : "needed here";
+  const lensText = (u: { sets: boolean; clears: boolean; reads: boolean } | undefined) =>
+    lensBeat
+      ? u?.sets ? `${beatWord} happens here` : u?.clears ? `${beatWord} is undone here` : `waits for ${beatWord}`
+      : [u?.sets && "set", u?.clears && "cleared", u?.reads && "needed"].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1") + " here";
   // A new lens opens the map of the first room it rings, unless this one
   // already shows one.
   useEffect(() => {
@@ -317,7 +323,7 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
           <rect width="100%" height="100%" fill="url(#grid)" />
           <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
             {allLinks.filter((l) => here.has(l.from) && here.has(l.to)).map((l) => (
-              <ExitLine key={l.exit.id} l={l} a={cellOf(rows.get(l.from)!)} b={cellOf(rows.get(l.to)!)} others={placed.filter((r) => r.id !== l.from && r.id !== l.to).map(cellOf)} selected={selected.includes(l.exit.id)} onSelect={(how) => onSelect(l.exit.id, how)} />
+              <ExitLine key={l.exit.id} l={l} why={gates(l)} a={cellOf(rows.get(l.from)!)} b={cellOf(rows.get(l.to)!)} others={placed.filter((r) => r.id !== l.from && r.id !== l.to).map(cellOf)} selected={selected.includes(l.exit.id)} onSelect={(how) => onSelect(l.exit.id, how)} />
             ))}
             {placed.map((r) => {
               const c = center(cellOf(r));
@@ -333,8 +339,8 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
                   <g key={r.id} className={`mroom mdock ${sel ? "sel" : ""} ${moving ? "moving" : ""} ${moving && blocked ? "blocked" : ""} ${lensRooms && !docked.some((d) => lensRooms.has(d.id)) ? "lensoff" : ""}`} transform={`translate(${c.x - BW / 2} ${c.y - BH / 2})`} onPointerDown={(e) => downRoom(e, r.id)} data-id={r.id}>
                     {lensRooms && docked.some((d) => lensRooms.has(d.id)) && (
                       <>
-                        <rect x={-5} y={-5} width={BW + 10} height={BH + 10} rx={13} className={`mlens ${docked.some((d) => lensRooms.get(d.id)?.sets) ? "sets" : "reads"}`} />
-                        <text x={BW / 2} y={BH + 16} className="mlenstext">{docked.filter((d) => lensRooms.has(d.id)).map((d) => label(d)).join(", ")}: {lensText({ sets: docked.some((d) => lensRooms.get(d.id)?.sets), reads: docked.some((d) => lensRooms.get(d.id)?.reads) })}</text>
+                        <rect x={-5} y={-5} width={BW + 10} height={BH + 10} rx={13} className={`mlens ${docked.some((d) => lensRooms.get(d.id)?.sets) ? "sets" : docked.some((d) => lensRooms.get(d.id)?.clears) ? "clears" : "reads"}`} />
+                        <text x={BW / 2} y={BH + 16} className="mlenstext">{docked.filter((d) => lensRooms.has(d.id)).map((d) => label(d)).join(", ")}: {lensText({ sets: docked.some((d) => lensRooms.get(d.id)?.sets), clears: docked.some((d) => lensRooms.get(d.id)?.clears), reads: docked.some((d) => lensRooms.get(d.id)?.reads) })}</text>
                       </>
                     )}
                     <title>{`${label(r)}: a dock. ${docked.length ? `${docked.map((d) => label(d)).join(", ")} is here at the start.` : "Empty at the start."} Exits into it lead to whatever room is docked.`}</title>
@@ -359,7 +365,7 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
                 <g key={r.id} className={`mroom ${sel ? "sel" : ""} ${moving ? "moving" : ""} ${moving && blocked ? "blocked" : ""} ${lensRooms && !lensRooms.has(r.id) ? "lensoff" : ""}`} transform={`translate(${c.x - BW / 2} ${c.y - BH / 2})`} onPointerDown={(e) => downRoom(e, r.id)} data-id={r.id}>
                   {lensRooms?.has(r.id) && (
                     <>
-                      <rect x={-5} y={-5} width={BW + 10} height={BH + 10} rx={13} className={`mlens ${lensRooms.get(r.id)!.sets ? "sets" : "reads"}`} />
+                      <rect x={-5} y={-5} width={BW + 10} height={BH + 10} rx={13} className={`mlens ${lensRooms.get(r.id)!.sets ? "sets" : lensRooms.get(r.id)!.clears ? "clears" : "reads"}`} />
                     </>
                   )}
                   <rect width={BW} height={BH} rx={9} className="mbox" />
@@ -389,8 +395,8 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
                   )}
                   {(marks.get(r.id) ?? []).map((m, i) => (
                     <g key={m.l.exit.id + m.dir} className="mmark" transform={`translate(0 ${-14 - i * 20})`} onPointerDown={(e) => { e.stopPropagation(); }} onClick={() => goTo(m.other)}>
-                      <title>{`${m.dir} to ${label(rows.get(m.other))}${m.l.requires ? ` (needs ${m.l.requires})` : ""}: click to go there`}</title>
-                      <rect x={0} y={-9} width={markText(m.dir, rows.get(m.other)).length * 6.2 + 14} height={17} rx={8.5} className={m.l.requires ? "locked" : ""} />
+                      <title>{`${m.dir} to ${label(rows.get(m.other))}${gates(m.l) ? ` (${gates(m.l)})` : ""}: click to go there`}</title>
+                      <rect x={0} y={-9} width={markText(m.dir, rows.get(m.other)).length * 6.2 + 14} height={17} rx={8.5} className={[m.l.hidden && "hidden", m.l.locked && "locked"].filter(Boolean).join(" ")} />
                       <text x={7} y={4}>{markText(m.dir, rows.get(m.other))}</text>
                     </g>
                   ))}
@@ -432,7 +438,7 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
   );
 }
 
-function ExitLine({ l, a, b, others, selected, onSelect }: { l: Link; a: Cell; b: Cell; others: Cell[]; selected: boolean; onSelect: (how: "only" | "toggle") => void }) {
+function ExitLine({ l, why, a, b, others, selected, onSelect }: { l: Link; why: string; a: Cell; b: Cell; others: Cell[]; selected: boolean; onSelect: (how: "only" | "toggle") => void }) {
   const p = center(a);
   const q = center(b);
   const dx = q.x - p.x;
@@ -472,20 +478,23 @@ function ExitLine({ l, a, b, others, selected, onSelect }: { l: Link; a: Cell; b
     mid = at(c, best);
   }
   const far = !adjacent(a, b);
-  const text = chip(l);
-  const tw = text.length * 6.4 + 14;
+  // A locked passage shows a lock in its label; a hidden one is drawn
+  // faint and dotted, with no symbol to learn.
+  const text = l.locked ? `🔒 ${chip(l)}` : chip(l);
+  // The lock is drawn about two characters wide.
+  const tw = (text.length + (l.locked ? 1 : 0)) * 6.4 + 14;
   const pick = (ev: React.PointerEvent) => {
     ev.stopPropagation();
     onSelect(ev.shiftKey || ev.ctrlKey || ev.metaKey ? "toggle" : "only");
   };
   return (
-    <g className={`mexit ${selected ? "sel" : ""} ${l.requires ? "locked" : ""} ${far ? "far" : ""} ${l.sound ? "sound" : ""}`} onPointerDown={pick} data-id={l.exit.id}>
-      <title>{`${label(l.exit)}${l.requires ? ` · hidden until ${l.requires}` : ""}${l.sound ? " · voices carry" : ""}${l.back ? "" : " · one way"}`}</title>
+    <g className={`mexit ${selected ? "sel" : ""} ${l.hidden ? "hidden" : ""} ${l.locked ? "locked" : ""} ${far ? "far" : ""} ${l.sound ? "sound" : ""}`} onPointerDown={pick} data-id={l.exit.id}>
+      <title>{`${label(l.exit)}${why ? ` · ${why}` : ""}${l.sound ? " · voices carry" : ""}${l.back ? "" : " · one way"}`}</title>
       <path d={d} className="hit" />
       <path d={d} className="line" markerEnd={l.back ? undefined : "url(#arrow)"} />
       <g transform={`translate(${mid.x} ${mid.y})`}>
         <rect x={-tw / 2} y={-9} width={tw} height={18} rx={5} />
-        <text y={4}>{l.requires ? `🔒 ${text}` : text}</text>
+        <text y={4}>{text}</text>
       </g>
     </g>
   );

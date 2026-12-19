@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
 func TestFactsIndexTheHotel(t *testing.T) {
@@ -58,5 +60,32 @@ func TestFactsIndexTheHotel(t *testing.T) {
 		for _, f := range fx.Facts {
 			t.Logf("%s sets=%v clears=%v reads=%v not=%v", f.ID, f.Sets, f.Clears, f.Reads, f.ReadsNot)
 		}
+	}
+}
+
+// A condition inside a run picks a branch; only the handler's own
+// conditions are needed for it to start.
+func TestWorkflowBranchConditionsAreTestsNotReads(t *testing.T) {
+	cond := func(e, s string) *worldpb.Condition { return &worldpb.Condition{Entity: e, State: s} }
+	wf := &worldpb.Entity{Id: "car", Workflow: &worldpb.Workflow{Handlers: []*worldpb.Handler{{
+		Event:      "pressed",
+		Conditions: []*worldpb.Condition{cond("car", "powered")},
+		Run: &worldpb.Step{Node: &worldpb.Step_When{When: &worldpb.When{
+			Conditions: []*worldpb.Condition{cond("car", "moving")},
+			Then:       &worldpb.Step{Node: &worldpb.Step_Set{Set: "late"}},
+		}}},
+	}}}}
+	idx := IndexFacts([]*worldpb.Entity{wf}, nil)
+	var h *Moment
+	for i := range idx.Moments {
+		if idx.Moments[i].Kind == "handler" {
+			h = &idx.Moments[i]
+		}
+	}
+	if h == nil {
+		t.Fatal("no handler moment")
+	}
+	if !slices.Equal(h.Reads, []string{"state:car.powered"}) || !slices.Equal(h.Tests, []string{"state:car.moving"}) || !slices.Equal(h.Sets, []string{"state:car.late"}) {
+		t.Fatalf("reads %v tests %v sets %v", h.Reads, h.Tests, h.Sets)
 	}
 }

@@ -27,7 +27,7 @@ export function parseFact(id: string): Pick<Fact, "kind" | "name" | "entity"> {
 export function factWarning(f: Fact): string {
   if (!f.sets.length && f.kind !== "item") return "Nothing sets it";
   if (!f.sets.length) return "Can't be had: nothing gives it and it isn't lying anywhere";
-  if (!f.reads.length && !f.reads_not.length) return "Nothing reads it";
+  if (!f.reads.length && !f.reads_not.length && !(f.tests ?? []).length) return "Nothing reads it";
   return "";
 }
 
@@ -114,7 +114,7 @@ export function crosses(f: Fact, index: FactIndex): boolean {
   const moments = new Map(index.moments.map((m) => [m.id, m]));
   const owners = new Set<string>();
   if (f.entity) owners.add(f.entity);
-  for (const id of [...f.sets, ...f.clears, ...f.reads, ...f.reads_not]) {
+  for (const id of [...f.sets, ...f.clears, ...f.reads, ...f.reads_not, ...(f.tests ?? [])]) {
     const m = moments.get(id);
     if (m && m.kind !== "engine") owners.add(m.entity || m.file || "");
   }
@@ -193,16 +193,27 @@ export function tryEntity(id: string, index: FactIndex, rows: Map<string, Entity
   return { ...from, room: from.room || roomOf(id, rows) };
 }
 
-/** The rooms where a fact is set or needed, for the Map's story lens. */
-export function roomsTouching(factId: string, index: FactIndex): Map<string, { sets: boolean; reads: boolean }> {
-  const out = new Map<string, { sets: boolean; reads: boolean }>();
+/** What a room does to a fact: sets it, clears it, or needs it (set or
+ * unset). Setting and clearing stay apart: a room that undoes a fact is
+ * not where it happens. */
+export interface Touch {
+  sets: boolean;
+  clears: boolean;
+  reads: boolean;
+}
+
+/** The rooms where a fact is set, cleared or needed, for the Map's story
+ * lens. */
+export function roomsTouching(factId: string, index: FactIndex): Map<string, Touch> {
+  const out = new Map<string, Touch>();
   for (const m of index.moments) {
     if (!m.room) continue;
-    const sets = m.sets.includes(factId) || m.clears.includes(factId);
-    const reads = m.reads.includes(factId) || m.reads_not.includes(factId);
-    if (!sets && !reads) continue;
-    const cur = out.get(m.room) ?? { sets: false, reads: false };
-    out.set(m.room, { sets: cur.sets || sets, reads: cur.reads || reads });
+    const sets = m.sets.includes(factId);
+    const clears = m.clears.includes(factId);
+    const reads = m.reads.includes(factId) || m.reads_not.includes(factId) || (m.tests ?? []).includes(factId);
+    if (!sets && !clears && !reads) continue;
+    const cur = out.get(m.room) ?? { sets: false, clears: false, reads: false };
+    out.set(m.room, { sets: cur.sets || sets, clears: cur.clears || clears, reads: cur.reads || reads });
   }
   return out;
 }

@@ -1,6 +1,7 @@
 // Pure helpers for the Map workspace. The map is only a drawing: rooms and
 // exits are the truth, and an exit may join any two rooms whatever their
 // plots say. Nothing here checks directions against positions.
+import { passages, type Passage } from "./passages";
 import type { Entity, EntityRow, State } from "./api";
 import { get, label } from "./model";
 
@@ -68,30 +69,12 @@ export function withPlot(e: Entity, c: Cell): Entity {
 
 export const key = (c: Cell) => `${c.x},${c.y}`;
 
-/** Exit drawn between two rooms, or a mark on a room for a way off the map. */
-export interface Link {
-  exit: EntityRow;
-  from: string;
-  to: string;
-  direction: string;
-  back: string;
-  requires: string;
-  sound: boolean;
-}
+/** Exit drawn between two rooms, or a mark on a room for a way off the
+ * map: the shared reading of a passage (see passages.ts). */
+export type Link = Passage;
 
 export function links(state: State): Link[] {
-  return state.entities
-    .filter((r) => r.components.includes("exit"))
-    .map((r) => ({
-      exit: r,
-      from: (get(r.entity, "exit", "from") as string) ?? "",
-      to: (get(r.entity, "exit", "to") as string) ?? "",
-      direction: (get(r.entity, "exit", "direction") as string) ?? "",
-      back: (get(r.entity, "exit", "back") as string) ?? "",
-      requires: (get(r.entity, "exit", "requires") as string) ?? "",
-      sound: !!get(r.entity, "exit", "sound"),
-    }))
-    .filter((l) => l.from && l.to);
+  return passages(state.entities);
 }
 
 const short: Record<string, string> = {

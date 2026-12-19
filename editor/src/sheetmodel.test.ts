@@ -20,11 +20,11 @@ describe("prose sheets", () => {
   it("reads a room as players meet it, in story time", () => {
     expect(words(sheetOf(rows.get("hall")!, rows, beats))).toEqual([
       ["What players read", ["||A long hall.", "After beat 1||A door has appeared.", "Looking at rug||Worn."]],
-      ["Ways out", ["|East to Den: open after beat 1|"]],
+      ["Ways out", ["|East to Den: hidden until beat 1|"]],
       ["Here", ["People|clerk|", "Things|bell|"]],
     ]);
     // The other end of a two-way exit leads back.
-    expect(words(sheetOf(rows.get("den")!, rows, beats))).toEqual([["Ways out", ["|West to Hall: open after beat 1|"]]]);
+    expect(words(sheetOf(rows.get("den")!, rows, beats))).toEqual([["Ways out", ["|West to Hall: hidden until beat 1|"]]]);
   });
 
   it("reads a thing and a person", () => {

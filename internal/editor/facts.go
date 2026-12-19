@@ -28,6 +28,9 @@ type Fact struct {
 	Clears   []string `json:"clears"`
 	Reads    []string `json:"reads"`
 	ReadsNot []string `json:"reads_not"`
+	// Tests are moments that check it inside one branch of a workflow:
+	// it changes which way the run goes, but isn't needed for it to start.
+	Tests []string `json:"tests"`
 }
 
 // Moment is one place in the world that touches facts: an action, a
@@ -50,6 +53,10 @@ type Moment struct {
 	Clears   []string `json:"clears"`
 	Reads    []string `json:"reads"`
 	ReadsNot []string `json:"reads_not"`
+	// Tests are facts checked inside a workflow's branches (an If, a
+	// step's own conditions). Unlike Reads, the moment can start without
+	// them: one branch or another runs.
+	Tests []string `json:"tests"`
 }
 
 // Facts is the fact index of a world: every fact and every moment that
@@ -101,7 +108,7 @@ func (x *indexer) room(id string) string {
 func (x *indexer) fact(id string) *Fact {
 	f := x.facts[id]
 	if f == nil {
-		f = &Fact{ID: id, Sets: []string{}, Clears: []string{}, Reads: []string{}, ReadsNot: []string{}}
+		f = &Fact{ID: id, Sets: []string{}, Clears: []string{}, Reads: []string{}, ReadsNot: []string{}, Tests: []string{}}
 		kind, rest, _ := strings.Cut(id, ":")
 		f.Kind, f.Name = kind, rest
 		switch kind {
@@ -119,7 +126,7 @@ func (x *indexer) moment(m Moment) *Moment {
 	if got := x.moments[m.ID]; got != nil {
 		return got
 	}
-	m.Sets, m.Clears, m.Reads, m.ReadsNot = []string{}, []string{}, []string{}, []string{}
+	m.Sets, m.Clears, m.Reads, m.ReadsNot, m.Tests = []string{}, []string{}, []string{}, []string{}, []string{}
 	x.moments[m.ID] = &m
 	x.order = append(x.order, m.ID)
 	return &m
@@ -149,6 +156,9 @@ func (x *indexer) touch(m *Moment, role, fact string) {
 	case "not":
 		add(&m.ReadsNot, fact)
 		add(&f.ReadsNot, m.ID)
+	case "test":
+		add(&m.Tests, fact)
+		add(&f.Tests, m.ID)
 	}
 }
 
@@ -327,7 +337,7 @@ func (x *indexer) changes(m *Moment, list []*worldpb.Change) {
 }
 
 // step walks a workflow step tree: sets and clears change the owner's
-// state, and every condition in it is read.
+// state, and every condition in it is a test of one branch.
 func (x *indexer) step(m *Moment, owner string, msg protoreflect.Message) {
 	if !msg.IsValid() {
 		return
@@ -337,7 +347,11 @@ func (x *indexer) step(m *Moment, owner string, msg protoreflect.Message) {
 		x.touch(m, "set", stateIf(owner, v.GetSet()))
 		x.touch(m, "clear", stateIf(owner, v.GetClear()))
 	case *worldpb.Condition:
-		x.conditions(m, []*worldpb.Condition{v})
+		// Inside the run, a condition picks a branch; it isn't a
+		// prerequisite of the whole handler.
+		if v.GetState() != "" && v.GetRunning() == "" && v.GetIn() == "" && v.GetValue() == "" && v.GetEquals() == "" {
+			x.touch(m, "test", stateIf(v.GetEntity(), v.GetState()))
+		}
 		return
 	}
 	msg.Range(func(fd protoreflect.FieldDescriptor, val protoreflect.Value) bool {

@@ -37,6 +37,7 @@ func TestBeatsAreChecked(t *testing.T) {
 		{"late before the target", "late_minutes: 9", "late_minutes: 3", "late_minutes comes before"},
 		{"two ways to reach it", "start: true", "start: true\n      flag: \"door-revealed\"", "one of lobby, start"},
 		{"an outcome to nowhere", "next: \"beat-waking\"", "next: \"beat-later\"", "isn't another beat"},
+		{"a workflow running", "entity: \"board\"\n        state: \"live\"\n      }\n    }\n    turns", "running: \"elevator\"\n      }\n    }\n    turns", "not by a workflow running"},
 		{"two lobby beats", "start: true", "lobby: true", "only one beat can be"},
 		{"a hurried lobby", "lobby: true\n    }", "lobby: true\n    }\n    target_minutes: 2", "no needs, times or pressure"},
 		{"a beat before the lobby", "order: 2\n    story: {\n      value: \"Rain", "order: 1\n    story: {\n      value: \"Rain", "comes no later than the lobby beat"},

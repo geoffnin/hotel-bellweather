@@ -92,6 +92,13 @@ func (w *World) validateBeats(flags map[string]bool, states map[stateKey]bool) e
 		if _, ok := w.Rooms[r.Enters]; r.Enters != "" && !ok {
 			return fail("reached by entering %q, which isn't a room", r.Enters)
 		}
+		for _, c := range r.Conditions {
+			// The editor tracks beats from states and places; a run under
+			// way is momentary and isn't story state.
+			if c.Running != "" {
+				return fail("a beat is reached by states or places, not by a workflow running")
+			}
+		}
 		if err := w.checkConditions(states, id, r.Conditions); err != nil {
 			return err
 		}

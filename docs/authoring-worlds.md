@@ -259,7 +259,9 @@ entities: {
 `order` places the beat in the story from 1; 0 puts it on the side, for
 things players can do any time. `strands` are threads followed in any order
 before `then`. `reached` takes one of `lobby`, `start`, a known `flag`,
-`conditions` or `enters` (a room). A turn's kind is plain (something goes
+`conditions` (states and places, not `running`) or `enters` (a room), or
+nothing: a beat with no `reached` is a plan the editor can't see happen,
+and playing from it starts just after the beats it needs. A turn's kind is plain (something goes
 differently), `TURN_KIND_LATE` (help for players who are behind) or
 `TURN_KIND_CARRY`, which names the later beat it changes in `to`. Set
 `ending` on the beat that ends the game. The loader checks that `needs`,

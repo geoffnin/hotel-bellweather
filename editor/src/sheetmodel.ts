@@ -5,6 +5,7 @@
 import type { EntityRow } from "./api";
 import { beatOfFact, type Beat } from "./beatsmodel";
 import { get, label } from "./model";
+import { passageOf, type Gate } from "./passages";
 
 /** A run of text: plain words and links to other entities. */
 export type Run = string | { id: string; text: string };
@@ -77,28 +78,34 @@ export function conditionsText(cs: unknown[], rows: Rows, beats: Map<string, Bea
     .join(" and ");
 }
 
+/** A passage's gate in words, to follow "until": "beat 2", "the grille
+ * is open". */
+export function gateText(g: Gate | undefined, rows: Rows, beats: Map<string, Beat>, owner = ""): string {
+  if (!g) return "";
+  const b = g.flag ? beatOfFact("flag:" + g.flag, beats) : undefined;
+  const flag = g.flag && (b ? beatWord(b) : `${g.flag} is set`);
+  const cs = conditionsText(g.conditions, rows, beats, owner).replace(/(^| and )after /g, "$1");
+  return [flag, cs].filter(Boolean).join(" and ");
+}
+
 const verbs: Record<string, string> = { VERB_OPEN: "Open", VERB_USE: "Use" };
 
-/** Every way out of a room, as "North to Hallway" with what gates it. */
+/** Every way out of a room, as "North to Hallway" with what hides it and
+ * what keeps it shut. */
 function exitsOf(id: string, rows: Rows, beats: Map<string, Beat>): Block[] {
   const out: Block[] = [];
   for (const r of rows.values()) {
-    if (!r.components.includes("exit")) continue;
-    const ex = get(r.entity, "exit");
-    const from = str(get(ex, "from"));
-    const to = str(get(ex, "to"));
+    const p = passageOf(r, rows);
+    if (!p) continue;
     let dir = "";
     let there = "";
-    if (from === id) [dir, there] = [str(get(ex, "direction")), to];
-    else if (to === id && str(get(ex, "back"))) [dir, there] = [str(get(ex, "back")), from];
+    if (p.from === id) [dir, there] = [p.direction, p.to];
+    else if (p.to === id && p.back) [dir, there] = [p.back, p.from];
     else continue;
-    const gates = [
-      str(get(ex, "requires")) && flagLead(str(get(ex, "requires")), false, beats).toLowerCase(),
-      conditionsText(list(get(ex, "conditions")), rows, beats, r.id),
-    ].filter(Boolean);
     const note: Run[] = [dir ? dir[0].toUpperCase() + dir.slice(1) + " to " : "To ", link(there, rows)];
-    if (gates.length) note.push(`: open ${gates.join(" and ")}`);
-    out.push({ note, prose: text(get(ex, "blocked")) || undefined, lead: undefined, aside: text(get(ex, "blocked")) ? "when closed" : undefined });
+    const gates = [p.hidden && `hidden until ${gateText(p.hidden, rows, beats, r.id)}`, p.locked && `locked until ${gateText(p.locked, rows, beats, r.id)}`, p.intoDock && "locked while nothing is docked there"].filter(Boolean);
+    if (gates.length) note.push(`: ${gates.join("; ")}`);
+    out.push({ note, prose: p.blocked || undefined, lead: undefined, aside: p.blocked ? "when locked" : undefined });
   }
   return out;
 }
@@ -147,9 +154,11 @@ export function sheetOf(row: EntityRow, rows: Rows, beats: Map<string, Beat>): S
     const note: Run[] = ["From ", link(str(get(ex, "from")), rows), `, ${str(get(ex, "direction")) || "through"} to `, link(str(get(ex, "to")), rows)];
     if (str(get(ex, "back"))) note.push(`, and back ${str(get(ex, "back"))}`);
     const blocks: Block[] = [{ note }];
-    const gates = [str(get(ex, "requires")) && flagLead(str(get(ex, "requires")), false, beats), conditionsText(list(get(ex, "conditions")), rows, beats, row.id)].filter(Boolean);
-    if (gates.length) blocks.push({ lead: "Open", note: [gates.join(" and ")] });
-    if (text(get(ex, "blocked"))) blocks.push({ lead: "When closed", prose: text(get(ex, "blocked")) });
+    const p = passageOf(row, rows)!;
+    if (p.hidden) blocks.push({ lead: "Hidden", note: [`until ${gateText(p.hidden, rows, beats, row.id)}`] });
+    if (p.locked) blocks.push({ lead: "Locked", note: [`until ${gateText(p.locked, rows, beats, row.id)}: players see it but can't go through`] });
+    if (p.intoDock) blocks.push({ lead: "Dock", note: ["leads to whatever room is docked there, and is locked while none is"] });
+    if (p.blocked) blocks.push({ lead: "When locked", prose: p.blocked });
     out.push({ title: "The way", edit: "exit", blocks });
   }
 
