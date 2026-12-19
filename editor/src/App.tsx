@@ -576,7 +576,7 @@ export function App() {
         </main>
       ) : ws === "Characters" ? (
         <main className="main" style={{ gridTemplateColumns: "220px 1fr 400px" }}>
-          <CharactersView state={state} id={character} onPick={setCharacter} onChange={change} onError={showError} onShow={(id) => { showOne(id); setWs("Data"); }} />
+          <CharactersView state={state} sheet={schema.profileSheet ?? ""} id={character} onPick={setCharacter} onChange={change} onError={showError} onShow={(id) => { showOne(id); setWs("Data"); }} />
         </main>
       ) : ws === "Dialogue" ? (
         <main className="main" style={{ gridTemplateColumns: "240px 1fr 440px" }}>

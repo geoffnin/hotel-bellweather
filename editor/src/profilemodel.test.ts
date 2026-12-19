@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Entity } from "./api";
 import {
   counts, coverage, defaultView, editAsks, editSample, fromScores, greeting, nearest, pointIn, pointWords, putFilled, readProfile, sampleAt,
-  status, subjects, suggestedAnchors, unsure, viewPoints,
+  sheetBlocks, status, subjects, suggestedAnchors, unsure, viewPoints,
 } from "./profilemodel";
 
 const ai = (value: string, reviewed = false) => ({ value, provenance: { origin: "ORIGIN_AI", reviewed } });
@@ -91,5 +91,18 @@ describe("edits", () => {
   it("edits asks", () => {
     expect(readProfile(editAsks(clerk, "key", [{ value: "where is the key" }]))!.asks).toHaveLength(2);
     expect(readProfile(editAsks(clerk, "bell", []))!.asks).toHaveLength(0);
+  });
+});
+
+describe("sheet", () => {
+  it("reads headings, hints and paragraphs", () => {
+    const md = "## Voice\n<!-- How they talk. -->\nQuiet, proper\nand brief.\n\n## Never\n<!-- What they won't do. -->\n";
+    expect(sheetBlocks(md)).toEqual([
+      { kind: "heading", text: "Voice" },
+      { kind: "hint", text: "How they talk." },
+      { kind: "para", text: "Quiet, proper and brief." },
+      { kind: "heading", text: "Never" },
+      { kind: "hint", text: "What they won't do." },
+    ]);
   });
 });

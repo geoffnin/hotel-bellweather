@@ -1044,3 +1044,11 @@ table.cases tr.fail td:first-child{box-shadow:inset 3px 0 0 var(--red)}
 .spread .track .t0{left:0}.spread .track .t1{right:0}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%}
 .dot.m{background:var(--green)}.dot.r{background:var(--red)}
+.sheethead{display:flex;align-items:flex-start;gap:14px}
+.sheethead .hint{flex:1}
+.psheet textarea.mono{min-height:420px;line-height:1.55}
+.mdread{border:1px solid var(--line2);border-radius:8px;padding:6px 16px 12px;line-height:1.55}
+.mdread h3{font-size:14px;margin:14px 0 4px}
+.mdread p{margin:4px 0}
+.mdread .mdhint{color:var(--mute);font-size:12px;font-style:italic}
+.psheet textarea{font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}

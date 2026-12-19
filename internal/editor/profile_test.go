@@ -283,3 +283,17 @@ func TestProfileRoutes(t *testing.T) {
 		t.Fatalf("judge for nobody: %d", code)
 	}
 }
+
+// Writers read the sheet without the template's comments or the sections
+// left empty.
+func TestSheetTextDropsCommentsAndEmptySections(t *testing.T) {
+	md := ProfileSheet
+	md = strings.Replace(md, "<!-- Who they are in the story, in a line or two. -->", "<!-- Who they are in the story, in a line or two. -->\nThe night clerk.", 1)
+	got := sheetText(md)
+	if got != "## Who they are\n\nThe night clerk." {
+		t.Fatalf("%q", got)
+	}
+	if sheetText(ProfileSheet) != "" {
+		t.Fatal("an untouched template reads as something")
+	}
+}

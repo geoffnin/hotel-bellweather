@@ -431,42 +431,32 @@ message Speech {
 }
 
 // Profile is the author's notes on a character, for writing their lines:
-// who they are, how they talk, what they want, and a tone matrix of sample
-// lines. Players never see it and the engine doesn't read it; it sits on
-// an entity with speech.
+// a markdown sheet on who they are, how they talk and what they want, and
+// a tone matrix of sample lines. Players never see it and the engine
+// doesn't read it; it sits on an entity with speech.
 message Profile {
-  // Who they are in the story, in a line.
-  Text role = 1;
-  // How they talk: words they use, rhythm, habits, what they call people.
-  Text voice = 2;
-  // What they want, from the party and in general, and what they'll do
-  // to get it.
-  Text wants = 3;
-  // Where they come from and what happened to them before the game.
-  Text background = 4;
-  // What they know, and what they hide.
-  Text secrets = 5;
-  // What they would never say or do.
-  Text never = 6;
-  // How they feel about the other characters.
-  Text relationships = 7;
+  // Markdown, from the editor's template: a heading per section (who they
+  // are, voice, wants, background, secrets, never, relationships), each
+  // with an HTML comment saying what goes in it. Writers read it whole,
+  // without the comments.
+  Text sheet = 1;
   // The tone dimensions of the matrix, one to four. Each runs in five steps
   // from low to high, with neutral in the middle.
-  repeated ToneAxis axes = 8;
+  repeated ToneAxis axes = 2;
   // Sample lines, at most one per topic and point of the matrix.
-  repeated Sample samples = 9;
+  repeated Sample samples = 3;
   // How close (cosine similarity, 0 to 1) a player's line must come to a
   // topic's asks before the character answers about it. Below it, nothing
   // matches and the fallback applies. The matcher is the local embedding
   // model the server ships with, so it needs no service; calibrate the
   // threshold on tests/<id>.topics.textproto, which the matcher never sees.
-  float topic_threshold = 10;
+  float topic_threshold = 4;
   // The embedding model the threshold was calibrated on. Similarities
   // differ between models, so a new model needs a new calibration.
-  string threshold_model = 11;
+  string threshold_model = 5;
   // Example lines players might say about each topic: what the matcher
   // compares a player's line with.
-  repeated TopicAsks asks = 12;
+  repeated TopicAsks asks = 6;
 }
 
 // TopicAsks are example lines players might say about one topic.

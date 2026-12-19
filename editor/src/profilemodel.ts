@@ -48,15 +48,34 @@ export const steps = [-2, -1, 0, 1, 2];
 /** Below this fit, an AI-written line is put to the author. */
 export const unsureBelow = 0.5;
 
-export const profileFields: [key: string, label: string, hint: string][] = [
-  ["role", "Who they are", "Who they are in the story, in a line."],
-  ["voice", "Voice", "How they talk: words they use, rhythm, habits, what they call people."],
-  ["wants", "Wants", "What they want, from the party and in general, and what they'll do to get it."],
-  ["background", "Background", "Where they come from and what happened to them before the game."],
-  ["secrets", "Secrets", "What they know, and what they hide."],
-  ["never", "Never", "What they would never say or do."],
-  ["relationships", "Relationships", "How they feel about the other characters."],
-];
+/** One block of a profile sheet, for reading it rendered. */
+export type SheetBlock = { kind: "heading"; text: string } | { kind: "hint"; text: string } | { kind: "para"; text: string };
+
+/** Splits a profile sheet into headings, the template's hints (HTML
+ * comments) and paragraphs. Only what the template uses is understood;
+ * anything else reads as a paragraph. */
+export function sheetBlocks(md: string): SheetBlock[] {
+  const out: SheetBlock[] = [];
+  const rest = md.replace(/<!--([\s\S]*?)-->/g, (_, hint: string) => `\n\u0000${hint.trim()}\n`);
+  let para: string[] = [];
+  const flush = () => {
+    if (para.length) out.push({ kind: "para", text: para.join(" ") });
+    para = [];
+  };
+  for (const raw of rest.split("\n")) {
+    const line = raw.trim();
+    if (line.startsWith("\u0000")) {
+      flush();
+      out.push({ kind: "hint", text: line.slice(1) });
+    } else if (/^#{1,6} /.test(line)) {
+      flush();
+      out.push({ kind: "heading", text: line.replace(/^#+ /, "") });
+    } else if (!line) flush();
+    else para.push(line);
+  }
+  flush();
+  return out;
+}
 
 export const defaultAxes: Axis[] = [
   { id: "politeness", low: "rude", high: "polite" },

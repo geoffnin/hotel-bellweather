@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -133,17 +134,68 @@ func axesBrief(axes []*worldpb.ToneAxis) string {
 	return b.String()
 }
 
+// ProfileSheet is the markdown a new profile starts from: a heading per
+// section, each with a comment saying what goes in it, as in a GitHub
+// issue template. Writers read the sheet without the comments.
+const ProfileSheet = `## Who they are
+<!-- Who they are in the story, in a line or two. -->
+
+## Voice
+<!-- How they talk: words they use and avoid, rhythm, verbal habits, what they call people. -->
+
+## Wants
+<!-- What they want, from the party and in general, and what they'll do to get it. -->
+
+## Background
+<!-- Where they come from, and what happened to them before the game. -->
+
+## Secrets
+<!-- What they know, and what they hide. -->
+
+## Never
+<!-- What they would never say or do. -->
+
+## Relationships
+<!-- How they feel about the other characters. -->
+`
+
+var comment = regexp.MustCompile(`(?s)<!--.*?-->`)
+var blankLines = regexp.MustCompile(`\n{3,}`)
+
+// sheetText is a profile sheet as a writer reads it: without the
+// template's comments, or the headings left with nothing under them.
+func sheetText(md string) string {
+	md = comment.ReplaceAllString(md, "")
+	var out []string
+	lines := strings.Split(md, "\n")
+	for i, l := range lines {
+		if strings.HasPrefix(strings.TrimSpace(l), "#") {
+			empty := true
+			for _, next := range lines[i+1:] {
+				t := strings.TrimSpace(next)
+				if strings.HasPrefix(t, "#") {
+					break
+				}
+				if t != "" {
+					empty = false
+					break
+				}
+			}
+			if empty {
+				continue
+			}
+		}
+		out = append(out, l)
+	}
+	return strings.TrimSpace(blankLines.ReplaceAllString(strings.Join(out, "\n"), "\n\n"))
+}
+
 // characterBrief is the profile as a prompt reads it.
 func characterBrief(e *worldpb.Entity, p *worldpb.Profile) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Character: %s (id %s)\n", cmpText(e.GetName(), e.GetId()), e.GetId())
-	for _, f := range []struct {
-		name string
-		t    *worldpb.Text
-	}{{"Role", p.GetRole()}, {"Voice", p.GetVoice()}, {"Wants", p.GetWants()}, {"Background", p.GetBackground()}, {"Secrets", p.GetSecrets()}, {"Never", p.GetNever()}, {"Relationships", p.GetRelationships()}} {
-		if v := strings.TrimSpace(f.t.GetValue()); v != "" {
-			fmt.Fprintf(&b, "%s: %s\n", f.name, v)
-		}
+	if sheet := sheetText(p.GetSheet().GetValue()); sheet != "" {
+		b.WriteString("Profile:\n" + sheet + "\n")
 	}
 	return b.String()
 }

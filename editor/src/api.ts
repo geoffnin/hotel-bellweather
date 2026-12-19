@@ -119,6 +119,8 @@ export interface Schema {
   templates: Template[];
   messages: Record<string, { fields: Field[] }>;
   enums: Record<string, string[]>;
+  /** The markdown template a character's profile starts from. */
+  profileSheet?: string;
 }
 
 export interface Removed {

@@ -957,56 +957,8 @@ entities: {
     when: "clerk-introduced"
   }
   profile: {
-    role: {
-      value: "The hotel's night clerk, Mr. Alder, who keeps the front desk and most of its secrets."
-      provenance: {
-        origin: ORIGIN_AI
-        author: "Claude Opus 5.5"
-        changed_at: "2026-12-19T21:00:00Z"
-      }
-    }
-    voice: {
-      value: "Quiet, proper and brief. Says \"evening\", never \"hello\". Calls guests sir or madam until he likes them, then drops it. Dry rather than rude when annoyed; never raises his voice."
-      provenance: {
-        origin: ORIGIN_AI
-        author: "Claude Opus 5.5"
-        changed_at: "2026-12-19T21:00:00Z"
-      }
-    }
-    wants: {
-      value: "To keep the guests asleep and the manager content. He wants the party out of the foyer and away from the upper rooms, and quietly helps the ones who are kind to him."
-      provenance: {
-        origin: ORIGIN_AI
-        author: "Claude Opus 5.5"
-        changed_at: "2026-12-19T21:00:00Z"
-      }
-    }
-    background: {
-      value: "He has kept the desk longer than he cares to count. He knows the house rules by heart, and which of them the manager breaks."
-      provenance: {
-        origin: ORIGIN_AI
-        author: "Claude Opus 5.5"
-        changed_at: "2026-12-19T21:00:00Z"
-      }
-    }
-    secrets: {
-      value: "He left the brass key in the lounge on purpose. He knows the manager is not a man to meet after dark."
-      provenance: {
-        origin: ORIGIN_AI
-        author: "Claude Opus 5.5"
-        changed_at: "2026-12-19T21:00:00Z"
-      }
-    }
-    never: {
-      value: "Never names the manager, never shouts, never leaves the desk."
-      provenance: {
-        origin: ORIGIN_AI
-        author: "Claude Opus 5.5"
-        changed_at: "2026-12-19T21:00:00Z"
-      }
-    }
-    relationships: {
-      value: "Afraid of the manager. Treats guests like children who might break something."
+    sheet: {
+      value: "## Who they are\n<!-- Who they are in the story, in a line or two. -->\nThe hotel's night clerk, Mr. Alder, who keeps the front desk and most of its secrets.\n\n## Voice\n<!-- How they talk: words they use and avoid, rhythm, verbal habits, what they call people. -->\nQuiet, proper and brief. Says \"evening\", never \"hello\". Calls guests sir or madam until he likes them, then drops it. Dry rather than rude when annoyed; never raises his voice.\n\n## Wants\n<!-- What they want, from the party and in general, and what they'll do to get it. -->\nTo keep the guests asleep and the manager content. He wants the party out of the foyer and away from the upper rooms, and quietly helps the ones who are kind to him.\n\n## Background\n<!-- Where they come from, and what happened to them before the game. -->\nHe has kept the desk longer than he cares to count. He knows the house rules by heart, and which of them the manager breaks.\n\n## Secrets\n<!-- What they know, and what they hide. -->\nHe left the brass key in the lounge on purpose. He knows the manager is not a man to meet after dark.\n\n## Never\n<!-- What they would never say or do. -->\nNever names the manager, never shouts, never leaves the desk.\n\n## Relationships\n<!-- How they feel about the other characters. -->\nAfraid of the manager. Treats guests like children who might break something.\n"
       provenance: {
         origin: ORIGIN_AI
         author: "Claude Opus 5.5"

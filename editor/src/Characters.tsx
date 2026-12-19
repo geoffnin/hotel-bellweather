@@ -10,15 +10,17 @@ import { Commit } from "./fields";
 import { Icon } from "./icons";
 import { label } from "./model";
 import {
-  counts, coverage, defaultAxes, defaultView, editAsks, editProfile, editSample, fromScores, nearest, pairs, pointWords, profileFields,
+  counts, coverage, defaultAxes, defaultView, editAsks, editProfile, editSample, fromScores, nearest, pairs, pointWords, sheetBlocks,
   putFilled, readProfile, sampleAt, samplesOf, status, stepWord, steps, subjectKey, subjectLabel, subjects, unsure, viewPoints,
   type Axis, type Profile, type Subject, type Text, type View,
 } from "./profilemodel";
 
 type Change = (id: string, mutate: (e: Entity) => Entity, exact?: boolean) => void;
 
-export function CharactersView({ state, id, onPick, onChange, onError, onShow }: {
+export function CharactersView({ state, sheet, id, onPick, onChange, onError, onShow }: {
   state: State;
+  /** The markdown template a new profile starts from. */
+  sheet: string;
   id: string;
   onPick: (id: string) => void;
   onChange: Change;
@@ -70,17 +72,18 @@ export function CharactersView({ state, id, onPick, onChange, onError, onShow }:
         <section className="area">
           <div className="empty">
             <p>{label(row)} has no profile yet.</p>
-            <button className="btn" onClick={() => onChange(row.id, (e) => ({ ...e, profile: { axes: defaultAxes } }))}><Icon name="plus" />Start a profile</button>
+            <button className="btn" onClick={() => onChange(row.id, (e) => ({ ...e, profile: { sheet: { value: sheet }, axes: defaultAxes } }))}><Icon name="plus" />Start a profile</button>
           </div>
         </section>
       ) : (
-        <CharacterPanes key={row.id} row={row.entity} p={p} tab={tab} onTab={setTab} name={name} onChange={onChange} onError={onError} onShow={onShow} lineTopics={lineTopics.get(row.id) ?? []} topics={state.entities.filter((r) => r.entity.name || r.components.includes("aliases")).map((r) => r.id)} />
+        <CharacterPanes key={row.id} sheet={sheet} row={row.entity} p={p} tab={tab} onTab={setTab} name={name} onChange={onChange} onError={onError} onShow={onShow} lineTopics={lineTopics.get(row.id) ?? []} topics={state.entities.filter((r) => r.entity.name || r.components.includes("aliases")).map((r) => r.id)} />
       )}
     </>
   );
 }
 
-function CharacterPanes({ row, p, tab, onTab, name, onChange, onError, onShow, lineTopics, topics }: {
+function CharacterPanes({ sheet, row, p, tab, onTab, name, onChange, onError, onShow, lineTopics, topics }: {
+  sheet: string;
   row: Entity;
   p: Profile;
   tab: "profile" | "matrix" | "matching";
@@ -98,6 +101,8 @@ function CharacterPanes({ row, p, tab, onTab, name, onChange, onError, onShow, l
   const [view, setView] = useState<View>(() => defaultView(p.axes.length));
   const [cell, setCell] = useState<number[]>(() => Array(p.axes.length).fill(0));
   const [busy, setBusy] = useState("");
+  // The player's line the Matching pane tries; n counts sends from the left.
+  const [probe, setProbe] = useState({ line: "", n: 0 });
   const change = (mutate: (e: Entity) => Entity, exact = false) => onChange(row.id, mutate, exact);
 
   // Axes can change under a view; keep it in range.
@@ -135,32 +140,52 @@ function CharacterPanes({ row, p, tab, onTab, name, onChange, onError, onShow, l
             ))}
           </div>
         </div>
-        {tab === "profile" && <ProfileSheet row={row} p={p} change={change} />}
+        {tab === "profile" && <ProfileSheet row={row} template={sheet} change={change} />}
         {tab === "matrix" && (
           <Matrix p={p} sub={sub} subs={subs} name={name} topics={topics} view={v} onView={setView} cell={at} onCell={setCell} onSub={(s) => setSubKey(subjectKey(s))} busy={busy} onFill={fill} />
         )}
-        {tab === "matching" && <Matching row={row} p={p} name={name} topics={topics} subs={subs} change={change} onError={onError} onGo={(s, c) => { setSubKey(subjectKey(s)); setCell(c); onTab("matrix"); }} />}
+        {tab === "matching" && <Matching row={row} p={p} name={name} topics={topics} subs={subs} change={change} onError={onError} probe={probe.line} onProbe={(line) => setProbe((q) => ({ line, n: q.n + 1 }))} />}
       </section>
-      <section className="area" aria-label="Point">
-        <CellPanel row={row} p={p} sub={sub} at={at} name={name} change={change} onError={onError} onCell={setCell} onFill={fill} busy={busy} />
+      <section className="area" aria-label={tab === "matrix" ? "Point" : tab === "profile" ? "Tone axes" : "Try a player's line"}>
+        {tab === "matrix" && <CellPanel row={row} p={p} sub={sub} at={at} name={name} change={change} onError={onError} onCell={setCell} onFill={fill} busy={busy} />}
+        {tab === "profile" && <AxesPanel p={p} change={change} />}
+        {tab === "matching" && <TryLine row={row} p={p} name={name} onError={onError} probe={probe} onGo={(s, c) => { setSubKey(subjectKey(s)); setCell(c); onTab("matrix"); }} />}
       </section>
     </>
   );
 }
 
-function ProfileSheet({ row, p, change }: { row: Entity; p: Profile; change: (m: (e: Entity) => Entity) => void }) {
-  const prof = (row.profile as Json) ?? {};
-  const setAxes = (axes: Axis[]) => change((e) => editProfile(e, (j) => ({ ...j, axes })));
+function ProfileSheet({ row, template, change }: { row: Entity; template: string; change: (m: (e: Entity) => Entity) => void }) {
+  const md = String((((row.profile as Json) ?? {}).sheet as Text | undefined)?.value ?? "");
+  const [reading, setReading] = useState(false);
   return (
     <div className="psheet">
-      <p className="hint">Everything a writer needs to put words in their mouth. Players never see it; the AI reads it whenever it writes for them.</p>
-      {profileFields.map(([key, title, hint]) => (
-        <label key={key} className="pfield">
-          <span className="sec">{title}</span>
-          <Commit long grow value={String((prof[key] as Text | undefined)?.value ?? "")} a={{ "aria-label": title, placeholder: hint }} onCommit={(v) => change((e) => editProfile(e, (j) => ({ ...j, [key]: { value: v } })))} />
-        </label>
-      ))}
-      <div className="sec">Tone axes</div>
+      <div className="sheethead">
+        <p className="hint">One markdown page: everything a writer needs to put words in their mouth. Players never see it; the AI reads it, without the grey hints, whenever it writes for them.</p>
+        <div className="seg" role="tablist">
+          <button role="tab" aria-selected={!reading} className={!reading ? "on" : ""} onClick={() => setReading(false)}>Edit</button>
+          <button role="tab" aria-selected={reading} className={reading ? "on" : ""} onClick={() => setReading(true)}>Read</button>
+        </div>
+      </div>
+      {reading ? (
+        <div className="mdread">
+          {sheetBlocks(md).map((b, i) => (b.kind === "heading" ? <h3 key={i}>{b.text}</h3> : b.kind === "hint" ? <p key={i} className="mdhint">{b.text}</p> : <p key={i}>{b.text}</p>))}
+        </div>
+      ) : (
+        <Commit long grow mono value={md} a={{ "aria-label": "Profile", placeholder: "Who they are, how they talk, what they want…" }} onCommit={(v) => change((e) => editProfile(e, (j) => ({ ...j, sheet: { value: v } })))} />
+      )}
+      {!md.trim() && <button className="btn" onClick={() => change((e) => editProfile(e, (j) => ({ ...j, sheet: { value: template } })))}>Start from the template</button>}
+    </div>
+  );
+}
+
+/** The right pane beside the profile: the matrix's tone axes. */
+function AxesPanel({ p, change }: { p: Profile; change: (m: (e: Entity) => Entity) => void }) {
+  const setAxes = (axes: Axis[]) => change((e) => editProfile(e, (j) => ({ ...j, axes })));
+  return (
+    <div className="cellp">
+      <div className="ahead"><Icon name="sliders" /><h2 className="h">Tone axes</h2></div>
+      <div className="cbody">
       <p className="hint">Each runs in five steps from one end to the other, with neutral in the middle. One to four axes; samples keep their steps in this order.</p>
       <table className="axes">
         <thead><tr><th>Axis</th><th>Low end</th><th>High end</th><th /></tr></thead>
@@ -177,6 +202,7 @@ function ProfileSheet({ row, p, change }: { row: Entity; p: Profile; change: (m:
       </table>
       {!p.samples.length && p.axes.length < 4 && <button className="btn" onClick={() => setAxes([...p.axes, { id: `axis${p.axes.length + 1}`, low: "low", high: "high" }])}><Icon name="plus" />Add an axis</button>}
       {p.samples.length > 0 && <p className="hint">Axes can be added or removed while the matrix is empty; renaming is fine any time.</p>}
+      </div>
     </div>
   );
 }
@@ -442,7 +468,75 @@ function CellPanel({ row, p, sub, at, name, change, onError, onCell, onFill, bus
   );
 }
 
-function Matching({ row, p, name, topics, subs, change, onError, onGo }: {
+/** The right pane beside Matching: one player's line, as the local
+ * matcher and the judge read it. A test sentence clicked on the left lands
+ * here too. */
+function TryLine({ row, p, name, onError, onGo, probe }: {
+  row: Entity;
+  p: Profile;
+  name: (id: string) => string;
+  onError: (t: string) => void;
+  onGo: (s: Subject, at: number[]) => void;
+  probe: { line: string; n: number };
+}) {
+  const [phrase, setPhrase] = useState(probe.line);
+  const [tried, setTried] = useState<{ line: string; m: TopicMatch; tone?: AxisScore[] }>();
+  const [working, setWorking] = useState("");
+  const tryIt = async (line = phrase) => {
+    if (!line.trim()) return;
+    setWorking("Matching…");
+    try {
+      const m = await api.match(row.id, line);
+      setTried({ line, m });
+      try {
+        setTried({ line, m, tone: (await api.judge(row.id, line, true)).axes });
+      } catch {
+        // Tone needs a hosted judge; the match alone still helps.
+      }
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setWorking("");
+    }
+  };
+  const lands = tried?.tone ? fromScores(tried.tone) : undefined;
+  const landSub: Subject | undefined = tried?.m.matched ? { on: "", topic: tried.m.topic } : { on: "LINE_ON_ANYTHING", topic: "" };
+  const hit = lands && landSub ? nearest(samplesOf(p, landSub), lands.exact) : undefined;
+  useEffect(() => {
+    if (!probe.n) return;
+    setPhrase(probe.line);
+    tryIt(probe.line);
+  }, [probe.n]); // A new probe from the left runs at once.
+  return (
+    <div className="cellp">
+      <div className="ahead"><Icon name="search" /><h2 className="h">Try a player's line</h2></div>
+      <div className="cbody">
+          <div className="row">
+            <input className="grow" value={phrase} placeholder="where's the brass key, mate?" aria-label="A player's line" onChange={(e) => setPhrase(e.target.value)} onKeyDown={(e) => e.key === "Enter" && tryIt()} />
+            <button className="btn" disabled={!!working} onClick={() => tryIt()}>Match</button>
+          </div>
+          {tried && (
+            <div className="tried">
+              <div className={tried.m.matched ? "ok" : "no"}>
+                {tried.m.matched ? <>About <b>{name(tried.m.topic)}</b></> : <>No topic: the fallback answers</>} · score {tried.m.score.toFixed(2)} {tried.m.matched ? "≥" : "<"} {tried.m.threshold.toFixed(2)}
+              </div>
+              <div className="dim">closest ask: “{tried.m.closest}”{tried.m.others.length ? ` · then ${tried.m.others.map((o) => `${name(o.topic)} ${o.score.toFixed(2)}`).join(", ")}` : ""}</div>
+              {tried.tone && lands ? (
+                <>
+                  <Bars axes={p.axes} scores={tried.tone} />
+                  <p className="hint">Their tone lands at {pointWords(p.axes, lands.cell)}. {hit ? <>Nearest line: <button className="link" onClick={() => onGo(landSub!, hit.sample.at)}>{pointWords(p.axes, hit.sample.at)}</button>, {hit.distance.toFixed(1)} steps away: “{hit.sample.line?.value}”</> : "No line there yet."}</p>
+                  <p className="hint">Tone here comes from the hosted judge. A tone reader the server can ship is the next step.</p>
+                </>
+              ) : <p className="hint">With an AI key in Settings, the judge also reads their tone and finds the nearest line.</p>}
+            </div>
+          )}
+        <p className="hint foot">Type a line, or click a test sentence on the left. Topic comes from the local matcher the server ships with; tone from the hosted judge, here in the editor only.</p>
+      </div>
+    </div>
+  );
+}
+
+function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe }: {
   row: Entity;
   p: Profile;
   name: (id: string) => string;
@@ -450,14 +544,14 @@ function Matching({ row, p, name, topics, subs, change, onError, onGo }: {
   subs: Subject[];
   change: (m: (e: Entity) => Entity) => void;
   onError: (t: string) => void;
-  onGo: (s: Subject, at: number[]) => void;
+  /** The line the right pane is matching, and how to send it one. */
+  probe: string;
+  onProbe: (line: string) => void;
 }) {
   const [cases, setCases] = useState<TopicCase[]>([]);
   const [file, setFile] = useState("");
   const [dirty, setDirty] = useState(false);
   const [cal, setCal] = useState<Calibration>();
-  const [phrase, setPhrase] = useState("");
-  const [tried, setTried] = useState<{ m: TopicMatch; tone?: AxisScore[] }>();
   const [working, setWorking] = useState("");
   useEffect(() => {
     api.topicCases(row.id).then((r) => { setCases(r.cases); setFile(r.file); setDirty(false); }).catch((e) => onError(e.message));
@@ -475,51 +569,11 @@ function Matching({ row, p, name, topics, subs, change, onError, onGo }: {
       setWorking("");
     }
   };
-  const tryIt = async () => {
-    if (!phrase.trim()) return;
-    setWorking("Matching…");
-    try {
-      const m = await api.match(row.id, phrase);
-      setTried({ m });
-      try {
-        setTried({ m, tone: (await api.judge(row.id, phrase, true)).axes });
-      } catch {
-        // Tone needs a hosted judge; the match alone still helps.
-      }
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setWorking("");
-    }
-  };
-  const lands = tried?.tone ? fromScores(tried.tone) : undefined;
-  const landSub: Subject | undefined = tried?.m.matched ? { on: "", topic: tried.m.topic } : { on: "LINE_ON_ANYTHING", topic: "" };
-  const hit = lands && landSub ? nearest(samplesOf(p, landSub), lands.exact) : undefined;
   return (
     <div className="matching">
       <p className="hint">Players' words are matched to a topic by the small embedding model the game server ships with, so a server you hand out answers on its own. A line closer than the threshold to one of a topic's asks is about that topic; anything less matches nothing and gets the fallback.</p>
       <div className="twocol">
         <div>
-          <div className="sec">Try a player's line</div>
-          <div className="row">
-            <input className="grow" value={phrase} placeholder="where's the brass key, mate?" aria-label="A player's line" onChange={(e) => setPhrase(e.target.value)} onKeyDown={(e) => e.key === "Enter" && tryIt()} />
-            <button className="btn" disabled={!!working} onClick={tryIt}>Match</button>
-          </div>
-          {tried && (
-            <div className="tried">
-              <div className={tried.m.matched ? "ok" : "no"}>
-                {tried.m.matched ? <>About <b>{name(tried.m.topic)}</b></> : <>No topic: the fallback answers</>} · score {tried.m.score.toFixed(2)} {tried.m.matched ? "≥" : "<"} {tried.m.threshold.toFixed(2)}
-              </div>
-              <div className="dim">closest ask: “{tried.m.closest}”{tried.m.others.length ? ` · then ${tried.m.others.map((o) => `${name(o.topic)} ${o.score.toFixed(2)}`).join(", ")}` : ""}</div>
-              {tried.tone && lands ? (
-                <>
-                  <Bars axes={p.axes} scores={tried.tone} />
-                  <p className="hint">Their tone lands at {pointWords(p.axes, lands.cell)}. {hit ? <>Nearest line: <button className="link" onClick={() => onGo(landSub!, hit.sample.at)}>{pointWords(p.axes, hit.sample.at)}</button>, {hit.distance.toFixed(1)} steps away: “{hit.sample.line?.value}”</> : "No line there yet."}</p>
-                  <p className="hint">Tone here comes from the hosted judge. A tone reader the server can ship is the next step.</p>
-                </>
-              ) : <p className="hint">With an AI key in Settings, the judge also reads their tone and finds the nearest line.</p>}
-            </div>
-          )}
           <div className="sec">Asks: what players say about each topic</div>
           {all.map((t) => {
             const says = p.asks.find((a) => a.topic === t)?.says ?? [];
@@ -548,7 +602,7 @@ function Matching({ row, p, name, topics, subs, change, onError, onGo }: {
                 const r = cal?.results[i]?.says === c.says ? cal.results[i] : undefined;
                 const pass = r && (c.topic ? r.got === c.topic && r.score >= p.threshold : !(r.score >= p.threshold));
                 return (
-                  <tr key={i} className={r ? (pass ? "pass" : "fail") : ""}>
+                  <tr key={i} className={`${r ? (pass ? "pass" : "fail") : ""}${c.says && c.says === probe ? " on" : ""}`} onClick={(e) => { if (c.says && !(e.target as HTMLElement).closest("input,select,button,textarea")) onProbe(c.says); }}>
                     <td><Commit value={c.says} a={{ "aria-label": "Test sentence" }} onCommit={(v) => { setCases(cases.map((x, j) => (j === i ? { ...x, says: v } : x))); setDirty(true); }} /></td>
                     <td><select value={c.topic} aria-label="Must match" onChange={(e) => { setCases(cases.map((x, j) => (j === i ? { ...x, topic: e.target.value } : x))); setDirty(true); }}><option value="">nothing</option>{[...new Set([...all, ...topics.filter((t) => t === c.topic)])].map((t) => <option key={t} value={t}>{name(t)}</option>)}</select></td>
                     <td className="dim">{r ? (r.got ? name(r.got) : "—") : ""}</td>

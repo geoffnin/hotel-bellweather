@@ -108,6 +108,8 @@ type Schema struct {
 	Templates  []template               `json:"templates"`
 	Messages   map[string]MessageShape  `json:"messages"`
 	Enums      map[string][]string      `json:"enums"`
+	// ProfileSheet is the markdown template a character's profile starts from.
+	ProfileSheet string `json:"profileSheet"`
 }
 
 // ComponentRule is the loader's rule for a component: what it can share an
@@ -151,7 +153,7 @@ func BuildSchema() Schema {
 		ts[i] = t
 		ts[i].Starts = append([]string{}, world.Components(t.build("place", nil))...)
 	}
-	s := Schema{Rules: map[string]ComponentRule{}, Templates: ts, Messages: map[string]MessageShape{}, Enums: map[string][]string{}}
+	s := Schema{Rules: map[string]ComponentRule{}, Templates: ts, Messages: map[string]MessageShape{}, Enums: map[string][]string{}, ProfileSheet: ProfileSheet}
 	for name, r := range world.Rules() {
 		s.Rules[name] = ComponentRule{With: nonNil(r.With), Requires: nonNil(r.Requires)}
 	}

@@ -137,9 +137,6 @@ func (w *Workspace) Judge(ctx context.Context, d decider, id, text string, playe
 		return nil, errors.New("there is nothing to judge")
 	}
 	who := cmpText(e.GetName(), id)
-	if r := strings.TrimSpace(p.GetRole().GetValue()); r != "" {
-		who += " (" + r + ")"
-	}
 	speaker := "the character's line, as " + who + " says it"
 	if player {
 		speaker = "what the player says to " + who
