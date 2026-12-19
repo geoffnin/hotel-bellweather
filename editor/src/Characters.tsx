@@ -526,7 +526,7 @@ function TryLine({ row, p, name, onError, onGo, probe }: {
       <div className="ahead"><Icon name="search" /><h2 className="h">Try a player's line</h2></div>
       <div className="cbody">
           <div className="row">
-            <input className="grow" value={phrase} placeholder="where's the brass key, mate?" aria-label="A player's line" onChange={(e) => setPhrase(e.target.value)} onKeyDown={(e) => e.key === "Enter" && tryIt()} />
+            <input className="grow" value={phrase} placeholder="where's the brass key, mate?" aria-label="A player's line" onChange={(e) => { setPhrase(e.target.value); latest.current++; setTried(undefined); setWorking(""); }} onKeyDown={(e) => e.key === "Enter" && tryIt()} />
             <button className="btn" disabled={!!working} onClick={() => tryIt()}>Match</button>
           </div>
           {tried && (
