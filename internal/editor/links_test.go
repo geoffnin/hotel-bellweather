@@ -38,3 +38,36 @@ func TestLinksIndexTheHotel(t *testing.T) {
 		t.Error("links come out in a different order each time")
 	}
 }
+
+// Moving an entity changes its place in the file, where the order of beats
+// is the order of the story; moving it back undoes that.
+func TestMoveReordersTheFile(t *testing.T) {
+	w := open(t, hotel(t))
+	order := func() []string {
+		var ids []string
+		for _, e := range w.table.GetEntities() {
+			if e.GetBeat() != nil {
+				ids = append(ids, e.GetId())
+			}
+		}
+		return ids
+	}
+	before := order()
+	to := w.find(before[0])
+	from, err := w.Move(before[2], to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := order(); got[0] != before[2] || got[1] != before[0] {
+		t.Fatalf("after the move the beats are %v", got)
+	}
+	if _, err := w.Move(before[2], from); err != nil {
+		t.Fatal(err)
+	}
+	if got := order(); !slices.Equal(got, before) {
+		t.Fatalf("moving back gave %v, want %v", got, before)
+	}
+	if _, err := w.Move("nobody", 0); err == nil {
+		t.Fatal("moved an entity that doesn't exist")
+	}
+}

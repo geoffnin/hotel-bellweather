@@ -260,6 +260,11 @@ type World struct {
 	// Beats are the author's outline of the story, by entity id. The
 	// engine doesn't run them; the editor and playtests read them.
 	Beats map[string]Beat
+	// Warnings are problems that don't stop the world loading, such as a
+	// beat that links to something that isn't there.
+	Warnings []string
+	// talk holds the dialogue files by path, for checking links to lines.
+	talk map[string]*worldpb.Dialogue
 	// entities are the authored entities, read by queries, in id order.
 	entities    map[string]*worldpb.Entity
 	entityOrder []string

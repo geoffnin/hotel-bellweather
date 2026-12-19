@@ -43,7 +43,8 @@ func TestFactsIndexTheHotel(t *testing.T) {
 		t.Errorf("started = %+v, want set by the engine", started)
 	}
 	door := facts["flag:door-revealed"]
-	if !slices.Contains(door.Sets, "bell/usable.actions[0]") || !slices.Contains(door.Reads, "hallway-east") || !slices.Contains(door.Reads, "dialogue/clerk.textproto#lines[7]") {
+	// The bell's action has a stable id, so its moment is named by it.
+	if !slices.Contains(door.Sets, "bell#ring") || !slices.Contains(door.Reads, "hallway-east") || !slices.Contains(door.Reads, "dialogue/clerk.textproto#lines[7]") {
 		t.Errorf("door-revealed = %+v, want set by the bell, read by the east passage and a clerk line", door)
 	}
 	if m := moments["hallway-east"]; m.Kind != "exit" || m.Room != "hallway" {

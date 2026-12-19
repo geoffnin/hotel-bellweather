@@ -3,13 +3,22 @@
 // Every chip goes to the object at the other end, so a link can be
 // followed from any workspace and Back returns.
 import { useMemo, useState } from "react";
-import type { Schema, State } from "./api";
+import type { EntityRow, Schema, State } from "./api";
 import { Icon } from "./icons";
 import { iconOf } from "./model";
 import { linksIn, refKind, refName, type LinkGroup } from "./relations";
 import { beatLabel, beatOfFact, readBeats } from "./beatsmodel";
 
 const MANY = 8;
+
+/** The icon of the object a ref names. */
+export function refIcon(ref: string, rows: Map<string, EntityRow>, schema: Schema): string {
+  const r = rows.get(ref.split("#")[0]);
+  if (ref.includes("#")) return ref.startsWith("file:") ? "speech" : "hand";
+  if (r) return iconOf(r, schema);
+  if (ref.startsWith("file:")) return "speech";
+  return ref.startsWith("item:") ? "item" : ref.startsWith("flag:") ? "flag" : "fact";
+}
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** onGo gets the ref of the object to go to. */
@@ -19,12 +28,7 @@ export function Links({ state, schema, of, onGo, narrow }: { state: State; schem
   const groups = useMemo(() => linksIn(state, of), [state, of]);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (!groups.length) return null;
-  const icon = (ref: string) => {
-    const r = rows.get(ref);
-    if (r) return iconOf(r, schema);
-    if (ref.startsWith("file:")) return "speech";
-    return ref.startsWith("item:") ? "item" : ref.startsWith("flag:") ? "flag" : "fact";
-  };
+  const icon = (ref: string) => refIcon(ref, rows, schema);
   const chip = (ref: string, via: string | undefined, key: string) => {
     const kind = refKind(ref, rows);
     const b = kind === "fact" ? beatOfFact(ref, beats) : undefined;

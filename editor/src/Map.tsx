@@ -267,12 +267,12 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
     [l.hidden && `hidden until ${gateText(l.hidden, rows, beats.all, l.exit.id)}`, l.locked && `locked until ${gateText(l.locked, rows, beats.all, l.exit.id)}`, l.intoDock && "locked while nothing is docked"].filter(Boolean).join("; ");
   // The lens is a beat's id or a fact id (which has a colon).
   const lensBeat = lens && !lens.includes(":") ? beats.all.get(lens) : undefined;
-  const lensRooms = useMemo(() => (lensBeat ? beatRooms(lensBeat, state.facts) : lens ? roomsTouching(lens, state.facts) : undefined), [lens, lensBeat, state.facts]);
-  const beatWord = lensBeat ? (lensBeat.number ? `beat ${lensBeat.number}` : lensBeat.title.toLowerCase()) : "";
+  const lensRooms = useMemo(() => (lensBeat ? beatRooms(lensBeat, state.facts, rows) : lens ? roomsTouching(lens, state.facts) : undefined), [lens, lensBeat, state.facts, rows]);
+  const beatWord = lensBeat ? `beat ${lensBeat.number}` : "";
   // Short enough to sit inside a room's box.
   const lensText = (u: { sets: boolean; clears: boolean; reads: boolean } | undefined) =>
     lensBeat
-      ? u?.sets ? `${beatWord} happens here` : u?.clears ? `${beatWord} is undone here` : `waits for ${beatWord}`
+      ? u?.sets ? `${beatWord} happens here` : u?.clears ? `${beatWord} is undone here` : `part of ${beatWord}`
       : [u?.sets && "set", u?.clears && "cleared", u?.reads && "needed"].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1") + " here";
   // A new lens opens the map of the first room it rings, unless this one
   // already shows one.
@@ -295,9 +295,9 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
           <Icon name="timeline" />
           <select value={lens} onChange={(e) => setLens(e.target.value)} aria-label="Story lens">
             <option value="">No story lens</option>
-            {beats.story.length + beats.side.length > 0 && (
+            {beats.story.length > 0 && (
               <optgroup label="Beats">
-                {[...beats.story, ...beats.side].map((b) => <option key={b.id} value={b.id}>{beatLabel(b)}</option>)}
+                {beats.story.map((b) => <option key={b.id} value={b.id}>{beatLabel(b)}</option>)}
               </optgroup>
             )}
             <optgroup label="Other story facts">

@@ -4,7 +4,7 @@ import { factName } from "./factsmodel";
 import { BotsView } from "./Bots";
 import { Icon } from "./icons";
 import { label } from "./model";
-import { beatPace, clock as minutes, markReached, onClock, playFrom, playWords, readBeats, tracked, type Beat } from "./beatsmodel";
+import { clock as minutes, markReached, playFrom, playWords, readBeats, tracked, type Beat } from "./beatsmodel";
 import { clock, lately, logRow, merge, placements, relative, toggle, transcript } from "./playmodel";
 
 type Tab = "story" | "state" | "changes" | "breakpoints" | "messages";
@@ -302,19 +302,19 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
             <Icon name="play" />
             <h1>Play the world you're editing</h1>
             <p>A game of the world as it is in the editor, unsaved edits included, with you as its only player and the debugger beside it.</p>
-            {beats.story.length + beats.side.length > 0 && (
+            {beats.story.length > 0 && (
               <div className="beatstart">
                 <div className="sec">Start from a beat</div>
-                {[...beats.story, ...beats.side].map((b) => {
+                {beats.story.map((b) => {
                   const p = playFrom(b.id, beats.all, state.facts);
                   // A beat that needs nothing is the plain start.
                   const at = p.from.room || p.from.facts.length || p.from.carry.length ? p.from : undefined;
                   return (
                     <div key={b.id} className="bsrow">
-                      <span className="n">{b.number || "◇"}</span>
-                      <span className="t">{b.title}{b.target ? <span className="muted"> · by {minutes(b.target)}</span> : null}</span>
-                      <button className="btn sm" disabled={busy || !!state.problem} onClick={() => { onFrom(at); void start({}, at ?? null); }} title={`${!at ? "Nothing it needs can be set up ahead, so this is the plain start." : playWords(b, beats.all).title}${p.missing.length ? ` The setup can't arrange ${p.missing.join("; ")}.` : ""}`}>
-                        <Icon name="play" />{tracked(b) ? "Play from here" : playWords(b, beats.all).text}
+                      <span className="n">{b.number}</span>
+                      <span className="t">{b.title}</span>
+                      <button className="btn sm" disabled={busy || !!state.problem} onClick={() => { onFrom(at); void start({}, at ?? null); }} title={`${!at ? "Nothing it needs can be set up ahead, so this is the plain start." : playWords(b).title}${p.missing.length ? ` The setup can't arrange ${p.missing.join("; ")}.` : ""}`}>
+                        <Icon name="play" />Play from here
                       </button>
                     </div>
                   );
@@ -425,7 +425,7 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
             </div>
             <div className="dbody">
               {tab === "story" ? (
-                <StoryPane beats={[...beats.story, ...beats.side]} reached={reached.current} nowMs={status.state?.elapsedMs ?? 0} />
+                <StoryPane beats={beats.story} reached={reached.current} />
               ) : tab === "state" ? (
                 <StatePane status={status} history={history} breaks={breaks} known={known} state={state} refTo={ref} onBreak={flip} onEdit={edit} />
               ) : tab === "changes" ? (
@@ -445,35 +445,30 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
 
 type RefTo = (id: string, text?: string) => React.ReactNode;
 
-const paceWord = { "on-time": "on time", late: "late", waiting: "not yet", overdue: "overdue" };
-
-/** The story beats this game has reached, when, and against their targets. */
-function StoryPane({ beats, reached, nowMs }: { beats: Beat[]; reached: Map<string, number>; nowMs: number }) {
+/** The story beats this game has shown, and when. */
+function StoryPane({ beats, reached }: { beats: Beat[]; reached: Map<string, number> }) {
   if (!beats.length) return <div className="empty">This world has no story beats yet. Add them in the Story workspace to see here when each one is reached.</div>;
   return (
     <div className="pane">
       {/* No "of N": endings exclude each other, and a good run skips beats. */}
-      <h3>Beats reached · {reached.size}</h3>
+      <h3>Beats seen · {reached.size}</h3>
       <table className="beatrun">
         <thead>
-          <tr><th>Beat</th><th>Target</th><th>Reached</th><th /></tr>
+          <tr><th>Beat</th><th>Seen at</th></tr>
         </thead>
         <tbody>
           {beats.map((b) => {
             const at = reached.get(b.id);
-            const pace = beatPace(b, at, nowMs);
             return (
-              <tr key={b.id} className={pace}>
-                <td><span className="muted">{b.number || "◇"}</span> {b.title}</td>
-                <td className="num">{b.number ? (onClock(b) ? minutes(b.target) : b.reached.lobby ? "lobby" : "") : "any time"}{b.late ? <span className="muted"> · late {minutes(b.late)}</span> : null}</td>
-                <td className="num">{at !== undefined ? minutes(at / 60000) : ""}</td>
-                <td>{tracked(b) ? <span className={`pace ${pace}`}>{paceWord[pace]}</span> : <span className="muted" title="Nothing in the world marks this beat, so the editor can't see it happen. Give it a Reached when in the Story workspace.">not tracked</span>}</td>
+              <tr key={b.id} className={at !== undefined ? "on-time" : "waiting"}>
+                <td><span className="muted">{b.number}</span> {b.title}</td>
+                <td className="num">{at !== undefined ? minutes(at / 60000) : tracked(b) ? <span className="muted">not yet</span> : <span className="muted" title="Nothing tells a playtest when this beat happens. Give it an Observed when in the Story workspace to track it.">not tracked</span>}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <p className="muted">A beat counts from the first moment what reaches it holds, so a game started from a beat shows the beats before it reached at 0:00.</p>
+      <p className="muted">A beat counts from the first moment what marks it holds, so a game started from a beat shows the beats before it at 0:00.</p>
     </div>
   );
 }

@@ -22,10 +22,12 @@ var (
 
 // State is a snapshot of the working copy.
 type State struct {
-	World     string        `json:"world"`
-	Author    string        `json:"author"`
-	Revision  int           `json:"revision"`
-	Problem   string        `json:"problem"`
+	World    string `json:"world"`
+	Author   string `json:"author"`
+	Revision int    `json:"revision"`
+	Problem  string `json:"problem"`
+	// Warnings are what is wrong but doesn't stop the world loading.
+	Warnings  []string      `json:"warnings"`
 	Dirty     bool          `json:"dirty"`
 	Entities  []EntityState `json:"entities"`
 	Dialogues []string      `json:"dialogues"`
@@ -57,6 +59,7 @@ func (w *Workspace) State() (State, error) {
 		Author:    w.author,
 		Revision:  w.revision,
 		Problem:   w.problem,
+		Warnings:  append([]string{}, w.warnings...),
 		Dirty:     w.unsaved(),
 		Entities:  []EntityState{},
 		Dialogues: append([]string{}, w.dialogues()...),

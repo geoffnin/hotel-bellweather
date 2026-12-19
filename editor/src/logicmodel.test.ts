@@ -14,6 +14,7 @@ const state: State = {
   world: "w", author: "t", revision: 1, problem: "", dirty: false, dialogues: [], flags: [],
   facts: { facts: [], moments: [] },
   links: [],
+  warnings: [],
   entities: [
     row("hall", { name: { value: "Hall" }, room: {} }),
     row("dock-a", { dock: {} }),

@@ -912,6 +912,7 @@ entities: {
           value: "The wallpaper folds inward. An unnumbered door appears in the east wall."
         }
       }
+      id: "ring"
     }
   }
 }
@@ -2244,6 +2245,7 @@ entities: {
       blocked: {
         value: "Only a dial tone. Nobody has put the call through at the basement exchange, down the elevator west of the hall."
       }
+      id: "answer"
     }
   }
 }
@@ -2514,11 +2516,13 @@ entities: {
     value: "The ride up"
   }
   beat: {
-    order: 1
     story: {
       value: "The party gathers in the car on the drive up, rain on the windshield. There is an old radio to fiddle with and a glove box to rummage through, and none of it matters: this is where everyone waits until the party is ready and the driver starts the journey."
     }
-    reached: {
+    links: "car"
+    links: "radio"
+    links: "glove-compartment"
+    observed: {
       lobby: true
     }
   }
@@ -2529,20 +2533,13 @@ entities: {
     value: "Arrival"
   }
   beat: {
-    order: 2
     story: {
       value: "Rain, a last exit, a hotel sign glowing through the trees. The car stops under the awning and the party steps into the foyer together. Mr. Alder, the night clerk, is at the desk, and the guest book is open."
     }
-    reached: {
+    links: "foyer"
+    links: "clerk"
+    observed: {
       start: true
-    }
-    turns: {
-      when: {
-        value: "If anyone reads the guest book first"
-      }
-      then: {
-        value: "They find Nell’s note straight away: please wake my sister in Room 12. The rest of the night has a purpose."
-      }
     }
   }
 }
@@ -2552,27 +2549,13 @@ entities: {
     value: "A door that wasn’t there"
   }
   beat: {
-    order: 3
     story: {
       value: "Somebody rings the brass bell on the desk. Upstairs, a stretch of bare wallpaper in the hallway turns out to have been a door all along."
     }
-    target_minutes: 6
-    late_minutes: 9
-    needs: "beat-arrival"
-    reached: {
+    links: "bell#ring"
+    links: "hallway-east"
+    observed: {
       flag: "door-revealed"
-    }
-    turns: {
-      kind: TURN_KIND_LATE
-      when: {
-        value: "If nobody has rung the bell by 9:00"
-      }
-      then: {
-        value: "Mr. Alder taps it himself while he talks, and looks up at the ceiling."
-      }
-    }
-    pressure: {
-      value: "Mr. Alder keeps glancing at the clock above the desk, as if the night were running to a timetable."
     }
   }
 }
@@ -2582,13 +2565,12 @@ entities: {
     value: "Kit’s room"
   }
   beat: {
-    order: 4
     story: {
       value: "Behind the unnumbered door, a chair faces the wall under a bare bulb, and a telephone hangs at a child’s height. This is where Kit sleeps. Nobody can wake her from here: the call has to come from downstairs."
     }
-    target_minutes: 10
-    needs: "beat-door"
-    reached: {
+    links: "hidden-room"
+    links: "phone"
+    observed: {
       enters: "hidden-room"
     }
   }
@@ -2599,101 +2581,19 @@ entities: {
     value: "Putting the call through"
   }
   beat: {
-    order: 5
     story: {
-      value: "To ring Kit’s telephone, the party has to put a call through at the old exchange in the basement, and the exchange only connects a registered guest on her own lines."
+      value: "To ring Kit’s telephone, the party has to put a call through at the old exchange in the basement, and the exchange only connects a registered guest on her own lines. The elevator is dead until someone turns a small brass key in its panel. Kit’s luggage tag waits on a cellar trunk; fed into the laundry press, it puts her name back on the register. Box 12 in the vault holds a switchboard diagram, and her suitcase in Room 12 says which twin got which pair. At the board, someone lights the moon and the crown and pulls the lever. Upstairs, the telephone starts to ring."
     }
-    strands: {
-      title: {
-        value: "Down to the exchange"
-      }
-      story: {
-        value: "The elevator is dead until someone turns a small brass key in its panel. Then it rides down to the basement."
-      }
-    }
-    strands: {
-      title: {
-        value: "Register Kit"
-      }
-      story: {
-        value: "Kit’s luggage tag waits on a cellar trunk. Fed into the laundry press, it puts her name back on the register."
-      }
-    }
-    strands: {
-      title: {
-        value: "Learn her lines"
-      }
-      story: {
-        value: "Box 12 in the vault holds a switchboard diagram, and her suitcase in Room 12 says which twin got which pair."
-      }
-    }
-    then: {
-      value: "At the board, someone lights the moon and the crown and pulls the lever. Upstairs, the telephone starts to ring."
-    }
-    target_minutes: 28
-    late_minutes: 32
-    needs: "beat-kits-room"
-    reached: {
+    links: "panel"
+    links: "luggage-tag"
+    links: "press"
+    links: "box-12"
+    links: "board"
+    observed: {
       conditions: {
         entity: "board"
         state: "live"
       }
-    }
-    turns: {
-      when: {
-        value: "If they light the wrong lines"
-      }
-      then: {
-        value: "The lever clunks and nothing connects, and the board says why."
-      }
-    }
-    turns: {
-      kind: TURN_KIND_LATE
-      when: {
-        value: "If the call isn’t through by 32:00"
-      }
-      then: {
-        value: "The telephone upstairs gives one short ring, as if someone were testing it."
-      }
-    }
-    pressure: {
-      value: "The midnight coach is due. Now and then the telephone upstairs gives a dry rattle, as if it were tired of waiting."
-    }
-    outcomes: {
-      name: {
-        value: "In time"
-      }
-      when: {
-        value: "If the call is through by 32:00"
-      }
-      then: {
-        value: "Kit wakes before the coach leaves."
-      }
-      next: "beat-waking"
-    }
-    outcomes: {
-      name: {
-        value: "Too late"
-      }
-      when: {
-        value: "If the line is still dead when the coach comes"
-      }
-      then: {
-        value: "Kit sleeps through it, and the story takes the sadder road."
-      }
-      next: "beat-coach-leaves"
-    }
-    outcomes: {
-      name: {
-        value: "Lights out"
-      }
-      when: {
-        value: "If they blow the board"
-      }
-      then: {
-        value: "The whole hotel goes dark, and the night ends there."
-      }
-      next: "beat-lights-out"
     }
   }
 }
@@ -2703,47 +2603,16 @@ entities: {
     value: "Waking her"
   }
   beat: {
-    order: 6
     story: {
       value: "Someone lifts the receiver in the unnumbered room. Kit asks if they missed their stop. Out of the window, two girls in matching shirts wave from the midnight coach, and for the first time tonight there are birds."
     }
-    target_minutes: 32
-    needs: "beat-call"
-    reached: {
+    links: "phone#answer"
+    observed: {
       conditions: {
         entity: "phone"
         state: "answered"
       }
     }
-    ending: true
-  }
-}
-entities: {
-  id: "beat-coach-leaves"
-  name: {
-    value: "The coach leaves"
-  }
-  beat: {
-    order: 6
-    story: {
-      value: "The midnight coach pulls away from the stop below the window with two seats empty. Upstairs, the telephone rings once more and stops."
-    }
-    needs: "beat-call"
-    ending: true
-  }
-}
-entities: {
-  id: "beat-lights-out"
-  name: {
-    value: "Lights out"
-  }
-  beat: {
-    order: 7
-    story: {
-      value: "Someone pulls the lever one time too many, and every bulb in the hotel goes out at once. In the dark, the bell on the desk rings by itself."
-    }
-    needs: "beat-call"
-    ending: true
   }
 }
 entities: {
@@ -2755,21 +2624,14 @@ entities: {
     story: {
       value: "Knocking twice on box 12 swings the deposit boxes aside, and a passage leads south to a tiny cinema made from a bedsheet and a biscuit tin. Someone starts the projector: a home movie of two girls racing a toy coach, and a young Mr. Alder catching it."
     }
-    reached: {
+    links: "box-12"
+    links: "vault-south"
+    links: "projector"
+    observed: {
       conditions: {
         entity: "projector"
         state: "shown"
       }
-    }
-    turns: {
-      kind: TURN_KIND_CARRY
-      when: {
-        value: "If they watched the matinee"
-      }
-      then: {
-        value: "Kit’s waking means more: they know who is waving from the coach."
-      }
-      to: "beat-waking"
     }
   }
 }

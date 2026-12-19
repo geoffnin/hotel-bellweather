@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"sort"
@@ -47,9 +48,8 @@ var refWords = []struct{ path, verb, back string }{
 	{"location.in", "is in", "holds"},
 	{"exit.from", "leads out of", "ways out"},
 	{"exit.to", "leads into", "ways in"},
-	{"beat.needs", "comes after", "comes before"},
-	{"beat.reached.flag", "is reached by", "reaches"},
-	{"beat.reached.enters", "is reached on entering", "reaches"},
+	{"beat.observed.flag", "is observed by", "marks"},
+	{"beat.observed.enters", "is observed on entering", "marks"},
 	{"speech.dialogue", "speaks", "spoken by"},
 	{"from.entity", "listens to", "heard by"},
 	{"send.to.entity", "sends to", "hears from"},
@@ -95,6 +95,9 @@ func IndexLinks(entities []*worldpb.Entity, dialogue map[string]*worldpb.Dialogu
 	l := &linker{byID: byID, seen: map[string]bool{}}
 	for _, e := range entities {
 		l.refs(e.GetId(), e.GetId(), "", e.ProtoReflect(), "")
+		for i, ref := range e.GetBeat().GetLinks() {
+			l.beatLink(e.GetId(), ref, fmt.Sprintf("beat.links[%d]", i))
+		}
 	}
 	files := make([]string, 0, len(dialogue))
 	for f := range dialogue {
@@ -196,6 +199,17 @@ func (l *linker) ref(from, component, kind, value, path string) {
 	}
 	verb, back := wordsFor(path)
 	l.add(Link{From: from, To: to, Kind: "ref", Verb: verb, Back: back, Path: path})
+}
+
+// beatLink records what a beat links to. A link to an action, handler or
+// line (`bell#ring`) is to the entity or file it belongs to, here; the
+// beat itself keeps the exact moment.
+func (l *linker) beatLink(beat, ref, path string) {
+	to, _, _ := strings.Cut(ref, "#")
+	if kind, _, _ := strings.Cut(to, ":"); kind != "flag" && kind != "state" && kind != "item" && kind != "file" && l.byID[to] == nil {
+		return
+	}
+	l.add(Link{From: beat, To: to, Kind: "ref", Verb: "happens through", Back: "part of the beat", Path: path})
 }
 
 // momentOwner is the object a moment belongs to: its entity, or its dialogue

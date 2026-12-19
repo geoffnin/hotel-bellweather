@@ -10,7 +10,9 @@ export type Step =
   /** Removed entities, in the order they were deleted. */
   | { type: "delete"; removed: Removed[] }
   /** One edit to a dialogue file. */
-  | { type: "dialogue"; file: string; before: Json; after: Json };
+  | { type: "dialogue"; file: string; before: Json; after: Json }
+  /** An entity moved from one place in the world file to another. */
+  | { type: "move"; id: string; from: number; to: number };
 
 export interface History {
   done: Step[];
@@ -39,6 +41,8 @@ export function describe(s: Step): string {
       return `delete ${names(s.removed.map((r) => r.entity.id))}`;
     case "dialogue":
       return `edit ${s.file.split("/").pop()}`;
+    case "move":
+      return `move ${s.id}`;
   }
 }
 
@@ -53,5 +57,7 @@ export function touched(s: Step): string[] {
       return s.removed.map((r) => r.entity.id);
     case "dialogue":
       return [];
+    case "move":
+      return [s.id];
   }
 }

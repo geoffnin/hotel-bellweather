@@ -20,6 +20,7 @@ const state: State = {
   flags: [],
   facts: { facts: [], moments: [] },
   links: [],
+  warnings: [],
   entities: [
     row("world", "world", { world: {}, spawn: { start: "foyer", entry: "foyer" } }),
     row("hotel", "zone", { name: { value: "Hotel" }, zone: {} }),

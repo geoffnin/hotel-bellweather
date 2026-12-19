@@ -13,6 +13,7 @@ const state: State = {
   world: "w", author: "t", revision: 1, problem: "", dirty: false, dialogues: [], flags: [],
   facts: { facts: [], moments: [] },
   links: [],
+  warnings: [],
   entities: [
     row("hotel", { name: { value: "Hotel" }, zone: {} }),
     row("upper", { name: { value: "Upper" }, floor: { label: "1", order: -1 }, location: { in: "hotel" } }),

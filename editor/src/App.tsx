@@ -197,6 +197,9 @@ export function App() {
             commitState(res.state);
           }
           break;
+        case "move":
+          commitState(await api.move(s.id, fwd ? s.to : s.from));
+          break;
         case "delete":
           // Both directions are all or none, so a failure leaves the step
           // where it was and the world as it was.
@@ -241,6 +244,20 @@ export function App() {
     [enqueue, commitState, record],
   );
   const change = useCallback((id: string, mutate: (e: Entity) => Entity) => changeMany([id], mutate), [changeMany]);
+  /** Moves an entity to the place another holds in the world file, as one
+   * undo step. Story uses it to reorder beats. */
+  const move = useCallback(
+    (id: string, to: string) =>
+      enqueue(async () => {
+        const list = stateRef.current?.entities ?? [];
+        const from = list.findIndex((e) => e.id === id);
+        const at = list.findIndex((e) => e.id === to);
+        if (from < 0 || at < 0 || from === at) return;
+        commitState(await api.move(id, at));
+        record({ type: "move", id, from, to: at });
+      }),
+    [enqueue, commitState, record],
+  );
 
   /** Edits a dialogue file as one step, from its newest working copy. */
   const changeDialogue = useCallback(
@@ -636,7 +653,7 @@ export function App() {
         <main className="main"><div className="empty">Loading the world…</div></main>
       ) : ws === "Story" ? (
         <main className="main" style={{ gridTemplateColumns: "230px 1fr 380px" }}>
-          <StoryView state={state} schema={schema} onChange={change} onCreate={create} sel={storySel} onSel={setStorySel} onShow={go} onDialogue={(f) => go("file:" + f)} onTry={startTry} onMap={(f) => { setMapLens(f); setWs("Map"); }} />
+          <StoryView state={state} schema={schema} onChange={change} onCreate={create} sel={storySel} onSel={setStorySel} onShow={go} onDialogue={(f) => go("file:" + f)} onTry={startTry} onMap={(f) => { setMapLens(f); setWs("Map"); }} onMove={move} />
         </main>
       ) : ws === "Data" ? (
         <main className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>
@@ -676,6 +693,12 @@ export function App() {
           </span>
         ) : (
           <span className="ok"><Icon name="check" />World loads</span>
+        )}
+        {!state?.problem && (state?.warnings.length ?? 0) > 0 && (
+          <button className="warnbtn" onClick={() => setWs("Story")} title={state!.warnings.join("\n")}>
+            <Icon name="warn" />
+            {state!.warnings.length === 1 ? "1 story warning" : `${state!.warnings.length} story warnings`}
+          </button>
         )}
         <span className="grow" />
         {pending > 0 && <span className="dirty">Working…</span>}

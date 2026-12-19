@@ -35,9 +35,9 @@ const text = (v: unknown) => str(get(v, "value")).trim();
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const link = (id: string, rows: Rows): Run => (rows.has(id) ? { id, text: label(rows.get(id), rows) } : id);
 
-/** A beat in a sentence: "beat 2" or a side beat's title. */
+/** A beat in a sentence: "beat 2". */
 function beatWord(b: Beat): string {
-  return b.number ? `beat ${b.number}` : b.title.toLowerCase();
+  return `beat ${b.number}`;
 }
 
 /** A flag in story time: "after beat 2", or "once door-open is set". */
@@ -64,10 +64,10 @@ export function conditionsText(cs: unknown[], rows: Rows, beats: Map<string, Bea
       if (state) {
         const fact = `state:${entity}.${state}`;
         const b = beatOfFact(fact, beats);
-        // Only a beat reached by this state alone stands for it; one that
+        // Only a beat observed by this state alone stands for it; one that
         // needs anything else too (other states, unset states, places) is
         // only a hint.
-        if (b && !b.reached.flag && b.reached.conditions.length === 1) return `${unset ? "before" : "after"} ${beatWord(b)}`;
+        if (b && !b.observed.flag && b.observed.conditions.length === 1) return `${unset ? "before" : "after"} ${beatWord(b)}`;
         return `${name} is ${unset ? "not " : ""}${state}${b ? ` (part of ${beatWord(b)})` : ""}`;
       }
       const v = str(get(c, "value"));

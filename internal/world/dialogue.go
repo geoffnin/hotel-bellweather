@@ -36,6 +36,7 @@ type npcDialogue struct {
 // replies set to flags, so the rest of the world can use them.
 func (w *World) readDialogue(read func(string, proto.Message) error, flags map[string]bool) (map[string]*worldpb.Dialogue, error) {
 	files := map[string]*worldpb.Dialogue{}
+	w.talk = map[string]*worldpb.Dialogue{}
 	for _, id := range Keys(w.Speech) {
 		npc := w.Speech[id]
 		if !filepath.IsLocal(npc.Dialogue) {
@@ -64,7 +65,21 @@ func (w *World) readDialogue(read func(string, proto.Message) error, flags map[s
 				flags[f] = true
 			}
 		}
+		ids := map[string]bool{}
+		for _, l := range file.GetLines() {
+			if l.GetId() == "" {
+				continue
+			}
+			if !identifier.MatchString(l.GetId()) {
+				return nil, fmt.Errorf("npc %s: %s: %q isn't a valid line id", id, npc.Dialogue, l.GetId())
+			}
+			if ids[l.GetId()] {
+				return nil, fmt.Errorf("npc %s: %s: two lines have the id %q", id, npc.Dialogue, l.GetId())
+			}
+			ids[l.GetId()] = true
+		}
 		files[id] = file
+		w.talk[npc.Dialogue] = file
 	}
 	return files, nil
 }

@@ -19,6 +19,9 @@ export interface State {
   author: string;
   revision: number;
   problem: string;
+  /** What is wrong but doesn't stop the world loading, such as a beat
+   * linking to nothing. */
+  warnings: string[];
   dirty: boolean;
   entities: EntityRow[];
   dialogues: string[];
@@ -398,6 +401,8 @@ export const api = {
   create: (req: NewEntityRequest) => call<State>("POST", "/api/entities", req),
   /** Puts deleted entities back, all or none, in the order given. */
   restore: (rs: Removed[]) => call<State>("POST", "/api/entities", { restore: rs }),
+  /** Puts an entity at another place in the world file. */
+  move: (id: string, to: number) => call<State>("POST", "/api/entities/move", { id, to }),
   /** Deletes entities, all or none; removed is in the order they came out. */
   remove: (ids: string[]) => call<{ state: State; removed: Removed[] }>("POST", "/api/entities/delete", { ids }),
   text: (ids: string[]) => call<string>("GET", `/api/text?${ids.map((id) => `id=${encodeURIComponent(id)}`).join("&")}`),

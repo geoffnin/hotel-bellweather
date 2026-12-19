@@ -108,6 +108,18 @@ func Handler(w *Workspace) http.Handler {
 		_, err := w.Create(req.NewEntity)
 		respond(rw, w, err)
 	}))
+	// POST /api/entities/move puts an entity at another place in the file.
+	mux.HandleFunc("POST /api/entities/move", fresh(func(rw http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID string `json:"id"`
+			To int    `json:"to"`
+		}
+		if !decode(rw, r, &req) {
+			return
+		}
+		_, err := w.Move(req.ID, req.To)
+		respond(rw, w, err)
+	}))
 	// POST /api/entities/delete removes entities, all or none, and returns
 	// them so they can be put back.
 	mux.HandleFunc("POST /api/entities/delete", fresh(func(rw http.ResponseWriter, r *http.Request) {
