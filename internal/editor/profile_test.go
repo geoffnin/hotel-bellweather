@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"hotel-bellweather/internal/dialogue"
+	worldpb "hotel-bellweather/internal/world/worldpbv2"
 	"hotel-bellweather/tests/playtest/playtestpb"
 )
 
@@ -191,6 +192,32 @@ func TestCalibrationReportsScoresByGroup(t *testing.T) {
 	if len(c.Match) != 2 || len(c.Reject) != 1 || c.Wrong != 1 || c.Mistakes != 1 || c.Suggested <= c.Reject[0] || c.Suggested > min(c.Match[0], c.Match[1]) {
 		t.Fatalf("%+v", c)
 	}
+	if c.Results[0].Expects != "match" || c.Results[2].Expects != "nothing" || c.Results[3].Pass {
+		t.Fatalf("expectations: %+v", c.Results)
+	}
+}
+
+// A counter-example beats a topic: the line closest to it matches nothing,
+// and the report says which counter-example blocked it.
+func TestCounterExamplesBlockATopic(t *testing.T) {
+	fakeLocal(t)
+	w := open(t, hotel(t))
+	_, p, err := w.profileOf("clerk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Asks[0].Not = []*worldpb.Text{{Value: "my grandfather collected keys"}}
+	ix, err := matcher(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := match(ix, "my grandfather collected keys")
+	if m.Outcome != "none" || m.Blocked != "my grandfather collected keys" || m.Topic == "" {
+		t.Fatalf("%+v", m)
+	}
+	if m := match(ix, "where is the key"); m.Outcome != "answer" || m.Margin <= 0 {
+		t.Fatalf("%+v", m)
+	}
 }
 
 func TestTopicCasesSaveAndLoad(t *testing.T) {
@@ -199,11 +226,20 @@ func TestTopicCasesSaveAndLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := w.TopicCases("clerk")
-	if err != nil || len(got) != 2 || got[0] != (TestCase{"key?", "key"}) || got[1].Topic != "" {
+	if err != nil || len(got) != 2 || got[0].Says != "key?" || got[0].Topic != "key" || got[1].Topic != "" {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if err := w.SaveTopicCases("clerk", []TestCase{{Says: "x", Topic: "spoon"}}); err == nil {
 		t.Fatal("saved a case about a topic that isn't an entity")
+	}
+	if err := w.SaveTopicCases("clerk", []TestCase{{Says: "key or lounge", Between: []string{"key", "lounge"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := w.TopicCases("clerk"); len(got) != 1 || len(got[0].Between) != 2 {
+		t.Fatalf("a clarify case: %+v", got)
+	}
+	if err := w.SaveTopicCases("clerk", []TestCase{{Says: "x", Topic: "key", Between: []string{"key", "lounge"}}}); err == nil {
+		t.Fatal("saved a case that must both match and clarify")
 	}
 }
 

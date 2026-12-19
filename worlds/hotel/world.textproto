@@ -1131,6 +1131,22 @@ entities: {
           changed_at: "2026-12-19T21:00:00Z"
         }
       }
+      not: {
+        value: "I collect old keys as a hobby"
+        provenance: {
+          origin: ORIGIN_AI
+          author: "Claude Opus 5.5"
+          changed_at: "2026-12-19T23:00:00Z"
+        }
+      }
+      not: {
+        value: "that was the key moment of the trip"
+        provenance: {
+          origin: ORIGIN_AI
+          author: "Claude Opus 5.5"
+          changed_at: "2026-12-19T23:00:00Z"
+        }
+      }
     }
     asks: {
       topic: "lounge"
@@ -1317,6 +1333,22 @@ entities: {
       axis: "warmth"
       player: "politeness"
       weight: 1
+    }
+    off_topic: {
+      value: "nice evening, isn't it"
+      provenance: {
+        origin: ORIGIN_AI
+        author: "Claude Opus 5.5"
+        changed_at: "2026-12-19T23:00:00Z"
+      }
+    }
+    off_topic: {
+      value: "what is your favourite colour"
+      provenance: {
+        origin: ORIGIN_AI
+        author: "Claude Opus 5.5"
+        changed_at: "2026-12-19T23:00:00Z"
+      }
     }
   }
 }

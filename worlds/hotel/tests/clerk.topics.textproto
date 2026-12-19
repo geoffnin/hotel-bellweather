@@ -124,3 +124,17 @@ cases: {
     value: "the key to a good life is sleep"
   }
 }
+cases: {
+  says: {
+    value: "did the manager ring the bell"
+  }
+  between: "bell"
+  between: "manager"
+}
+cases: {
+  says: {
+    value: "does the manager have my key"
+  }
+  between: "key"
+  between: "manager"
+}

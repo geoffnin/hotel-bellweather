@@ -5,12 +5,12 @@
 // back to the author. A Matching tab tunes the local topic matcher the
 // game server ships with.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Calibration, type Entity, type Json, type State, type TopicCase, type TopicMatch, type AxisScore } from "./api";
+import { api, type Calibration, type CaseResult, type Entity, type Json, type State, type TopicCase, type TopicMatch, type AxisScore } from "./api";
 import { Commit } from "./fields";
 import { Icon } from "./icons";
 import { label } from "./model";
 import {
-  counts, coverage, defaultAxes, defaultView, editAsks, editProfile, editSample, fromScores, nearest, pairs, pointWords, sheetBlocks,
+  counts, coverage, defaultAxes, defaultMargin, defaultView, editAsks, editOffTopic, editProfile, outcomeWords, scoreboard, editSample, fromScores, nearest, pairs, pointWords, sheetBlocks,
   putFilled, readProfile, sampleAt, samplesOf, status, stepWord, steps, subjectKey, subjectLabel, subjects, unsure, viewPoints,
   axisSuggestions, defaultInfluences, defaultMoods, moodSuggestions, pick,
   type Axis, type Influence, type Mood, type Profile, type Subject, type Text, type View,
@@ -108,6 +108,8 @@ function CharacterPanes({ sheet, row, p, tab, onTab, name, onChange, onError, on
   const [probe, setProbe] = useState({ line: "", n: 0 });
   // The mood being tried: a step per dial; dials not set sit at rest.
   const [mood, setMood] = useState<Record<string, number>>({});
+  // A sentence the "Say to" pane asked to keep as a test.
+  const [queued, setQueued] = useState<Queued>();
   const change = (mutate: (e: Entity) => Entity, exact = false) => onChange(row.id, mutate, exact);
 
   // Axes can change under a view; keep it in range.
@@ -154,12 +156,12 @@ function CharacterPanes({ sheet, row, p, tab, onTab, name, onChange, onError, on
         {tab === "matrix" && (
           <Matrix p={p} sub={sub} subs={subs} name={name} topics={topics} view={v} onView={setView} cell={at} onCell={setCell} onSub={(s) => { if (s.topic && !added.includes(s.topic)) setAdded([...added, s.topic]); setSubKey(subjectKey(s)); }} busy={busy} onFill={fill} picked={pick(p, mood).cell} strip={<MoodStrip p={p} mood={mood} onMood={setMood} onGo={goTo} />} />
         )}
-        {tab === "matching" && <Matching row={row} p={p} name={name} topics={topics} subs={subs} change={change} onError={onError} probe={probe.line} onProbe={(line) => setProbe((q) => ({ line, n: q.n + 1 }))} />}
+        {tab === "matching" && <Matching row={row} p={p} name={name} topics={topics} subs={subs} change={change} onError={onError} probe={probe.line} onProbe={(line) => setProbe((q) => ({ line, n: q.n + 1 }))} queued={queued} />}
       </section>
-      <section className="area" aria-label={tab === "matrix" ? "Point" : tab === "profile" ? "Tone axes" : "Try a player's line"}>
+      <section className="area" aria-label={tab === "matrix" ? "Point" : tab === "profile" ? "Tone axes" : `Say to ${name(row.id)}`}>
         {tab === "matrix" && <CellPanel row={row} p={p} sub={sub} at={at} name={name} change={change} onError={onError} onCell={setCell} onFill={fill} busy={busy} />}
         {tab === "profile" && <AxesPanel p={p} change={change} />}
-        {tab === "matching" && <TryLine row={row} p={p} name={name} onError={onError} probe={probe} mood={mood} onMood={setMood} onGo={(s, c) => { setSubKey(subjectKey(s)); goTo(c); onTab("matrix"); }} />}
+        {tab === "matching" && <TryLine row={row} p={p} name={name} onError={onError} probe={probe} mood={mood} onMood={setMood} onGo={(s, c) => { setSubKey(subjectKey(s)); goTo(c); onTab("matrix"); }} onAdd={(c) => setQueued((q) => ({ c, n: (q?.n ?? 0) + 1 }))} />}
       </section>
     </>
   );
@@ -613,10 +615,13 @@ function CellPanel({ row, p, sub, at, name, change, onError, onCell, onFill, bus
   );
 }
 
-/** The right pane beside Matching: one player's line, as the local
- * matcher and the judge read it. A test sentence clicked on the left lands
- * here too. */
-function TryLine({ row, p, name, onError, onGo, probe, mood, onMood }: {
+/** A test sentence waiting to join the list, sent from the right pane. */
+type Queued = { c: TopicCase; n: number };
+
+/** The right pane beside Matching: say a line to the character and see
+ * what the local matcher heard, by how much, and what the character
+ * answers. A test sentence clicked on the left lands here too. */
+function TryLine({ row, p, name, onError, onGo, probe, mood, onMood, onAdd }: {
   row: Entity;
   p: Profile;
   name: (id: string) => string;
@@ -625,10 +630,12 @@ function TryLine({ row, p, name, onError, onGo, probe, mood, onMood }: {
   probe: { line: string; n: number };
   mood: Record<string, number>;
   onMood: (m: Record<string, number>) => void;
+  onAdd: (c: TopicCase) => void;
 }) {
   const [phrase, setPhrase] = useState(probe.line);
   const [tried, setTried] = useState<{ line: string; m: TopicMatch; tone?: AxisScore[] }>();
   const [working, setWorking] = useState("");
+  const [should, setShould] = useState("");
   // Each try gets a number; an answer to an older try is dropped.
   const latest = useRef(0);
   const tryIt = async (line = phrase) => {
@@ -640,6 +647,7 @@ function TryLine({ row, p, name, onError, onGo, probe, mood, onMood }: {
       const m = await api.match(row.id, line);
       if (n !== latest.current) return;
       setTried({ line, m });
+      setShould(m.outcome === "answer" ? `t:${m.topic}` : m.outcome === "clarify" ? "ask" : "none");
       try {
         const tone = (await api.judge(row.id, line, true)).axes;
         if (n === latest.current) setTried({ line, m, tone });
@@ -652,53 +660,104 @@ function TryLine({ row, p, name, onError, onGo, probe, mood, onMood }: {
       if (n === latest.current) setWorking("");
     }
   };
+  const m = tried?.m;
   const lands = tried?.tone ? fromScores(tried.tone) : undefined;
-  const landSub: Subject = tried?.m.matched ? { on: "", topic: tried.m.topic } : { on: "LINE_ON_ANYTHING", topic: "" };
+  const landSub: Subject = m?.matched ? { on: "", topic: m.topic } : { on: "LINE_ON_ANYTHING", topic: "" };
   // The line the character says: the point their mood and the player's
   // tone pick, or the nearest line to it.
   const target = pick(p, mood, tried?.tone?.map((a) => a.at));
-  const hit = tried ? nearest(samplesOf(p, landSub), target.cell) : undefined;
+  const hit = tried && m?.outcome !== "clarify" ? nearest(samplesOf(p, landSub), target.cell) : undefined;
   useEffect(() => {
     if (!probe.n) return;
     setPhrase(probe.line);
     tryIt(probe.line);
   }, [probe.n]); // A new probe from the left runs at once.
+  // Every score the line got, best first: topics, and the counter-example
+  // or off-topic line if one beat them.
+  const scored = m ? [
+    ...(m.topic ? [{ topic: m.topic, score: m.score, example: m.closest }] : []),
+    ...m.others,
+    ...(m.blocked ? [{ topic: "", score: m.blockedScore ?? 0, example: m.blocked }] : []),
+  ].sort((a, b) => b.score - a.score) : [];
+  const second = m?.others[0];
+  const add = () => {
+    if (!tried) return;
+    if (should === "ask") onAdd({ says: tried.line, topic: "", between: m?.choices ?? (m && second ? [m.topic, second.topic] : []) });
+    else onAdd({ says: tried.line, topic: should.startsWith("t:") ? should.slice(2) : "" });
+  };
+  const topicsKnown = p.asks.filter((a) => a.says.length).map((a) => a.topic);
   return (
     <div className="cellp">
-      <div className="ahead"><Icon name="search" /><h2 className="h">Try a player's line</h2></div>
+      <div className="ahead"><Icon name="speech" /><h2 className="h">Say to {name(row.id)}</h2></div>
       <div className="cbody">
-          <div className="row">
-            <input className="grow" value={phrase} placeholder="where's the brass key, mate?" aria-label="A player's line" onChange={(e) => { setPhrase(e.target.value); latest.current++; setTried(undefined); setWorking(""); }} onKeyDown={(e) => e.key === "Enter" && tryIt()} />
-            <button className="btn" disabled={!!working} onClick={() => tryIt()}>Match</button>
-          </div>
-          {tried && (
-            <div className="tried">
-              <div className={tried.m.matched ? "ok" : "no"}>
-                {tried.m.matched ? <>About <b>{name(tried.m.topic)}</b></> : <>No topic: the fallback answers</>} · score {tried.m.score.toFixed(2)} {tried.m.matched ? "≥" : "<"} {tried.m.threshold.toFixed(2)}
-              </div>
-              <div className="dim">closest ask: “{tried.m.closest}”{tried.m.others.length ? ` · then ${tried.m.others.map((o) => `${name(o.topic)} ${o.score.toFixed(2)}`).join(", ")}` : ""}</div>
-              {tried.tone && lands ? (
-                <>
-                  <div className="sec">The player's tone</div>
-                  <Bars axes={p.axes} scores={tried.tone} />
-                  <p className="hint">Lands at {pointWords(p.axes, lands.cell)}. Tone here comes from the hosted judge; a tone reader the server can ship is the next step.</p>
-                </>
-              ) : <p className="hint">With an AI key in Settings, the judge also reads the player's tone, which pushes the answer too.</p>}
-              <div className="answer">
-                <div className="sec">What {name(row.id)} says</div>
-                <p>With this mood{tried.tone ? " and the player's tone" : ""}, the answer sits at <button className="link" onClick={() => onGo(landSub, target.cell)}>{pointWords(p.axes, target.cell)}</button>.</p>
-                {hit ? (
-                  <blockquote>
-                    {hit.sample.line?.value}
-                    {hit.distance > 0.01 && <span className="dim"> · nearest line, <button className="link" onClick={() => onGo(landSub, hit.sample.at)}>{pointWords(p.axes, hit.sample.at)}</button>, {hit.distance.toFixed(1)} steps away</span>}
-                  </blockquote>
-                ) : <p className="hint">No line for this yet.</p>}
-              </div>
+        <div className="row">
+          <input className="grow" value={phrase} placeholder="where's the brass key, mate?" aria-label={`What you say to ${name(row.id)}`} onChange={(e) => { setPhrase(e.target.value); latest.current++; setTried(undefined); setWorking(""); }} onKeyDown={(e) => e.key === "Enter" && tryIt()} />
+          <button className="btn" disabled={!!working} onClick={() => tryIt()}>Say</button>
+        </div>
+        <p className="hint">Saying and asking are the same here: the words pick a topic, and mood and tone pick the line.</p>
+        {tried && m && (
+          <div className="tried">
+            <div className={`verdict ${m.outcome}`}>
+              {m.outcome === "answer" && <>Answers about <b>{name(m.topic)}</b></>}
+              {m.outcome === "clarify" && <>Asks which you mean: <b>{(m.choices ?? []).map(name).join(" or ")}</b></>}
+              {m.outcome === "none" && (m.blocked ? <>Doesn't take it up: an off-topic line or counter-example is closest</> : <>Doesn't follow: nothing reaches {m.threshold.toFixed(2)}</>)}
             </div>
-          )}
+            <div className="sec">What matched, by how much</div>
+            <div className="scores">
+              {scored.map((c, i) => (
+                <div key={i} className={`sc${c.topic ? "" : " block"}${i === 0 ? " best" : ""}`}>
+                  <span className="nm">{c.topic ? name(c.topic) : "not a topic"}</span>
+                  <span className="bar" title={`threshold ${m.threshold.toFixed(2)}`}>
+                    <i style={{ width: `${Math.max(0, Math.min(1, c.score)) * 100}%` }} />
+                    <b style={{ left: `${m.threshold * 100}%` }} />
+                  </span>
+                  <span className="num">{c.score.toFixed(2)}</span>
+                  <span className="ex dim">“{c.example}”</span>
+                </div>
+              ))}
+            </div>
+            {m.topic && second && (
+              <p className="hint">
+                {name(m.topic)} leads {name(second.topic)} by {m.margin.toFixed(2)}; within {m.marginMin.toFixed(2)} the character asks which you mean.
+              </p>
+            )}
+            {tried.tone && lands ? (
+              <>
+                <div className="sec">Your tone</div>
+                <Bars axes={p.axes} scores={tried.tone} />
+                <p className="hint">Lands at {pointWords(p.axes, lands.cell)}. Tone comes from the hosted judge, here in the editor only.</p>
+              </>
+            ) : <p className="hint">With an AI key in Settings, the judge also reads your tone, which pushes the answer too.</p>}
+            <div className="answer">
+              <div className="sec">What {name(row.id)} says</div>
+              {m.outcome === "clarify" ? (
+                <p>{name(row.id)} asks whether you mean {(m.choices ?? []).map(name).join(" or ")}.</p>
+              ) : (
+                <>
+                  <p>{m.outcome === "none" ? "The fallback" : `About ${name(m.topic)}`}, with this mood{tried.tone ? " and your tone" : ""}, at <button className="link" onClick={() => onGo(landSub, target.cell)}>{pointWords(p.axes, target.cell)}</button>.</p>
+                  {hit ? (
+                    <blockquote>
+                      {hit.sample.line?.value}
+                      {hit.distance > 0.01 && <span className="dim"> · nearest line, <button className="link" onClick={() => onGo(landSub, hit.sample.at)}>{pointWords(p.axes, hit.sample.at)}</button>, {hit.distance.toFixed(1)} steps away</span>}
+                    </blockquote>
+                  ) : <p className="hint">No line for this yet.</p>}
+                </>
+              )}
+            </div>
+            <div className="row addtest">
+              <span>Keep as a test: it should</span>
+              <select value={should} aria-label="What it should do" onChange={(e) => setShould(e.target.value)}>
+                {[...new Set([...topicsKnown, ...(m.topic ? [m.topic] : [])])].map((t) => <option key={t} value={`t:${t}`}>answer {name(t)}</option>)}
+                <option value="none">match nothing</option>
+                {(m.choices || second) && <option value="ask">ask: {(m.choices ?? [m.topic, second!.topic]).map(name).join(" or ")}</option>}
+              </select>
+              <button className="btn" onClick={add}><Icon name="plus" />Add</button>
+            </div>
+          </div>
+        )}
         <div className="sec">Mood now</div>
         <MoodStrip p={p} mood={mood} onMood={onMood} onGo={(at) => onGo(landSub, at)} />
-        <p className="hint foot">Type a line, or click a test sentence on the left. Topic comes from the local matcher the server ships with; tone from the hosted judge, here in the editor only.</p>
+        <p className="hint foot">Type a line, or click a test sentence on the left. The topic comes from the local matcher the server ships with.</p>
       </div>
     </div>
   );
@@ -711,7 +770,12 @@ window.addEventListener("beforeunload", (e) => {
   if (unsavedCases.size) e.preventDefault();
 });
 
-function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe }: {
+/** What the left list of the Matching tab can show. */
+type Group = { kind: "topic"; topic: string } | { kind: "nothing" } | { kind: "confuse" };
+
+const lines = (v: string, old: Text[]): Text[] => v.split("\n").map((x) => x.trim()).filter(Boolean).map((value) => old.find((x) => x.value === value) ?? { value });
+
+function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe, queued }: {
   row: Entity;
   p: Profile;
   name: (id: string) => string;
@@ -722,13 +786,22 @@ function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe 
   /** The line the right pane is matching, and how to send it one. */
   probe: string;
   onProbe: (line: string) => void;
+  /** A sentence the right pane asked to keep. */
+  queued?: Queued;
 }) {
   const kept = unsavedCases.get(row.id);
   const [cases, setCasesState] = useState<TopicCase[]>(kept?.cases ?? []);
   const [file, setFile] = useState(kept?.file ?? "");
   const [dirty, setDirty] = useState(!!kept);
-  const [cal, setCal] = useState<Calibration>();
+  const [cal, setCal] = useState<{ cal: Calibration; idx: number[]; says: string[] }>();
   const [working, setWorking] = useState("");
+  const asked = p.asks.map((a) => a.topic);
+  const topicSubs = subs.filter((s) => !s.on).map((s) => s.topic);
+  const all = [...new Set([...asked, ...topicSubs])];
+  const [group, setGroup] = useState<Group>(all.length ? { kind: "topic", topic: all.includes("key") ? "key" : all[0] } : { kind: "nothing" });
+  // Sentences added in this view stay in it until another is picked, even
+  // before they say anything.
+  const [fresh, setFresh] = useState<TopicCase[]>([]);
   useEffect(() => {
     if (unsavedCases.has(row.id)) return; // Unsaved edits win over the disk.
     api.topicCases(row.id).then((r) => { setCasesState(r.cases); setFile(r.file); setDirty(false); }).catch((e) => onError(e.message));
@@ -740,10 +813,13 @@ function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe 
     unsavedCases.set(row.id, { cases: next, file });
     setDirty(true);
   };
+  useEffect(() => {
+    if (queued) setCases([...(unsavedCases.get(row.id)?.cases ?? cases), queued.c]);
+  }, [queued?.n]); // Each keep from the right pane adds once.
   const saveCases = async () => {
     const sent = cases;
     try {
-      const r = await api.saveTopicCases(row.id, sent);
+      const r = await api.saveTopicCases(row.id, sent.filter((c) => c.says.trim()));
       // Edits made while saving stay unsaved.
       if (unsavedCases.get(row.id)?.cases !== sent) return;
       unsavedCases.delete(row.id);
@@ -753,65 +829,226 @@ function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe 
       onError((e as Error).message);
     }
   };
-  const asked = p.asks.map((a) => a.topic);
-  const topicSubs = subs.filter((s) => !s.on).map((s) => s.topic);
-  const all = [...new Set([...asked, ...topicSubs])];
-  const run = async () => {
-    setWorking("Calibrating…");
-    try {
-      setCal(await api.calibrate(row.id, cases));
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setWorking("");
-    }
+
+  // The tests run on their own after any change to them or to what the
+  // matcher matches against; the matcher is local, so this is cheap.
+  const latest = useRef(0);
+  const runKey = JSON.stringify([cases, p.asks, p.offTopic, p.threshold, p.margin]);
+  useEffect(() => {
+    const idx = cases.map((c, i) => (c.says.trim() ? i : -1)).filter((i) => i >= 0);
+    if (!idx.length || !p.asks.some((a) => a.says.length)) { setCal(undefined); return; }
+    const n = ++latest.current;
+    const t = setTimeout(async () => {
+      setWorking("Testing…");
+      try {
+        const out = await api.calibrate(row.id, idx.map((i) => cases[i]));
+        if (n === latest.current) setCal({ cal: out, idx, says: idx.map((i) => cases[i].says) });
+      } catch (e) {
+        if (n === latest.current) onError((e as Error).message);
+      } finally {
+        if (n === latest.current) setWorking("");
+      }
+    }, 350);
+    return () => clearTimeout(t);
+  }, [runKey]);
+  // Each case's latest result, if it is still the same sentence.
+  const results = new Map<number, CaseResult>();
+  cal?.idx.forEach((ci, k) => { if (cases[ci]?.says === cal.says[k]) results.set(ci, cal.cal.results[k]); });
+  const board = scoreboard([...results.values()]);
+
+  const inGroup = (c: TopicCase, i: number, g: Group): boolean => {
+    if (fresh.includes(c)) return sameGroup(g, group);
+    const r = results.get(i);
+    if (g.kind === "confuse") return !!c.between?.length;
+    if (g.kind === "nothing") return !c.topic && !c.between?.length;
+    // A topic shows the sentences that must match it, should be asked
+    // about it, and must-not sentences that came closest to it.
+    return c.topic === g.topic || !!c.between?.includes(g.topic) || (!c.topic && !c.between?.length && r?.got === g.topic);
   };
+  const tally = (g: Group) => {
+    const rs = cases.map((c, i) => [c, i] as const).filter(([c, i]) => c.says && inGroup(c, i, g)).map(([, i]) => results.get(i)).filter(Boolean) as CaseResult[];
+    return { pass: rs.filter((r) => r.pass).length, total: rs.length };
+  };
+  const pickGroup = (g: Group) => { setGroup(g); setFresh([]); };
+  const addCase = (c: TopicCase) => { setCases([...cases, c]); setFresh([...fresh, c]); };
+  const editCase = (i: number, c: TopicCase) => {
+    const old = cases[i];
+    setCases(cases.map((x, j) => (j === i ? c : x)));
+    if (fresh.includes(old)) setFresh(fresh.map((x) => (x === old ? c : x)));
+  };
+
+  const shown = cases.map((c, i) => [c, i] as const).filter(([c, i]) => inGroup(c, i, group));
+  const margin = p.margin || defaultMargin;
+  const g = group;
   return (
     <div className="matching">
-      <p className="hint">Players' words are matched to a topic by the small embedding model the game server ships with, so a server you hand out answers on its own. A line closer than the threshold to one of a topic's asks is about that topic; anything less matches nothing and gets the fallback.</p>
-      <div className="twocol">
-        <div>
-          <div className="sec">Asks: what players say about each topic</div>
+      <Scoreboard board={board} working={working} n={cases.filter((c) => c.says.trim()).length} file={file} dirty={dirty} onSave={saveCases} threshold={p.threshold} margin={margin} cal={cal?.cal} change={change} />
+      <div className="mgrid">
+        <div className="tlist" role="list" aria-label="Topics">
+          <div className="sec">Topics</div>
           {all.map((t) => {
-            const says = p.asks.find((a) => a.topic === t)?.says ?? [];
+            const a = p.asks.find((x) => x.topic === t);
+            const s = tally({ kind: "topic", topic: t });
             return (
-              <div key={t} className="asks">
-                <b>{name(t)}</b>
-                <Commit long grow value={says.map((x) => x.value).join("\n")} a={{ "aria-label": `Asks about ${name(t)}`, placeholder: "One line per ask" }} onCommit={(v) => change((e) => editAsks(e, t, v.split("\n").map((x) => x.trim()).filter(Boolean).map((value) => says.find((x) => x.value === value) ?? { value })))} />
-              </div>
+              <button key={t} role="listitem" className={`trow${g.kind === "topic" && g.topic === t ? " on" : ""}`} aria-pressed={g.kind === "topic" && g.topic === t} onClick={() => pickGroup({ kind: "topic", topic: t })}>
+                <span className="nm">{name(t)}</span>
+                <span className="meta">{a?.says.length ?? 0} ex{a?.not.length ? ` · ${a.not.length} counter` : ""}</span>
+                <Pass {...s} />
+              </button>
             );
           })}
+          <div className="sec">Not a topic</div>
+          <button role="listitem" className={`trow${g.kind === "nothing" ? " on" : ""}`} aria-pressed={g.kind === "nothing"} onClick={() => pickGroup({ kind: "nothing" })}>
+            <span className="nm">Nothing</span>
+            <span className="meta">gibberish, small talk{p.offTopic.length ? ` · ${p.offTopic.length} off-topic` : ""}</span>
+            <Pass {...tally({ kind: "nothing" })} />
+          </button>
+          <button role="listitem" className={`trow${g.kind === "confuse" ? " on" : ""}`} aria-pressed={g.kind === "confuse"} onClick={() => pickGroup({ kind: "confuse" })}>
+            <span className="nm">Should ask which</span>
+            <span className="meta">lines that fit two topics</span>
+            <Pass {...tally({ kind: "confuse" })} />
+          </button>
         </div>
-        <div>
-          <div className="sec">Test sentences <span className="dim" style={{ marginLeft: 6, textTransform: "none", letterSpacing: 0 }}>{file}</span></div>
-          <p className="hint">Kept apart from the asks, so they test the matcher rather than repeat it. Add lines that must match a topic, and lines that must match nothing: gibberish, and lines that only mention a topic's words.</p>
-          <div className="row">
-            <button className="btn" onClick={() => setCases([...cases, { says: "", topic: "" }])}><Icon name="plus" />Sentence</button>
-            <button className="btn" disabled={!dirty} onClick={saveCases}><Icon name="save" />Save sentences</button>
-            <button className="btn" disabled={!!working || !cases.length} onClick={run}><Icon name="gauge" />{working === "Calibrating…" ? working : "Calibrate"}</button>
-          </div>
-          {cal && <Spread cal={cal} threshold={p.threshold} onUse={(t) => change((e) => editProfile(e, (j) => ({ ...j, topic_threshold: t, threshold_model: cal.model })))} />}
-          {p.thresholdModel && <p className="hint">Threshold {p.threshold.toFixed(2)}, calibrated on {p.thresholdModel}.</p>}
-          <table className="cases">
-            <thead><tr><th>A player says</th><th>Must match</th><th>Got</th><th>Score</th><th /></tr></thead>
+        <div className="tdetail">
+          {g.kind === "topic" && (() => {
+            const a = p.asks.find((x) => x.topic === g.topic);
+            return (
+              <>
+                <h3>{name(g.topic)}</h3>
+                <div className="sec">Examples: what players say about it</div>
+                <Commit long grow value={(a?.says ?? []).map((x) => x.value).join("\n")} a={{ "aria-label": `Examples for ${name(g.topic)}`, placeholder: "One line each: where's the key? / I lost my key" }} onCommit={(v) => change((e) => editAsks(e, g.topic, lines(v, a?.says ?? []), "says"))} />
+                <div className="sec">Counter-examples: its words, but not about it</div>
+                <Commit long grow value={(a?.not ?? []).map((x) => x.value).join("\n")} a={{ "aria-label": `Counter-examples for ${name(g.topic)}`, placeholder: "my grandfather collected brass keys" }} onCommit={(v) => change((e) => editAsks(e, g.topic, lines(v, a?.not ?? []), "not"))} />
+                <p className="hint">A line closest to a counter-example gets the fallback, however high it scores.</p>
+              </>
+            );
+          })()}
+          {g.kind === "nothing" && (
+            <>
+              <h3>Nothing</h3>
+              <div className="sec">Off-topic lines: about none of the topics</div>
+              <Commit long grow value={p.offTopic.map((x) => x.value).join("\n")} a={{ "aria-label": "Off-topic lines", placeholder: "nice weather today" }} onCommit={(v) => change((e) => editOffTopic(e, lines(v, p.offTopic)))} />
+              <p className="hint">Small talk the character shouldn't mistake for a topic. Gibberish needn't go here: it scores low and misses on its own. Lines that only mention a topic's words go under that topic's counter-examples.</p>
+            </>
+          )}
+          {g.kind === "confuse" && (
+            <>
+              <h3>Should ask which</h3>
+              <div className="row">
+                <label htmlFor="margin">Ask which you mean when the top two topics are within</label>
+                <input id="margin" className="narrow" type="number" min={0} max={0.5} step={0.01} value={margin} onChange={(e) => { const v = Number(e.target.value); if (v >= 0 && v <= 0.5) change((x) => editProfile(x, (j) => ({ ...j, topic_margin: v }))); }} />
+              </div>
+              <p className="hint">A line that fits two topics about as well, like “the bell by the key rack”, should make the character ask rather than guess.</p>
+            </>
+          )}
+          <div className="sec">Test sentences</div>
+          <table className="cases wide">
+            <thead><tr><th>A player says</th><th>Should</th><th>Did</th><th>Score</th><th /></tr></thead>
             <tbody>
-              {cases.map((c, i) => {
-                const r = cal?.results[i]?.says === c.says ? cal.results[i] : undefined;
-                const pass = r && (c.topic ? r.got === c.topic && r.score >= p.threshold : !(r.score >= p.threshold));
+              {shown.map(([c, i]) => {
+                const r = results.get(i);
                 return (
-                  <tr key={i} className={`${r ? (pass ? "pass" : "fail") : ""}${c.says && c.says === probe ? " on" : ""}`} onClick={(e) => { if (c.says && !(e.target as HTMLElement).closest("input,select,button,textarea")) onProbe(c.says); }}>
-                    <td><Commit value={c.says} a={{ "aria-label": "Test sentence" }} onCommit={(v) => setCases(cases.map((x, j) => (j === i ? { ...x, says: v } : x)))} /></td>
-                    <td><select value={c.topic} aria-label="Must match" onChange={(e) => setCases(cases.map((x, j) => (j === i ? { ...x, topic: e.target.value } : x)))}><option value="">nothing</option>{[...new Set([...all, ...topics.filter((t) => t === c.topic)])].map((t) => <option key={t} value={t}>{name(t)}</option>)}</select></td>
-                    <td className="dim">{r ? (r.got ? name(r.got) : "—") : ""}</td>
+                  <tr key={i} className={`${r ? (r.pass ? "pass" : "fail") : ""}${c.says && c.says === probe ? " on" : ""}`} onClick={(e) => { if (c.says && !(e.target as HTMLElement).closest("input,select,button,textarea")) onProbe(c.says); }}>
+                    <td><Commit value={c.says} a={{ "aria-label": "Test sentence", placeholder: "What a player says" }} onCommit={(v) => editCase(i, { ...c, says: v })} /></td>
+                    <td>
+                      {c.between?.length || (g.kind === "confuse" && !c.topic) ? (
+                        <span className="between">
+                          ask:
+                          {(c.between ?? []).map((t) => (
+                            <button key={t} className="chip on" title="Remove" aria-label={`Remove ${name(t)}`} onClick={() => editCase(i, { ...c, between: c.between!.filter((x) => x !== t) })}>{name(t)} ×</button>
+                          ))}
+                          <select value="" aria-label="Add a topic it should ask about" onChange={(e) => e.target.value && editCase(i, { ...c, topic: "", between: [...(c.between ?? []), e.target.value] })}>
+                            <option value="">+ topic</option>
+                            {all.filter((t) => !c.between?.includes(t)).map((t) => <option key={t} value={t}>{name(t)}</option>)}
+                          </select>
+                        </span>
+                      ) : (
+                        <select value={c.topic} aria-label="Should match" onChange={(e) => editCase(i, { ...c, topic: e.target.value })}><option value="">match nothing</option>{[...new Set([...all, ...topics.filter((t) => t === c.topic)])].map((t) => <option key={t} value={t}>answer {name(t)}</option>)}</select>
+                      )}
+                    </td>
+                    <td className={r && !r.pass ? "why" : "dim"}>{r ? outcomeWords(r, name, p.threshold) : ""}</td>
                     <td className="num">{r ? r.score.toFixed(2) : ""}</td>
                     <td><button className="ib" aria-label="Remove" onClick={() => setCases(cases.filter((_, j) => j !== i))}><Icon name="x" /></button></td>
                   </tr>
                 );
               })}
+              {!shown.length && <tr><td colSpan={5} className="hint">No test sentences here yet.</td></tr>}
             </tbody>
           </table>
+          <div className="row">
+            {g.kind === "topic" && (
+              <>
+                <button className="btn" onClick={() => addCase({ says: "", topic: g.topic })}><Icon name="plus" />Should answer {name(g.topic)}</button>
+                <button className="btn" onClick={() => addCase({ says: "", topic: "" })}><Icon name="plus" />Mentions it, should match nothing</button>
+              </>
+            )}
+            {g.kind === "nothing" && <button className="btn" onClick={() => addCase({ says: "", topic: "" })}><Icon name="plus" />Should match nothing</button>}
+            {g.kind === "confuse" && <button className="btn" onClick={() => addCase({ says: "", topic: "", between: [] })}><Icon name="plus" />Should ask which</button>}
+          </div>
+          {g.kind === "topic" && <p className="hint">Kept apart from the examples, so they test the matcher rather than repeat it. Lines that must match nothing show here when this topic came closest.</p>}
         </div>
       </div>
+    </div>
+  );
+}
+
+function sameGroup(a: Group, b: Group): boolean {
+  return a.kind === b.kind && (a.kind !== "topic" || a.topic === (b as { topic: string }).topic);
+}
+
+function Pass({ pass, total }: { pass: number; total: number }) {
+  if (!total) return <span className="passn none">no tests</span>;
+  return <span className={`passn ${pass === total ? "all" : "some"}`}>{pass}/{total}</span>;
+}
+
+/** How the test sentences do against what they expect, by kind, with the
+ * threshold and the suggestion for it. */
+function Scoreboard({ board, working, n, file, dirty, onSave, threshold, margin, cal, change }: {
+  board: ReturnType<typeof scoreboard>;
+  working: string;
+  n: number;
+  file: string;
+  dirty: boolean;
+  onSave: () => void;
+  threshold: number;
+  margin: number;
+  cal?: Calibration;
+  change: (m: (e: Entity) => Entity) => void;
+}) {
+  const tile = (title: string, t: { pass: number; total: number }, detail?: string) => (
+    <div className={`tile ${t.total && t.pass === t.total ? "all" : t.total ? "some" : ""}`}>
+      <span className="k">{title}</span>
+      <span className="v">{t.total ? `${t.pass}/${t.total}` : "–"}</span>
+      {detail && <span className="d">{detail}</span>}
+    </div>
+  );
+  const m = board.match;
+  const misses = [m.wrong && `${m.wrong} wrong topic`, m.asked && `${m.asked} asked which`, m.missed && `${m.missed} missed`].filter(Boolean).join(" · ");
+  return (
+    <div className="board">
+      <div className="row">
+        <b className="big">{n ? `${board.pass} of ${board.total} test sentences do what they should` : "No test sentences yet"}</b>
+        <span className="dim">{working}</span>
+        <span className="grow" />
+        <span className="dim">{file}</span>
+        <button className="btn" disabled={!dirty} onClick={onSave}><Icon name="save" />Save tests</button>
+      </div>
+      <div className="tiles">
+        {tile("Answer their topic", m, misses || undefined)}
+        {tile("Match nothing", board.nothing)}
+        {tile("Ask which", board.clarify)}
+        <div className="tile">
+          <span className="k">Threshold</span>
+          <input type="number" min={0} max={1} step={0.01} value={threshold} aria-label="Threshold" onChange={(e) => { const v = Number(e.target.value); if (v >= 0 && v <= 1) change((x) => editProfile(x, (j) => ({ ...j, topic_threshold: v }))); }} />
+          <span className="d">ask-which margin {margin.toFixed(2)}</span>
+        </div>
+      </div>
+      {cal && (
+        <details className="spreadbox">
+          <summary>Scores against the threshold{cal.suggested !== threshold ? ` · suggests ${cal.suggested.toFixed(2)}` : ""}</summary>
+          <Spread cal={cal} threshold={threshold} onUse={(t) => change((e) => editProfile(e, (j) => ({ ...j, topic_threshold: t, threshold_model: cal.model })))} />
+        </details>
+      )}
     </div>
   );
 }
@@ -830,7 +1067,7 @@ function Spread({ cal, threshold, onUse }: { cal: Calibration; threshold: number
         <b className="sug" style={{ left: x(cal.suggested) }} title={`suggested ${cal.suggested}`} />
         <span className="t0">0</span><span className="t1">1</span>
       </div>
-      <p><i className="dot m" /> must match a topic, and did: {range(cal.match)} ({cal.match.length}){cal.wrong ? <>; <b className="warnc">{cal.wrong} picked another topic</b>, which no threshold fixes</> : null}</p>
+      <p><i className="dot m" /> must answer a topic, and it's the best: {range(cal.match)} ({cal.match.length}){cal.wrong ? <>; <b className="warnc">{cal.wrong} closer to another topic</b>, which no threshold fixes</> : null}</p>
       <p><i className="dot r" /> must match nothing: {range(cal.reject)} ({cal.reject.length})</p>
       <p>Suggested threshold <b>{cal.suggested.toFixed(2)}</b>, with {cal.mistakes} mistake{cal.mistakes === 1 ? "" : "s"} on these sentences. <button className="btn" onClick={() => onUse(cal.suggested)}>Use {cal.suggested.toFixed(2)}</button></p>
     </div>

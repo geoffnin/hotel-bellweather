@@ -36,21 +36,33 @@ type AxisScore struct {
 // TopicMatch is what a player's line is about, by the local matcher: the
 // cosine similarity of the line to each topic's closest ask.
 type TopicMatch struct {
-	// Topic is the best topic, and Score its similarity.
-	Topic string  `json:"topic"`
-	Score float64 `json:"score"`
-	// Closest is the ask that scored it.
-	Closest string `json:"closest"`
+	// Outcome is what the character does: "answer" the topic, "clarify"
+	// (ask which of Choices was meant) or "none" (the fallback answers).
+	Outcome string   `json:"outcome"`
+	Choices []string `json:"choices,omitempty"`
+	// Topic is the best topic, Score its similarity and Closest the ask
+	// that scored it.
+	Topic   string  `json:"topic"`
+	Score   float64 `json:"score"`
+	Closest string  `json:"closest"`
+	// Margin is how far the best topic is ahead of the next one.
+	Margin float64 `json:"margin"`
+	// Blocked is the counter-example or off-topic line that beat every
+	// topic, and its score.
+	Blocked      string  `json:"blocked,omitempty"`
+	BlockedScore float64 `json:"blockedScore,omitempty"`
 	// Others are the next topics, best first.
 	Others []TopicScore `json:"others"`
-	// Matched is set when Score reaches the threshold.
+	// Matched is set when the outcome is an answer.
 	Matched   bool    `json:"matched"`
 	Threshold float64 `json:"threshold"`
+	MarginMin float64 `json:"marginMin"`
 }
 
 type TopicScore struct {
-	Topic string  `json:"topic"`
-	Score float64 `json:"score"`
+	Topic   string  `json:"topic"`
+	Score   float64 `json:"score"`
+	Example string  `json:"example"`
 }
 
 // Judgment is a first-pass reading of a line.
@@ -73,7 +85,9 @@ var localModel = sync.OnceValues(func() (dialogue.Embedder, error) {
 // modelName names the local model, which a threshold is calibrated on.
 const modelName = "potion-base-8M"
 
-// matcher builds a character's local topic matcher from its asks.
+// matcher builds a character's local topic matcher from its asks. Their
+// counter-examples and the off-topic lines are near misses: a line
+// closest to one matches nothing.
 func matcher(p *worldpb.Profile) (*dialogue.Index, error) {
 	model, err := localModel()
 	if err != nil {
@@ -88,22 +102,44 @@ func matcher(p *worldpb.Profile) (*dialogue.Index, error) {
 	if len(examples) == 0 {
 		return nil, errors.New("add asks first: example lines players might say about each topic")
 	}
+	for _, a := range p.GetAsks() {
+		for _, t := range a.GetNot() {
+			examples = append(examples, dialogue.Example{Text: t.GetValue()})
+		}
+	}
+	for _, t := range p.GetOffTopic() {
+		examples = append(examples, dialogue.Example{Text: t.GetValue()})
+	}
 	ix := dialogue.NewIndex(model, examples)
 	ix.Threshold = p.GetTopicThreshold()
+	if m := p.GetTopicMargin(); m > 0 {
+		ix.Margin = m
+	}
 	return ix, nil
 }
 
+var outcomes = map[dialogue.Outcome]string{dialogue.Answer: "answer", dialogue.Clarify: "clarify", dialogue.NotUnderstood: "none"}
+
 func match(ix *dialogue.Index, line string) *TopicMatch {
 	d := ix.Decide(line, nil)
-	m := &TopicMatch{Threshold: round3(float64(ix.Threshold)), Others: []TopicScore{}}
-	for i, c := range d.Candidates {
-		if i == 0 {
-			m.Topic, m.Score, m.Closest = c.Question, round3(float64(c.Score)), c.Example
-			m.Matched = c.Question != "" && c.Score >= ix.Threshold
-			continue
-		}
-		if len(m.Others) < 3 {
-			m.Others = append(m.Others, TopicScore{c.Question, round3(float64(c.Score))})
+	m := &TopicMatch{Outcome: outcomes[d.Outcome], Choices: d.Choices, Matched: d.Outcome == dialogue.Answer,
+		Threshold: round3(float64(ix.Threshold)), MarginMin: round3(float64(ix.Margin)), Others: []TopicScore{}}
+	if len(d.Candidates) > 0 && d.Candidates[0].Question == "" {
+		m.Blocked, m.BlockedScore = d.Candidates[0].Example, round3(float64(d.Candidates[0].Score))
+	}
+	first := true
+	for _, c := range d.Candidates {
+		switch {
+		case c.Question == "":
+		case first:
+			m.Topic, m.Score, m.Closest, first = c.Question, round3(float64(c.Score)), c.Example, false
+		default:
+			if len(m.Others) == 0 {
+				m.Margin = round3(m.Score - float64(c.Score))
+			}
+			if len(m.Others) < 4 {
+				m.Others = append(m.Others, TopicScore{c.Question, round3(float64(c.Score)), c.Example})
+			}
 		}
 	}
 	return m
@@ -165,14 +201,35 @@ func (w *Workspace) Judge(ctx context.Context, d decider, id, text string, playe
 type TestCase struct {
 	Says  string `json:"says"`
 	Topic string `json:"topic"`
+	// Between are the topics the character must ask between.
+	Between []string `json:"between,omitempty"`
+}
+
+// expects names what a test sentence must do: "match" a topic, "clarify"
+// between topics, or match "nothing".
+func (c TestCase) expects() string {
+	switch {
+	case c.Topic != "":
+		return "match"
+	case len(c.Between) > 0:
+		return "clarify"
+	}
+	return "nothing"
 }
 
 // CaseResult is how a test sentence went.
 type CaseResult struct {
 	TestCase
-	Got     string  `json:"got"`
-	Score   float64 `json:"score"`
-	Closest string  `json:"closest"`
+	Got     string   `json:"got"`
+	Score   float64  `json:"score"`
+	Closest string   `json:"closest"`
+	Outcome string   `json:"outcome"`
+	Choices []string `json:"choices,omitempty"`
+	Blocked string   `json:"blocked,omitempty"`
+	// Expects is "match", "clarify" or "nothing"; Pass says whether the
+	// matcher did that with the profile's threshold and margin.
+	Expects string `json:"expects"`
+	Pass    bool   `json:"pass"`
 }
 
 // Calibration is what a run of test sentences says about the threshold.
@@ -191,6 +248,9 @@ type Calibration struct {
 	// counting wrong ones.
 	Suggested float64 `json:"suggested"`
 	Mistakes  int     `json:"mistakes"`
+	// Passed counts sentences that did what they expect at the current
+	// threshold and margin.
+	Passed int `json:"passed"`
 }
 
 // Calibrate runs a character's topic test sentences through the local
@@ -210,8 +270,21 @@ func (w *Workspace) Calibrate(id string, cases []TestCase) (*Calibration, error)
 	out := &Calibration{Results: []CaseResult{}, Model: modelName, Match: []float64{}, Reject: []float64{}}
 	for _, c := range cases {
 		m := match(ix, c.Says)
-		out.Results = append(out.Results, CaseResult{TestCase: c, Got: m.Topic, Score: m.Score, Closest: m.Closest})
+		r := CaseResult{TestCase: c, Got: m.Topic, Score: m.Score, Closest: m.Closest, Outcome: m.Outcome, Choices: m.Choices, Blocked: m.Blocked, Expects: c.expects()}
+		switch r.Expects {
+		case "match":
+			r.Pass = m.Outcome == "answer" && m.Topic == c.Topic
+		case "clarify":
+			r.Pass = m.Outcome == "clarify" && sameSet(m.Choices, c.Between)
+		default:
+			r.Pass = m.Outcome == "none"
+		}
+		if r.Pass {
+			out.Passed++
+		}
+		out.Results = append(out.Results, r)
 		switch {
+		case r.Expects == "clarify":
 		case c.Topic != "" && m.Topic == c.Topic:
 			out.Match = append(out.Match, m.Score)
 		case c.Topic != "":
@@ -283,7 +356,7 @@ func (w *Workspace) TopicCases(id string) ([]TestCase, error) {
 	}
 	out := []TestCase{}
 	for _, c := range cs.GetCases() {
-		out = append(out, TestCase{Says: c.GetSays().GetValue(), Topic: c.GetTopic()})
+		out = append(out, TestCase{Says: c.GetSays().GetValue(), Topic: c.GetTopic(), Between: c.GetBetween()})
 	}
 	return out, nil
 }
@@ -303,7 +376,18 @@ func (w *Workspace) SaveTopicCases(id string, cases []TestCase) error {
 				return fmt.Errorf("a test sentence is about %q, which isn't an entity", c.Topic)
 			}
 		}
-		msg.Cases = append(msg.Cases, &worldpb.TopicCase{Says: &worldpb.Text{Value: strings.TrimSpace(c.Says)}, Topic: c.Topic})
+		if c.Topic != "" && len(c.Between) > 0 {
+			return fmt.Errorf("%q must match a topic or be ambiguous between topics, not both", c.Says)
+		}
+		if len(c.Between) == 1 {
+			return fmt.Errorf("%q is ambiguous between one topic; name two or more", c.Says)
+		}
+		for _, b := range c.Between {
+			if _, err := w.Entity(b); err != nil {
+				return fmt.Errorf("a test sentence is ambiguous about %q, which isn't an entity", b)
+			}
+		}
+		msg.Cases = append(msg.Cases, &worldpb.TopicCase{Says: &worldpb.Text{Value: strings.TrimSpace(c.Says)}, Topic: c.Topic, Between: c.Between})
 	}
 	data, err := world.MarshalFile(msg)
 	if err != nil {
@@ -319,4 +403,15 @@ func (w *Workspace) SaveTopicCases(id string, cases []TestCase) error {
 		return err
 	}
 	return w.root.Rename(tmp, file)
+}
+
+// sameSet reports whether two lists hold the same strings, in any order.
+func sameSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	x, y := slices.Clone(a), slices.Clone(b)
+	slices.Sort(x)
+	slices.Sort(y)
+	return slices.Equal(x, y)
 }

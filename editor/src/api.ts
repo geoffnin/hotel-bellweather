@@ -462,27 +462,53 @@ export interface Judgment {
 }
 
 export interface TopicMatch {
+  /** What the character does: answer the topic, ask which of choices was
+   * meant, or answer with its fallback. */
+  outcome: "answer" | "clarify" | "none";
+  choices?: string[];
   topic: string;
   score: number;
   closest: string;
-  others: { topic: string; score: number }[];
+  /** How far the best topic is ahead of the next one. */
+  margin: number;
+  /** The counter-example or off-topic line that beat every topic. */
+  blocked?: string;
+  blockedScore?: number;
+  others: { topic: string; score: number; example: string }[];
   matched: boolean;
   threshold: number;
+  marginMin: number;
 }
 
 export interface TopicCase {
   says: string;
   topic: string;
+  /** Topics the character must ask between. */
+  between?: string[];
+}
+
+export type Expects = "match" | "clarify" | "nothing";
+
+export interface CaseResult extends TopicCase {
+  got: string;
+  score: number;
+  closest: string;
+  outcome: TopicMatch["outcome"];
+  choices?: string[];
+  blocked?: string;
+  expects: Expects;
+  pass: boolean;
 }
 
 export interface Calibration {
-  results: (TopicCase & { got: string; score: number; closest: string })[];
+  results: CaseResult[];
   model: string;
   match: number[];
   reject: number[];
   wrong: number;
   suggested: number;
   mistakes: number;
+  passed: number;
 }
 
 export interface WriteRequest {

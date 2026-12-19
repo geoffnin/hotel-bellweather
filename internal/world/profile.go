@@ -95,6 +95,19 @@ func checkProfile(p *worldpb.Profile, exists func(string) bool) error {
 				return fmt.Errorf("has an empty ask about %s", a.GetTopic())
 			}
 		}
+		for _, t := range a.GetNot() {
+			if strings.TrimSpace(t.GetValue()) == "" {
+				return fmt.Errorf("has an empty counter-example for %s", a.GetTopic())
+			}
+		}
+	}
+	for _, t := range p.GetOffTopic() {
+		if strings.TrimSpace(t.GetValue()) == "" {
+			return fmt.Errorf("has an empty off-topic line")
+		}
+	}
+	if m := p.GetTopicMargin(); !(m >= 0 && m <= 0.5) {
+		return fmt.Errorf("has topic_margin %g; it runs from 0 to 0.5", m)
 	}
 	return nil
 }

@@ -464,6 +464,14 @@ message Profile {
   // How mood dials, and the tone of what a player said, push each line
   // axis away from its resting step.
   repeated Influence influences = 8;
+  // Lines players might say that this character should answer about no
+  // topic at all. Like counter-examples, a line closest to one of them
+  // matches nothing.
+  repeated Text off_topic = 9;
+  // How far apart (in similarity) the two best topics must be before the
+  // character answers the best; closer than this, it asks which was meant.
+  // 0 means the matcher's default, 0.03.
+  float topic_margin = 10;
 }
 
 // MoodDial is one dimension of a character's mood, such as panicked to
@@ -499,6 +507,10 @@ message Influence {
 message TopicAsks {
   string topic = 1 [(ref) = "entity"];
   repeated Text says = 2;
+  // Counter-examples: lines that look like this topic but must not get
+  // its answer, such as "my grandfather collected brass keys". A player's
+  // line closest to one of them matches nothing.
+  repeated Text not = 3;
 }
 
 // ToneAxis is one dimension of a character's tone, such as casual to
@@ -1012,6 +1024,9 @@ message TopicCase {
   // The topic it must match. Empty: it must match no topic, as with
   // gibberish, or a line that mentions a topic without being about it.
   string topic = 2 [(ref) = "entity"];
+  // Topics it is ambiguous between: the character must ask which one was
+  // meant. Set this or topic, not both.
+  repeated string between = 3 [(ref) = "entity"];
 }
 
 message DialogueTests {

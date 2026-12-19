@@ -3,6 +3,7 @@ import type { Entity } from "./api";
 import {
   counts, coverage, defaultView, editAsks, editSample, fromScores, greeting, nearest, pointIn, pointWords, putFilled, readProfile, sampleAt,
   pick, sheetBlocks, status, subjects, suggestedAnchors, unsure, viewPoints,
+  editOffTopic, outcomeWords, scoreboard, type Tested,
 } from "./profilemodel";
 
 const ai = (value: string, reviewed = false) => ({ value, provenance: { origin: "ORIGIN_AI", reviewed } });
@@ -138,5 +139,43 @@ describe("mood", () => {
     const r = pick(p, { patience: 2 }, [-2, 0]);
     expect(r.exact[0]).toBe(1); // 2 from patience, -1 from a rude player
     expect(pick(p, { patience: 2 }, [2, 0]).cell[0]).toBe(2); // 3, kept to 2
+  });
+});
+
+describe("matching", () => {
+  it("keeps counter-examples beside a topic's asks", () => {
+    const e = editAsks(clerk, "bell", [{ value: "I collect keys" }], "not");
+    const a = readProfile(e)!.asks.find((x) => x.topic === "bell")!;
+    expect(a.not.map((t) => t.value)).toEqual(["I collect keys"]);
+    expect(a.says.length).toBeGreaterThan(0);
+    // A topic goes only when it has neither.
+    const gone = editAsks(editAsks(e, "bell", [], "says"), "bell", [], "not");
+    expect(readProfile(gone)!.asks.find((x) => x.topic === "bell")).toBeUndefined();
+  });
+
+  it("edits off-topic lines and drops the field when empty", () => {
+    const e = editOffTopic(clerk, [{ value: "nice weather" }]);
+    expect(readProfile(e)!.offTopic).toHaveLength(1);
+    expect((editOffTopic(e, []).profile as Record<string, unknown>).off_topic).toBeUndefined();
+  });
+
+  const r = (x: Partial<Tested>): Tested => ({ topic: "", got: "", score: 0, outcome: "none", expects: "nothing", pass: true, ...x });
+  it("counts the scoreboard by what each sentence expects", () => {
+    const b = scoreboard([
+      r({ expects: "match", topic: "key", got: "key", outcome: "answer", pass: true }),
+      r({ expects: "match", topic: "key", got: "bell", outcome: "answer", pass: false }),
+      r({ expects: "match", topic: "key", got: "key", outcome: "none", pass: false }),
+      r({ expects: "nothing", pass: true }),
+      r({ expects: "clarify", between: ["key", "bell"], outcome: "answer", pass: false }),
+    ]);
+    expect(b).toMatchObject({ total: 5, pass: 2, match: { total: 3, pass: 1, wrong: 1, missed: 1, asked: 0 }, nothing: { total: 1, pass: 1 }, clarify: { total: 1, pass: 0 } });
+  });
+
+  it("says why a sentence did what it did", () => {
+    const name = (t: string) => t.toUpperCase();
+    expect(outcomeWords(r({ outcome: "answer", got: "key" }), name, 0.5)).toBe("answered KEY");
+    expect(outcomeWords(r({ outcome: "clarify", choices: ["key", "bell"] }), name, 0.5)).toBe("asked: KEY or BELL?");
+    expect(outcomeWords(r({ score: 0.42 }), name, 0.5)).toBe("fallback: 0.42 < 0.50");
+    expect(outcomeWords(r({ score: 0.7, blocked: "nice weather" }), name, 0.5)).toBe("fallback: “nice weather” scored higher");
   });
 });

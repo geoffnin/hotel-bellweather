@@ -1024,7 +1024,7 @@ table.cases tr.fail td:first-child{box-shadow:inset 3px 0 0 var(--red)}
 .bt i.tg{background:var(--acc)}
 .bt b{position:absolute;bottom:-5px;width:2px;height:38px;background:var(--amber);transform:translateX(-1px)}
 .hint.foot{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
-.matching .twocol{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+
 .asks{display:grid;grid-template-columns:80px 1fr;gap:8px;margin-bottom:6px;align-items:start;font-size:12.5px}
 .asks b{padding-top:6px}
 .tried{border:1px solid var(--line2);border-radius:8px;padding:9px 10px;margin:8px 0;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
@@ -1081,3 +1081,56 @@ p.hint.moodstrip{border-style:dashed}
 .lg.picked{box-shadow:inset 0 0 0 2px var(--teal)}
 .cellp .moodstrip .ml{display:none}
 table.axes td:nth-child(4){width:58px}
+/* Matching: scoreboard, topic list and the "Say to" pane. */
+.board{border:1px solid var(--line2);border-radius:8px;padding:10px 12px;margin-bottom:12px;background:var(--panel2)}
+.board .big{font-size:14px}
+.board .grow,.matching .grow{flex:1}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.tile{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line2);border-radius:7px;padding:7px 10px;background:var(--panel)}
+.tile .k{font-size:11px;color:var(--mute)}
+.tile .v{font-size:18px;font-variant-numeric:tabular-nums}
+.tile .d{font-size:11px;color:var(--dim)}
+.tile.all{box-shadow:inset 3px 0 0 var(--green)}
+.tile.some{box-shadow:inset 3px 0 0 var(--red)}
+.tile input{width:80px!important;padding:3px 6px!important}
+.spreadbox{margin-top:8px}
+.spreadbox summary{cursor:pointer;color:var(--dim);font-size:12px}
+.mgrid{display:grid;grid-template-columns:230px 1fr;gap:18px}
+.tlist{display:flex;flex-direction:column;gap:3px}
+.trow{flex:none;height:auto;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:8px;text-align:left;padding:6px 9px;border-radius:7px;border:1px solid transparent;background:none;color:var(--text);font:inherit;cursor:pointer}
+.trow:hover{background:var(--panel2)}
+.trow.on{background:var(--accbg);border-color:var(--accline)}
+.trow .nm{font-weight:600}
+.trow .meta{grid-column:1;font-size:11px;color:var(--dim)}
+.trow .passn{grid-row:1/3;grid-column:2;align-self:center}
+.passn{font-size:11px;font-variant-numeric:tabular-nums;padding:1px 7px;border-radius:999px;border:1px solid var(--line2);color:var(--dim)}
+.passn.all{color:var(--green);border-color:rgba(52,211,153,.45)}
+.passn.some{color:var(--red);border-color:rgba(248,113,113,.45)}
+.passn.none{border-style:dashed}
+.tdetail h3{margin:2px 0 2px;font-size:15px}
+.tdetail .narrow,.matching input.narrow{width:80px}
+table.cases td.why{color:var(--red);font-size:12px}
+table.cases tr.on td{background:var(--accbg)}
+table.cases tr{cursor:pointer}
+.between{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11.5px;color:var(--dim)}
+.between .chip{cursor:pointer;background:none;font:inherit;font-size:11.5px}
+.verdict{font-size:13.5px}
+.verdict.answer{color:var(--green)}
+.verdict.clarify{color:var(--blue)}
+.verdict.none{color:var(--amber)}
+.scores{display:flex;flex-direction:column;gap:5px}
+.sc{display:grid;grid-template-columns:82px 1fr 38px;grid-template-rows:auto auto;column-gap:8px;align-items:center}
+.sc .nm{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc .num{text-align:right;font-variant-numeric:tabular-nums}
+.sc .ex{grid-column:2/4;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc .bar{position:relative;height:8px;border-radius:4px;background:var(--line)}
+.sc .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--mute)}
+.sc.best .bar i{background:var(--acc)}
+.sc.block .bar i{background:var(--amber)}
+.sc.block .nm{color:var(--amber)}
+.sc .bar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);opacity:.7}
+.addtest{margin-top:10px;font-size:12px;color:var(--dim)}
+.addtest select{width:auto!important;flex:1}
+table.cases.wide td:first-child{width:46%}
+table.cases.wide td:nth-child(3){width:150px}
+.between select{width:auto!important;padding:2px 4px!important;font-size:11.5px!important}

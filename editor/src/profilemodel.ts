@@ -50,7 +50,10 @@ export interface Sample {
 
 export interface Asks {
   topic: string;
+  /** What players say about the topic. */
   says: Text[];
+  /** Counter-examples: lines with the topic's words that aren't about it. */
+  not: Text[];
 }
 
 export interface Profile {
@@ -61,7 +64,15 @@ export interface Profile {
   asks: Asks[];
   threshold: number;
   thresholdModel: string;
+  /** Lines about none of the character's topics. */
+  offTopic: Text[];
+  /** How far the best topic must lead before the character stops asking
+   * which was meant; 0 means the matcher's default. */
+  margin: number;
 }
+
+/** The matcher's margin when a profile sets none. */
+export const defaultMargin = 0.03;
 
 export const steps = [-2, -1, 0, 1, 2];
 
@@ -171,8 +182,11 @@ export function readProfile(e: Entity | undefined): Profile | undefined {
     anchor: Boolean(s.anchor),
     fit: Number(s.fit ?? 0),
   }));
-  const asks = ((p.asks as Json[]) ?? []).map((a) => ({ topic: String(a.topic ?? ""), says: ((a.says as Text[]) ?? []).filter((t) => text(t)) }));
-  return { axes, moods, influences, samples, asks, threshold: Number(p.topic_threshold ?? 0), thresholdModel: String(p.threshold_model ?? "") };
+  const asks = ((p.asks as Json[]) ?? []).map((a) => ({ topic: String(a.topic ?? ""), says: ((a.says as Text[]) ?? []).filter((t) => text(t)), not: ((a.not as Text[]) ?? []).filter((t) => text(t)) }));
+  return {
+    axes, moods, influences, samples, asks, threshold: Number(p.topic_threshold ?? 0), thresholdModel: String(p.threshold_model ?? ""),
+    offTopic: ((p.off_topic as Text[]) ?? []).filter((t) => text(t)), margin: Number(p.topic_margin ?? 0),
+  };
 }
 
 /** A step on an axis in words, as the server says it to models. */
@@ -386,16 +400,28 @@ export function editProfile(e: Entity, mutate: (p: Json) => Json): Entity {
   return { ...e, profile: mutate({ ...((e.profile as Json) ?? {}) }) };
 }
 
-/** Changes a topic's asks. */
-export function editAsks(e: Entity, topic: string, says: Text[]): Entity {
+/** Changes a topic's asks ("says") or counter-examples ("not"). A topic
+ * with neither is dropped. */
+export function editAsks(e: Entity, topic: string, lines: Text[], field: "says" | "not" = "says"): Entity {
   return editProfile(e, (p) => {
     const asks = [...((p.asks as Json[]) ?? [])];
     const i = asks.findIndex((a) => a.topic === topic);
-    if (!says.length) {
+    const next: Json = { ...(i >= 0 ? asks[i] : { topic }), [field]: lines };
+    if (!lines.length) delete next[field];
+    const empty = !((next.says as Text[]) ?? []).length && !((next.not as Text[]) ?? []).length;
+    if (empty) {
       if (i >= 0) asks.splice(i, 1);
-    } else if (i >= 0) asks[i] = { ...asks[i], says };
-    else asks.push({ topic, says });
+    } else if (i >= 0) asks[i] = next;
+    else asks.push(next);
     return { ...p, asks };
+  });
+}
+
+/** Changes the lines that are about none of a character's topics. */
+export function editOffTopic(e: Entity, lines: Text[]): Entity {
+  return editProfile(e, (p) => {
+    const { off_topic: _, ...rest } = p;
+    return lines.length ? { ...rest, off_topic: lines } : rest;
   });
 }
 
@@ -403,4 +429,39 @@ export function editAsks(e: Entity, topic: string, says: Text[]): Entity {
  * miss and rejects it would let through. */
 export function mistakesAt(t: number, match: number[], reject: number[]): number {
   return match.filter((m) => m < t).length + reject.filter((r) => r >= t).length;
+}
+
+/** One test sentence's result, as the matcher's scoreboard needs it. */
+export interface Tested {
+  topic: string;
+  between?: string[];
+  got: string;
+  score: number;
+  outcome: "answer" | "clarify" | "none";
+  choices?: string[];
+  blocked?: string;
+  expects: "match" | "clarify" | "nothing";
+  pass: boolean;
+}
+
+/** How a run of test sentences did, by what each expects. */
+export function scoreboard(rs: Tested[]) {
+  const of = (k: Tested["expects"]) => rs.filter((r) => r.expects === k);
+  const tally = (k: Tested["expects"]) => ({ total: of(k).length, pass: of(k).filter((r) => r.pass).length });
+  const m = of("match").filter((r) => !r.pass);
+  return {
+    total: rs.length,
+    pass: rs.filter((r) => r.pass).length,
+    match: { ...tally("match"), wrong: m.filter((r) => r.outcome === "answer").length, asked: m.filter((r) => r.outcome === "clarify").length, missed: m.filter((r) => r.outcome === "none").length },
+    nothing: tally("nothing"),
+    clarify: tally("clarify"),
+  };
+}
+
+/** What a test sentence did, in words, so a failure says why. */
+export function outcomeWords(r: Tested, name: (id: string) => string, threshold: number): string {
+  if (r.outcome === "answer") return `answered ${name(r.got)}`;
+  if (r.outcome === "clarify") return `asked: ${(r.choices ?? []).map(name).join(" or ")}?`;
+  if (r.blocked) return `fallback: “${r.blocked}” scored higher`;
+  return `fallback: ${r.score.toFixed(2)} < ${threshold.toFixed(2)}`;
 }
