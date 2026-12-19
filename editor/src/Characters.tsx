@@ -496,6 +496,7 @@ function TryLine({ row, p, name, onError, onGo, probe }: {
   const tryIt = async (line = phrase) => {
     if (!line.trim()) return;
     const n = ++latest.current;
+    setTried(undefined);
     setWorking("Matching…");
     try {
       const m = await api.match(row.id, line);
