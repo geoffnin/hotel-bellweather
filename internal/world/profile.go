@@ -19,6 +19,10 @@ const MaxToneAxes = 4
 // ToneSteps is how far a sample can sit from neutral on an axis: -2 to 2.
 const ToneSteps = 2
 
+// MaxMoods caps a profile's mood dials. Mood doesn't multiply the matrix,
+// so there can be more of them than line axes.
+const MaxMoods = 8
+
 func checkProfile(p *worldpb.Profile, exists func(string) bool) error {
 	if len(p.GetAxes()) > MaxToneAxes {
 		return fmt.Errorf("has %d tone axes; at most %d", len(p.GetAxes()), MaxToneAxes)
@@ -35,6 +39,12 @@ func checkProfile(p *worldpb.Profile, exists func(string) bool) error {
 		if strings.TrimSpace(a.GetLow()) == "" || strings.TrimSpace(a.GetHigh()) == "" {
 			return fmt.Errorf("tone axis %s needs words for both ends", a.GetId())
 		}
+		if a.GetRest() < -ToneSteps || a.GetRest() > ToneSteps {
+			return fmt.Errorf("tone axis %s rests at step %d; steps run from %d to %d", a.GetId(), a.GetRest(), -ToneSteps, ToneSteps)
+		}
+	}
+	if err := checkMood(p, seen); err != nil {
+		return err
 	}
 	points := map[string]bool{}
 	for i, s := range p.GetSamples() {
@@ -85,6 +95,62 @@ func checkProfile(p *worldpb.Profile, exists func(string) bool) error {
 				return fmt.Errorf("has an empty ask about %s", a.GetTopic())
 			}
 		}
+	}
+	return nil
+}
+
+// checkMood checks a profile's mood dials and the influences that turn
+// them into line tone. axes holds the line axis ids.
+func checkMood(p *worldpb.Profile, axes map[string]bool) error {
+	if len(p.GetMoods()) > MaxMoods {
+		return fmt.Errorf("has %d mood dials; at most %d", len(p.GetMoods()), MaxMoods)
+	}
+	moods := map[string]bool{}
+	for _, m := range p.GetMoods() {
+		if !identifier.MatchString(m.GetId()) {
+			return fmt.Errorf("has a mood dial with invalid id %q", m.GetId())
+		}
+		if moods[m.GetId()] {
+			return fmt.Errorf("has two mood dials called %s", m.GetId())
+		}
+		moods[m.GetId()] = true
+		if strings.TrimSpace(m.GetLow()) == "" || strings.TrimSpace(m.GetHigh()) == "" {
+			return fmt.Errorf("mood dial %s needs words for both ends", m.GetId())
+		}
+		if m.GetRest() < -ToneSteps || m.GetRest() > ToneSteps {
+			return fmt.Errorf("mood dial %s rests at step %d; steps run from %d to %d", m.GetId(), m.GetRest(), -ToneSteps, ToneSteps)
+		}
+	}
+	pairs := map[string]bool{}
+	for _, in := range p.GetInfluences() {
+		if !axes[in.GetAxis()] {
+			return fmt.Errorf("has an influence on %q, which isn't a tone axis", in.GetAxis())
+		}
+		source := ""
+		switch {
+		case in.GetMood() != "" && in.GetPlayer() != "":
+			return fmt.Errorf("an influence on %s has two sources; give a mood or a player axis", in.GetAxis())
+		case in.GetMood() != "":
+			if !moods[in.GetMood()] {
+				return fmt.Errorf("an influence on %s comes from %q, which isn't a mood dial", in.GetAxis(), in.GetMood())
+			}
+			source = "mood " + in.GetMood()
+		case in.GetPlayer() != "":
+			if !axes[in.GetPlayer()] {
+				return fmt.Errorf("an influence on %s reads the player on %q, which isn't a tone axis", in.GetAxis(), in.GetPlayer())
+			}
+			source = "player " + in.GetPlayer()
+		default:
+			return fmt.Errorf("an influence on %s has no source; give a mood or a player axis", in.GetAxis())
+		}
+		if in.GetWeight() < -ToneSteps || in.GetWeight() > ToneSteps {
+			return fmt.Errorf("an influence on %s has weight %d; -2 to 2", in.GetAxis(), in.GetWeight())
+		}
+		key := in.GetAxis() + "<" + source
+		if pairs[key] {
+			return fmt.Errorf("%s is pushed twice by %s", in.GetAxis(), source)
+		}
+		pairs[key] = true
 	}
 	return nil
 }

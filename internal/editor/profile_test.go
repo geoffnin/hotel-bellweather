@@ -154,7 +154,7 @@ func TestChatDeciderReadsProbabilities(t *testing.T) {
 
 func TestJudgeReadsToneOnTheProfilesAxes(t *testing.T) {
 	w := open(t, hotel(t))
-	j, err := w.Judge(context.Background(), fixedJudge(map[string]int{"tone_politeness": -2, "tone_formality": 1, "tone_mood": 0}, 0.8), "clerk", "Get out.", false)
+	j, err := w.Judge(context.Background(), fixedJudge(map[string]int{"tone_politeness": -2, "tone_formality": 1, "tone_warmth": 0}, 0.8), "clerk", "Get out.", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestWriteAsksForVariantsInTheCharactersVoice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Quiet, proper and brief", "mood -2 (very annoyed)", "annoyed, refuses", "Write 2 lines", "beside the cold tea", "[in the game today]"} {
+	for _, want := range []string{"Quiet, proper and brief", "warmth -2 (very annoyed)", "annoyed, refuses", "Write 2 lines", "beside the cold tea", "[in the game today]"} {
 		if !strings.Contains(asked, want) {
 			t.Errorf("the prompt lacks %q", want)
 		}
@@ -240,7 +240,7 @@ func TestFillWritesBetweenAnchorsAndScoresFit(t *testing.T) {
 		asked = user
 		return `{"lines": ["Mm. The lounge.", "Do find it yourself."]}`, nil
 	}}
-	judge := fixedJudge(map[string]int{"tone_politeness": 0, "tone_formality": 0, "tone_mood": 0}, 0.7)
+	judge := fixedJudge(map[string]int{"tone_politeness": 0, "tone_formality": 0, "tone_warmth": 0}, 0.7)
 	got, err := w.Fill(context.Background(), wr, judge, FillRequest{Entity: "clerk", Topic: "key", Points: [][]int32{{0, 0, 0}, {-2, 0, 0}}})
 	if err != nil {
 		t.Fatal(err)

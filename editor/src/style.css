@@ -1052,3 +1052,32 @@ table.cases tr.fail td:first-child{box-shadow:inset 3px 0 0 var(--red)}
 .mdread p{margin:4px 0}
 .mdread .mdhint{color:var(--mute);font-size:12px;font-style:italic}
 .psheet textarea{font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
+/* Characters: tone and mood */
+.suggest{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 14px}
+.suggest .chip{cursor:pointer;background:none;font:inherit;font-size:11.5px;padding:2px 8px}
+.suggest .chip:hover{color:var(--text);border-color:var(--accline)}
+table.axes select{width:100%;font-size:12px;min-height:26px}
+table.axes td input[type=checkbox]{margin:0 6px}
+table.axes td:first-child{width:24%}
+.pushes{border:1px solid var(--line);border-radius:7px;padding:7px 9px;margin:0 0 8px}
+.pushes .pa{margin-bottom:4px}
+.push{display:flex;gap:6px;align-items:center;margin:3px 0}
+.push select{flex:1;font-size:12px;min-height:26px}
+.push select[aria-label=Strength]{flex:0 0 112px}
+.pushes .link{display:inline-flex;align-items:center;gap:4px;font-size:12px;margin-top:2px}
+.moodstrip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:7px 10px;margin:0 0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.moodstrip .ml{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.moodstrip .hold span{font-size:12px;color:var(--dim)}
+.moodstrip .hold button:disabled{opacity:.45;cursor:default}
+.moodstrip .hold button.on:disabled{opacity:1;background:var(--panel);border-style:dashed}
+.moodstrip .picks{margin-left:auto;font-size:12.5px;color:var(--dim)}
+.cellp .moodstrip{background:none;padding:6px 8px}
+.cellp .moodstrip .picks{margin-left:0;flex-basis:100%}
+p.hint.moodstrip{border-style:dashed}
+.mcell.picked{box-shadow:inset 0 0 0 2px var(--teal,#2dd4bf)}
+.mcell.picked::after{content:"mood";position:absolute;left:6px;bottom:4px;font-size:10px;color:var(--teal,#2dd4bf);letter-spacing:.04em}
+.tried .answer{margin-top:10px}
+.tried .answer blockquote{margin:6px 0 0;padding:6px 10px;border-left:3px solid var(--teal,#2dd4bf);color:var(--text)}
+.lg.picked{box-shadow:inset 0 0 0 2px var(--teal)}
+.cellp .moodstrip .ml{display:none}
+table.axes td:nth-child(4){width:58px}

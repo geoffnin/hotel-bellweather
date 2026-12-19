@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Entity } from "./api";
 import {
   counts, coverage, defaultView, editAsks, editSample, fromScores, greeting, nearest, pointIn, pointWords, putFilled, readProfile, sampleAt,
-  sheetBlocks, status, subjects, suggestedAnchors, unsure, viewPoints,
+  pick, sheetBlocks, status, subjects, suggestedAnchors, unsure, viewPoints,
 } from "./profilemodel";
 
 const ai = (value: string, reviewed = false) => ({ value, provenance: { origin: "ORIGIN_AI", reviewed } });
@@ -104,5 +104,39 @@ describe("sheet", () => {
       { kind: "heading", text: "Never" },
       { kind: "hint", text: "What they won't do." },
     ]);
+  });
+});
+
+describe("mood", () => {
+  const moody: Entity = {
+    id: "clerk",
+    profile: {
+      axes: [{ id: "politeness", low: "rude", high: "polite" }, { id: "formality", low: "casual", high: "formal", rest: 1 }],
+      moods: [{ id: "patience", low: "impatient", high: "patient", rest: 1 }, { id: "composure", low: "panicked", high: "calm", rest: 2, fixed: true }, { id: "warmth", low: "hostile", high: "close" }],
+      influences: [
+        { axis: "politeness", mood: "patience", weight: 2 },
+        { axis: "politeness", player: "politeness", weight: 1 },
+        { axis: "formality", mood: "warmth", weight: -1 },
+        { axis: "formality", mood: "composure", weight: 1 },
+      ],
+    },
+  };
+  const p = readProfile(moody)!;
+  it("reads dials, rests and pushes", () => {
+    expect(p.moods.map((m) => [m.id, m.rest, m.fixed])).toEqual([["patience", 1, false], ["composure", 2, true], ["warmth", 0, false]]);
+    expect(p.axes[1].rest).toBe(1);
+    expect(p.influences[1]).toEqual({ axis: "politeness", mood: "", player: "politeness", weight: 1 });
+  });
+  it("picks a point from the mood at rest", () => {
+    // politeness: 0 + 1*1 = 1; formality: 1 + (-0.5*0) + 0.5*2 = 2.
+    expect(pick(p, {}).cell).toEqual([1, 2]);
+  });
+  it("moves with the dials but not with fixed ones", () => {
+    expect(pick(p, { patience: -2, warmth: 2, composure: -2 }).cell).toEqual([-2, 1]);
+  });
+  it("takes the player's tone and keeps to the matrix", () => {
+    const r = pick(p, { patience: 2 }, [-2, 0]);
+    expect(r.exact[0]).toBe(1); // 2 from patience, -1 from a rude player
+    expect(pick(p, { patience: 2 }, [2, 0]).cell[0]).toBe(2); // 3, kept to 2
   });
 });

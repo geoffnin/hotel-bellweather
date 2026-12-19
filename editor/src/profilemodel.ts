@@ -9,6 +9,24 @@ export interface Axis {
   id: string;
   low: string;
   high: string;
+  /** For a line axis, the step its lines sit at before mood and the
+   * player push them; for a mood dial, the step it starts at and drifts
+   * back to. */
+  rest: number;
+}
+
+/** A mood dial: an axis of the character's mood. A fixed one never moves. */
+export interface Mood extends Axis {
+  fixed: boolean;
+}
+
+/** Pushes a line axis by a mood dial, or by the player's tone on a line
+ * axis. Weight -2 to 2: 2 follows the source step for step. */
+export interface Influence {
+  axis: string;
+  mood: string;
+  player: string;
+  weight: number;
 }
 
 export interface Text {
@@ -37,6 +55,8 @@ export interface Asks {
 
 export interface Profile {
   axes: Axis[];
+  moods: Mood[];
+  influences: Influence[];
   samples: Sample[];
   asks: Asks[];
   threshold: number;
@@ -77,18 +97,68 @@ export function sheetBlocks(md: string): SheetBlock[] {
   return out;
 }
 
-export const defaultAxes: Axis[] = [
-  { id: "politeness", low: "rude", high: "polite" },
-  { id: "formality", low: "casual", high: "formal" },
-  { id: "mood", low: "annoyed", high: "warm" },
+/** Line axes and mood dials to pick from. Authors can add their own. */
+export const axisSuggestions: Axis[] = [
+  { id: "composure", low: "panicked", high: "calm", rest: 0 },
+  { id: "formality", low: "casual", high: "formal", rest: 0 },
+  { id: "warmth", low: "annoyed", high: "friendly", rest: 0 },
+  { id: "politeness", low: "rude", high: "polite", rest: 0 },
+  { id: "openness", low: "evasive", high: "forthcoming", rest: 0 },
+  { id: "energy", low: "weary", high: "lively", rest: 0 },
 ];
+export const moodSuggestions: Mood[] = [
+  { id: "composure", low: "panicked", high: "calm", rest: 0, fixed: false },
+  { id: "warmth", low: "hostile", high: "close", rest: 0, fixed: false },
+  { id: "patience", low: "impatient", high: "patient", rest: 0, fixed: false },
+  { id: "trust", low: "suspicious", high: "trusting", rest: 0, fixed: false },
+  { id: "openness", low: "evasive", high: "forthcoming", rest: 0, fixed: false },
+  { id: "energy", low: "weary", high: "lively", rest: 0, fixed: false },
+  { id: "courage", low: "afraid", high: "bold", rest: 0, fixed: false },
+  { id: "pride", low: "humble", high: "proud", rest: 0, fixed: false },
+];
+
+/** What a new profile starts with, as the Character template does. */
+export const defaultAxes: Axis[] = ["composure", "formality", "warmth"].map((id) => axisSuggestions.find((a) => a.id === id)!);
+export const defaultMoods: Mood[] = ["composure", "warmth", "patience"].map((id) => moodSuggestions.find((a) => a.id === id)!);
+export const defaultInfluences: Influence[] = [
+  { axis: "composure", mood: "composure", player: "", weight: 2 },
+  { axis: "warmth", mood: "warmth", player: "", weight: 2 },
+  { axis: "warmth", mood: "patience", player: "", weight: 1 },
+  { axis: "warmth", mood: "", player: "warmth", weight: 1 },
+  { axis: "formality", mood: "", player: "formality", weight: 1 },
+];
+
+/** The steps a mood dial can be at: its resting step if fixed. */
+export function moodAtRest(p: Profile): Record<string, number> {
+  return Object.fromEntries(p.moods.map((m) => [m.id, m.rest]));
+}
+
+/** The point of the line matrix a mood picks, with the player's tone read
+ * on the line axes (exact steps, or none). Each line axis starts at its
+ * resting step; every influence adds half its weight times its source's
+ * step. `cell` rounds that onto the matrix. */
+export function pick(p: Profile, mood: Record<string, number>, player?: number[]): { exact: number[]; cell: number[] } {
+  const exact = p.axes.map((a) => {
+    let v = a.rest;
+    for (const inf of p.influences) {
+      if (inf.axis !== a.id) continue;
+      const fixed = p.moods.find((m) => m.id === inf.mood);
+      const src = inf.mood ? (fixed?.fixed ? fixed.rest : (mood[inf.mood] ?? fixed?.rest ?? 0)) : (player?.[p.axes.findIndex((b) => b.id === inf.player)] ?? 0);
+      v += (inf.weight / 2) * src;
+    }
+    return Math.max(-2, Math.min(2, v));
+  });
+  return { exact, cell: exact.map((v) => Math.max(-2, Math.min(2, Math.round(v)))) };
+}
 
 const text = (v: unknown): Text | undefined => (v && typeof v === "object" && typeof (v as Text).value === "string" && (v as Text).value !== "" ? (v as Text) : undefined);
 
 export function readProfile(e: Entity | undefined): Profile | undefined {
   const p = e?.profile as Json | undefined;
   if (!p) return undefined;
-  const axes = ((p.axes as Json[]) ?? []).map((a) => ({ id: String(a.id ?? ""), low: String(a.low ?? ""), high: String(a.high ?? "") }));
+  const axes = ((p.axes as Json[]) ?? []).map((a) => ({ id: String(a.id ?? ""), low: String(a.low ?? ""), high: String(a.high ?? ""), rest: Number(a.rest ?? 0) }));
+  const moods = ((p.moods as Json[]) ?? []).map((a) => ({ id: String(a.id ?? ""), low: String(a.low ?? ""), high: String(a.high ?? ""), rest: Number(a.rest ?? 0), fixed: Boolean(a.fixed) }));
+  const influences = ((p.influences as Json[]) ?? []).map((a) => ({ axis: String(a.axis ?? ""), mood: String(a.mood ?? ""), player: String(a.player ?? ""), weight: Number(a.weight ?? 0) }));
   const samples = ((p.samples as Json[]) ?? []).map((s, index) => ({
     index,
     on: String(s.on ?? ""),
@@ -102,7 +172,7 @@ export function readProfile(e: Entity | undefined): Profile | undefined {
     fit: Number(s.fit ?? 0),
   }));
   const asks = ((p.asks as Json[]) ?? []).map((a) => ({ topic: String(a.topic ?? ""), says: ((a.says as Text[]) ?? []).filter((t) => text(t)) }));
-  return { axes, samples, asks, threshold: Number(p.topic_threshold ?? 0), thresholdModel: String(p.threshold_model ?? "") };
+  return { axes, moods, influences, samples, asks, threshold: Number(p.topic_threshold ?? 0), thresholdModel: String(p.threshold_model ?? "") };
 }
 
 /** A step on an axis in words, as the server says it to models. */

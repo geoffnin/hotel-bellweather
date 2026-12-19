@@ -974,11 +974,12 @@ entities: {
       id: "formality"
       low: "casual"
       high: "formal"
+      rest: 1
     }
     axes: {
-      id: "mood"
+      id: "warmth"
       low: "annoyed"
-      high: "warm"
+      high: "friendly"
     }
     samples: {
       on: LINE_ON_GREETING
@@ -1273,6 +1274,49 @@ entities: {
           changed_at: "2026-12-19T21:00:00Z"
         }
       }
+    }
+    moods: {
+      id: "warmth"
+      low: "hostile"
+      high: "close"
+    }
+    moods: {
+      id: "patience"
+      low: "impatient"
+      high: "patient"
+      rest: 1
+    }
+    moods: {
+      id: "composure"
+      low: "panicked"
+      high: "calm"
+      rest: 2
+      fixed: true
+    }
+    influences: {
+      axis: "politeness"
+      mood: "patience"
+      weight: 1
+    }
+    influences: {
+      axis: "politeness"
+      player: "politeness"
+      weight: 1
+    }
+    influences: {
+      axis: "formality"
+      mood: "warmth"
+      weight: -1
+    }
+    influences: {
+      axis: "warmth"
+      mood: "warmth"
+      weight: 2
+    }
+    influences: {
+      axis: "warmth"
+      player: "politeness"
+      weight: 1
     }
   }
 }

@@ -457,6 +457,42 @@ message Profile {
   // Example lines players might say about each topic: what the matcher
   // compares a player's line with.
   repeated TopicAsks asks = 6;
+  // The character's mood: dials that move during play and pick the tone of
+  // what they say. Mood dials needn't match the line axes; `influences`
+  // says how they set them.
+  repeated MoodDial moods = 7;
+  // How mood dials, and the tone of what a player said, push each line
+  // axis away from its resting step.
+  repeated Influence influences = 8;
+}
+
+// MoodDial is one dimension of a character's mood, such as panicked to
+// calm.
+message MoodDial {
+  // Lowercase identifier, such as `composure`.
+  string id = 1;
+  string low = 2;
+  string high = 3;
+  // The step, -2 to 2, the dial starts at and drifts back to.
+  int32 rest = 4;
+  // A fixed dial never moves from its resting step: a character who never
+  // panics.
+  bool fixed = 5;
+}
+
+// Influence pushes one line axis by a mood dial or by the player's tone.
+// A line axis's step is its resting step plus, for each influence, half
+// its weight times the source's step, rounded and kept within -2 to 2.
+message Influence {
+  // The line axis it pushes (a ToneAxis id).
+  string axis = 1;
+  // The source: a mood dial id, or a line axis id the player's tone is read
+  // on. Exactly one is set.
+  string mood = 2;
+  string player = 3;
+  // -2 to 2: 2 follows the source step for step, 1 at half strength,
+  // negative pushes the other way.
+  int32 weight = 4;
 }
 
 // TopicAsks are example lines players might say about one topic.
@@ -473,6 +509,9 @@ message ToneAxis {
   // The words for its two ends, such as "casual" and "formal".
   string low = 2;
   string high = 3;
+  // The step, -2 to 2, the character's lines sit at before mood and the
+  // player's tone push them. A line axis nothing pushes stays here.
+  int32 rest = 4;
 }
 
 // Sample is one point of the tone matrix: what the character says about a

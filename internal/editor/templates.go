@@ -182,9 +182,24 @@ func templateOf(components []string) string {
 // defaultProfile starts a character's profile with three tone axes. The
 // author can rename or replace them.
 func defaultProfile() *worldpb.Profile {
-	return &worldpb.Profile{Sheet: &worldpb.Text{Value: ProfileSheet}, Axes: []*worldpb.ToneAxis{
-		{Id: "politeness", Low: "rude", High: "polite"},
-		{Id: "formality", Low: "casual", High: "formal"},
-		{Id: "mood", Low: "annoyed", High: "warm"},
-	}}
+	return &worldpb.Profile{
+		Sheet: &worldpb.Text{Value: ProfileSheet},
+		Axes: []*worldpb.ToneAxis{
+			{Id: "composure", Low: "panicked", High: "calm"},
+			{Id: "formality", Low: "casual", High: "formal"},
+			{Id: "warmth", Low: "annoyed", High: "friendly"},
+		},
+		Moods: []*worldpb.MoodDial{
+			{Id: "composure", Low: "panicked", High: "calm"},
+			{Id: "warmth", Low: "hostile", High: "close"},
+			{Id: "patience", Low: "impatient", High: "patient"},
+		},
+		Influences: []*worldpb.Influence{
+			{Axis: "composure", Mood: "composure", Weight: 2},
+			{Axis: "warmth", Mood: "warmth", Weight: 2},
+			{Axis: "warmth", Mood: "patience", Weight: 1},
+			{Axis: "warmth", Player: "warmth", Weight: 1},
+			{Axis: "formality", Player: "formality", Weight: 1},
+		},
+	}
 }

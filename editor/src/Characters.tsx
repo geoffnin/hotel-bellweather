@@ -4,7 +4,7 @@
 // a judge says how well each AI line fits its point, so doubtful ones come
 // back to the author. A Matching tab tunes the local topic matcher the
 // game server ships with.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Calibration, type Entity, type Json, type State, type TopicCase, type TopicMatch, type AxisScore } from "./api";
 import { Commit } from "./fields";
 import { Icon } from "./icons";
@@ -12,7 +12,8 @@ import { label } from "./model";
 import {
   counts, coverage, defaultAxes, defaultView, editAsks, editProfile, editSample, fromScores, nearest, pairs, pointWords, sheetBlocks,
   putFilled, readProfile, sampleAt, samplesOf, status, stepWord, steps, subjectKey, subjectLabel, subjects, unsure, viewPoints,
-  type Axis, type Profile, type Subject, type Text, type View,
+  axisSuggestions, defaultInfluences, defaultMoods, moodSuggestions, pick,
+  type Axis, type Influence, type Mood, type Profile, type Subject, type Text, type View,
 } from "./profilemodel";
 
 type Change = (id: string, mutate: (e: Entity) => Entity, exact?: boolean) => void;
@@ -72,7 +73,7 @@ export function CharactersView({ state, sheet, id, onPick, onChange, onError, on
         <section className="area">
           <div className="empty">
             <p>{label(row)} has no profile yet.</p>
-            <button className="btn" onClick={() => onChange(row.id, (e) => ({ ...e, profile: { sheet: { value: sheet }, axes: defaultAxes } }))}><Icon name="plus" />Start a profile</button>
+            <button className="btn" onClick={() => onChange(row.id, (e) => ({ ...e, profile: { sheet: { value: sheet }, axes: defaultAxes, moods: defaultMoods, influences: defaultInfluences } }))}><Icon name="plus" />Start a profile</button>
           </div>
         </section>
       ) : (
@@ -105,12 +106,19 @@ function CharacterPanes({ sheet, row, p, tab, onTab, name, onChange, onError, on
   const [busy, setBusy] = useState("");
   // The player's line the Matching pane tries; n counts sends from the left.
   const [probe, setProbe] = useState({ line: "", n: 0 });
+  // The mood being tried: a step per dial; dials not set sit at rest.
+  const [mood, setMood] = useState<Record<string, number>>({});
   const change = (mutate: (e: Entity) => Entity, exact = false) => onChange(row.id, mutate, exact);
 
   // Axes can change under a view; keep it in range.
   const n = p.axes.length;
   const v: View = view.hold.length === n && view.x < n && view.y < n ? view : defaultView(n);
   const at = cell.length === n ? cell : Array(n).fill(0);
+  // Shows a point: selects it and holds the other axes where it is.
+  const goTo = (pt: number[]) => {
+    setCell(pt);
+    setView({ ...v, hold: v.hold.map((h, i) => (i === v.x || i === v.y ? h : pt[i])) });
+  };
 
   const fill = async (points: number[][]) => {
     setBusy(`Writing ${points.length} line${points.length === 1 ? "" : "s"}…`);
@@ -144,14 +152,14 @@ function CharacterPanes({ sheet, row, p, tab, onTab, name, onChange, onError, on
         </div>
         {tab === "profile" && <ProfileSheet row={row} template={sheet} change={change} />}
         {tab === "matrix" && (
-          <Matrix p={p} sub={sub} subs={subs} name={name} topics={topics} view={v} onView={setView} cell={at} onCell={setCell} onSub={(s) => { if (s.topic && !added.includes(s.topic)) setAdded([...added, s.topic]); setSubKey(subjectKey(s)); }} busy={busy} onFill={fill} />
+          <Matrix p={p} sub={sub} subs={subs} name={name} topics={topics} view={v} onView={setView} cell={at} onCell={setCell} onSub={(s) => { if (s.topic && !added.includes(s.topic)) setAdded([...added, s.topic]); setSubKey(subjectKey(s)); }} busy={busy} onFill={fill} picked={pick(p, mood).cell} strip={<MoodStrip p={p} mood={mood} onMood={setMood} onGo={goTo} />} />
         )}
         {tab === "matching" && <Matching row={row} p={p} name={name} topics={topics} subs={subs} change={change} onError={onError} probe={probe.line} onProbe={(line) => setProbe((q) => ({ line, n: q.n + 1 }))} />}
       </section>
       <section className="area" aria-label={tab === "matrix" ? "Point" : tab === "profile" ? "Tone axes" : "Try a player's line"}>
         {tab === "matrix" && <CellPanel row={row} p={p} sub={sub} at={at} name={name} change={change} onError={onError} onCell={setCell} onFill={fill} busy={busy} />}
         {tab === "profile" && <AxesPanel p={p} change={change} />}
-        {tab === "matching" && <TryLine row={row} p={p} name={name} onError={onError} probe={probe} onGo={(s, c) => { setSubKey(subjectKey(s)); setCell(c); onTab("matrix"); }} />}
+        {tab === "matching" && <TryLine row={row} p={p} name={name} onError={onError} probe={probe} mood={mood} onMood={setMood} onGo={(s, c) => { setSubKey(subjectKey(s)); goTo(c); onTab("matrix"); }} />}
       </section>
     </>
   );
@@ -181,32 +189,156 @@ function ProfileSheet({ row, template, change }: { row: Entity; template: string
   );
 }
 
-/** The right pane beside the profile: the matrix's tone axes. */
+/** The right pane beside the profile: the line axes the matrix varies on,
+ * the mood dials, and how the dials set the line axes. */
 function AxesPanel({ p, change }: { p: Profile; change: (m: (e: Entity) => Entity) => void }) {
-  // Edits apply to the axes of the entity they're queued on, so two quick
+  // Every edit is applied to the entity it is queued on, so two quick
   // edits don't undo each other.
-  const setAxes = (mutate: (axes: Axis[]) => Axis[]) => change((e) => editProfile(e, (j) => ({ ...j, axes: mutate(readProfile(e)?.axes ?? []) })));
+  const edit = (mutate: (q: Profile) => Partial<Pick<Profile, "axes" | "moods" | "influences">>) =>
+    change((e) => editProfile(e, (j) => {
+      const q = readProfile(e);
+      return q ? { ...j, ...mutate(q) } : j;
+    }));
+  const setAxes = (mutate: (axes: Axis[]) => Axis[]) => edit((q) => ({ axes: mutate(q.axes) }));
+  // A renamed axis or dial keeps its influences; a removed one drops them.
+  const renameAxis = (i: number, id: string) => edit((q) => {
+    const old = q.axes[i].id;
+    return { axes: q.axes.map((b, j) => (j === i ? { ...b, id } : b)), influences: q.influences.map((f) => ({ ...f, axis: f.axis === old ? id : f.axis, player: f.player === old ? id : f.player })) };
+  });
+  const removeAxis = (i: number) => edit((q) => {
+    const old = q.axes[i].id;
+    return { axes: q.axes.filter((_, j) => j !== i), influences: q.influences.filter((f) => f.axis !== old && f.player !== old) };
+  });
+  const renameMood = (i: number, id: string) => edit((q) => {
+    const old = q.moods[i].id;
+    return { moods: q.moods.map((b, j) => (j === i ? { ...b, id } : b)), influences: q.influences.map((f) => ({ ...f, mood: f.mood === old ? id : f.mood })) };
+  });
+  const removeMood = (i: number) => edit((q) => {
+    const old = q.moods[i].id;
+    return { moods: q.moods.filter((_, j) => j !== i), influences: q.influences.filter((f) => f.mood !== old) };
+  });
+  const setMood = (i: number, m: Partial<Mood>) => edit((q) => ({ moods: q.moods.map((b, j) => (j === i ? { ...b, ...m } : b)) }));
+  const setInfluence = (k: number, f: Partial<Influence>) => edit((q) => ({ influences: q.influences.map((g, j) => (j === k ? { ...g, ...f } : g)) }));
+  const empty = !p.samples.length;
+  const unique = (base: string, taken: string[]) => {
+    let id = base;
+    for (let n = 2; taken.includes(id); n++) id = `${base}${n}`;
+    return id;
+  };
+  const stepSelect = (value: number, onChange: (v: number) => void, words: Axis, label: string) => (
+    <select value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))}>
+      {steps.map((st) => <option key={st} value={st} title={stepWord(words, st)}>{st > 0 ? `+${st}` : st}</option>)}
+    </select>
+  );
+  const sources = [...p.moods.map((m) => ({ key: `mood:${m.id}`, label: `mood: ${m.id}` })), ...p.axes.map((a) => ({ key: `player:${a.id}`, label: `player's ${a.id}` }))];
   return (
     <div className="cellp">
-      <div className="ahead"><Icon name="sliders" /><h2 className="h">Tone axes</h2></div>
+      <div className="ahead"><Icon name="sliders" /><h2 className="h">Tone and mood</h2></div>
       <div className="cbody">
-      <p className="hint">Each runs in five steps from one end to the other, with neutral in the middle. One to four axes; samples keep their steps in this order.</p>
-      <table className="axes">
-        <thead><tr><th>Axis</th><th>Low end</th><th>High end</th><th /></tr></thead>
-        <tbody>
-          {p.axes.map((a, i) => (
-            <tr key={i}>
-              <td><Commit value={a.id} a={{ "aria-label": "Axis id" }} onCommit={(v) => setAxes((axes) => axes.map((b, j) => (j === i ? { ...b, id: v } : b)))} /></td>
-              <td><Commit value={a.low} a={{ "aria-label": "Low end" }} onCommit={(v) => setAxes((axes) => axes.map((b, j) => (j === i ? { ...b, low: v } : b)))} /></td>
-              <td><Commit value={a.high} a={{ "aria-label": "High end" }} onCommit={(v) => setAxes((axes) => axes.map((b, j) => (j === i ? { ...b, high: v } : b)))} /></td>
-              <td>{!p.samples.length && p.axes.length > 1 && <button className="ib" aria-label={`Remove ${a.id}`} onClick={() => setAxes((axes) => axes.filter((_, j) => j !== i))}><Icon name="x" /></button>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!p.samples.length && p.axes.length < 4 && <button className="btn" onClick={() => setAxes((axes) => [...axes, { id: `axis${axes.length + 1}`, low: "low", high: "high" }])}><Icon name="plus" />Add an axis</button>}
-      {p.samples.length > 0 && <p className="hint">Axes can be added or removed while the matrix is empty; renaming is fine any time.</p>}
+        <div className="sec">Line tone</div>
+        <p className="hint">The axes this character's lines vary on, each in five steps. Leave out what never changes for them: a clerk who never panics needs no panic axis, and no lines for it. One to four; more axes mean many more lines to write.</p>
+        <table className="axes">
+          <thead><tr><th>Axis</th><th>Low end</th><th>High end</th><th>Rests at</th><th /></tr></thead>
+          <tbody>
+            {p.axes.map((a, i) => (
+              <tr key={i}>
+                <td><Commit value={a.id} a={{ "aria-label": "Axis id" }} onCommit={(v) => renameAxis(i, v)} /></td>
+                <td><Commit value={a.low} a={{ "aria-label": "Low end" }} onCommit={(v) => setAxes((axes) => axes.map((b, j) => (j === i ? { ...b, low: v } : b)))} /></td>
+                <td><Commit value={a.high} a={{ "aria-label": "High end" }} onCommit={(v) => setAxes((axes) => axes.map((b, j) => (j === i ? { ...b, high: v } : b)))} /></td>
+                <td>{stepSelect(a.rest, (v) => setAxes((axes) => axes.map((b, j) => (j === i ? { ...b, rest: v } : b))), a, `${a.id} rests at`)}</td>
+                <td>{empty && p.axes.length > 1 && <button className="ib" aria-label={`Remove ${a.id}`} onClick={() => removeAxis(i)}><Icon name="x" /></button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {empty && p.axes.length < 4 ? (
+          <div className="suggest">
+            {axisSuggestions.filter((g) => !p.axes.some((a) => a.id === g.id)).map((g) => (
+              <button key={g.id} className="chip" title={`${g.low} to ${g.high}`} onClick={() => setAxes((axes) => [...axes, g])}><Icon name="plus" />{g.id}</button>
+            ))}
+            <button className="chip" onClick={() => setAxes((axes) => [...axes, { id: unique("axis", axes.map((a) => a.id)), low: "low", high: "high", rest: 0 }])}><Icon name="plus" />Your own</button>
+          </div>
+        ) : !empty ? <p className="hint">Axes can be added or removed while the matrix is empty; renaming is fine any time.</p> : null}
+
+        <div className="sec">Mood dials</div>
+        <p className="hint">What the character feels, which moves during play and drifts back to rest. Dials don't have to match the line axes, so have as many as help. A fixed dial never moves.</p>
+        <table className="axes moods">
+          <thead><tr><th>Dial</th><th>Low end</th><th>High end</th><th>Rests at</th><th title="Never moves">Fixed</th><th /></tr></thead>
+          <tbody>
+            {p.moods.map((m, i) => (
+              <tr key={i}>
+                <td><Commit value={m.id} a={{ "aria-label": "Dial id" }} onCommit={(v) => renameMood(i, v)} /></td>
+                <td><Commit value={m.low} a={{ "aria-label": "Low end" }} onCommit={(v) => setMood(i, { low: v })} /></td>
+                <td><Commit value={m.high} a={{ "aria-label": "High end" }} onCommit={(v) => setMood(i, { high: v })} /></td>
+                <td>{stepSelect(m.rest, (v) => setMood(i, { rest: v }), m, `${m.id} rests at`)}</td>
+                <td><input type="checkbox" checked={m.fixed} aria-label={`${m.id} is fixed`} onChange={(e) => setMood(i, { fixed: e.target.checked })} /></td>
+                <td><button className="ib" aria-label={`Remove ${m.id}`} onClick={() => removeMood(i)}><Icon name="x" /></button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {p.moods.length < 8 && (
+          <div className="suggest">
+            {moodSuggestions.filter((g) => !p.moods.some((m) => m.id === g.id)).map((g) => (
+              <button key={g.id} className="chip" title={`${g.low} to ${g.high}`} onClick={() => edit((q) => ({ moods: [...q.moods, g] }))}><Icon name="plus" />{g.id}</button>
+            ))}
+            <button className="chip" onClick={() => edit((q) => ({ moods: [...q.moods, { id: unique("mood", q.moods.map((m) => m.id)), low: "low", high: "high", rest: 0, fixed: false }] }))}><Icon name="plus" />Your own</button>
+          </div>
+        )}
+
+        <div className="sec">How mood sets the tone</div>
+        <p className="hint">Each line axis starts at its resting step. Every push adds its strength times its source: at full strength a source two steps up moves the line two steps; at half, one. Pushes from the player read the tone of what they said.</p>
+        {p.axes.map((a) => (
+          <div key={a.id} className="pushes">
+            <div className="pa"><b>{a.id}</b> <span className="dim">rests {stepWord(a, a.rest)}</span></div>
+            {p.influences.map((f, k) => f.axis !== a.id ? null : (
+              <div key={k} className="push">
+                <select aria-label="Pushed by" value={f.mood ? `mood:${f.mood}` : `player:${f.player}`} onChange={(e) => { const [kind, id] = e.target.value.split(":"); setInfluence(k, kind === "mood" ? { mood: id, player: "" } : { mood: "", player: id }); }}>
+                  {sources.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                </select>
+                <select aria-label="Strength" value={f.weight} onChange={(e) => setInfluence(k, { weight: Number(e.target.value) })}>
+                  {[2, 1, -1, -2].map((w) => <option key={w} value={w}>{strength[w]}</option>)}
+                </select>
+                <button className="ib" aria-label="Remove push" onClick={() => edit((q) => ({ influences: q.influences.filter((_, j) => j !== k) }))}><Icon name="x" /></button>
+              </div>
+            ))}
+            {sources.length > 0 && (
+              <button className="link" onClick={() => edit((q) => {
+                const used = new Set(q.influences.filter((f) => f.axis === a.id).map((f) => (f.mood ? `mood:${f.mood}` : `player:${f.player}`)));
+                const free = sources.find((o) => !used.has(o.key));
+                if (!free) return {};
+                const [kind, id] = free.key.split(":");
+                return { influences: [...q.influences, { axis: a.id, mood: kind === "mood" ? id : "", player: kind === "player" ? id : "", weight: 1 }] };
+              })}><Icon name="plus" />Push</button>
+            )}
+          </div>
+        ))}
       </div>
+    </div>
+  );
+}
+
+const strength: Record<number, string> = { 2: "full", 1: "half", [-1]: "half, against", [-2]: "full, against" };
+
+/** The character's mood right now, for trying the matrix: a step per dial.
+ * Fixed dials sit at rest. Shows the point the mood picks. */
+function MoodStrip({ p, mood, onMood, onGo }: { p: Profile; mood: Record<string, number>; onMood: (m: Record<string, number>) => void; onGo: (at: number[]) => void }) {
+  if (!p.moods.length) return <p className="hint moodstrip">Add mood dials on the Profile tab to see which line a mood picks.</p>;
+  const at = pick(p, mood).cell;
+  return (
+    <div className="moodstrip" role="group" aria-label="Mood now">
+      <span className="ml">Mood now</span>
+      {p.moods.map((m) => (
+        <div key={m.id} className="hold" role="group" aria-label={`${m.id}`} title={m.fixed ? `${m.id} is fixed at ${stepWord(m, m.rest)}` : `${m.low} to ${m.high}`}>
+          <span>{m.id}{m.fixed ? " (fixed)" : ""}</span>
+          {steps.map((st) => {
+            const on = (m.fixed ? m.rest : (mood[m.id] ?? m.rest)) === st;
+            return <button key={st} disabled={m.fixed} aria-pressed={on} className={on ? "on" : ""} title={stepWord(m, st)} onClick={() => onMood({ ...mood, [m.id]: st })}>{st > 0 ? `+${st}` : st}</button>;
+          })}
+        </div>
+      ))}
+      <button className="link" onClick={() => onMood({})}>At rest</button>
+      <span className="picks">Picks <button className="link" onClick={() => onGo(at)}>{pointWords(p.axes, at)}</button></span>
     </div>
   );
 }
@@ -221,7 +353,7 @@ const statusLabel: Record<string, string> = {
   empty: "Empty",
 };
 
-function Matrix({ p, sub, subs, name, topics, view: v, onView, cell, onCell, onSub, busy, onFill }: {
+function Matrix({ p, sub, subs, name, topics, view: v, onView, cell, onCell, onSub, busy, onFill, picked, strip }: {
   p: Profile;
   sub: Subject;
   subs: Subject[];
@@ -234,6 +366,9 @@ function Matrix({ p, sub, subs, name, topics, view: v, onView, cell, onCell, onS
   onSub: (s: Subject) => void;
   busy: string;
   onFill: (points: number[][]) => void;
+  /** The point the mood now picks, and the strip that sets the mood. */
+  picked: number[];
+  strip: ReactNode;
 }) {
   const n = p.axes.length;
   const c = counts(p, sub);
@@ -272,6 +407,7 @@ function Matrix({ p, sub, subs, name, topics, view: v, onView, cell, onCell, onS
           <Icon name="sparkle" />{busy || `Fill this view (${empty.length})`}
         </button>
       </div>
+      {strip}
       <div className="mbody">
         <div className="mgridwrap">
           <div className="axpick">
@@ -293,9 +429,9 @@ function Matrix({ p, sub, subs, name, topics, view: v, onView, cell, onCell, onS
                 const near = st === "empty" || st === "suggested" ? nearest(ss, pt) : undefined;
                 const shade = near ? Math.min(1, near.distance / 3) : 0;
                 return (
-                  <button key={k} role="gridcell" aria-selected={same(pt, cell)} className={`mcell ${st}${same(pt, cell) ? " sel" : ""}`}
+                  <button key={k} role="gridcell" aria-selected={same(pt, cell)} className={`mcell ${st}${same(pt, cell) ? " sel" : ""}${same(pt, picked) ? " picked" : ""}`}
                     style={near ? { ["--gap" as string]: String(shade) } : undefined}
-                    title={`${pointWords(p.axes, pt)}: ${statusLabel[st]}${near ? `; nearest line ${near.distance.toFixed(1)} steps away` : ""}${s?.line ? `\n${s.line.value}` : ""}`}
+                    title={`${pointWords(p.axes, pt)}: ${statusLabel[st]}${same(pt, picked) ? " · the mood now picks this" : ""}${near ? `; nearest line ${near.distance.toFixed(1)} steps away` : ""}${s?.line ? `\n${s.line.value}` : ""}`}
                     onClick={() => onCell(pt)}>
                     {s?.line ? <span className="txt">{s.line.value}</span> : s?.instruction ? <span className="txt ins">{s.instruction.value}</span> : st === "suggested" || st === "marked" ? <span className="mk">◇</span> : null}
                     {st === "unsure" && <span className="fitb">{Math.round((s?.fit ?? 0) * 100)}%</span>}
@@ -307,7 +443,7 @@ function Matrix({ p, sub, subs, name, topics, view: v, onView, cell, onCell, onS
             <div className="xlab"><span>{p.axes[v.x].low}</span><span>neutral</span><span>{p.axes[v.x].high}</span></div>
           </div>
           <div className="legend">
-            <span><i className="lg anchor" />anchor</span><span><i className="lg described" />described</span><span><i className="lg filled" />AI line</span><span><i className="lg unsure" />unsure</span><span><i className="lg suggested" />◇ suggested anchor</span><span><i className="lg gap" />darker: further from any line</span>
+            <span><i className="lg anchor" />anchor</span><span><i className="lg described" />described</span><span><i className="lg filled" />AI line</span><span><i className="lg unsure" />unsure</span><span><i className="lg suggested" />◇ suggested anchor</span><span><i className="lg gap" />darker: further from any line</span><span><i className="lg picked" />the mood now</span>
           </div>
         </div>
         {n > 2 && (
@@ -480,13 +616,15 @@ function CellPanel({ row, p, sub, at, name, change, onError, onCell, onFill, bus
 /** The right pane beside Matching: one player's line, as the local
  * matcher and the judge read it. A test sentence clicked on the left lands
  * here too. */
-function TryLine({ row, p, name, onError, onGo, probe }: {
+function TryLine({ row, p, name, onError, onGo, probe, mood, onMood }: {
   row: Entity;
   p: Profile;
   name: (id: string) => string;
   onError: (t: string) => void;
   onGo: (s: Subject, at: number[]) => void;
   probe: { line: string; n: number };
+  mood: Record<string, number>;
+  onMood: (m: Record<string, number>) => void;
 }) {
   const [phrase, setPhrase] = useState(probe.line);
   const [tried, setTried] = useState<{ line: string; m: TopicMatch; tone?: AxisScore[] }>();
@@ -515,8 +653,11 @@ function TryLine({ row, p, name, onError, onGo, probe }: {
     }
   };
   const lands = tried?.tone ? fromScores(tried.tone) : undefined;
-  const landSub: Subject | undefined = tried?.m.matched ? { on: "", topic: tried.m.topic } : { on: "LINE_ON_ANYTHING", topic: "" };
-  const hit = lands && landSub ? nearest(samplesOf(p, landSub), lands.exact) : undefined;
+  const landSub: Subject = tried?.m.matched ? { on: "", topic: tried.m.topic } : { on: "LINE_ON_ANYTHING", topic: "" };
+  // The line the character says: the point their mood and the player's
+  // tone pick, or the nearest line to it.
+  const target = pick(p, mood, tried?.tone?.map((a) => a.at));
+  const hit = tried ? nearest(samplesOf(p, landSub), target.cell) : undefined;
   useEffect(() => {
     if (!probe.n) return;
     setPhrase(probe.line);
@@ -538,13 +679,25 @@ function TryLine({ row, p, name, onError, onGo, probe }: {
               <div className="dim">closest ask: “{tried.m.closest}”{tried.m.others.length ? ` · then ${tried.m.others.map((o) => `${name(o.topic)} ${o.score.toFixed(2)}`).join(", ")}` : ""}</div>
               {tried.tone && lands ? (
                 <>
+                  <div className="sec">The player's tone</div>
                   <Bars axes={p.axes} scores={tried.tone} />
-                  <p className="hint">Their tone lands at {pointWords(p.axes, lands.cell)}. {hit ? <>Nearest line: <button className="link" onClick={() => onGo(landSub!, hit.sample.at)}>{pointWords(p.axes, hit.sample.at)}</button>, {hit.distance.toFixed(1)} steps away: “{hit.sample.line?.value}”</> : "No line there yet."}</p>
-                  <p className="hint">Tone here comes from the hosted judge. A tone reader the server can ship is the next step.</p>
+                  <p className="hint">Lands at {pointWords(p.axes, lands.cell)}. Tone here comes from the hosted judge; a tone reader the server can ship is the next step.</p>
                 </>
-              ) : <p className="hint">With an AI key in Settings, the judge also reads their tone and finds the nearest line.</p>}
+              ) : <p className="hint">With an AI key in Settings, the judge also reads the player's tone, which pushes the answer too.</p>}
+              <div className="answer">
+                <div className="sec">What {name(row.id)} says</div>
+                <p>With this mood{tried.tone ? " and the player's tone" : ""}, the answer sits at <button className="link" onClick={() => onGo(landSub, target.cell)}>{pointWords(p.axes, target.cell)}</button>.</p>
+                {hit ? (
+                  <blockquote>
+                    {hit.sample.line?.value}
+                    {hit.distance > 0.01 && <span className="dim"> · nearest line, <button className="link" onClick={() => onGo(landSub, hit.sample.at)}>{pointWords(p.axes, hit.sample.at)}</button>, {hit.distance.toFixed(1)} steps away</span>}
+                  </blockquote>
+                ) : <p className="hint">No line for this yet.</p>}
+              </div>
             </div>
           )}
+        <div className="sec">Mood now</div>
+        <MoodStrip p={p} mood={mood} onMood={onMood} onGo={(at) => onGo(landSub, at)} />
         <p className="hint foot">Type a line, or click a test sentence on the left. Topic comes from the local matcher the server ships with; tone from the hosted judge, here in the editor only.</p>
       </div>
     </div>
