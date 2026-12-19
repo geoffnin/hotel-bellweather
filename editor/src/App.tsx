@@ -11,7 +11,7 @@ import { Placeholder, planned } from "./Placeholder";
 import { Sheet } from "./Sheet";
 import { Left } from "./Tree";
 import { MapView } from "./Map";
-import { LogicView } from "./Logic";
+import { LogicView, type LogicMode } from "./Logic";
 import { PlaytestView } from "./Playtest";
 import { DialogueView } from "./Dialogue";
 import { StoryView, type StorySel } from "./Story";
@@ -67,6 +67,8 @@ export function App() {
   const [tryNonce, setTryNonce] = useState(0);
   // The beat or story fact the Map rings the rooms of.
   const [mapLens, setMapLens] = useState("");
+  // Logic's view: the overview, a workflow's flow, or the thread.
+  const [logicMode, setLogicMode] = useState<LogicMode>("overview");
   // Back and Forward through the places the author has been.
   const [nav, setNav] = useState(emptyNav);
   useEffect(() => {
@@ -455,6 +457,24 @@ export function App() {
     [showOne, ws, setStorySel],
   );
 
+  /** Makes an object the one in hand without leaving the workspace: an
+   * entity is selected, anything else (a fact, a dialogue file) is the
+   * focus. */
+  const pick = useCallback((ref: string) => {
+    const s = stateRef.current;
+    if (s?.entities.some((e) => e.id === ref)) showOne(ref);
+    else {
+      setSelectedRaw([]);
+      setFocus(ref);
+    }
+  }, [showOne]);
+  /** Follows the thread from an object, in Logic. */
+  const follow = useCallback((ref: string) => {
+    pick(ref);
+    setLogicMode("thread");
+    setWs("Logic");
+  }, [pick]);
+
   /** Moves the selection up or down the rows of the list in use. */
   const step = useCallback(
     (delta: number, extend: boolean) => {
@@ -592,7 +612,7 @@ export function App() {
         {panel === "text" ? (
           <TextView ids={chosen.map((c) => c.id)} revision={state.revision} />
         ) : row ? (
-          <Inspector key={row.id} row={row} state={state} schema={schema} onChange={change} onSelect={showOne} onGo={go} />
+          <Inspector key={row.id} row={row} state={state} schema={schema} onChange={change} onSelect={showOne} onGo={go} onFollow={follow} />
         ) : chosen.length > 1 ? (
           <Batch rows={chosen} state={state} schema={schema} onChange={changeMany} onSelect={showOne} />
         ) : (
@@ -653,7 +673,7 @@ export function App() {
         <main className="main"><div className="empty">Loading the world…</div></main>
       ) : ws === "Story" ? (
         <main className="main" style={{ gridTemplateColumns: "230px 1fr 380px" }}>
-          <StoryView state={state} schema={schema} onChange={change} onCreate={create} sel={storySel} onSel={setStorySel} onShow={go} onDialogue={(f) => go("file:" + f)} onTry={startTry} onMap={(f) => { setMapLens(f); setWs("Map"); }} onMove={move} />
+          <StoryView state={state} schema={schema} onChange={change} onCreate={create} sel={storySel} onSel={setStorySel} onShow={go} onDialogue={(f) => go("file:" + f)} onTry={startTry} onMap={(f) => { setMapLens(f); setWs("Map"); }} onMove={move} onFollow={follow} />
         </main>
       ) : ws === "Data" ? (
         <main className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>
@@ -668,7 +688,7 @@ export function App() {
         </main>
       ) : ws === "Logic" ? (
         <main className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
-          <LogicView state={state} schema={schema} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChange={change} />
+          <LogicView state={state} schema={schema} selected={selected} onSelect={(id, how) => select(id, how)} onClear={() => setSelectedIds([])} onChange={change} mode={logicMode} onMode={setLogicMode} center={focus || (selected.length === 1 ? selected[0] : "")} onPick={pick} />
           {inspectorArea}
         </main>
       ) : ws === "Playtest" ? (
@@ -678,7 +698,7 @@ export function App() {
         </main>
       ) : ws === "Dialogue" ? (
         <main className="main" style={{ gridTemplateColumns: "240px 1fr 440px" }}>
-          <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onNew={newDialogue} onChange={changeDialogue} onShow={go} onGo={go} />
+          <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onNew={newDialogue} onChange={changeDialogue} onShow={go} onGo={go} onFollow={follow} />
         </main>
       ) : (
         <main className="main"><Placeholder view={planned[ws]} /></main>

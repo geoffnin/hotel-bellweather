@@ -37,6 +37,11 @@ type Link struct {
 	Path string `json:"path,omitempty"`
 	// Via is the fact an effect goes through.
 	Via string `json:"via,omitempty"`
+	// Flow says which way cause runs, for tracing what depends on what:
+	// "on" when From acts on To (sets it, reveals it, sends to it), "in"
+	// when To acts on From (From needs it, checks it, listens to it), and
+	// empty when the link only places or names things.
+	Flow string `json:"flow,omitempty"`
 }
 
 // fileRef names a dialogue file as an object.
@@ -44,44 +49,44 @@ func fileRef(path string) string { return "file:" + path }
 
 // refWords gives the verbs of a reference field by the end of its path,
 // indices dropped. The first match wins, so longer paths come first.
-var refWords = []struct{ path, verb, back string }{
-	{"location.in", "is in", "holds"},
-	{"exit.from", "leads out of", "ways out"},
-	{"exit.to", "leads into", "ways in"},
-	{"beat.observed.flag", "is observed by", "marks"},
-	{"beat.observed.enters", "is observed on entering", "marks"},
-	{"speech.dialogue", "speaks", "spoken by"},
-	{"from.entity", "listens to", "heard by"},
-	{"send.to.entity", "sends to", "hears from"},
-	{"ask.to.entity", "asks", "asked by"},
-	{"tell.to.entity", "tells the room of", "told about by"},
-	{"except.entity", "leaves out", "left out by"},
-	{"over.entity", "goes over", "gone over by"},
-	{"move.to", "moves things to", "things moved in by"},
-	{"move_to", "moves things to", "things moved in by"},
-	{"conditions.entity", "checks", "checked by"},
-	{"traverse_if.entity", "checks", "checked by"},
-	{"works_if.entity", "checks", "checked by"},
-	{"changes.entity", "changes", "changed by"},
-	{"requires_item", "needs", "needed by"},
-	{"topic", "talks about", "talked about by"},
-	{"conditions.in", "checks what is in", "checked for by"},
-	{"effect.room", "is heard in", "hears"},
-	{"say.to.entity", "says something in", "hears"},
-	{"spawn.start", "starts players in", "where players start"},
-	{"spawn.entry", "lets players in at", "where players enter"},
+var refWords = []struct{ path, verb, back, flow string }{
+	{"location.in", "is in", "holds", ""},
+	{"exit.from", "leads out of", "ways out", ""},
+	{"exit.to", "leads into", "ways in", "on"},
+	{"beat.observed.flag", "is observed by", "marks", "in"},
+	{"beat.observed.enters", "is observed on entering", "marks", "in"},
+	{"speech.dialogue", "speaks", "spoken by", "on"},
+	{"from.entity", "listens to", "heard by", "in"},
+	{"send.to.entity", "sends to", "hears from", "on"},
+	{"ask.to.entity", "asks", "asked by", "on"},
+	{"tell.to.entity", "tells the room of", "told about by", ""},
+	{"except.entity", "leaves out", "left out by", ""},
+	{"over.entity", "goes over", "gone over by", ""},
+	{"move.to", "moves things to", "things moved in by", "on"},
+	{"move_to", "moves things to", "things moved in by", "on"},
+	{"conditions.entity", "checks", "checked by", "in"},
+	{"traverse_if.entity", "checks", "checked by", "in"},
+	{"works_if.entity", "checks", "checked by", "in"},
+	{"changes.entity", "changes", "changed by", "on"},
+	{"requires_item", "needs", "needed by", "in"},
+	{"topic", "talks about", "talked about by", ""},
+	{"conditions.in", "checks what is in", "checked for by", "in"},
+	{"effect.room", "is heard in", "hears", ""},
+	{"say.to.entity", "says something in", "hears", ""},
+	{"spawn.start", "starts players in", "where players start", ""},
+	{"spawn.entry", "lets players in at", "where players enter", ""},
 }
 
 var indexRE = regexp.MustCompile(`\[\d+\]`)
 
-func wordsFor(path string) (string, string) {
+func wordsFor(path string) (verb, back, flow string) {
 	bare := indexRE.ReplaceAllString(path, "")
 	for _, w := range refWords {
 		if bare == w.path || strings.HasSuffix(bare, "."+w.path) {
-			return w.verb, w.back
+			return w.verb, w.back, w.flow
 		}
 	}
-	return "refers to", "referred to by"
+	return "refers to", "referred to by", ""
 }
 
 // IndexLinks builds every link of a world: references its fields make,
@@ -98,6 +103,7 @@ func IndexLinks(entities []*worldpb.Entity, dialogue map[string]*worldpb.Dialogu
 		for i, ref := range e.GetBeat().GetLinks() {
 			l.beatLink(e.GetId(), ref, fmt.Sprintf("beat.links[%d]", i))
 		}
+		l.observed(e)
 	}
 	files := make([]string, 0, len(dialogue))
 	for f := range dialogue {
@@ -183,6 +189,10 @@ func (l *linker) ref(from, component, kind, value, path string) {
 	if value == "" || strings.HasPrefix(value, "$") {
 		return
 	}
+	if component == "beat" && strings.HasPrefix(path, "beat.observed.conditions") {
+		// observed() reads these as the facts they watch.
+		return
+	}
 	to := value
 	switch kind {
 	case "flag":
@@ -197,8 +207,8 @@ func (l *linker) ref(from, component, kind, value, path string) {
 			return
 		}
 	}
-	verb, back := wordsFor(path)
-	l.add(Link{From: from, To: to, Kind: "ref", Verb: verb, Back: back, Path: path})
+	verb, back, flow := wordsFor(path)
+	l.add(Link{From: from, To: to, Kind: "ref", Verb: verb, Back: back, Path: path, Flow: flow})
 }
 
 // beatLink records what a beat links to. A link to an action, handler or
@@ -210,6 +220,19 @@ func (l *linker) beatLink(beat, ref, path string) {
 		return
 	}
 	l.add(Link{From: beat, To: to, Kind: "ref", Verb: "happens through", Back: "part of the beat", Path: path})
+}
+
+// observed links a beat to the state it is observed by: a state key, or
+// a thing being somewhere.
+func (l *linker) observed(e *worldpb.Entity) {
+	for i, c := range e.GetBeat().GetObserved().GetConditions() {
+		path := fmt.Sprintf("beat.observed.conditions[%d]", i)
+		to := stateIf(c.GetEntity(), c.GetState())
+		if to == "" && l.byID[c.GetEntity()] != nil {
+			to = c.GetEntity()
+		}
+		l.add(Link{From: e.GetId(), To: to, Kind: "ref", Verb: "is observed by", Back: "marks", Path: path, Flow: "in"})
+	}
 }
 
 // momentOwner is the object a moment belongs to: its entity, or its dialogue
@@ -224,12 +247,12 @@ func momentOwner(m Moment) string {
 	return m.Entity
 }
 
-var factWords = map[string][2]string{
-	"set":   {"sets", "set by"},
-	"clear": {"clears", "cleared by"},
-	"read":  {"needs", "needed by"},
-	"not":   {"needs unset", "needed unset by"},
-	"test":  {"checks", "checked by"},
+var factWords = map[string][3]string{
+	"set":   {"sets", "set by", "on"},
+	"clear": {"clears", "cleared by", "on"},
+	"read":  {"needs", "needed by", "in"},
+	"not":   {"needs unset", "needed unset by", "in"},
+	"test":  {"checks", "checked by", "in"},
 }
 
 func (l *linker) facts(f Facts) {
@@ -238,7 +261,7 @@ func (l *linker) facts(f Facts) {
 		for role, list := range map[string][]string{"set": m.Sets, "clear": m.Clears, "read": m.Reads, "not": m.ReadsNot, "test": m.Tests} {
 			for _, fact := range list {
 				w := factWords[role]
-				l.add(Link{From: from, To: fact, Kind: "fact", Verb: w[0], Back: w[1], Path: m.Path})
+				l.add(Link{From: from, To: fact, Kind: "fact", Verb: w[0], Back: w[1], Path: m.Path, Flow: w[2]})
 			}
 		}
 	}
@@ -258,7 +281,7 @@ func (l *linker) effects(f Facts) {
 			// the fact on and off.
 			if slices.Contains(fact.Clears, s) {
 				for _, r := range slices.Concat(fact.Reads, fact.ReadsNot, fact.Tests) {
-					l.add(Link{From: momentOwner(byMoment[s]), To: momentOwner(byMoment[r]), Kind: "effect", Verb: "switches", Back: "switched by", Path: byMoment[s].Path, Via: fact.ID})
+					l.add(Link{From: momentOwner(byMoment[s]), To: momentOwner(byMoment[r]), Kind: "effect", Verb: "switches", Back: "switched by", Path: byMoment[s].Path, Via: fact.ID, Flow: "on"})
 				}
 				continue
 			}
@@ -290,7 +313,7 @@ func (l *linker) effects(f Facts) {
 }
 
 func (l *linker) steer(by, at Moment, fact string) {
-	l.add(Link{From: momentOwner(by), To: momentOwner(at), Kind: "effect", Verb: "steers", Back: "steered by", Path: by.Path, Via: fact})
+	l.add(Link{From: momentOwner(by), To: momentOwner(at), Kind: "effect", Verb: "steers", Back: "steered by", Path: by.Path, Via: fact, Flow: "on"})
 }
 
 // effect says what moment `by` does to moment `at` by changing fact: on
@@ -323,7 +346,7 @@ func (l *linker) effect(by, at Moment, fact string, on bool) {
 			verb, back = "introduces", "introduced by"
 		}
 	}
-	l.add(Link{From: momentOwner(by), To: momentOwner(at), Kind: "effect", Verb: verb, Back: back, Path: by.Path, Via: fact})
+	l.add(Link{From: momentOwner(by), To: momentOwner(at), Kind: "effect", Verb: verb, Back: back, Path: by.Path, Via: fact, Flow: "on"})
 }
 
 var kindOrder = map[string]int{"ref": 0, "fact": 1, "effect": 2}

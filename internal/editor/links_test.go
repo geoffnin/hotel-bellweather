@@ -18,17 +18,27 @@ func TestLinksIndexTheHotel(t *testing.T) {
 	has := func(want Link) {
 		t.Helper()
 		if !slices.ContainsFunc(s.Links, func(l Link) bool {
-			return l.From == want.From && l.To == want.To && l.Kind == want.Kind && l.Verb == want.Verb && l.Via == want.Via
+			return l.From == want.From && l.To == want.To && l.Kind == want.Kind && l.Verb == want.Verb && l.Via == want.Via && (want.Flow == "" || l.Flow == want.Flow)
 		}) {
 			t.Errorf("no link %s -%s %s-> %s (via %q)", want.From, want.Kind, want.Verb, want.To, want.Via)
 		}
 	}
 	// The reception bell reveals the passage east of the hallway.
-	has(Link{From: "bell", To: "hallway-east", Kind: "effect", Verb: "reveals", Via: "flag:door-revealed"})
-	has(Link{From: "bell", To: "flag:door-revealed", Kind: "fact", Verb: "sets"})
-	has(Link{From: "hallway-east", To: "flag:door-revealed", Kind: "fact", Verb: "needs"})
+	// Cause runs from the bell into the flag, and from the flag into the
+	// passage that needs it ("in": the passage is acted on).
+	has(Link{From: "bell", To: "hallway-east", Kind: "effect", Verb: "reveals", Via: "flag:door-revealed", Flow: "on"})
+	has(Link{From: "bell", To: "flag:door-revealed", Kind: "fact", Verb: "sets", Flow: "on"})
+	has(Link{From: "hallway-east", To: "flag:door-revealed", Kind: "fact", Verb: "needs", Flow: "in"})
+	has(Link{From: "hallway-east", To: "hidden-room", Kind: "ref", Verb: "leads into", Flow: "on"})
+	has(Link{From: "beat-door", To: "flag:door-revealed", Kind: "ref", Verb: "is observed by", Flow: "in"})
+	has(Link{From: "beat-waking", To: "state:phone.answered", Kind: "ref", Verb: "is observed by", Flow: "in"})
 	has(Link{From: "hallway-east", To: "hallway", Kind: "ref", Verb: "leads out of"})
 	has(Link{From: "bell", To: "foyer", Kind: "ref", Verb: "is in"})
+	for _, l := range s.Links {
+		if l.Verb == "is in" && l.Flow != "" {
+			t.Errorf("placing %s in %s is said to cause something", l.From, l.To)
+		}
+	}
 	has(Link{From: "clerk", To: "file:dialogue/clerk.textproto", Kind: "ref", Verb: "speaks"})
 	// A switch turns what depends on it on and off.
 	has(Link{From: "crown", To: "board", Kind: "effect", Verb: "switches", Via: "state:crown.lit"})

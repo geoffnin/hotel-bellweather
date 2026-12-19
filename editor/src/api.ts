@@ -49,6 +49,9 @@ export interface Link {
   path?: string;
   /** The fact an effect goes through. */
   via?: string;
+  /** Which way cause runs: "on" when from acts on to, "in" when to acts
+   * on from, absent when the link only places or names things. */
+  flow?: "on" | "in";
 }
 
 /** One piece of story state: a flag, a state key on an entity, or carrying

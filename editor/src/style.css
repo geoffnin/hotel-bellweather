@@ -866,3 +866,23 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .status .warnbtn svg{width:13px;height:13px}
 .bsec .seg{flex-wrap:nowrap}
 .bsec .seg button{padding-left:7px;padding-right:7px}
+.links .sec .follow{margin-left:auto;display:inline-flex;gap:4px;align-items:center;text-transform:none;letter-spacing:0;font-weight:500;font-size:12px;min-height:24px}
+.links .sec .follow svg{width:12px;height:12px}
+.threadws{flex:1;min-height:0;display:grid;grid-template-rows:minmax(220px,1fr) minmax(160px,38%)}
+.threadgraph{overflow:auto;position:relative;border-bottom:1px solid var(--line);background:var(--bg)}
+.threadbar{position:sticky;top:0;left:0;display:flex;align-items:center;gap:10px;padding:6px 24px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;background:linear-gradient(var(--bg) 70%,transparent);z-index:1}
+.threadbar .grow{flex:1}
+.threadbar{color:var(--mute)}
+.threadbar .steps{text-transform:none;letter-spacing:0;font-size:12px;margin-left:18px;display:inline-flex;align-items:center;gap:6px}
+.threadbar .steps select{width:auto;padding:1px 6px;min-height:24px}
+.wire.thread path{stroke:var(--line2);stroke:#6b6b78}
+.ah.thread{fill:#6b6b78}
+.wire.thread text{font-family:Inter,system-ui,sans-serif;font-size:10.5px;fill:var(--dim)}
+.lnode.tnode.beatnode rect{stroke:rgba(245,158,11,.6);fill:rgba(245,158,11,.07)}
+.lnode.tnode.factnode rect{stroke:rgba(52,211,153,.45)}
+.lnode.morenode rect{fill:none;stroke-dasharray:4 3}
+.threadnone{position:absolute;left:24px;right:24px;top:120px}
+.threadtext .bhead b{color:var(--text)}
+ul.thread{margin:0;padding-left:18px;line-height:1.6;font-size:13px}
+ul.thread li{margin-bottom:4px}
+ul.thread .link{background:none;border:0;padding:0;font:inherit;color:#c4b5fd;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(196,181,253,.35);text-underline-offset:2px}

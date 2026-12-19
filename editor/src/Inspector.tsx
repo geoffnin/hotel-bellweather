@@ -42,7 +42,7 @@ export function AddComponent({ options, onAdd, label: text = "Add" }: { options:
   );
 }
 
-export function Inspector({ row, state, schema, onChange, onSelect, onGo }: { row: EntityRow; state: State; schema: Schema; onChange: (id: string, mutate: (e: Entity) => Entity) => void; onSelect: (id: string) => void; onGo?: (ref: string) => void }) {
+export function Inspector({ row, state, schema, onChange, onSelect, onGo, onFollow }: { row: EntityRow; state: State; schema: Schema; onChange: (id: string, mutate: (e: Entity) => Entity) => void; onSelect: (id: string) => void; onGo?: (ref: string) => void; onFollow?: (ref: string) => void }) {
   const rows = new Map(state.entities.map((r) => [r.id, r]));
   const ctx: Ctx = { schema, state, set: (path, value) => onChange(row.id, edit(path, value)) };
   const comps = schema.components.filter((c) => row.components.includes(c.name));
@@ -76,7 +76,7 @@ export function Inspector({ row, state, schema, onChange, onSelect, onGo }: { ro
         // Once the fold is open, bring that component into view.
         requestAnimationFrame(() => document.querySelector(`.comp[data-component="${c}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
       }} />}
-      {onGo && <Links state={state} schema={schema} of={row.id} onGo={onGo} />}
+      {onGo && <Links state={state} schema={schema} of={row.id} onGo={onGo} onFollow={onFollow} />}
       {sheet.length > 0 && (
         <button className="workings" aria-expanded={open} onClick={() => toggle(!open)}>
           <Icon name={open ? "down" : "chev"} />

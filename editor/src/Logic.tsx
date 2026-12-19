@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import type { Entity, EntityRow, Json, State } from "./api";
 import { FlowView } from "./Flow";
+import { ThreadView } from "./Thread";
 import { Icon } from "./icons";
 import { get, iconOf, label } from "./model";
 import type { Schema } from "./api";
@@ -23,15 +24,20 @@ const PAD = 24;
 
 const kinds: [WireKind, string][] = [["send", "Sends"], ["engine", "Engine events"], ["move", "Moves"], ["say", "Says in"]];
 
-export function LogicView({ state, schema, selected, onSelect, onClear, onChange }: { state: State; schema: Schema; selected: string[]; onSelect: (id: string, how?: "only" | "toggle") => void; onClear: () => void; onChange?: (id: string, mutate: (e: Entity) => Entity) => void }) {
+export type LogicMode = "overview" | "flow" | "thread";
+
+/** center is what Follow the thread starts from: the selected entity, or a
+ * fact or dialogue file in focus; onPick makes another object the center. */
+export function LogicView({ state, schema, selected, onSelect, onClear, onChange, mode, onMode, center, onPick }: { state: State; schema: Schema; selected: string[]; onSelect: (id: string, how?: "only" | "toggle") => void; onClear: () => void; onChange?: (id: string, mutate: (e: Entity) => Entity) => void; mode: LogicMode; onMode: (m: LogicMode) => void; center: string; onPick: (ref: string) => void }) {
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state]);
   // Queries read fields the editor left out as their zero values, which
   // takes the schema.
   const known = useMemo(() => ({ ...state, schema }), [state, schema]);
   const all = useMemo(() => wiring(known), [known]);
   const [shown, setShown] = useState<Set<WireKind>>(new Set(["send", "engine"]));
-  // Overview: who talks to whom. Flow: one workflow's flow graph.
-  const [mode, setMode] = useState<"overview" | "flow">("overview");
+  // Overview: who talks to whom. Flow: one workflow's flow graph. Thread:
+  // what one object depends on and affects.
+  const setMode = onMode;
   // A query node reads from the entities, so what it finds right now is
   // listed on the node, not drawn as arrows into it.
   const wires = all.filter((w) => w.kind !== "member" && shown.has(w.kind));
@@ -90,6 +96,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
         <div className="seg">
           <button className={mode === "overview" ? "on" : ""} aria-pressed={mode === "overview"} onClick={() => setMode("overview")}>Overview</button>
           <button className={mode === "flow" ? "on" : ""} aria-pressed={mode === "flow"} onClick={() => setMode("flow")} title="The selected entity's workflow as a flow graph (double-click an entity)">Flow</button>
+          <button className={mode === "thread" ? "on" : ""} aria-pressed={mode === "thread"} onClick={() => setMode("thread")} title="What the selected object depends on and what it affects">Follow the thread</button>
         </div>
         {mode === "overview" && <div className="mapchips">
           {kinds.map(([k, name]) => (
@@ -100,10 +107,17 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
           ))}
         </div>}
         {(() => {
-          const hint = mode === "overview" ? "Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · double-click a workflow for its flow" : "Control wires run in the order steps happen · coloured wires carry values · select a unit, then + adds after it · click an input to type · drag a value output onto an input";
+          const hint = mode === "thread" ? "Arrows run the way cause runs and read as sentences · choose any box to follow from there · Back returns" : mode === "overview" ? "Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · double-click a workflow for its flow" : "Control wires run in the order steps happen · coloured wires carry values · select a unit, then + adds after it · click an input to type · drag a value output onto an input";
           return <span className="r muted hint" title={hint}>{hint}</span>;
         })()}
       </div>
+      {mode === "thread" ? (
+        center ? (
+          <ThreadView state={state} schema={schema} rows={rows} wires={all} center={center} onPick={onPick} />
+        ) : (
+          <div className="mapempty">Select anything (a thing, a passage, a beat, a flag in Story) to see what it depends on and what it affects.</div>
+        )
+      ) : (
       <div className="logicsplit">
         <div className="graph" onPointerDown={(e) => e.target === e.currentTarget && onClear()}>
           {mode === "flow" ? (
@@ -214,6 +228,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
           {focus && rows.get(focus) ? <Behaviour row={rows.get(focus)!} state={known} rows={rows} wires={all} onSelect={onSelect} /> : <div className="empty">Select an entity in the graph, or anywhere else, to read what it does.</div>}
         </div>
       </div>
+      )}
     </div>
   );
 }

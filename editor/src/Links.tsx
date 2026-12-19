@@ -21,8 +21,9 @@ export function refIcon(ref: string, rows: Map<string, EntityRow>, schema: Schem
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** onGo gets the ref of the object to go to. */
-export function Links({ state, schema, of, onGo, narrow }: { state: State; schema: Schema; of: string; onGo: (ref: string) => void; narrow?: boolean }) {
+/** onGo gets the ref of the object to go to; onFollow, when given, offers
+ * to follow the thread from this object in Logic. */
+export function Links({ state, schema, of, onGo, onFollow, narrow }: { state: State; schema: Schema; of: string; onGo: (ref: string) => void; onFollow?: (ref: string) => void; narrow?: boolean }) {
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state.entities]);
   const beats = useMemo(() => readBeats(state.entities).all, [state.entities]);
   const groups = useMemo(() => linksIn(state, of), [state, of]);
@@ -44,7 +45,14 @@ export function Links({ state, schema, of, onGo, narrow }: { state: State; schem
   const key = (g: LinkGroup) => `${g.out ? ">" : "<"}${g.kind}${g.words}`;
   return (
     <section className={`links ${narrow ? "narrow" : ""}`} aria-label="Links">
-      <div className="sec">Links</div>
+      <div className="sec">
+        Links
+        {onFollow && (
+          <button className="lnk follow" onClick={() => onFollow(of)} title="See what this depends on and what it affects, a few steps out, in Logic">
+            <Icon name="link" />Follow the thread
+          </button>
+        )}
+      </div>
       <div className="lrows">
         {groups.map((g) => {
           const k = key(g);

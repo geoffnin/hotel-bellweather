@@ -20,7 +20,7 @@ export interface StorySel {
 const kindIcon: Record<string, string> = { flag: "flag", state: "fact", item: "item" };
 const momentIcon: Record<string, string> = { action: "hand", exit: "exit", text: "copy", name: "npc", line: "speech", question: "speech", handler: "graph", activity: "graph", clock: "clock", button: "button", take: "item", engine: "rule" };
 
-export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry, onMap, onChange, onCreate, onMove }: {
+export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry, onMap, onChange, onCreate, onMove, onFollow }: {
   state: State;
   schema: Schema;
   sel: StorySel;
@@ -38,6 +38,8 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
   onCreate: (req: NewEntityRequest) => void;
   /** Moves a beat to the place another beat holds. */
   onMove: (id: string, to: string) => void;
+  /** Follows the thread from an object in Logic. */
+  onFollow: (ref: string) => void;
 }) {
   const index = state.facts;
   const rows = useMemo(() => new Map(state.entities.map((r) => [r.id, r])), [state.entities]);
@@ -171,6 +173,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
           <>
             {playButton(from, playWords(b).text, "the beats before it observed", (st) => playFrom(b.id, readBeats(st.entities).all, st.facts).from)}
             <button className="btn" onClick={() => onMap(b.id)} title="Ring the rooms where this beat happens"><Icon name="map" />Map</button>
+            <button className="btn" onClick={() => onFollow(b.id)} title="What this beat depends on, a few steps back, in Logic"><Icon name="link" />Thread</button>
             <button className="iconbtn" disabled={i <= 0} onClick={() => onMove(b.id, story[i - 1].id)} title="Earlier in the story" aria-label="Earlier in the story"><Icon name="chev" className="up" /></button>
             <button className="iconbtn" disabled={i >= story.length - 1} onClick={() => onMove(b.id, story[i + 1].id)} title="Later in the story" aria-label="Later in the story"><Icon name="down" /></button>
           </>
@@ -291,6 +294,7 @@ export function StoryView({ state, schema, sel, onSel, onShow, onDialogue, onTry
             <div className="pad row2">
               {playButton(tryFact(fact.id, index), "Try from here", "this fact set", (st) => tryFact(fact.id, st.facts))}
               <button className="btn" onClick={() => onMap(fact.id)} title="Ring the rooms where this fact is set or needed"><Icon name="map" />Show on map</button>
+              <button className="btn" onClick={() => onFollow(fact.id)} title="What this fact depends on and what it affects, in Logic"><Icon name="link" />Follow the thread</button>
             </div>
           </div>
         ) : beat ? (

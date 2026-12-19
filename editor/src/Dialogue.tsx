@@ -37,7 +37,7 @@ function withParts(schema: Schema): Schema {
 
 const base = (file: string) => file.split("/").pop() ?? file;
 
-export function DialogueView({ state, schema, file, onFile, onNew, onChange, onShow, onGo }: {
+export function DialogueView({ state, schema, file, onFile, onNew, onChange, onShow, onGo, onFollow }: {
   state: State;
   schema: Schema;
   file: string;
@@ -50,6 +50,7 @@ export function DialogueView({ state, schema, file, onFile, onNew, onChange, onS
   /** Shows a story fact in the Story workspace. */
   /** Goes to an object the file links to. */
   onGo: (ref: string) => void;
+  onFollow?: (ref: string) => void;
 }) {
   const [doc, setDoc] = useState<{ file: string; dialogue: Json } | { file: string; error: string }>();
   const [pick, setPick] = useState<Pick>("settings");
@@ -155,7 +156,7 @@ export function DialogueView({ state, schema, file, onFile, onNew, onChange, onS
               </button>
             );
           })}
-          {file && <Links state={state} schema={schema} of={"file:" + file} onGo={onGo} narrow />}
+          {file && <Links state={state} schema={schema} of={"file:" + file} onGo={onGo} onFollow={onFollow} narrow />}
         </div>
       </div>
   );
