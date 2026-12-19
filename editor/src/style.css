@@ -1134,3 +1134,5 @@ table.cases tr{cursor:pointer}
 table.cases.wide td:first-child{width:46%}
 table.cases.wide td:nth-child(3){width:150px}
 .between select{width:auto!important;padding:2px 4px!important;font-size:11.5px!important}
+.tlist .addtopic{align-self:flex-start;margin:4px 0 2px}
+.tlist select{margin:4px 0}

@@ -795,9 +795,16 @@ function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe,
   const [dirty, setDirty] = useState(!!kept);
   const [cal, setCal] = useState<{ cal: Calibration; idx: number[]; says: string[] }>();
   const [working, setWorking] = useState("");
+  // The topics the matcher knows are those with examples or
+  // counter-examples, plus any just added here and not yet given one.
+  const [addedHere, setAddedHere] = useState<string[]>([]);
+  const [adding, setAdding] = useState(false);
   const asked = p.asks.map((a) => a.topic);
+  const all = [...new Set([...asked, ...addedHere])];
+  // Topics the character has lines or matrix points about come first in
+  // the add list, since players can't reach them without examples.
   const topicSubs = subs.filter((s) => !s.on).map((s) => s.topic);
-  const all = [...new Set([...asked, ...topicSubs])];
+  const offer = [...new Set([...topicSubs, ...topics])].filter((t) => !all.includes(t));
   const [group, setGroup] = useState<Group>(all.length ? { kind: "topic", topic: all.includes("key") ? "key" : all[0] } : { kind: "nothing" });
   // Sentences added in this view stay in it until another is picked, even
   // before they say anything.
@@ -870,6 +877,25 @@ function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe,
     return { pass: rs.filter((r) => r.pass).length, total: rs.length };
   };
   const pickGroup = (g: Group) => { setGroup(g); setFresh([]); };
+  const addTopic = (t: string) => {
+    setAdding(false);
+    if (!t) return;
+    setAddedHere([...addedHere, t]);
+    pickGroup({ kind: "topic", topic: t });
+  };
+  // Removes a topic from matching: its examples, counter-examples and the
+  // tests that name it. Its matrix lines stay.
+  const removeTopic = (t: string) => {
+    change((e) => editAsks(editAsks(e, t, [], "says"), t, [], "not"));
+    setAddedHere(addedHere.filter((x) => x !== t));
+    const next = cases
+      .filter((c) => c.topic !== t)
+      .map((c) => (c.between?.includes(t) ? { ...c, between: c.between.filter((x) => x !== t) } : c))
+      .filter((c) => !c.between || c.between.length !== 1);
+    if (next.length !== cases.length || next.some((c, i) => c !== cases[i])) setCases(next);
+    const rest = all.filter((x) => x !== t);
+    pickGroup(rest.length ? { kind: "topic", topic: rest[0] } : { kind: "nothing" });
+  };
   const addCase = (c: TopicCase) => { setCases([...cases, c]); setFresh([...fresh, c]); };
   const editCase = (i: number, c: TopicCase) => {
     const old = cases[i];
@@ -897,6 +923,14 @@ function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe,
               </button>
             );
           })}
+          {adding ? (
+            <select autoFocus aria-label="Add a topic" defaultValue="" onBlur={() => setAdding(false)} onChange={(e) => addTopic(e.target.value)}>
+              <option value="">Pick a topic…</option>
+              {offer.map((t) => <option key={t} value={t}>{name(t)}{topicSubs.includes(t) ? " (has lines)" : ""}</option>)}
+            </select>
+          ) : (
+            <button className="btn addtopic" onClick={() => setAdding(true)} disabled={!offer.length}><Icon name="plus" />Topic</button>
+          )}
           <div className="sec">Not a topic</div>
           <button role="listitem" className={`trow${g.kind === "nothing" ? " on" : ""}`} aria-pressed={g.kind === "nothing"} onClick={() => pickGroup({ kind: "nothing" })}>
             <span className="nm">Nothing</span>
@@ -914,7 +948,10 @@ function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe,
             const a = p.asks.find((x) => x.topic === g.topic);
             return (
               <>
-                <h3>{name(g.topic)}</h3>
+                <div className="row">
+                  <h3 className="grow">{name(g.topic)}</h3>
+                  <button className="btn" onClick={() => removeTopic(g.topic)} title="Removes its examples, counter-examples and the tests that name it; its matrix lines stay"><Icon name="x" />Remove topic</button>
+                </div>
                 <div className="sec">Examples: what players say about it</div>
                 <Commit long grow value={(a?.says ?? []).map((x) => x.value).join("\n")} a={{ "aria-label": `Examples for ${name(g.topic)}`, placeholder: "One line each: where's the key? / I lost my key" }} onCommit={(v) => change((e) => editAsks(e, g.topic, lines(v, a?.says ?? []), "says"))} />
                 <div className="sec">Counter-examples: its words, but not about it</div>
