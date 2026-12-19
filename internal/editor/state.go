@@ -30,6 +30,8 @@ type State struct {
 	Entities  []EntityState `json:"entities"`
 	Dialogues []string      `json:"dialogues"`
 	Flags     []string      `json:"flags"`
+	// Facts is the story state the world reads and sets, and where.
+	Facts Facts `json:"facts"`
 }
 
 // EntityState is one row of the entity table.
@@ -83,6 +85,7 @@ func (w *Workspace) State() (State, error) {
 		s.Flags = append(s.Flags, f)
 	}
 	sort.Strings(s.Flags)
+	s.Facts = w.facts(s.Dialogues)
 	return s, nil
 }
 

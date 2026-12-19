@@ -12,6 +12,7 @@ const row = (id: string, entity: Record<string, unknown>): EntityRow => ({
 // A two-floor elevator in the shape of the hotel's.
 const state: State = {
   world: "w", author: "t", revision: 1, problem: "", dirty: false, dialogues: [], flags: [],
+  facts: { facts: [], moments: [] },
   entities: [
     row("hall", { name: { value: "Hall" }, room: {} }),
     row("dock-a", { dock: {} }),

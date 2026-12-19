@@ -130,6 +130,23 @@ func (m *Manager) Debug(ctx context.Context, code, label string, op game.Operati
 	return m.do(ctx, session, code, label, op)
 }
 
+// DebugPlayer runs a debugger operation on the peer's own player, such as
+// the world editor putting its player where "try from here" starts.
+func (m *Manager) DebugPlayer(ctx context.Context, peer Peer, label string, op func(s *game.State, player string) ([]game.Delivery, error)) error {
+	c, session, err := m.lookup(peer)
+	if err != nil {
+		return err
+	}
+	if session == nil {
+		return protocol.Fail("NOT_IN_GAME", "Start a game or join one with an invite code first.")
+	}
+	_, err = m.do(ctx, session, c.identity.GameCode, label, func(s *game.State, _ int64) (any, []game.Delivery, error) {
+		out, err := op(s, c.identity.ID)
+		return nil, out, err
+	})
+	return err
+}
+
 // Withdraw takes the peer's player out of its game before the game starts,
 // for the world editor's debugger: it seats a player to create a game, then
 // leaves the game to the players it watches. The next player becomes host.

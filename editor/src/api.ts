@@ -23,6 +23,56 @@ export interface State {
   entities: EntityRow[];
   dialogues: string[];
   flags: string[];
+  /** The story state the world reads and sets, and where. */
+  facts: FactIndex;
+}
+
+/** One piece of story state: a flag, a state key on an entity, or carrying
+ * a thing (internal/editor/facts.go). */
+export interface Fact {
+  /** flag:NAME, state:ENTITY.KEY or item:ENTITY. */
+  id: string;
+  kind: "flag" | "state" | "item";
+  name: string;
+  entity?: string;
+  /** What the engine does with it, such as setting `started`. */
+  engine?: string;
+  sets: string[];
+  clears: string[];
+  reads: string[];
+  reads_not: string[];
+  /** Moments that check it inside one branch of a workflow. */
+  tests?: string[];
+}
+
+/** A place in the world that sets, clears or reads facts. */
+export interface Moment {
+  id: string;
+  kind: string;
+  label: string;
+  entity?: string;
+  file?: string;
+  path?: string;
+  room?: string;
+  sets: string[];
+  clears: string[];
+  reads: string[];
+  reads_not: string[];
+  /** Facts checked inside a workflow's branches: they pick which way the
+   * run goes, but the moment can start without them. */
+  tests?: string[];
+}
+
+export interface FactIndex {
+  facts: Fact[];
+  moments: Moment[];
+}
+
+/** Where try-from-here starts a game. */
+export interface TryFrom {
+  room: string;
+  facts: string[];
+  carry: string[];
 }
 
 export interface Template {
@@ -130,6 +180,8 @@ export interface PlayEntry {
   error?: { code: string; message: string };
   /** Who a message went to, when the editor only watches the game. */
   to?: string[];
+  /** The editor's own line, such as how try-from-here started. */
+  note?: string;
 }
 
 /** A message as the game sends it to a client (internal/protocol). */
@@ -386,12 +438,17 @@ export const api = {
   /** Replaces a dialogue file's working copy; restore puts back an exact
    * earlier version (undo, redo). */
   updateDialogue: (file: string, dialogue: Json, restore = false) => call<State>("PUT", "/api/dialogue", { file, dialogue, restore }),
+  /** Tries a phrase on the NPC who speaks a dialogue file: the topic the
+   * game hears in it, and why. */
+  hear: (file: string, phrase: string, known: string[], all: boolean) => call<Hearing>("POST", "/api/hear", { file, phrase, known, all }),
+  /** Makes a starter dialogue file in the working copy; Save writes it. */
+  newDialogue: (file: string) => call<State>("POST", "/api/dialogue/new", { file }),
   dialogueText: (file: string) => call<string>("GET", `/api/dialogue/text?file=${encodeURIComponent(file)}`),
   save: () => call<State>("POST", "/api/save"),
   /** The game being playtested, and its log after seq. */
   playtest: (after: number, history: number) => call<PlayStatus>("GET", `/api/playtest?after=${after}&history=${history}`),
   /** Starts a game of the working copy, unsaved edits included. */
-  playStart: (name: string, breakpoints: string[], how: { paused?: boolean; lobby?: boolean } = {}) => call<PlayStatus>("POST", "/api/playtest/start", { name, breakpoints, ...how }),
+  playStart: (name: string, breakpoints: string[], how: { paused?: boolean; lobby?: boolean; from?: TryFrom } = {}) => call<PlayStatus>("POST", "/api/playtest/start", { name, breakpoints, ...how }),
   /** Opens the Godot client, joined to the game. */
   playClient: (name: string) => call<PlayStatus>("POST", "/api/playtest/client", { name }),
   playPause: (paused: boolean) => call<PlayStatus>("POST", "/api/playtest/pause", { paused }),
@@ -422,3 +479,18 @@ export const api = {
   settingsConnect: (provider: string) => call<{ url: string; opened: boolean }>("POST", "/api/settings/connect", { provider }),
   revert: () => call<State>("POST", "/api/revert"),
 };
+
+/** How an NPC took a phrase (game.Heard). rule is "id", "name", "name
+ * end", "in phrase", "about you", or "" when it named nothing known. */
+export interface Heard {
+  phrase: string;
+  topic: string;
+  rule: string;
+  word: string;
+}
+
+export interface Hearing extends Heard {
+  speaker: string;
+  /** The topic if the party knew every name, when that differs. */
+  unknown?: Heard;
+}

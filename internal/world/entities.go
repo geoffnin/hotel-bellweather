@@ -22,7 +22,7 @@ import (
 // structural are the components that make an entity part of the world's
 // layout rather than a thing in it. An entity has at most one: the rules
 // don't let them combine.
-var structural = []string{"world", "zone", "floor", "room", "exit", "dock", "player"}
+var structural = []string{"world", "zone", "floor", "room", "exit", "dock", "player", "beat"}
 
 // Rule says how a component combines with others.
 type Rule struct {
@@ -60,6 +60,8 @@ var rules = map[string]Rule{
 	// A button is pressed, not used, so not usable too.
 	"button":       {With: []string{"location", "description", "aliases", "scenery", "introduction"}, Requires: []string{"location"}},
 	"introduction": {With: []string{"workflow", "aliases", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock", "button"}},
+	// A beat is the author's plan of the story, never part of the world.
+	"beat": {},
 }
 
 var color = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -143,6 +145,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	w.Containers = map[string]bool{}
 	w.Clocks = map[string]Clock{}
 	w.Workflows = map[string]Workflow{}
+	w.Beats = map[string]Beat{}
 	w.entities = map[string]*worldpb.Entity{}
 	var worlds, players []string
 	// A zone with floors is several maps, so each of its rooms must be on
@@ -301,6 +304,11 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 			w.Rooms[id] = room
 		case "exit":
 			w.Exits[id] = true
+		case "beat":
+			if strings.TrimSpace(text(e.GetName())) == "" {
+				return nil, fmt.Errorf("%s: a beat needs a name, its title", where)
+			}
+			w.Beats[id] = beat(e.GetBeat())
 		case "thing":
 			w.Things[id] = true
 			if e.GetPlot() != nil {

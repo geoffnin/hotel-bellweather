@@ -1,6 +1,8 @@
 package game
 
 import (
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -33,15 +35,9 @@ func (c *command) knows(e entity) bool {
 }
 
 // topicIn finds the topic a player means: the named entity the party
-// knows whose name is the whole phrase, or failing that the longest name
-// found inside it ("where's the key?"). ok is false when nothing known is
-// named.
+// knows, or this NPC has lines about, that hearTopic picks. ok is false
+// when nothing known is named.
 func (c *command) topicIn(npc entity, phrase string) (entity, bool) {
-	t := strings.Join(strings.Fields(bare(strings.ToLower(strings.Trim(phrase, " ?!.")))), " ")
-	t = bare(strings.TrimSpace(strings.TrimPrefix(t+" ", "about ")))
-	if t == "" {
-		return "", false
-	}
 	// The party can bring up what it knows, and can always guess at what
 	// this NPC has lines about.
 	own := map[entity]bool{}
@@ -50,9 +46,47 @@ func (c *command) topicIn(npc entity, phrase string) (entity, bool) {
 			own[entity(id)] = true
 		}
 	}
+	h := c.hearTopic(npc, phrase, func(e entity) bool { return c.knows(e) || own[e] })
+	return h.topic, h.Rule != ""
+}
+
+// Heard is how a phrase was taken as a topic, for the editor to show.
+type Heard struct {
+	// Phrase is the player's words as matched: lowercase, without
+	// punctuation at the ends, a leading "about" or an article.
+	Phrase string `json:"phrase"`
+	// Topic is the entity taken up, by id, or "" when nothing was.
+	Topic string `json:"topic"`
+	// Rule says why: "id", "name", "name end" (the phrase is the end of a
+	// name), "in phrase" (a name or a name's last word inside the phrase),
+	// "about you" (the NPC itself), or "" for nothing.
+	Rule string `json:"rule"`
+	// Word is the name or alias that matched.
+	Word  string `json:"word"`
+	topic entity
+}
+
+// hearTopic finds the topic in a phrase among the entities can allows:
+// the one whose id or name is the whole phrase (id first, then a name,
+// then the end of a name), or failing that the longest name found inside
+// it ("where's the key?"), a name's last word counting too, or failing
+// that the NPC when asked "who are you".
+func (c *command) hearTopic(npc entity, phrase string, can func(entity) bool) Heard {
+	t := strings.Join(strings.Fields(bare(strings.ToLower(strings.Trim(phrase, " ?!.")))), " ")
+	t = bare(strings.TrimSpace(strings.TrimPrefix(t+" ", "about ")))
+	h := Heard{Phrase: t}
+	if t == "" {
+		return h
+	}
+	found := func(e entity, rule, word string) Heard {
+		h.topic, h.Topic, h.Rule, h.Word = e, e.clientID(), rule, word
+		return h
+	}
+	// Sorted, so ties go the same way every time.
+	ids := slices.Sorted(maps.Keys(c.names))
 	best, rank := entity(""), 0
-	for e := range c.names {
-		if !c.knows(e) && !own[e] {
+	for _, e := range ids {
+		if !can(e) {
 			continue
 		}
 		if r := c.nameRank(e, t); r > rank {
@@ -60,11 +94,20 @@ func (c *command) topicIn(npc entity, phrase string) (entity, bool) {
 		}
 	}
 	if rank > 0 {
-		return best, true
+		word := t
+		if rank == 1 {
+			for _, n := range c.words(best) {
+				if strings.HasSuffix(n, " "+t) {
+					word = n
+					break
+				}
+			}
+		}
+		return found(best, []string{"", "name end", "name", "id"}[rank], word)
 	}
-	padded, length := " "+t+" ", 0
-	for e := range c.names {
-		if !c.knows(e) && !own[e] {
+	padded, length, word := " "+t+" ", 0, ""
+	for _, e := range ids {
+		if !can(e) {
 			continue
 		}
 		for _, w := range c.words(e) {
@@ -75,21 +118,41 @@ func (c *command) topicIn(npc entity, phrase string) (entity, bool) {
 			}
 			for _, n := range names {
 				if len(n) > length && strings.Contains(padded, " "+n+" ") {
-					best, length = e, len(n)
+					best, length, word = e, len(n), n
 				}
 			}
 		}
 	}
 	if length > 0 {
-		return best, true
+		return found(best, "in phrase", word)
 	}
 	// "Who are you?" is about the NPC, when nothing else is named.
 	for _, about := range []string{"who are you", "your name", "yourself"} {
 		if t == "you" || strings.Contains(padded, " "+about+" ") {
-			return npc, true
+			return found(npc, "about you", about)
 		}
 	}
-	return "", false
+	return h
+}
+
+// HearTopic shows how an NPC takes a player's phrase, for the editor: the
+// topic among those known allows, and the topic it would be if the party
+// knew everything, when that differs.
+func (d *Definitions) HearTopic(npc, phrase string, known func(id string) bool) (heard, unknown Heard, err error) {
+	e, ok := d.authored[npc]
+	if !ok {
+		return Heard{}, Heard{}, fmt.Errorf("no entity %q", npc)
+	}
+	s, err := d.New("hear", "hear", "Hear", 0)
+	if err != nil {
+		return Heard{}, Heard{}, err
+	}
+	c := &command{State: s}
+	heard = c.hearTopic(e, phrase, func(x entity) bool { return known(x.clientID()) })
+	if all := c.hearTopic(e, phrase, func(entity) bool { return true }); all.Topic != heard.Topic {
+		unknown = all
+	}
+	return heard, unknown, nil
 }
 
 // speakLine says what an NPC with topic dialogue says to the actor about a

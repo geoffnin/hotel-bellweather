@@ -182,6 +182,36 @@ func Handler(w *Workspace) http.Handler {
 		}
 		respond(rw, w, w.UpdateDialogue(req.File, d))
 	}))
+	// POST /api/dialogue/new makes an empty dialogue file, saved with the
+	// rest.
+	mux.HandleFunc("POST /api/dialogue/new", fresh(func(rw http.ResponseWriter, r *http.Request) {
+		var req struct {
+			File string `json:"file"`
+		}
+		if !decode(rw, r, &req) {
+			return
+		}
+		respond(rw, w, w.NewDialogue(req.File))
+	}))
+	// POST /api/hear tries a phrase on the NPC who speaks a dialogue file
+	// and says which topic it heard, and why.
+	mux.HandleFunc("POST /api/hear", func(rw http.ResponseWriter, r *http.Request) {
+		var req struct {
+			File   string   `json:"file"`
+			Phrase string   `json:"phrase"`
+			Known  []string `json:"known"`
+			All    bool     `json:"all"`
+		}
+		if !decode(rw, r, &req) {
+			return
+		}
+		h, err := w.Hear(req.File, req.Phrase, req.Known, req.All)
+		if err != nil {
+			fail(rw, status(err), err)
+			return
+		}
+		writeJSON(rw, http.StatusOK, h)
+	})
 	// GET /api/dialogue/text?file= shows a dialogue file as Save writes it.
 	mux.HandleFunc("GET /api/dialogue/text", func(rw http.ResponseWriter, r *http.Request) {
 		text, err := w.DialogueText(r.URL.Query().Get("file"))

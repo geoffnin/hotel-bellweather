@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BANDS, cell, conditions, lines, pick, reach, rows } from "./linesmodel";
+import { BANDS, cell, conditions, lines, pick, reach, rows, sayWords } from "./linesmodel";
 
 const t = (value: string) => ({ value });
 const d = {
@@ -45,5 +45,12 @@ describe("topic lines", () => {
     expect(m.get("lounge")).toBe("key");
     expect(m.get("manager")).toBe("key");
     expect(m.get("attic")).toBe("");
+  });
+});
+
+describe("sayWords", () => {
+  it("lists the id, names, aliases and a long name's last word", () => {
+    expect(sayWords("key", { name: { value: "the brass key" } })).toEqual(["key", "brass key"]);
+    expect(sayWords("clerk", { name: { value: "a clerk" }, introduction: { name: { value: "Mr. Alder" } }, aliases: { words: ["night clerk"] } })).toEqual(["clerk", "mr. alder", "alder", "night clerk"]);
   });
 });
