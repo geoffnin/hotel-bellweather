@@ -10,7 +10,11 @@ export type Step =
   /** Removed entities, in the order they were deleted. */
   | { type: "delete"; removed: Removed[] }
   /** One edit to a dialogue file. */
-  | { type: "dialogue"; file: string; before: Json; after: Json };
+  | { type: "dialogue"; file: string; before: Json; after: Json }
+  /** Several steps made as one, such as an accepted AI proposal. */
+  /** applied counts the steps in force, from the first, so a group that
+   * fails part way through undo or redo picks up where it stopped. */
+  | { type: "group"; label: string; steps: Step[]; applied?: number };
 
 export interface History {
   done: Step[];
@@ -39,6 +43,8 @@ export function describe(s: Step): string {
       return `delete ${names(s.removed.map((r) => r.entity.id))}`;
     case "dialogue":
       return `edit ${s.file.split("/").pop()}`;
+    case "group":
+      return s.label;
   }
 }
 
@@ -53,5 +59,7 @@ export function touched(s: Step): string[] {
       return s.removed.map((r) => r.entity.id);
     case "dialogue":
       return [];
+    case "group":
+      return s.steps.flatMap(touched);
   }
 }

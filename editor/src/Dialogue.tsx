@@ -4,12 +4,14 @@
 // selection with the same schema forms as the Inspector. Edits go to the
 // dialogue file's working copy and are saved with the world.
 import { useEffect, useMemo, useState } from "react";
-import { api, type Json, type Schema, type State } from "./api";
+import { api, type AssistProposal, type Json, type Schema, type State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
 import { FactStrip } from "./FactStrip";
 import { Icon } from "./icons";
 import { APPEND, edit, get, label, Removal } from "./model";
 import { LinesPanes } from "./Lines";
+import { ChatPanes } from "./Chat";
+import type { Chat } from "./chatmodel";
 import { count, hintedBy, lines, questions, speakers, spans, type Question } from "./dialoguemodel";
 
 const DIALOGUE = "bellweather.world.v2.Dialogue";
@@ -37,7 +39,7 @@ function withParts(schema: Schema): Schema {
 
 const base = (file: string) => file.split("/").pop() ?? file;
 
-export function DialogueView({ state, schema, file, onFile, onNew, onChange, onShow, onFact }: {
+export function DialogueView({ state, schema, file, onFile, onNew, onChange, onAccept, onShow, onFact }: {
   state: State;
   schema: Schema;
   file: string;
@@ -45,6 +47,8 @@ export function DialogueView({ state, schema, file, onFile, onNew, onChange, onS
   /** Makes a dialogue file and, if given, has a character speak it. */
   onNew: (file: string, speaker: string) => void;
   onChange: (file: string, mutate: (d: Json) => Json) => void;
+  /** Accepts an AI proposal for a file, as one undoable step. */
+  onAccept: (file: string, p: AssistProposal, revision: number) => void;
   /** Shows an entity in the Data workspace. */
   onShow: (id: string) => void;
   /** Shows a story fact in the Story workspace. */
@@ -52,7 +56,11 @@ export function DialogueView({ state, schema, file, onFile, onNew, onChange, onS
 }) {
   const [doc, setDoc] = useState<{ file: string; dialogue: Json } | { file: string; error: string }>();
   const [pick, setPick] = useState<Pick>("settings");
-  const [view, setView] = useState<"questions" | "text">("questions");
+  const [view, setView] = useState<"questions" | "chat" | "text">("questions");
+  // Each file's chat, kept while the workspace is open.
+  const [chats, setChats] = useState<Record<string, Chat>>({});
+  // A line to show in the Lines view, picked from the chat.
+  const [focus, setFocus] = useState<{ file: string; line: number }>();
   const [text, setText] = useState("");
   const [making, setMaking] = useState(false);
 
@@ -107,6 +115,7 @@ export function DialogueView({ state, schema, file, onFile, onNew, onChange, onS
           <span className="t mono">{file}</span>
           <div className="tabs" role="tablist" style={{ marginLeft: 12 }}>
             <button role="tab" aria-selected={view === "questions"} className={view === "questions" ? "on" : ""} onClick={() => setView("questions")}><Icon name="speech" />{(d?.lines as unknown[] | undefined)?.length ? "Lines" : "Questions"}</button>
+            <button role="tab" aria-selected={view === "chat"} className={view === "chat" ? "on" : ""} onClick={() => setView("chat")}><Icon name="play" />Chat</button>
             <button role="tab" aria-selected={view === "text"} className={view === "text" ? "on" : ""} onClick={() => setView("text")}><Icon name="copy" />Textproto</button>
           </div>
           <span className="r">
@@ -158,11 +167,31 @@ export function DialogueView({ state, schema, file, onFile, onNew, onChange, onS
         </div>
       </div>
   );
+  const who = speakers(state.entities, file).map((r) => r.id);
+  if (d && view === "chat") {
+    const chat = chats[file] ?? { setup: { npc: "", rapport: 0, flags: [], carrying: [], topics: [] }, typed: [] };
+    return (
+      <>
+        {files}
+        <ChatPanes
+          d={d}
+          state={state}
+          speakers={who}
+          chat={chat}
+          onChat={(c) => setChats({ ...chats, [file]: c })}
+          file={file}
+          onAccept={(p, revision) => onAccept(file, p, revision)}
+          head={head}
+          onLine={(d.lines as unknown[] | undefined)?.length ? (line) => { setFocus({ file, line }); setView("questions"); } : undefined}
+        />
+      </>
+    );
+  }
   if (d && ((d.lines as unknown[] | undefined)?.length ?? 0) > 0) {
     return (
       <>
         {files}
-        <LinesPanes file={file} d={d} state={state} ctx={ctx} onShow={onShow} selves={speakers(state.entities, file).map((r) => r.id)} head={head} text={view === "text" ? textView : undefined} />
+        <LinesPanes file={file} d={d} state={state} ctx={ctx} onShow={onShow} selves={who} focus={focus?.file === file ? focus : undefined} head={head} text={view === "text" ? textView : undefined} />
       </>
     );
   }

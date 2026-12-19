@@ -227,6 +227,8 @@ func Handler(w *Workspace) http.Handler {
 		writeJSON(rw, http.StatusOK, map[string]any{"plots": w.Placement()})
 	})
 	(&playtest{}).routes(mux, w)
+	talkRoutes(mux, w)
+	assistRoutes(mux, w)
 	(&bots{}).routes(mux, w)
 	mux.HandleFunc("POST /api/save", func(rw http.ResponseWriter, _ *http.Request) { respond(rw, w, w.Save()) })
 	mux.HandleFunc("POST /api/revert", func(rw http.ResponseWriter, _ *http.Request) { respond(rw, w, w.Revert()) })

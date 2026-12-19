@@ -312,9 +312,9 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 	if len(topics) > 0 {
 		data["topics"] = topics
 	}
-	c.direct("dialogue", speaker+": "+text, data)
+	c.direct("dialogue", quoted(text), data)
 	if n.publicReplies {
-		c.observe(c.parent(c.actor), "dialogue", speaker+": "+text)
+		c.observe(c.parent(c.actor), "dialogue", saidBy(speaker, text))
 	}
 	return nil
 }

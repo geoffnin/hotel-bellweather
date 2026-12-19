@@ -161,7 +161,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch {
     // Plain text, such as an entity's textproto.
   }
-  noteRevision(data);
+  // AI help answers with the revision its proposals were made from, which
+  // may be older than the page's; it must not set later edits back.
+  if (!path.startsWith("/api/assist")) noteRevision(data);
   if (!res.ok) {
     const d = data as { error?: string; state?: State };
     throw new ApiError(d?.error ?? `${res.status} ${res.statusText}`, d?.state);
@@ -271,6 +273,27 @@ export interface PlayEdit {
   remove?: boolean;
 }
 
+export interface TalkEvent {
+  stream: string;
+  kind: string;
+  text: string;
+  runs?: { text: string; style?: string }[];
+  data?: { line?: number; topic?: string; rapport?: number; topics?: string[] } & Json;
+}
+
+export interface TalkTurn {
+  typed: string;
+  said: TalkEvent[];
+  error?: { code: string; message: string };
+  /** How a question-style NPC matched what was said. */
+  heard?: { outcome: string; question?: string; choices?: string[]; candidates?: { question: string; score: number }[] };
+}
+
+export interface TalkResult {
+  turns: TalkTurn[];
+  state: { rapport: number; topics: string[]; flags: string[]; carrying: string[] };
+}
+
 /** A run file in the repository's playtest/runs folder. */
 export interface BotProvider {
   name: string;
@@ -367,6 +390,36 @@ export interface BotStart {
   speed: number;
 }
 
+/** A proposed fix for a reply, tried on a copy of the working copy. */
+export interface AssistProposal {
+  title: string;
+  why: string;
+  /** New topic entities. */
+  entities: Entity[];
+  /** Words added to existing entities' aliases, by id. */
+  aliases: Record<string, string[]>;
+  /** The whole dialogue file with the proposal. */
+  dialogue?: Json;
+  changes: string[];
+  /** What the NPC says to the flagged message with it. */
+  reply?: string;
+  problem?: string;
+}
+
+export interface AssistResult {
+  diagnosis: string;
+  model: string;
+  revision: number;
+  proposals: AssistProposal[];
+}
+
+export interface ProbeResult {
+  model: string;
+  lines: { typed: string; why: string; reply: string; gap?: string }[];
+}
+
+type TalkSetup = { npc: string; rapport: number; flags: string[]; carrying: string[]; topics: string[] };
+
 export const api = {
   schema: () => call<Schema>("GET", "/api/schema"),
   state: () => call<State>("GET", "/api/state"),
@@ -406,6 +459,12 @@ export const api = {
   playBreakpoints: (breakpoints: string[]) => call<PlayStatus>("PUT", "/api/playtest/breakpoints", { breakpoints }),
   playCommand: (text: string) => call<{ ok: boolean }>("POST", "/api/playtest/command", { text }),
   playStop: () => call<PlayStatus>("POST", "/api/playtest/stop"),
+  /** Replays a dialogue chat on a fresh game of the working copy. */
+  talk: (req: TalkSetup & { typed: string[] }) => call<TalkResult>("POST", "/api/talk", req),
+  /** Asks AI help for proposals for the reply to typed[turn]. */
+  assist: (req: TalkSetup & { typed: string[]; file: string; turn: number; note: string }) => call<AssistResult>("POST", "/api/assist", req),
+  /** Asks AI help what players might say, and replays each. */
+  probe: (req: TalkSetup & { file: string }) => call<ProbeResult>("POST", "/api/assist/probe", req),
   /** LLM bot runs: setup, and the current run with feed lines after seq. */
   bots: (after: number) => call<BotStatus>("GET", `/api/bots?after=${after}`),
   /** Starts bots playing the working copy, unsaved edits included. */

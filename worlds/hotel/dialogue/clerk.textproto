@@ -149,7 +149,7 @@ lines: {
 lines: {
   topic: "key"
   text: {
-    value: "Keys are for guests. I've said where it is, and I'll not say it louder."
+    value: "The clerk keeps his eyes on the desk. \"Keys are for guests. I've said where it is, and I'll not say it louder.\""
     provenance: {
       origin: ORIGIN_AI
       author: "Claude Opus 5.5"

@@ -55,6 +55,8 @@ func test_the_panes_come_from_the_server():
 		return
 	assert_eq(main.room_info.info.name, "The car")
 	assert_false(main.map_view.data.is_empty(), "the hotel's rooms are plotted")
+	# The vocab pane is its own message and can land after the room pane.
+	await until(func(): return main.vocab.verb_style("ask") != "", "the vocab pane")
 	assert_eq(main.vocab.verb_style("ask"), "verb.social")
 	assert_eq(main.vocab.verb_style("look"), "verb")
 	assert_eq(main.vocab.speech, ["say", "shout"])

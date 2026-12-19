@@ -44,6 +44,10 @@ message Run {
 // Cerebras or a local Ollama.
 message Providers {
   repeated Provider providers = 1;
+  // Models the world editor's AI help writes with, in order of preference:
+  // it uses the first whose provider has a key. Only providers from this
+  // file (OpenAI-compatible) can write.
+  repeated ModelChoice writers = 2;
 }
 
 message Provider {

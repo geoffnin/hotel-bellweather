@@ -306,7 +306,7 @@ A dialogue file holds one NPC's dialogue in one of two forms: topic lines (a tri
 
 ### Topic lines (trial)
 
-Players put a topic to the NPC: `ask clerk about the key`, `charm clerk about the key`, `press clerk about the key`, `show key to clerk`, or just `talk clerk` for a greeting. A topic is any entity: a thing, a room, a person, or an entity with only a name that stands for an idea, such as the hotel's `manager`. Free text works too: "ask clerk where did you leave the key?" finds the key in the sentence. "Who are you" is about the NPC.
+Players put a topic to the NPC: `ask clerk about the key`, `charm clerk about the key`, `press clerk about the key`, `show key to clerk`, or just `talk clerk` for a greeting. A topic is any entity: a thing, a room, a person, or an entity with only a name that stands for an idea, such as the hotel's `manager`. Such a topic can have `aliases` too, for the other words players use for it ("room", "bed" and "vacancy" for a room for the night). Free text works too: "ask clerk where did you leave the key?" finds the key in the sentence. "Who are you" is about the NPC.
 
 Each `lines` entry is one thing the NPC can say:
 
@@ -316,6 +316,8 @@ Each `lines` entry is one thing the NPC can say:
 - `sets`: a flag the line sets.
 - `again`: said instead of `text` once the party has heard the line, so repeats aren't word for word.
 - `overheard`: what others in the room hear, such as "Mr. Alder leans close and murmurs something to {asker}." Without it, others hear the line itself only if the NPC's `public_replies` is set.
+
+The player who spoke reads a reply as the NPC's words in quotes, with no name: they know who answered. To set the scene around the words, write the quotes yourself, such as `The clerk shifts on his stool. "Not here."`; text that already has quotes shows as written. Others in the room who hear a public reply read `A clerk says, "…"`, or the narration as written. This holds for question-style replies too.
 
 In `text`, `again` and `overheard`, `{id}` names an entity: players read its name, highlighted, and the party learns it as a topic ("New topic: manager."). Naming topics in lines is how players find out what to ask; the editor's Dialogue tab shows which topics nothing mentions. A player can still guess a topic the NPC has lines about.
 

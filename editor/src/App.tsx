@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, type Entity, type Json, type NewEntityRequest, type Schema, type State, type TryFrom } from "./api";
+import { api, ApiError, type AssistProposal, type Entity, type Json, type NewEntityRequest, type Schema, type State, type TryFrom } from "./api";
 import { Batch } from "./Batch";
 import { drafts } from "./fields";
 import { describe, empty, push, touched, type History, type Step } from "./history";
@@ -139,8 +139,23 @@ export function App() {
 
   /** Applies a history step forward or backward. Throws on failure. */
   const applyStep = useCallback(
-    async (s: Step, fwd: boolean) => {
+    async (s: Step, fwd: boolean): Promise<void> => {
       switch (s.type) {
+        case "group": {
+          let at = s.applied ?? s.steps.length;
+          if (fwd) {
+            for (; at < s.steps.length; at++) {
+              await applyStep(s.steps[at], true);
+              s.applied = at + 1;
+            }
+          } else {
+            for (; at > 0; at--) {
+              await applyStep(s.steps[at - 1], false);
+              s.applied = at - 1;
+            }
+          }
+          return;
+        }
         case "update":
           commitState(await api.restoreVersions(fwd ? s.after : s.before));
           break;
@@ -215,6 +230,51 @@ export function App() {
         commitState(await api.updateDialogue(file, after));
         // Record what the server kept, provenance stamps included.
         record({ type: "dialogue", file, before, after: (await api.dialogue(file)).dialogue });
+      }),
+    [enqueue, commitState, record],
+  );
+
+  /** Accepts an AI proposal for a dialogue file as one undoable step. */
+  const acceptProposal = useCallback(
+    (file: string, p: AssistProposal, revision: number) =>
+      enqueue(async () => {
+        if (stateRef.current?.revision !== revision) {
+          setToast({ text: "The world changed since that proposal was made. Ask again to get one that fits.", error: true });
+          return;
+        }
+        const steps: Step[] = [];
+        try {
+          for (const e of p.entities) {
+            const removed = [{ index: stateRef.current?.entities.length ?? 0, entity: e }];
+            commitState(await api.restore(removed));
+            steps.push({ type: "create", id: e.id, req: { template: "empty", id: e.id, name: "", in: "" }, removed });
+          }
+          const rows = stateRef.current?.entities ?? [];
+          const before: Entity[] = [];
+          const after: Entity[] = [];
+          for (const [id, words] of Object.entries(p.aliases)) {
+            const b = rows.find((r) => r.id === id)?.entity;
+            if (!b) continue;
+            const old = ((b.aliases as Json | undefined)?.words as string[] | undefined) ?? [];
+            before.push(b);
+            after.push({ ...b, aliases: { words: [...old, ...words.filter((w) => !old.includes(w))] } });
+          }
+          if (after.length) {
+            commitState(await api.restoreVersions(after));
+            steps.push({ type: "update", before, after });
+          }
+          if (p.dialogue) {
+            const was = (await api.dialogue(file)).dialogue;
+            commitState(await api.updateDialogue(file, p.dialogue, true));
+            steps.push({ type: "dialogue", file, before: was, after: p.dialogue });
+          }
+        } catch (e) {
+          // Keep what did go in undoable.
+          if (steps.length) record({ type: "group", label: `accept part of "${p.title}"`, steps });
+          throw e;
+        }
+        record({ type: "group", label: `accept "${p.title}"`, steps });
+        setToast({ text: `Added "${p.title}". The chat now plays it; Undo takes it back.` });
       }),
     [enqueue, commitState, record],
   );
@@ -571,7 +631,7 @@ export function App() {
         </main>
       ) : ws === "Dialogue" ? (
         <main className="main" style={{ gridTemplateColumns: "240px 1fr 440px" }}>
-          <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onNew={newDialogue} onChange={changeDialogue} onShow={(id) => { showOne(id); setWs("Data"); }} onFact={showFact} />
+          <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onNew={newDialogue} onChange={changeDialogue} onAccept={acceptProposal} onShow={(id) => { showOne(id); setWs("Data"); }} onFact={showFact} />
         </main>
       ) : (
         <main className="main"><Placeholder view={planned[ws]} /></main>
