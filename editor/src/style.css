@@ -886,3 +886,6 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 ul.thread{margin:0;padding-left:18px;line-height:1.6;font-size:13px}
 ul.thread li{margin-bottom:4px}
 ul.thread .link{background:none;border:0;padding:0;font:inherit;color:#c4b5fd;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(196,181,253,.35);text-underline-offset:2px}
+.beatrun td.did{font-size:12.5px}
+.beatrun td.did .link{background:none;border:0;padding:0;font:inherit;color:#c4b5fd;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(196,181,253,.35);text-underline-offset:2px}
+.beatrun .warnword{color:var(--amber)}

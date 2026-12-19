@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, FactIndex } from "./api";
-import { beatHolds, beatLabel, beatOfFact, beatRooms, beatWarnings, flagWhen, linkOwner, markReached, observedFacts, observedText, playFrom, playWords, readBeats, tracked } from "./beatsmodel";
+import { beatLabel, beatOfFact, beatRooms, beatWarnings, flagWhen, linkOwner, observedFacts, observedText, playFrom, playWords, readBeats, tracked } from "./beatsmodel";
 
 const row = (id: string, components: string[], entity: Record<string, unknown>): EntityRow => ({ id, template: "", components, entity: { id, ...entity } });
 const beat = (id: string, name: string, b: Record<string, unknown>) => row(id, ["beat"], { name: { value: name }, beat: b });
@@ -82,19 +82,5 @@ describe("beats", () => {
     const w = ["beat door: links to bell#knock, an action or handler id the entity doesn't have", "beat other: x"];
     expect(beatWarnings("door", w)).toEqual(["links to bell#knock, an action or handler id the entity doesn't have"]);
     expect(beatWarnings("door", undefined)).toEqual([]);
-  });
-});
-
-describe("beats in a game", () => {
-  const snap = { started: true, elapsedMs: 0, flags: ["door"], states: [], locations: { "player:a": "den" }, players: [{ id: "player:a", name: "A", connected: true }] } as unknown as import("./api").PlaySnapshot;
-  it("marks beats as they are seen", () => {
-    const { all } = readBeats(entities);
-    const seen = new Map<string, number>();
-    expect(markReached(seen, all.values(), { ...snap, elapsedMs: 7 * 60000 })).toBe(true);
-    expect([...seen.keys()].sort()).toEqual(["arrive", "den-beat", "door"]);
-    expect(markReached(seen, all.values(), { ...snap, elapsedMs: 8 * 60000 })).toBe(false);
-    expect(seen.get("door")).toBe(7 * 60000);
-    expect(beatHolds(all.get("end")!, { ...snap, states: ["phone.answered"] })).toBe(true);
-    expect(beatHolds(all.get("idea")!, snap)).toBe(false);
   });
 });

@@ -251,6 +251,18 @@ export interface PlayHistory {
   hit?: string[];
 }
 
+/** When a playtest first saw a beat happen, and what did it. */
+export interface BeatSeen {
+  beat: string;
+  /** The history entry that made it happen, or -1. */
+  seq: number;
+  /** What caused that change: a command ("> ring bell"), the start. */
+  label: string;
+  elapsedMs: number;
+  /** What in the game showed it ("door-revealed was set"). */
+  why: string;
+}
+
 export interface PlayStatus {
   running: boolean;
   paused: boolean;
@@ -276,6 +288,9 @@ export interface PlayStatus {
   breakpoints: string[];
   /** The history entry a breakpoint paused on, or -1. */
   hit: number;
+  /** The story beats this game has reached, in order, each with what did
+   * it: recorded by the game as it changes, so none is missed. */
+  seen: BeatSeen[];
   /** The game's invite code, and where the Godot client joins it. */
   code?: string;
   server?: string;

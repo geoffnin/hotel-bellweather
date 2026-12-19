@@ -2,7 +2,7 @@
 // the Story workspace lays out. A beat is the author's intent: what
 // happens, told as story; links to what in the world makes it happen; and,
 // optionally, how a playtest can tell it has. Pure helpers, unit tested.
-import type { EntityRow, FactIndex, PlaySnapshot, TryFrom } from "./api";
+import type { EntityRow, FactIndex, TryFrom } from "./api";
 import { get, label } from "./model";
 import { roomOf, roomsTouching, tryFact, type Touch } from "./factsmodel";
 
@@ -180,32 +180,6 @@ export function newBeatId(all: Map<string, Beat>, rows: Map<string, EntityRow>):
     const id = `beat-${i}`;
     if (!rows.has(id)) return id;
   }
-}
-
-/** Whether a beat holds in a running game: the snapshot's flags, states
- * and where the players are. */
-export function beatHolds(b: Beat, snap: Pick<PlaySnapshot, "started" | "flags" | "states" | "locations" | "players">): boolean {
-  const o = b.observed;
-  if (o.lobby) return true;
-  if (o.start) return snap.started;
-  if (o.flag) return snap.flags.includes(o.flag);
-  if (o.enters) return snap.players.some((p) => snap.locations[p.id] === o.enters);
-  if (o.conditions.length) {
-    return o.conditions.every((c) => (c.in ? snap.locations[c.entity] === c.in : snap.states.includes(`${c.entity}.${c.state}`)) !== c.unset);
-  }
-  return false;
-}
-
-/** Keeps when each beat was first seen, in game milliseconds. */
-export function markReached(seen: Map<string, number>, beats: Iterable<Beat>, snap: PlaySnapshot): boolean {
-  let changed = false;
-  for (const b of beats) {
-    if (!seen.has(b.id) && beatHolds(b, snap)) {
-      seen.set(b.id, snap.elapsedMs);
-      changed = true;
-    }
-  }
-  return changed;
 }
 
 /** The warnings the loader gives about a beat, without the "beat id: ". */

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type PlayEdit, type PlayEntry, type PlayHistory, type PlayItem, type PlayStatus, type State, type TryFrom } from "./api";
+import { api, type PlayEdit, type PlayEntry, type PlayHistory, type PlayItem, type PlayStatus, type BeatSeen, type State, type TryFrom } from "./api";
 import { factName } from "./factsmodel";
 import { BotsView } from "./Bots";
 import { Icon } from "./icons";
 import { label } from "./model";
-import { clock as minutes, markReached, playFrom, playWords, readBeats, tracked, type Beat } from "./beatsmodel";
+import { clock as minutes, playFrom, playWords, readBeats, tracked, type Beat } from "./beatsmodel";
 import { clock, lately, logRow, merge, placements, relative, toggle, transcript } from "./playmodel";
 
 type Tab = "story" | "state" | "changes" | "breakpoints" | "messages";
@@ -44,10 +44,6 @@ export function PlaytestView({ state, onSelect, onError, onSettings, from, onFro
 /** Play the world being edited, unsaved edits included, with a debugger
  * beside it: pause, step, the game's live state, what each change did, and
  * breakpoints that pause on a change. */
-// When each story beat was first seen reached, for the game of one
-// generation. Kept outside PlayView, which unmounts with its workspace.
-let keptReached = { gen: -1, at: new Map<string, number>() };
-
 function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { state: State; tabs: React.ReactNode; onSelect: (id: string) => void; onError: (text: string) => void; from?: TryFrom; onFrom: (from: TryFrom | undefined) => void; tryNonce: number }) {
   const [status, setStatus] = useState<PlayStatus>();
   const [entries, setEntries] = useState<PlayEntry[]>([]);
@@ -58,12 +54,7 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("story");
-  // When each story beat was first seen reached in this game.
   const beats = useMemo(() => readBeats(state.entities), [state.entities]);
-  const beatsRef = useRef(beats);
-  beatsRef.current = beats;
-  const reached = useRef(keptReached.at);
-  const [, bump] = useState(0);
   const typed = useRef<string[]>([]);
   const back = useRef(0);
   const gen = useRef(-1);
@@ -79,11 +70,6 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
       setEntries([]);
       setHistory([]);
     }
-    // Reached times outlive this view, so leaving the workspace and coming
-    // back doesn't move them; a new game starts them again.
-    if (s.generation !== keptReached.gen) keptReached = { gen: s.generation, at: new Map() };
-    reached.current = keptReached.at;
-    if (s.state && markReached(reached.current, beatsRef.current.all.values(), s.state)) bump((n) => n + 1);
     setStatus(s);
     if (s.running) setBreaks(s.breakpoints);
     if (s.entries.length) {
@@ -411,7 +397,7 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
             <div className="tabs left">
               {(
                 [
-                  ["story", `Story${beats.all.size ? ` · ${reached.current.size}/${beats.all.size}` : ""}`],
+                  ["story", `Story${(status.seen ?? []).length ? ` · ${status.seen.length} seen` : ""}`],
                   ["state", "State"],
                   ["changes", `Changes${history.length ? ` · ${history.length}` : ""}`],
                   ["breakpoints", `Breakpoints${breaks.length ? ` · ${breaks.length}` : ""}`],
@@ -425,7 +411,7 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
             </div>
             <div className="dbody">
               {tab === "story" ? (
-                <StoryPane beats={beats.story} reached={reached.current} />
+                <StoryPane beats={beats.story} seen={status.seen ?? []} onChanges={() => setTab("changes")} />
               ) : tab === "state" ? (
                 <StatePane status={status} history={history} breaks={breaks} known={known} state={state} refTo={ref} onBreak={flip} onEdit={edit} />
               ) : tab === "changes" ? (
@@ -445,32 +431,55 @@ function PlayView({ state, tabs, onSelect, onError, from, onFrom, tryNonce }: { 
 
 type RefTo = (id: string, text?: string) => React.ReactNode;
 
-/** The story beats this game has shown, and when. */
-function StoryPane({ beats, reached }: { beats: Beat[]; reached: Map<string, number> }) {
+/** The story beats this game has reached, when, and what did it, as the
+ * game itself recorded them. */
+function StoryPane({ beats, seen, onChanges }: { beats: Beat[]; seen: BeatSeen[]; onChanges: () => void }) {
   if (!beats.length) return <div className="empty">This world has no story beats yet. Add them in the Story workspace to see here when each one is reached.</div>;
+  const by = new Map(seen.map((s) => [s.beat, s]));
+  const order = new Map(seen.map((s, i) => [s.beat, i]));
   return (
     <div className="pane">
       {/* No "of N": endings exclude each other, and a good run skips beats. */}
-      <h3>Beats seen · {reached.size}</h3>
+      <h3>Beats seen · {seen.length}</h3>
       <table className="beatrun">
         <thead>
-          <tr><th>Beat</th><th>Seen at</th></tr>
+          <tr><th>Beat</th><th>Seen at</th><th>What did it</th></tr>
         </thead>
         <tbody>
           {beats.map((b) => {
-            const at = reached.get(b.id);
+            const s = by.get(b.id);
+            // A beat seen before one earlier in the story is out of order.
+            const early = s && beats.some((o) => o.number < b.number && (order.get(o.id) ?? Infinity) > order.get(b.id)! && tracked(o));
             return (
-              <tr key={b.id} className={at !== undefined ? "on-time" : "waiting"}>
+              <tr key={b.id} className={s ? "on-time" : "waiting"}>
                 <td><span className="muted">{b.number}</span> {b.title}</td>
-                <td className="num">{at !== undefined ? minutes(at / 60000) : tracked(b) ? <span className="muted">not yet</span> : <span className="muted" title="Nothing tells a playtest when this beat happens. Give it an Observed when in the Story workspace to track it.">not tracked</span>}</td>
+                <td className="num">{s ? minutes(s.elapsedMs / 60000) : tracked(b) ? <span className="muted">not yet</span> : <span className="muted" title="Nothing tells a playtest when this beat happens. Give it an Observed when in the Story workspace to track it.">not tracked</span>}</td>
+                <td className="did">
+                  {s && (
+                    <>
+                      {s.label && (s.seq >= 0 ? <button className="link" onClick={onChanges} title="See what this changed, in Changes">{cause(s.label)}</button> : <span>{cause(s.label)}</span>)}
+                      <span className="muted">{s.label ? " · " : ""}{s.why}</span>
+                      {early && <span className="warnword" title="This beat happened before a beat earlier in the story did"> · ahead of the story</span>}
+                    </>
+                  )}
+                </td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <p className="muted">A beat counts from the first moment what marks it holds, so a game started from a beat shows the beats before it at 0:00.</p>
+      <p className="muted">The game records each beat the first moment what marks it holds, so none is missed between two looks. A game started from a beat shows the beats before it as set up.</p>
     </div>
   );
+}
+
+/** What caused a change, as the author reads it: what was typed, or what
+ * the game did. */
+function cause(label: string): string {
+  if (label.startsWith("> ")) return `“${label.slice(2)}”`;
+  if (label === "create" || label === "login") return "the game was made";
+  if (label === "sync") return "the clock";
+  return label;
 }
 
 /** A breakpoint dot: filled when the subject is watched. */

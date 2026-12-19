@@ -13,6 +13,9 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"hotel-bellweather/internal/game"
+	"hotel-bellweather/internal/world"
 )
 
 // TestPlaytestPlaysUnsavedEdits starts a game from the working copy, so an
@@ -324,5 +327,85 @@ func TestTryFromHere(t *testing.T) {
 	}
 	if code, _, body := call("POST", "/api/playtest/start", map[string]any{"from": map[string]any{"facts": []string{"state:nobody.nothing"}}}); code == 200 {
 		t.Fatalf("unknown state accepted: %s", body)
+	}
+}
+
+// The game itself records each beat the first time it holds, with the
+// command that did it, so a beat that holds only for a moment is still
+// seen.
+func TestPlaytestSeesBeats(t *testing.T) {
+	w := open(t, hotel(t))
+	h := Handler(w)
+	call := func(method, path string, body any) playStatus {
+		t.Helper()
+		var buf bytes.Buffer
+		if body != nil {
+			if err := json.NewEncoder(&buf).Encode(body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := httptest.NewRequest(method, "http://localhost:4000"+path, &buf)
+		r.Header.Set("X-Bellweather-Editor", "1")
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, r)
+		if rw.Code != 200 {
+			t.Fatalf("%s %s: %d %s", method, path, rw.Code, rw.Body.String())
+		}
+		var out playStatus
+		_ = json.Unmarshal(rw.Body.Bytes(), &out)
+		return out
+	}
+	from := map[string]any{"room": "foyer", "facts": []string{}, "carry": []string{}}
+	call("POST", "/api/playtest/start", map[string]any{"name": "Ada", "from": from})
+	t.Cleanup(func() { call("POST", "/api/playtest/stop", nil) })
+	seen := func(s playStatus) map[string]beatSeen {
+		out := map[string]beatSeen{}
+		for _, b := range s.Seen {
+			out[b.Beat] = b
+		}
+		return out
+	}
+	s := seen(call("GET", "/api/playtest", nil))
+	if _, ok := s["beat-ride"]; !ok {
+		t.Errorf("the lobby beat wasn't seen: %+v", s)
+	}
+	if b, ok := s["beat-arrival"]; !ok || b.Why != "the game started" {
+		t.Errorf("the start beat: %+v", b)
+	}
+	if _, ok := s["beat-door"]; ok {
+		t.Fatal("the door beat was seen before anyone rang the bell")
+	}
+	call("POST", "/api/playtest/command", map[string]string{"text": "use bell"})
+	b, ok := seen(call("GET", "/api/playtest", nil))["beat-door"]
+	if !ok || b.Label != "> use bell" || b.Why != "door-revealed was set" || b.Seq < 0 {
+		t.Fatalf("the door beat: %+v", b)
+	}
+}
+
+func TestBeatHoldsSaysWhy(t *testing.T) {
+	snap := game.Snapshot{
+		Started:   true,
+		Flags:     []string{"door-revealed"},
+		States:    []string{"phone.answered"},
+		Locations: map[string]string{"player:a": "hidden-room", "key": "foyer"},
+		Players:   []game.SnapPlayer{{ID: "player:a", Name: "Ada"}},
+	}
+	names := map[string]string{"hidden-room": "Unnumbered room", "phone": "wall telephone"}
+	for _, c := range []struct {
+		o    world.Observed
+		ok   bool
+		says string
+	}{
+		{world.Observed{Enters: "hidden-room"}, true, "Ada walked into Unnumbered room"},
+		{world.Observed{Enters: "foyer"}, false, ""},
+		{world.Observed{Conditions: []world.Condition{{Entity: "phone", State: "answered"}}}, true, "wall telephone is answered"},
+		{world.Observed{Conditions: []world.Condition{{Entity: "phone", State: "answered", Unset: true}}}, false, ""},
+		{world.Observed{Conditions: []world.Condition{{Entity: "key", In: "foyer"}, {Entity: "phone", State: "lit", Unset: true}}}, true, "key is in foyer and not: wall telephone is lit"},
+		{world.Observed{}, false, ""},
+	} {
+		ok, says := beatHolds(c.o, snap, names)
+		if ok != c.ok || (ok && says != c.says) {
+			t.Errorf("%+v: %v %q, want %v %q", c.o, ok, says, c.ok, c.says)
+		}
 	}
 }
