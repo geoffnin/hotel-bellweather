@@ -89,6 +89,14 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
     probeRun.current++;
     setProbe(undefined);
   }, [probeKey]);
+  // A world edit drops a probe still running, whose replies came from the
+  // old world; finished results stay, so accepting a fix keeps the list.
+  const probeBusy = probe?.busy ?? false;
+  useEffect(() => {
+    if (!probeBusy) return;
+    probeRun.current++;
+    setProbe(undefined);
+  }, [state.revision]);
   const closeProbe = () => {
     probeRun.current++;
     setProbe(undefined);
