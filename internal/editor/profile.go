@@ -21,21 +21,13 @@ import (
 
 // AI help for the Characters workspace. A character's profile holds a tone
 // matrix: sample lines at points on a few tone axes (rude to polite, casual
-// to formal), five steps each. Two calls help fill it in:
-//
-//   - judge reads a line, or a description of one, and says where it sits
-//     on each axis, as probabilities over the five steps (see decide.go).
-//     For a player's line it also says which topic it is about, and how
-//     sure it is; below the profile's threshold, no topic matches. The
-//     page turns the steps into a point and finds the nearest sample.
-//   - calibrate runs a character's topic test sentences, kept apart from
-//     everything the model is shown, to pick that threshold from data.
-//   - write writes variants for one point of the matrix, from the line the
-//     author wrote or their description of it, using the profile, the
-//     other samples and the NPC's dialogue as examples.
-//
-// Neither changes the world: the page puts drafts in the sample itself, as
-// an undoable edit. Nothing here runs in the game.
+// to formal), five steps each. The author writes anchors; a chat model
+// writes variants of a point (write) and the points between anchors (fill,
+// fill.go); a judge reads where a line's tone sits (judge, judge.go) so the
+// doubtful AI lines go back to the author. All of this is authoring: the
+// lines are fixed text in the world, and nothing here runs in the game. The
+// one piece the game needs at run time, matching a player's words to a
+// topic, uses the local embedding model the server ships with (judge.go).
 
 // assistTimeout caps one model call.
 const assistTimeout = 3 * time.Minute
@@ -272,7 +264,7 @@ func (w *Workspace) Write(ctx context.Context, wr writer, req WriteRequest) (*Dr
 			continue
 		}
 		t := &worldpb.Text{Value: l, Provenance: &worldpb.Provenance{Origin: worldpb.Origin_ORIGIN_AI, Author: wr.model + " (world editor)", ChangedAt: when}}
-		raw, err := protojson.Marshal(t)
+		raw, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(t)
 		if err != nil {
 			return nil, err
 		}

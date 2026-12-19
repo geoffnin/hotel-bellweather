@@ -15,12 +15,13 @@ import { LogicView } from "./Logic";
 import { PlaytestView } from "./Playtest";
 import { DialogueView } from "./Dialogue";
 import { StoryView, type StorySel } from "./Story";
+import { CharactersView } from "./Characters";
 import { tryEntity, tryFact, tryMoment } from "./factsmodel";
 import { playFrom, readBeats } from "./beatsmodel";
 import { SettingsDialog } from "./Settings";
 import { withPlot } from "./mapmodel";
 
-const workspaces: [string, string][] = [["Story", "timeline"], ["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Playtest", "play"]];
+const workspaces: [string, string][] = [["Story", "timeline"], ["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Characters", "npc"], ["Playtest", "play"]];
 
 interface Toast {
   text: string;
@@ -50,6 +51,8 @@ export function App() {
   // The entity whose name is being edited in the hierarchy, as after a
   // create in Godot.
   const [renaming, setRenaming] = useState("");
+  // The character open in the Characters workspace.
+  const [character, setCharacter] = useState("");
   // The dialogue file open in the Dialogue workspace.
   const [talkFile, setTalkFile] = useState("");
   // The fact or moment chosen in the Story workspace.
@@ -180,7 +183,9 @@ export function App() {
 
   /** Edits entities as one step: one row, or a batch across rows. */
   const changeMany = useCallback(
-    (ids: string[], mutate: (e: Entity) => Entity) =>
+    // exact puts the new versions in as they are, provenance included, for
+    // text an AI wrote; otherwise changed text is stamped as the author's.
+    (ids: string[], mutate: (e: Entity) => Entity, exact = false) =>
       enqueue(async () => {
         const rows = stateRef.current?.entities ?? [];
         const before: Entity[] = [];
@@ -194,7 +199,7 @@ export function App() {
           after.push(a);
         }
         if (!after.length) return;
-        const next = await api.update(after);
+        const next = exact ? await api.restoreVersions(after) : await api.update(after);
         commitState(next);
         // Record what the server kept, provenance stamps included, so undo
         // and redo put back exact versions.
@@ -203,7 +208,7 @@ export function App() {
       }),
     [enqueue, commitState, record],
   );
-  const change = useCallback((id: string, mutate: (e: Entity) => Entity) => changeMany([id], mutate), [changeMany]);
+  const change = useCallback((id: string, mutate: (e: Entity) => Entity, exact = false) => changeMany([id], mutate, exact), [changeMany]);
 
   /** Edits a dialogue file as one step, from its newest working copy. */
   const changeDialogue = useCallback(
@@ -568,6 +573,10 @@ export function App() {
         <main className="main" style={{ gridTemplateColumns: "1fr 420px" }}>
           <PlaytestView state={state} onSelect={(id) => select(id)} onError={showError} onSettings={() => setSettingsOpen(true)} from={tryFrom} onFrom={setTryFrom} tryNonce={tryNonce} />
           {inspectorArea}
+        </main>
+      ) : ws === "Characters" ? (
+        <main className="main" style={{ gridTemplateColumns: "220px 1fr 400px" }}>
+          <CharactersView state={state} id={character} onPick={setCharacter} onChange={change} onError={showError} onShow={(id) => { showOne(id); setWs("Data"); }} />
         </main>
       ) : ws === "Dialogue" ? (
         <main className="main" style={{ gridTemplateColumns: "240px 1fr 440px" }}>

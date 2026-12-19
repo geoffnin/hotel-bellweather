@@ -113,6 +113,16 @@ The game plays the world as it was when it started, so after an edit the header 
 
 ![Playtest workspace](../editor/docs/screenshots/playtest.png)
 
+The **Characters** workspace is for writing what a character says. Each character (an entity with speech) can have a `profile` component: who they are, voice, wants, background, secrets, what they'd never say, relationships, and one to four tone axes, each in five steps from one end to the other (politeness rude to polite, formality casual to formal, mood annoyed to warm by default). Players never see it and the engine doesn't read it.
+
+- **Tone matrix.** For each topic (and the greeting and fallback), a 5×5 view puts two axes across and down and holds the others at one step; small maps beside it show every pair of axes summed over the rest. A point holds an anchor (the author's line, or a description of the line for an AI to write), an AI line, or nothing; suggested anchor points (neutral, and each axis at both ends) carry a ◇, and empty points darken the further they are from any line. The right pane edits the chosen point: write the line or describe it, ask for N AI variants (0 for none), and use or drop each variant.
+- **Fill.** Fill this view writes the empty points of the view from the profile and the anchors nearest each (`POST /api/profile/fill`, a chat model from `writers` in `playtest/providers.textproto`). A judge then reads each line's tone (`deciders`: Gemini's Decisions API, which returns probabilities over the five steps; with no key, the writer answers the same questions in JSON), and the line's fit is its lowest probability, over the axes, of the step it was written for. Lines under 50% are unsure: Review unsure walks them, least sure first, asking "Does this match what you meant here?" Yes keeps the line (marked reviewed); No clears it and makes the point an anchor for the author's own words. Lines are fixed text in the world; the judge and writers run only in the editor.
+- **Matching.** Which topic a player's words are about is matched by the embedding model the game server ships with (`make model`), so a distributed server needs no service. Each topic has asks, example lines players might say; a line scoring under the profile's `topic_threshold` against every ask matches nothing. Test sentences in `tests/<id>.topics.textproto`, kept apart from the asks, say which topic each must match or that it must match nothing (gibberish, lines that only mention a topic's words). Calibrate runs them and shows both groups' scores on one line, with the threshold that makes the fewest mistakes; Use sets it, recording the model it was calibrated on.
+
+Not yet: the game doesn't use the matrix or the profile's matcher; a tone reader the server can ship (the judge is hosted, so it labels lines in the editor only); turning matrix lines into dialogue lines.
+
+![Characters: tone matrix after Fill, reviewing an unsure line](../editor/docs/screenshots/characters/4-review-unsure.png)
+
 Not yet supported: renaming an entity's id (other entities refer to it), templates defined by a world, and editing dialogue test files.
 
 ## Developing the UI

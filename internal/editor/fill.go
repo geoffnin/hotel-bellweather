@@ -128,7 +128,7 @@ func (w *Workspace) Fill(ctx context.Context, wr writer, d decider, req FillRequ
 	out := make([]Filled, len(req.Points))
 	for i, pt := range req.Points {
 		l := strings.TrimSpace(got.Lines[i])
-		raw, err := protojson.Marshal(&worldpb.Text{Value: l, Provenance: &worldpb.Provenance{Origin: worldpb.Origin_ORIGIN_AI, Author: wr.model + " (world editor)", ChangedAt: when}})
+		raw, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(&worldpb.Text{Value: l, Provenance: &worldpb.Provenance{Origin: worldpb.Origin_ORIGIN_AI, Author: wr.model + " (world editor)", ChangedAt: when}})
 		if err != nil {
 			return nil, err
 		}

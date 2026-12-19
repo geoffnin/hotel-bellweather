@@ -319,6 +319,10 @@ Each `lines` entry is one thing the NPC can say:
 
 In `text`, `again` and `overheard`, `{id}` names an entity: players read its name, highlighted, and the party learns it as a topic ("New topic: manager."). Naming topics in lines is how players find out what to ask; the editor's Dialogue tab shows which topics nothing mentions. A player can still guess a topic the NPC has lines about.
 
+### Character profiles
+
+A character's `profile` component is the author's notes for writing their lines: `role`, `voice`, `wants`, `background`, `secrets`, `never` and `relationships`, plus a tone matrix. `axes` names one to four tone dimensions (`id`, `low`, `high`), each in five steps from -2 to 2. `samples` are lines at points of the matrix: `on` or `topic` as in a line, `at` (one step per axis, in axis order), and `line` or `instruction`, with `variants` (how many AI variants to write), `drafts`, `anchor` (the author's point) and `fit` (how sure a judge is that an AI line sits at its point). `asks` are example lines players might say about each topic, and `topic_threshold` is how close a player's line must come to one to match; `tests/<id>.topics.textproto` (`TopicCases`) holds the sentences that calibrate it. The engine doesn't read a profile yet; the editor's Characters workspace writes it ([world-editor.md](world-editor.md)).
+
 ### Questions and phrasings
 
 A question-style file has a `greeting`, a `fallback` for questions it doesn't understand (name a question or two worth asking), and `questions`. Each question has an `id`, the `phrasings` players might type, and a `reply`. A question can have one `variant` whose reply replaces the default once its `when_flag` is set.

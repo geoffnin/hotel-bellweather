@@ -421,6 +421,15 @@ export const api = {
    * and whether the editor (the desktop app) already opened it. */
   settingsConnect: (provider: string) => call<{ url: string; opened: boolean }>("POST", "/api/settings/connect", { provider }),
   revert: () => call<State>("POST", "/api/revert"),
+  /** A hosted judge's reading of a line's tone (editor only). */
+  judge: (entity: string, text: string, player = false) => call<Judgment>("POST", "/api/profile/judge", { entity, text, player }),
+  /** The local topic matcher the server ships with. */
+  match: (entity: string, text: string) => call<TopicMatch>("POST", "/api/profile/match", { entity, text }),
+  calibrate: (entity: string, cases: TopicCase[]) => call<Calibration>("POST", "/api/profile/calibrate", { entity, cases }),
+  topicCases: (entity: string) => call<{ cases: TopicCase[]; file: string }>("GET", `/api/profile/cases?entity=${encodeURIComponent(entity)}`),
+  saveTopicCases: (entity: string, cases: TopicCase[]) => call<{ cases: TopicCase[] }>("PUT", "/api/profile/cases", { entity, cases }),
+  writeVariants: (req: WriteRequest) => call<{ drafts: Json[]; model: string }>("POST", "/api/profile/write", req),
+  fill: (req: { entity: string; on: string; topic: string; points: number[][] }) => call<{ filled: Filled[]; model: string; judge: string }>("POST", "/api/profile/fill", req),
 };
 
 /** How an NPC took a phrase (game.Heard). rule is "id", "name", "name
@@ -436,4 +445,59 @@ export interface Hearing extends Heard {
   speaker: string;
   /** The topic if the party knew every name, when that differs. */
   unknown?: Heard;
+}
+
+export interface AxisScore {
+  axis: string;
+  probabilities: number[];
+  at: number;
+  confidence: number;
+}
+
+export interface Judgment {
+  axes: AxisScore[];
+  model: string;
+}
+
+export interface TopicMatch {
+  topic: string;
+  score: number;
+  closest: string;
+  others: { topic: string; score: number }[];
+  matched: boolean;
+  threshold: number;
+}
+
+export interface TopicCase {
+  says: string;
+  topic: string;
+}
+
+export interface Calibration {
+  results: (TopicCase & { got: string; score: number; closest: string })[];
+  model: string;
+  match: number[];
+  reject: number[];
+  wrong: number;
+  suggested: number;
+  mistakes: number;
+}
+
+export interface WriteRequest {
+  entity: string;
+  on: string;
+  topic: string;
+  at: number[];
+  line: string;
+  instruction: string;
+  count: number;
+  avoid: string[];
+}
+
+export interface Filled {
+  at: number[];
+  text: Json & { value: string };
+  fit: number;
+  axes?: AxisScore[];
+  error?: string;
 }

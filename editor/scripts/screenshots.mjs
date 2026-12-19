@@ -17,7 +17,7 @@ const args = Object.fromEntries(
 const url = args.url ?? "http://127.0.0.1:4100";
 const out = args.out ?? "/tmp/editor-shots";
 const scale = Number(args.scale ?? 1);
-const all = ["Story", "Data", "Map", "Logic", "Dialogue", "Playtest"];
+const all = ["Story", "Data", "Map", "Logic", "Dialogue", "Characters", "Playtest"];
 const only = args.only ? args.only.split(",") : all;
 
 let chromium;
