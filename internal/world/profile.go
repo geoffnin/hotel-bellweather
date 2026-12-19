@@ -50,6 +50,9 @@ func checkProfile(p *worldpb.Profile, exists func(string) bool) error {
 				return fmt.Errorf("%s has step %d; steps run from %d to %d", where, step, -ToneSteps, ToneSteps)
 			}
 		}
+		if _, known := worldpb.LineOn_name[int32(s.GetOn())]; !known {
+			return fmt.Errorf("%s has line kind %d; use a defined kind", where, s.GetOn())
+		}
 		if s.GetOn() != worldpb.LineOn_LINE_ON_UNSPECIFIED && s.GetTopic() != "" {
 			return fmt.Errorf("%s is a greeting or fallback, which has no topic", where)
 		}
@@ -65,7 +68,7 @@ func checkProfile(p *worldpb.Profile, exists func(string) bool) error {
 		}
 		points[key] = true
 	}
-	if t := p.GetTopicThreshold(); t < 0 || t > 1 {
+	if t := p.GetTopicThreshold(); !(t >= 0 && t <= 1) {
 		return fmt.Errorf("has topic_threshold %g; it runs from 0 to 1", t)
 	}
 	asked := map[string]bool{}

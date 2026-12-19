@@ -420,9 +420,10 @@ export function App() {
       } else if (mod && e.key.toLowerCase() === "y") {
         e.preventDefault();
         redo();
-      } else if (ws === "Story") {
-        // Story selects beats, not entities: entity shortcuts would act on
-        // a selection that isn't on screen.
+      } else if (ws === "Story" || ws === "Characters") {
+        // Story selects beats and Characters its own character, not
+        // entities: entity shortcuts would act on a selection that isn't
+        // on screen.
         return;
       } else if (e.key === "Delete" || e.key === "Backspace") {
         if (!e.repeat) remove();

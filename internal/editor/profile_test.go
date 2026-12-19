@@ -77,6 +77,9 @@ func TestSuggestPicksTheWidestGapWithFewestMistakes(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("overlapping: %v %d", th, n)
 	}
+	if th, n = suggest([]float64{0}, nil); th != 0 || n != 0 {
+		t.Fatalf("a match at zero needs threshold zero: %v %d", th, n)
+	}
 }
 
 func TestScalesAndChoicesNormalise(t *testing.T) {
@@ -250,6 +253,9 @@ func TestFillWritesBetweenAnchorsAndScoresFit(t *testing.T) {
 	}
 	if _, err := w.Fill(context.Background(), wr, judge, FillRequest{Entity: "clerk", Topic: "bell", Points: [][]int32{{0, 0, 0}}}); err == nil {
 		t.Fatal("filled a topic with no anchors")
+	}
+	if _, err := w.Fill(context.Background(), wr, judge, FillRequest{Entity: "clerk", Topic: "key", Points: [][]int32{{3, 0, 0}}}); err == nil || !strings.Contains(err.Error(), "steps run from") {
+		t.Fatalf("filled a point off the matrix: %v", err)
 	}
 }
 

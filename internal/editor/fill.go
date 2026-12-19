@@ -91,8 +91,8 @@ func (w *Workspace) Fill(ctx context.Context, wr writer, d decider, req FillRequ
 		return nil, errors.New("write an anchor for this topic first: the lines between anchors are written from them")
 	}
 	for _, pt := range req.Points {
-		if len(pt) != len(p.GetAxes()) {
-			return nil, fmt.Errorf("a point has %d steps; the profile has %d axes", len(pt), len(p.GetAxes()))
+		if err := checkPoint(p, pt); err != nil {
+			return nil, err
 		}
 	}
 	var b strings.Builder
@@ -142,7 +142,25 @@ func (w *Workspace) Fill(ctx context.Context, wr writer, d decider, req FillRequ
 			out[i].Error = err.Error()
 			continue
 		}
+		if !sameAxes(j.Axes, p.GetAxes()) {
+			out[i].Error = "the tone axes changed while this line was written; fill it again"
+			continue
+		}
 		out[i].Axes, out[i].Fit = j.Axes, fit(j.Axes, pt)
 	}
 	return out, nil
+}
+
+// sameAxes reports whether a judgment scored the axes the line was
+// written for, in the same order.
+func sameAxes(got []AxisScore, want []*worldpb.ToneAxis) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i, a := range want {
+		if got[i].Axis != a.GetId() {
+			return false
+		}
+	}
+	return true
 }

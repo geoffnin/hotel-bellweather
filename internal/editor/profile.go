@@ -253,8 +253,8 @@ func (w *Workspace) Write(ctx context.Context, wr writer, req WriteRequest) (*Dr
 	switch {
 	case req.Count < 1 || req.Count > maxVariants:
 		return nil, fmt.Errorf("ask for 1 to %d variants, not %d", maxVariants, req.Count)
-	case len(req.At) != len(p.GetAxes()):
-		return nil, fmt.Errorf("the point has %d steps; the profile has %d axes", len(req.At), len(p.GetAxes()))
+	case checkPoint(p, req.At) != nil:
+		return nil, checkPoint(p, req.At)
 	case strings.TrimSpace(req.Line) == "" && strings.TrimSpace(req.Do) == "":
 		return nil, errors.New("write the line, or describe it, first")
 	}
@@ -453,4 +453,18 @@ func profileRoutes(mux *http.ServeMux, w *Workspace) {
 		var req WriteRequest
 		ask(rw, r, &req, func(ctx context.Context, wr writer) (any, error) { return w.Write(ctx, wr, req) })
 	})
+}
+
+// checkPoint says what is wrong with a point of a profile's matrix, if
+// anything: one step per axis, each from -2 to 2.
+func checkPoint(p *worldpb.Profile, at []int32) error {
+	if len(at) != len(p.GetAxes()) {
+		return fmt.Errorf("the point has %d steps; the profile has %d axes", len(at), len(p.GetAxes()))
+	}
+	for _, step := range at {
+		if step < -world.ToneSteps || step > world.ToneSteps {
+			return fmt.Errorf("the point has step %d; steps run from %d to %d", step, -world.ToneSteps, world.ToneSteps)
+		}
+	}
+	return nil
 }

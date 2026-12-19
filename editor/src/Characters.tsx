@@ -4,7 +4,7 @@
 // a judge says how well each AI line fits its point, so doubtful ones come
 // back to the author. A Matching tab tunes the local topic matcher the
 // game server ships with.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Calibration, type Entity, type Json, type State, type TopicCase, type TopicMatch, type AxisScore } from "./api";
 import { Commit } from "./fields";
 import { Icon } from "./icons";
@@ -95,7 +95,9 @@ function CharacterPanes({ sheet, row, p, tab, onTab, name, onChange, onError, on
   lineTopics: string[];
   topics: string[];
 }) {
-  const subs = subjects(p, lineTopics);
+  // Topics picked with "+ Topic" that have no sample or ask yet.
+  const [added, setAdded] = useState<string[]>([]);
+  const subs = subjects(p, [...lineTopics, ...added]);
   const [subKey, setSubKey] = useState(subjectKey(subs.find((s) => s.topic === "key") ?? subs[2] ?? subs[0]));
   const sub = subs.find((s) => subjectKey(s) === subKey) ?? subs[0];
   const [view, setView] = useState<View>(() => defaultView(p.axes.length));
@@ -142,7 +144,7 @@ function CharacterPanes({ sheet, row, p, tab, onTab, name, onChange, onError, on
         </div>
         {tab === "profile" && <ProfileSheet row={row} template={sheet} change={change} />}
         {tab === "matrix" && (
-          <Matrix p={p} sub={sub} subs={subs} name={name} topics={topics} view={v} onView={setView} cell={at} onCell={setCell} onSub={(s) => setSubKey(subjectKey(s))} busy={busy} onFill={fill} />
+          <Matrix p={p} sub={sub} subs={subs} name={name} topics={topics} view={v} onView={setView} cell={at} onCell={setCell} onSub={(s) => { if (s.topic && !added.includes(s.topic)) setAdded([...added, s.topic]); setSubKey(subjectKey(s)); }} busy={busy} onFill={fill} />
         )}
         {tab === "matching" && <Matching row={row} p={p} name={name} topics={topics} subs={subs} change={change} onError={onError} probe={probe.line} onProbe={(line) => setProbe((q) => ({ line, n: q.n + 1 }))} />}
       </section>
@@ -181,7 +183,9 @@ function ProfileSheet({ row, template, change }: { row: Entity; template: string
 
 /** The right pane beside the profile: the matrix's tone axes. */
 function AxesPanel({ p, change }: { p: Profile; change: (m: (e: Entity) => Entity) => void }) {
-  const setAxes = (axes: Axis[]) => change((e) => editProfile(e, (j) => ({ ...j, axes })));
+  // Edits apply to the axes of the entity they're queued on, so two quick
+  // edits don't undo each other.
+  const setAxes = (mutate: (axes: Axis[]) => Axis[]) => change((e) => editProfile(e, (j) => ({ ...j, axes: mutate(readProfile(e)?.axes ?? []) })));
   return (
     <div className="cellp">
       <div className="ahead"><Icon name="sliders" /><h2 className="h">Tone axes</h2></div>
@@ -192,15 +196,15 @@ function AxesPanel({ p, change }: { p: Profile; change: (m: (e: Entity) => Entit
         <tbody>
           {p.axes.map((a, i) => (
             <tr key={i}>
-              <td><Commit value={a.id} a={{ "aria-label": "Axis id" }} onCommit={(v) => setAxes(p.axes.map((b, j) => (j === i ? { ...b, id: v } : b)))} /></td>
-              <td><Commit value={a.low} a={{ "aria-label": "Low end" }} onCommit={(v) => setAxes(p.axes.map((b, j) => (j === i ? { ...b, low: v } : b)))} /></td>
-              <td><Commit value={a.high} a={{ "aria-label": "High end" }} onCommit={(v) => setAxes(p.axes.map((b, j) => (j === i ? { ...b, high: v } : b)))} /></td>
-              <td>{!p.samples.length && p.axes.length > 1 && <button className="ib" aria-label={`Remove ${a.id}`} onClick={() => setAxes(p.axes.filter((_, j) => j !== i))}><Icon name="x" /></button>}</td>
+              <td><Commit value={a.id} a={{ "aria-label": "Axis id" }} onCommit={(v) => setAxes((axes) => axes.map((b, j) => (j === i ? { ...b, id: v } : b)))} /></td>
+              <td><Commit value={a.low} a={{ "aria-label": "Low end" }} onCommit={(v) => setAxes((axes) => axes.map((b, j) => (j === i ? { ...b, low: v } : b)))} /></td>
+              <td><Commit value={a.high} a={{ "aria-label": "High end" }} onCommit={(v) => setAxes((axes) => axes.map((b, j) => (j === i ? { ...b, high: v } : b)))} /></td>
+              <td>{!p.samples.length && p.axes.length > 1 && <button className="ib" aria-label={`Remove ${a.id}`} onClick={() => setAxes((axes) => axes.filter((_, j) => j !== i))}><Icon name="x" /></button>}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {!p.samples.length && p.axes.length < 4 && <button className="btn" onClick={() => setAxes([...p.axes, { id: `axis${p.axes.length + 1}`, low: "low", high: "high" }])}><Icon name="plus" />Add an axis</button>}
+      {!p.samples.length && p.axes.length < 4 && <button className="btn" onClick={() => setAxes((axes) => [...axes, { id: `axis${axes.length + 1}`, low: "low", high: "high" }])}><Icon name="plus" />Add an axis</button>}
       {p.samples.length > 0 && <p className="hint">Axes can be added or removed while the matrix is empty; renaming is fine any time.</p>}
       </div>
     </div>
@@ -359,11 +363,14 @@ function CellPanel({ row, p, sub, at, name, change, onError, onCell, onFill, bus
   const s = sampleAt(p, sub, at);
   const st = status(s, at);
   const [mode, setMode] = useState<"write" | "describe">(s?.instruction && !s.line ? "describe" : "write");
-  const [judged, setJudged] = useState<AxisScore[]>();
+  const [verdict, setVerdict] = useState<{ of: string; axes: AxisScore[] }>();
   const [working, setWorking] = useState("");
   const key = at.join(",") + subjectKey(sub);
+  // A judgment belongs to one line at one point; a late answer for another
+  // point, or for the line before an edit, isn't shown.
+  const judgedOf = `${key}|${s?.line?.value ?? ""}`;
+  const judged = verdict?.of === judgedOf ? verdict.axes : undefined;
   useEffect(() => {
-    setJudged(undefined);
     setMode(s?.instruction && !s.line ? "describe" : "write");
     // Only when the point changes.
   }, [key]);
@@ -389,7 +396,9 @@ function CellPanel({ row, p, sub, at, name, change, onError, onCell, onFill, bus
     if (!t) return;
     setWorking("Judging tone…");
     try {
-      setJudged((await api.judge(row.id, t)).axes);
+      const of = judgedOf;
+      const axes = (await api.judge(row.id, t)).axes;
+      setVerdict({ of, axes });
     } catch (e) {
       onError((e as Error).message);
     } finally {
@@ -431,9 +440,9 @@ function CellPanel({ row, p, sub, at, name, change, onError, onCell, onFill, bus
           <button role="tab" aria-selected={mode === "describe"} className={mode === "describe" ? "on" : ""} onClick={() => setMode("describe")}>Describe it</button>
         </div>
         {mode === "write" ? (
-          <Commit long grow value={s?.line?.value ?? ""} a={{ "aria-label": "Line", placeholder: "What they say at this point, in their words." }} onCommit={(v) => edit((j) => ({ ...j, line: { value: v }, anchor: true, fit: undefined }))} />
+          <Commit key={`${key}|line`} long grow value={s?.line?.value ?? ""} a={{ "aria-label": "Line", placeholder: "What they say at this point, in their words." }} onCommit={(v) => edit((j) => ({ ...j, line: { value: v }, anchor: true, fit: undefined }))} />
         ) : (
-          <Commit long grow value={s?.instruction?.value ?? ""} a={{ "aria-label": "Description", placeholder: "What the line should do: annoyed, he refuses the key but pretends to look for it." }} onCommit={(v) => edit((j) => ({ ...j, instruction: { value: v }, anchor: true }))} />
+          <Commit key={`${key}|do`} long grow value={s?.instruction?.value ?? ""} a={{ "aria-label": "Description", placeholder: "What the line should do: annoyed, he refuses the key but pretends to look for it." }} onCommit={(v) => edit((j) => ({ ...j, instruction: { value: v }, anchor: true }))} />
         )}
         <div className="row">
           <label className="vn">AI variants <input type="number" min={0} max={10} value={s?.variants ?? 0} onChange={(e) => edit((j) => ({ ...j, variants: Math.max(0, Math.min(10, Number(e.target.value) || 0)) }))} /></label>
@@ -482,21 +491,26 @@ function TryLine({ row, p, name, onError, onGo, probe }: {
   const [phrase, setPhrase] = useState(probe.line);
   const [tried, setTried] = useState<{ line: string; m: TopicMatch; tone?: AxisScore[] }>();
   const [working, setWorking] = useState("");
+  // Each try gets a number; an answer to an older try is dropped.
+  const latest = useRef(0);
   const tryIt = async (line = phrase) => {
     if (!line.trim()) return;
+    const n = ++latest.current;
     setWorking("Matching…");
     try {
       const m = await api.match(row.id, line);
+      if (n !== latest.current) return;
       setTried({ line, m });
       try {
-        setTried({ line, m, tone: (await api.judge(row.id, line, true)).axes });
+        const tone = (await api.judge(row.id, line, true)).axes;
+        if (n === latest.current) setTried({ line, m, tone });
       } catch {
         // Tone needs a hosted judge; the match alone still helps.
       }
     } catch (e) {
-      onError((e as Error).message);
+      if (n === latest.current) onError((e as Error).message);
     } finally {
-      setWorking("");
+      if (n === latest.current) setWorking("");
     }
   };
   const lands = tried?.tone ? fromScores(tried.tone) : undefined;
@@ -536,6 +550,13 @@ function TryLine({ row, p, name, onError, onGo, probe }: {
   );
 }
 
+/** Test sentences edited but not yet saved, by character. They live
+ * outside the Matching pane so a tab switch doesn't drop them. */
+const unsavedCases = new Map<string, { cases: TopicCase[]; file: string }>();
+window.addEventListener("beforeunload", (e) => {
+  if (unsavedCases.size) e.preventDefault();
+});
+
 function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe }: {
   row: Entity;
   p: Profile;
@@ -548,14 +569,36 @@ function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe 
   probe: string;
   onProbe: (line: string) => void;
 }) {
-  const [cases, setCases] = useState<TopicCase[]>([]);
-  const [file, setFile] = useState("");
-  const [dirty, setDirty] = useState(false);
+  const kept = unsavedCases.get(row.id);
+  const [cases, setCasesState] = useState<TopicCase[]>(kept?.cases ?? []);
+  const [file, setFile] = useState(kept?.file ?? "");
+  const [dirty, setDirty] = useState(!!kept);
   const [cal, setCal] = useState<Calibration>();
   const [working, setWorking] = useState("");
   useEffect(() => {
-    api.topicCases(row.id).then((r) => { setCases(r.cases); setFile(r.file); setDirty(false); }).catch((e) => onError(e.message));
+    if (unsavedCases.has(row.id)) return; // Unsaved edits win over the disk.
+    api.topicCases(row.id).then((r) => { setCasesState(r.cases); setFile(r.file); setDirty(false); }).catch((e) => onError(e.message));
   }, [row.id, onError]);
+  // Edits are kept outside the pane, so they outlive a tab switch and the
+  // page warns before it closes with them unsaved.
+  const setCases = (next: TopicCase[]) => {
+    setCasesState(next);
+    unsavedCases.set(row.id, { cases: next, file });
+    setDirty(true);
+  };
+  const saveCases = async () => {
+    const sent = cases;
+    try {
+      const r = await api.saveTopicCases(row.id, sent);
+      // Edits made while saving stay unsaved.
+      if (unsavedCases.get(row.id)?.cases !== sent) return;
+      unsavedCases.delete(row.id);
+      setCasesState(r.cases);
+      setDirty(false);
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  };
   const asked = p.asks.map((a) => a.topic);
   const topicSubs = subs.filter((s) => !s.on).map((s) => s.topic);
   const all = [...new Set([...asked, ...topicSubs])];
@@ -589,8 +632,8 @@ function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe 
           <div className="sec">Test sentences <span className="dim" style={{ marginLeft: 6, textTransform: "none", letterSpacing: 0 }}>{file}</span></div>
           <p className="hint">Kept apart from the asks, so they test the matcher rather than repeat it. Add lines that must match a topic, and lines that must match nothing: gibberish, and lines that only mention a topic's words.</p>
           <div className="row">
-            <button className="btn" onClick={() => { setCases([...cases, { says: "", topic: "" }]); setDirty(true); }}><Icon name="plus" />Sentence</button>
-            <button className="btn" disabled={!dirty} onClick={() => api.saveTopicCases(row.id, cases).then((r) => { setCases(r.cases); setDirty(false); }).catch((e) => onError(e.message))}><Icon name="save" />Save sentences</button>
+            <button className="btn" onClick={() => setCases([...cases, { says: "", topic: "" }])}><Icon name="plus" />Sentence</button>
+            <button className="btn" disabled={!dirty} onClick={saveCases}><Icon name="save" />Save sentences</button>
             <button className="btn" disabled={!!working || !cases.length} onClick={run}><Icon name="gauge" />{working === "Calibrating…" ? working : "Calibrate"}</button>
           </div>
           {cal && <Spread cal={cal} threshold={p.threshold} onUse={(t) => change((e) => editProfile(e, (j) => ({ ...j, topic_threshold: t, threshold_model: cal.model })))} />}
@@ -603,11 +646,11 @@ function Matching({ row, p, name, topics, subs, change, onError, probe, onProbe 
                 const pass = r && (c.topic ? r.got === c.topic && r.score >= p.threshold : !(r.score >= p.threshold));
                 return (
                   <tr key={i} className={`${r ? (pass ? "pass" : "fail") : ""}${c.says && c.says === probe ? " on" : ""}`} onClick={(e) => { if (c.says && !(e.target as HTMLElement).closest("input,select,button,textarea")) onProbe(c.says); }}>
-                    <td><Commit value={c.says} a={{ "aria-label": "Test sentence" }} onCommit={(v) => { setCases(cases.map((x, j) => (j === i ? { ...x, says: v } : x))); setDirty(true); }} /></td>
-                    <td><select value={c.topic} aria-label="Must match" onChange={(e) => { setCases(cases.map((x, j) => (j === i ? { ...x, topic: e.target.value } : x))); setDirty(true); }}><option value="">nothing</option>{[...new Set([...all, ...topics.filter((t) => t === c.topic)])].map((t) => <option key={t} value={t}>{name(t)}</option>)}</select></td>
+                    <td><Commit value={c.says} a={{ "aria-label": "Test sentence" }} onCommit={(v) => setCases(cases.map((x, j) => (j === i ? { ...x, says: v } : x)))} /></td>
+                    <td><select value={c.topic} aria-label="Must match" onChange={(e) => setCases(cases.map((x, j) => (j === i ? { ...x, topic: e.target.value } : x)))}><option value="">nothing</option>{[...new Set([...all, ...topics.filter((t) => t === c.topic)])].map((t) => <option key={t} value={t}>{name(t)}</option>)}</select></td>
                     <td className="dim">{r ? (r.got ? name(r.got) : "—") : ""}</td>
                     <td className="num">{r ? r.score.toFixed(2) : ""}</td>
-                    <td><button className="ib" aria-label="Remove" onClick={() => { setCases(cases.filter((_, j) => j !== i)); setDirty(true); }}><Icon name="x" /></button></td>
+                    <td><button className="ib" aria-label="Remove" onClick={() => setCases(cases.filter((_, j) => j !== i))}><Icon name="x" /></button></td>
                   </tr>
                 );
               })}

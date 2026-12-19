@@ -99,13 +99,13 @@ func match(ix *dialogue.Index, line string) *TopicMatch {
 	for i, c := range d.Candidates {
 		if i == 0 {
 			m.Topic, m.Score, m.Closest = c.Question, round3(float64(c.Score)), c.Example
+			m.Matched = c.Question != "" && c.Score >= ix.Threshold
 			continue
 		}
 		if len(m.Others) < 3 {
 			m.Others = append(m.Others, TopicScore{c.Question, round3(float64(c.Score))})
 		}
 	}
-	m.Matched = m.Topic != "" && m.Score >= m.Threshold
 	return m
 }
 
@@ -242,8 +242,18 @@ func suggest(match, reject []float64) (float64, int) {
 	slices.Sort(points)
 	points = slices.Compact(points)
 	best, bestErr, bestGap := 0.0, math.MaxInt, -1.0
-	for i := 1; i < len(points); i++ {
-		t := (points[i-1] + points[i]) / 2
+	// Candidates are the middle of each gap, plus the ends (gap 0, so a
+	// middle wins a tie).
+	for i := 0; i <= len(points); i++ {
+		var t, gap float64
+		switch i {
+		case 0:
+			t = 0
+		case len(points):
+			t = 1
+		default:
+			t, gap = (points[i-1]+points[i])/2, points[i]-points[i-1]
+		}
 		errs := 0
 		for _, m := range match {
 			if m < t {
@@ -255,7 +265,6 @@ func suggest(match, reject []float64) (float64, int) {
 				errs++
 			}
 		}
-		gap := points[i] - points[i-1]
 		if errs < bestErr || errs == bestErr && gap > bestGap {
 			best, bestErr, bestGap = t, errs, gap
 		}
@@ -304,5 +313,10 @@ func (w *Workspace) SaveTopicCases(id string, cases []TestCase) error {
 	if err := w.root.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
 	}
-	return w.root.WriteFile(file, data, 0o644)
+	tmp := file + ".tmp"
+	if err := w.root.WriteFile(tmp, data, 0o644); err != nil {
+		_ = w.root.Remove(tmp)
+		return err
+	}
+	return w.root.Rename(tmp, file)
 }

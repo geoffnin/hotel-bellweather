@@ -20,6 +20,8 @@ func TestProfilesAreChecked(t *testing.T) {
 		{"two samples at one point", "at: -1\n      at: 1\n      at: 0", "at: 1\n      at: 1\n      at: 0", "same point"},
 		{"two axes with one id", "id: \"mood\"", "id: \"formality\"", "two tone axes called formality"},
 		{"an axis without ends", "low: \"annoyed\"", "low: \"\"", "words for both ends"},
+		{"an unknown line kind", "on: LINE_ON_GREETING\n      at", "on: 7\n      at", "line kind 7"},
+		{"a threshold that isn't a number", "topic_threshold: 0.5", "topic_threshold: nan", "runs from 0 to 1"},
 		{"a profile without speech", "speech: {\n    dialogue: \"dialogue/clerk.textproto\"\n  }\n", "", "needs speech"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
