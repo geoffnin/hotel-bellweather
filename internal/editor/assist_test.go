@@ -74,3 +74,30 @@ func TestProbeFindsGaps(t *testing.T) {
 		t.Fatalf("%+v", res.Lines)
 	}
 }
+
+// TestAssistAliases puts words for a topic the proposal adds on that topic,
+// so the preview hears them, and refuses words for an entity that isn't
+// there.
+func TestAssistAliases(t *testing.T) {
+	w := open(t, hotel(t))
+	fakeWriter(t, `{"diagnosis": "d", "proposals": [
+	  {"title": "Vacancy", "new_topics": [{"id": "vacancy", "name": "a room for the night"}],
+	   "new_aliases": [{"topic": "vacancy", "words": ["bed"]}],
+	   "new_lines": [{"topic": "vacancy", "text": "Full up, I'm afraid."}]},
+	  {"title": "Ghost", "new_aliases": [{"topic": "nobody", "words": ["ghost"]}]}
+	 ]}`)
+	res, err := w.Assist(context.Background(), assistRequest{
+		talkRequest: talkRequest{NPC: "clerk", Typed: []string{"talk clerk", "ask clerk about a bed"}},
+		File:        clerkFile, Turn: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	good, bad := res.Proposals[0], res.Proposals[1]
+	if good.Problem != "" || !strings.Contains(good.Reply, "Full up") || len(good.Aliases) != 0 || !strings.Contains(string(good.Entities[0]), "bed") {
+		t.Fatalf("good: %+v", good)
+	}
+	if !strings.Contains(bad.Problem, "nobody") {
+		t.Fatalf("bad: %+v", bad)
+	}
+}

@@ -176,6 +176,9 @@ func (w *Workspace) playableWith(file string, d *worldpb.Dialogue, add []*worldp
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	table := proto.Clone(w.table).(*worldpb.Collection)
+	for _, e := range add {
+		table.Entities = append(table.Entities, proto.Clone(e).(*worldpb.Entity))
+	}
 	for _, e := range table.Entities {
 		if words := aliases[e.GetId()]; len(words) > 0 {
 			if e.Aliases == nil {
@@ -184,7 +187,6 @@ func (w *Workspace) playableWith(file string, d *worldpb.Dialogue, add []*worldp
 			e.Aliases.Words = append(e.Aliases.Words, words...)
 		}
 	}
-	table.Entities = append(table.Entities, add...)
 	file = path.Clean(file)
 	return world.LoadFrom(func(f string) ([]byte, error) {
 		switch {
@@ -198,6 +200,13 @@ func (w *Workspace) playableWith(file string, d *worldpb.Dialogue, add []*worldp
 		}
 		return w.readDisk(f)
 	}, nil)
+}
+
+// has reports whether the working copy has an entity.
+func (w *Workspace) has(id string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.find(id) >= 0
 }
 
 // find returns the index of an entity, or -1.

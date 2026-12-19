@@ -12,7 +12,9 @@ export type Step =
   /** One edit to a dialogue file. */
   | { type: "dialogue"; file: string; before: Json; after: Json }
   /** Several steps made as one, such as an accepted AI proposal. */
-  | { type: "group"; label: string; steps: Step[] };
+  /** applied counts the steps in force, from the first, so a group that
+   * fails part way through undo or redo picks up where it stopped. */
+  | { type: "group"; label: string; steps: Step[]; applied?: number };
 
 export interface History {
   done: Step[];

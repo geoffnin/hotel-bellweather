@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -185,6 +186,7 @@ func (w *Workspace) Assist(ctx context.Context, req assistRequest) (assistRespon
 	if req.Turn < 0 || req.Turn >= len(req.Typed) {
 		return assistResponse{}, errors.New("pick a message in the chat")
 	}
+	start := w.Revision()
 	before, err := w.Chat(req.talkRequest)
 	if err != nil {
 		return assistResponse{}, err
@@ -203,6 +205,9 @@ func (w *Workspace) Assist(ctx context.Context, req assistRequest) (assistRespon
 	user, revision, err := w.assistContext(root, req, before)
 	if err != nil {
 		return assistResponse{}, err
+	}
+	if revision != start {
+		return assistResponse{}, errors.New("the world changed while the request was being put together; ask again")
 	}
 	ctx, cancel := context.WithTimeout(ctx, assistTimeout)
 	defer cancel()
@@ -326,7 +331,21 @@ func (w *Workspace) tryProposal(req assistRequest, base *worldpb.Dialogue, mp mo
 		if a.Topic == "" || len(a.Words) == 0 {
 			continue
 		}
-		p.Aliases[a.Topic] = append(p.Aliases[a.Topic], a.Words...)
+		// Words for a topic this proposal adds go on that topic itself, so
+		// the preview and Accept make the same entity.
+		if i := slices.IndexFunc(add, func(e *worldpb.Entity) bool { return e.GetId() == a.Topic }); i >= 0 {
+			if add[i].Aliases == nil {
+				add[i].Aliases = &worldpb.Aliases{}
+			}
+			add[i].Aliases.Words = append(add[i].Aliases.Words, a.Words...)
+			data, _ := marshal.Marshal(add[i])
+			p.Entities[i] = data
+		} else if !w.has(a.Topic) {
+			p.Problem = fmt.Sprintf("there is no %q to give the words %s", a.Topic, strings.Join(a.Words, ", "))
+			return p
+		} else {
+			p.Aliases[a.Topic] = append(p.Aliases[a.Topic], a.Words...)
+		}
 		p.Changes = append(p.Changes, a.Topic+" also answers to "+strings.Join(a.Words, ", "))
 	}
 	d := proto.Clone(base).(*worldpb.Dialogue)

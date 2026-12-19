@@ -161,7 +161,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch {
     // Plain text, such as an entity's textproto.
   }
-  noteRevision(data);
+  // AI help answers with the revision its proposals were made from, which
+  // may be older than the page's; it must not set later edits back.
+  if (!path.startsWith("/api/assist")) noteRevision(data);
   if (!res.ok) {
     const d = data as { error?: string; state?: State };
     throw new ApiError(d?.error ?? `${res.status} ${res.statusText}`, d?.state);

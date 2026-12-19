@@ -42,13 +42,26 @@ func (d *Definitions) Rehearse(r Rehearsal) (*State, error) {
 	if _, err := s.Apply(RehearsalPlayer, "start", 0, nil); err != nil {
 		return nil, err
 	}
-	s.Advance(10 * 60_000)
+	// Play the whole opening, however slow its pace, so it can't move the
+	// party after the setup is in place.
+	now := int64(10 * 60_000)
+	for s.openingNext >= 0 {
+		now = max(now, s.openingAt)
+		s.Advance(now)
+	}
+	s.Advance(now)
 	me := playerID(RehearsalPlayer)
 	// Stand beside the NPC. One who starts offstage is brought to the
 	// player instead.
 	if room := s.roomOf(npc); room != "" {
 		if err := s.move(me, room); err != nil {
 			return nil, err
+		}
+		// One held in a container comes out, so the player can reach them.
+		if s.parent(npc) != room {
+			if err := s.move(npc, room); err != nil {
+				return nil, err
+			}
 		}
 	} else if err := s.move(npc, s.roomOf(me)); err != nil {
 		return nil, err

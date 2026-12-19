@@ -51,7 +51,10 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
   // Replay after every change to the chat, its setup or the world.
   const req = JSON.stringify({ ...chat.setup, npc, typed: chat.typed });
   useEffect(() => {
-    if (!npc) return;
+    if (!npc) {
+      setResult(undefined);
+      return;
+    }
     let live = true;
     setBusy(true);
     api.talk(JSON.parse(req)).then(
@@ -63,6 +66,8 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
       },
       (e: Error) => {
         if (!live) return;
+        // Don't leave the last setup's answers standing as this one's.
+        setResult(undefined);
         setProblem(e.message);
         setBusy(false);
       },
@@ -76,12 +81,25 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
   }, [result, fix]);
   const fixing = fix && chat.typed[fix.turn] === fix.typed ? fix.turn : -1;
   const setupReq = { ...chat.setup, npc };
+  // A probe answers for one setup: closing it, or changing the setup,
+  // drops whatever it was waiting for.
+  const probeRun = useRef(0);
+  const probeKey = JSON.stringify({ ...setupReq, file });
+  useEffect(() => {
+    probeRun.current++;
+    setProbe(undefined);
+  }, [probeKey]);
+  const closeProbe = () => {
+    probeRun.current++;
+    setProbe(undefined);
+  };
   const runProbe = () => {
     setSide("ai");
     setProbe({ busy: true });
+    const run = ++probeRun.current;
     api.probe({ ...setupReq, file }).then(
-      (r) => setProbe({ busy: false, result: r }),
-      (e: Error) => setProbe({ busy: false, error: e.message }),
+      (r) => run === probeRun.current && setProbe({ busy: false, result: r }),
+      (e: Error) => run === probeRun.current && setProbe({ busy: false, error: e.message }),
     );
   };
 
@@ -198,7 +216,7 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
             )}
             {fixing >= 0 && result?.turns[fixing] && (
               <Assist
-                key={`${fixing}:${fix?.typed}`}
+                key={JSON.stringify({ ...setupReq, file, typed: chat.typed.slice(0, fixing + 1) })}
                 turn={result.turns[fixing]}
                 req={{ ...setupReq, typed: chat.typed, file, turn: fixing }}
                 onAccept={(p, r) => { onAccept(p, r); setFix(undefined); }}
@@ -209,7 +227,7 @@ export function ChatPanes({ d, state, speakers, chat, onChat, head, onLine, file
               <div className="probe">
                 <div className="lh">
                   What players might say
-                  <button className="iconbtn" title="Close" onClick={() => setProbe(undefined)}><Icon name="x" /></button>
+                  <button className="iconbtn" title="Close" onClick={closeProbe}><Icon name="x" /></button>
                 </div>
                 {probe.busy && <p className="sys">Asking the AI what players would try, then playing each…</p>}
                 {probe.error && <p className="error">{probe.error}</p>}

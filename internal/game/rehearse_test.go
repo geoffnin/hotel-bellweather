@@ -45,3 +45,21 @@ func TestRehearse(t *testing.T) {
 		t.Fatal("only portable things can be carried")
 	}
 }
+
+// A slow opening is played out in full, so it can't carry the player away
+// from the NPC once the chat begins.
+func TestRehearseSlowOpening(t *testing.T) {
+	w := hotel(t)
+	w.OpeningPaceMS = 60 * 60_000
+	s, err := Compile(w).Rehearse(Rehearsal{NPC: "clerk"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.openingNext >= 0 {
+		t.Fatal("the opening is still playing")
+	}
+	s.Advance(24 * 60 * 60_000)
+	if _, err := s.Apply(RehearsalPlayer, "talk clerk", 0, nil); err != nil {
+		t.Fatal(err)
+	}
+}

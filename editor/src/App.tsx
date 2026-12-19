@@ -141,9 +141,21 @@ export function App() {
   const applyStep = useCallback(
     async (s: Step, fwd: boolean): Promise<void> => {
       switch (s.type) {
-        case "group":
-          for (const x of fwd ? s.steps : [...s.steps].reverse()) await applyStep(x, fwd);
+        case "group": {
+          let at = s.applied ?? s.steps.length;
+          if (fwd) {
+            for (; at < s.steps.length; at++) {
+              await applyStep(s.steps[at], true);
+              s.applied = at + 1;
+            }
+          } else {
+            for (; at > 0; at--) {
+              await applyStep(s.steps[at - 1], false);
+              s.applied = at - 1;
+            }
+          }
           return;
+        }
         case "update":
           commitState(await api.restoreVersions(fwd ? s.after : s.before));
           break;
@@ -231,29 +243,35 @@ export function App() {
           return;
         }
         const steps: Step[] = [];
-        for (const e of p.entities) {
-          const removed = [{ index: stateRef.current?.entities.length ?? 0, entity: e }];
-          commitState(await api.restore(removed));
-          steps.push({ type: "create", id: e.id, req: { template: "empty", id: e.id, name: "", in: "" }, removed });
-        }
-        const rows = stateRef.current?.entities ?? [];
-        const before: Entity[] = [];
-        const after: Entity[] = [];
-        for (const [id, words] of Object.entries(p.aliases)) {
-          const b = rows.find((r) => r.id === id)?.entity;
-          if (!b) continue;
-          const old = ((b.aliases as Json | undefined)?.words as string[] | undefined) ?? [];
-          before.push(b);
-          after.push({ ...b, aliases: { words: [...old, ...words.filter((w) => !old.includes(w))] } });
-        }
-        if (after.length) {
-          commitState(await api.restoreVersions(after));
-          steps.push({ type: "update", before, after });
-        }
-        if (p.dialogue) {
-          const was = (await api.dialogue(file)).dialogue;
-          commitState(await api.updateDialogue(file, p.dialogue, true));
-          steps.push({ type: "dialogue", file, before: was, after: p.dialogue });
+        try {
+          for (const e of p.entities) {
+            const removed = [{ index: stateRef.current?.entities.length ?? 0, entity: e }];
+            commitState(await api.restore(removed));
+            steps.push({ type: "create", id: e.id, req: { template: "empty", id: e.id, name: "", in: "" }, removed });
+          }
+          const rows = stateRef.current?.entities ?? [];
+          const before: Entity[] = [];
+          const after: Entity[] = [];
+          for (const [id, words] of Object.entries(p.aliases)) {
+            const b = rows.find((r) => r.id === id)?.entity;
+            if (!b) continue;
+            const old = ((b.aliases as Json | undefined)?.words as string[] | undefined) ?? [];
+            before.push(b);
+            after.push({ ...b, aliases: { words: [...old, ...words.filter((w) => !old.includes(w))] } });
+          }
+          if (after.length) {
+            commitState(await api.restoreVersions(after));
+            steps.push({ type: "update", before, after });
+          }
+          if (p.dialogue) {
+            const was = (await api.dialogue(file)).dialogue;
+            commitState(await api.updateDialogue(file, p.dialogue, true));
+            steps.push({ type: "dialogue", file, before: was, after: p.dialogue });
+          }
+        } catch (e) {
+          // Keep what did go in undoable.
+          if (steps.length) record({ type: "group", label: `accept part of "${p.title}"`, steps });
+          throw e;
         }
         record({ type: "group", label: `accept "${p.title}"`, steps });
         setToast({ text: `Added "${p.title}". The chat now plays it; Undo takes it back.` });
