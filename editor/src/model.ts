@@ -148,32 +148,6 @@ export function summary(entity: Entity, component: string, rows?: Map<string, En
   }
 }
 
-export interface Usage {
-  id: string;
-  path: string;
-}
-
-/** Every place another entity points at id through a ref field. */
-export function usages(state: State, schema: Schema, id: string): Usage[] {
-  const out: Usage[] = [];
-  const walk = (value: unknown, message: string, path: string, owner: string) => {
-    const shape = schema.messages[message];
-    if (!shape || !value || typeof value !== "object") return;
-    for (const f of shape.fields) {
-      const v = (value as Json)[f.name];
-      if (v === undefined) continue;
-      const each = f.repeated ? (v as unknown[]) : [v];
-      each.forEach((item, i) => {
-        const p = `${path}${path ? "." : ""}${f.name}${f.repeated ? `[${i}]` : ""}`;
-        if (f.type === "message") walk(item, f.message!, p, owner);
-        else if (refAccepts(f.ref).length && item === id) out.push({ id: owner, path: p });
-      });
-    }
-  };
-  for (const r of state.entities) if (r.id !== id) walk(r.entity, "bellweather.world.v2.Entity", "", r.id);
-  return out;
-}
-
 /** An id made from a name: lower case, words joined by hyphens, unique. */
 export function slug(name: string, taken: Set<string>): string {
   let base = name

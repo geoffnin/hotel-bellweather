@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Json, type Schema, type State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
-import { FactStrip } from "./FactStrip";
+import { Links } from "./Links";
 import { Icon } from "./icons";
 import { APPEND, edit, get, label, Removal } from "./model";
 import { LinesPanes } from "./Lines";
@@ -37,7 +37,7 @@ function withParts(schema: Schema): Schema {
 
 const base = (file: string) => file.split("/").pop() ?? file;
 
-export function DialogueView({ state, schema, file, onFile, onNew, onChange, onShow, onFact }: {
+export function DialogueView({ state, schema, file, onFile, onNew, onChange, onShow, onGo }: {
   state: State;
   schema: Schema;
   file: string;
@@ -48,7 +48,8 @@ export function DialogueView({ state, schema, file, onFile, onNew, onChange, onS
   /** Shows an entity in the Data workspace. */
   onShow: (id: string) => void;
   /** Shows a story fact in the Story workspace. */
-  onFact: (id: string) => void;
+  /** Goes to an object the file links to. */
+  onGo: (ref: string) => void;
 }) {
   const [doc, setDoc] = useState<{ file: string; dialogue: Json } | { file: string; error: string }>();
   const [pick, setPick] = useState<Pick>("settings");
@@ -154,7 +155,7 @@ export function DialogueView({ state, schema, file, onFile, onNew, onChange, onS
               </button>
             );
           })}
-          {file && <FactStrip state={state} file={file} onFact={onFact} narrow />}
+          {file && <Links state={state} schema={schema} of={"file:" + file} onGo={onGo} narrow />}
         </div>
       </div>
   );

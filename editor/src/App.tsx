@@ -19,6 +19,8 @@ import { tryEntity, tryFact, tryMoment } from "./factsmodel";
 import { playFrom, readBeats } from "./beatsmodel";
 import { SettingsDialog } from "./Settings";
 import { withPlot } from "./mapmodel";
+import { refKind, refName } from "./relations";
+import { back as navBack, emptyNav, forward as navForward, here as navHere, type Place } from "./nav";
 
 const workspaces: [string, string][] = [["Story", "timeline"], ["Data", "table"], ["Map", "map"], ["Logic", "graph"], ["Dialogue", "speech"], ["Playtest", "play"]];
 
@@ -32,7 +34,15 @@ interface Toast {
 export function App() {
   const [schema, setSchema] = useState<Schema>();
   const [state, setState] = useState<State>();
-  const [selected, setSelectedIds] = useState<string[]>([]);
+  // The global selection: the entities selected, shared by every
+  // workspace. Focus is an object that isn't an entity (a fact, a moment)
+  // when one was chosen; choosing entities clears it.
+  const [selected, setSelectedRaw] = useState<string[]>([]);
+  const [focus, setFocus] = useState("");
+  const setSelectedIds = useCallback((v: string[] | ((s: string[]) => string[])) => {
+    setSelectedRaw(v);
+    setFocus("");
+  }, []);
   // anchor is where a range starts; cursor is the row the keyboard is on.
   const anchor = useRef("");
   const cursor = useRef("");
@@ -52,17 +62,44 @@ export function App() {
   const [renaming, setRenaming] = useState("");
   // The dialogue file open in the Dialogue workspace.
   const [talkFile, setTalkFile] = useState("");
-  // The fact or moment chosen in the Story workspace.
-  const [storySel, setStorySel] = useState<StorySel>({});
   // Where Try from here starts the next game, and a count that starts it.
   const [tryFrom, setTryFrom] = useState<TryFrom>();
   const [tryNonce, setTryNonce] = useState(0);
   // The beat or story fact the Map rings the rooms of.
   const [mapLens, setMapLens] = useState("");
-  // A fact id has a kind before a colon; anything else is a beat's id.
-  const showFact = useCallback((id: string) => {
-    setStorySel(id.includes(":") ? { fact: id } : { beat: id });
-    setWs("Story");
+  // Back and Forward through the places the author has been.
+  const [nav, setNav] = useState(emptyNav);
+  useEffect(() => {
+    setNav((n) => navHere(n, { ws, sel: selected, focus, talk: talkFile }, Date.now()));
+  }, [ws, selected, focus, talkFile]);
+  const toPlace = useCallback((p: Place) => {
+    const ids = new Set(stateRef.current?.entities.map((e) => e.id));
+    setWs(p.ws);
+    setSelectedRaw(p.sel.filter((id) => ids.has(id)));
+    setFocus(p.focus);
+    setTalkFile(p.talk);
+  }, []);
+  const back = useCallback(() => {
+    const r = navBack(nav);
+    setNav(r.nav);
+    if (r.to) toPlace(r.to);
+  }, [nav, toPlace]);
+  const forward = useCallback(() => {
+    const r = navForward(nav);
+    setNav(r.nav);
+    if (r.to) toPlace(r.to);
+  }, [nav, toPlace]);
+  // What Story shows selected is the global selection seen as a story: a
+  // selected beat, and a chosen fact or moment.
+  const storySel = useMemo<StorySel>(() => {
+    const one = selected.length === 1 ? state?.entities.find((e) => e.id === selected[0]) : undefined;
+    const beat = one?.components.includes("beat") ? one.id : undefined;
+    const isFact = /^(flag|state|item):/.test(focus);
+    return { beat, fact: isFact ? focus : undefined, moment: focus && !isFact ? focus : undefined };
+  }, [selected, focus, state?.entities]);
+  const setStorySel = useCallback((s: StorySel) => {
+    setSelectedRaw(s.beat ? [s.beat] : []);
+    setFocus(s.fact ?? s.moment ?? "");
   }, []);
 
 
@@ -370,6 +407,37 @@ export function App() {
     setPanel("inspector");
   }, [visible]);
 
+  /** Goes to an object from a link: an entity is selected where you are
+   * (Story and Dialogue show entities in Data), a beat or a fact opens in
+   * Story, a dialogue file in Dialogue. */
+  const go = useCallback(
+    (ref: string) => {
+      const s = stateRef.current;
+      if (!s) return;
+      const rows = new Map(s.entities.map((e) => [e.id, e]));
+      switch (refKind(ref, rows)) {
+        case "file":
+          setTalkFile(ref.slice(5));
+          setWs("Dialogue");
+          return;
+        case "entity":
+          if (rows.get(ref)!.components.includes("beat")) {
+            setStorySel({ beat: ref });
+            setWs("Story");
+            return;
+          }
+          showOne(ref);
+          if (ws === "Story" || ws === "Dialogue") setWs("Data");
+          return;
+        default:
+          // A fact, or a moment of the fact index.
+          setStorySel(/^(flag|state|item):/.test(ref) ? { fact: ref } : { moment: ref });
+          setWs("Story");
+      }
+    },
+    [showOne, ws, setStorySel],
+  );
+
   /** Moves the selection up or down the rows of the list in use. */
   const step = useCallback(
     (delta: number, extend: boolean) => {
@@ -408,6 +476,12 @@ export function App() {
         save();
       } else if (typing) {
         return;
+      } else if ((e.altKey && e.key === "ArrowLeft") || (e.metaKey && e.key === "[")) {
+        e.preventDefault();
+        back();
+      } else if ((e.altKey && e.key === "ArrowRight") || (e.metaKey && e.key === "]")) {
+        e.preventDefault();
+        forward();
       } else if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -438,7 +512,19 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [save, undo, redo, remove, creating, confirmRevert, step, visible, ws, selected]);
+  }, [save, undo, redo, remove, creating, confirmRevert, step, visible, ws, selected, back, forward]);
+
+  // The mouse's own back and forward buttons.
+  useEffect(() => {
+    const onUp = (e: MouseEvent) => {
+      if (e.button === 3) back();
+      else if (e.button === 4) forward();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("mouseup", onUp);
+    return () => window.removeEventListener("mouseup", onUp);
+  }, [back, forward]);
 
   // Warn before leaving with unsaved edits, edits still on their way to the
   // server, or typing not yet committed from a field.
@@ -489,7 +575,7 @@ export function App() {
         {panel === "text" ? (
           <TextView ids={chosen.map((c) => c.id)} revision={state.revision} />
         ) : row ? (
-          <Inspector key={row.id} row={row} state={state} schema={schema} onChange={change} onSelect={showOne} onFact={showFact} />
+          <Inspector key={row.id} row={row} state={state} schema={schema} onChange={change} onSelect={showOne} onGo={go} />
         ) : chosen.length > 1 ? (
           <Batch rows={chosen} state={state} schema={schema} onChange={changeMany} onSelect={showOne} />
         ) : (
@@ -512,6 +598,10 @@ export function App() {
           ))}
         </nav>
         <div className="grow" />
+        <div className="navbtns" role="group" aria-label="History of places">
+          <button className="iconbtn" disabled={!nav.back.length} onClick={back} title={nav.back.length ? `Back to ${placeWords(nav.back.at(-1)!, state)} (Alt+Left)` : "Nowhere to go back to"} aria-label="Back"><Icon name="back" /></button>
+          <button className="iconbtn" disabled={!nav.fwd.length} onClick={forward} title={nav.fwd.length ? `Forward to ${placeWords(nav.fwd.at(-1)!, state)} (Alt+Right)` : "Nowhere to go forward to"} aria-label="Forward"><Icon name="forward" /></button>
+        </div>
         <button className="btn try" disabled={!state || !!state.problem} onClick={() => {
           if (!state) return;
           // Worked out once queued edits are in, from the world as it is
@@ -546,7 +636,7 @@ export function App() {
         <main className="main"><div className="empty">Loading the world…</div></main>
       ) : ws === "Story" ? (
         <main className="main" style={{ gridTemplateColumns: "230px 1fr 380px" }}>
-          <StoryView state={state} schema={schema} onChange={change} onCreate={create} sel={storySel} onSel={setStorySel} onShow={(id) => { showOne(id); setWs("Data"); }} onDialogue={(f) => { setTalkFile(f); setWs("Dialogue"); }} onTry={startTry} onMap={(f) => { setMapLens(f); setWs("Map"); }} />
+          <StoryView state={state} schema={schema} onChange={change} onCreate={create} sel={storySel} onSel={setStorySel} onShow={go} onDialogue={(f) => go("file:" + f)} onTry={startTry} onMap={(f) => { setMapLens(f); setWs("Map"); }} />
         </main>
       ) : ws === "Data" ? (
         <main className="main" style={{ gridTemplateColumns: "230px 1fr 420px" }}>
@@ -571,7 +661,7 @@ export function App() {
         </main>
       ) : ws === "Dialogue" ? (
         <main className="main" style={{ gridTemplateColumns: "240px 1fr 440px" }}>
-          <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onNew={newDialogue} onChange={changeDialogue} onShow={(id) => { showOne(id); setWs("Data"); }} onFact={showFact} />
+          <DialogueView state={state} schema={schema} file={talkFile || state.dialogues[0] || ""} onFile={setTalkFile} onNew={newDialogue} onChange={changeDialogue} onShow={go} onGo={go} />
         </main>
       ) : (
         <main className="main"><Placeholder view={planned[ws]} /></main>
@@ -679,4 +769,11 @@ function ConfirmRevert({ onRevert, onCancel }: { onRevert: () => void; onCancel:
       </div>
     </div>
   );
+}
+
+/** A place in words, for the Back and Forward buttons. */
+function placeWords(p: Place, state: State | undefined): string {
+  const rows = new Map((state?.entities ?? []).map((e) => [e.id, e]));
+  const what = p.focus ? refName(p.focus, rows) : p.sel.length === 1 ? refName(p.sel[0], rows) : p.sel.length ? `${p.sel.length} selected` : p.ws === "Dialogue" && p.talk ? refName("file:" + p.talk, rows) : "";
+  return what ? `${what} in ${p.ws}` : p.ws;
 }

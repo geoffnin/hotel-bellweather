@@ -424,6 +424,12 @@ func (w *Workspace) Facts() Facts {
 // facts builds the index from the dialogue files given; the caller holds
 // w.mu.
 func (w *Workspace) facts(files []string) Facts {
+	return IndexFacts(w.table.GetEntities(), w.talks(files))
+}
+
+// talks reads the dialogue files given, unsaved edits included; files
+// that don't read are left out. The caller holds w.mu.
+func (w *Workspace) talks(files []string) map[string]*worldpb.Dialogue {
 	talk := map[string]*worldpb.Dialogue{}
 	for _, file := range files {
 		if t := w.talk[file]; t != nil {
@@ -439,5 +445,5 @@ func (w *Workspace) facts(files []string) Facts {
 			talk[file] = d
 		}
 	}
-	return IndexFacts(w.table.GetEntities(), talk)
+	return talk
 }

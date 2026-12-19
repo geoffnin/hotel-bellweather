@@ -13,6 +13,7 @@ const row = (id: string, entity: Record<string, unknown>): EntityRow => ({
 const state: State = {
   world: "w", author: "t", revision: 1, problem: "", dirty: false, dialogues: [], flags: [],
   facts: { facts: [], moments: [] },
+  links: [],
   entities: [
     row("hall", { name: { value: "Hall" }, room: {} }),
     row("dock-a", { dock: {} }),

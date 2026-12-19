@@ -25,6 +25,27 @@ export interface State {
   flags: string[];
   /** The story state the world reads and sets, and where. */
   facts: FactIndex;
+  /** Every relationship between the world's objects (internal/editor/links.go). */
+  links: Link[];
+}
+
+/** One relationship between two objects. An object is named by a ref: an
+ * entity's id, a fact's id (`flag:x`, `state:e.k`, `item:e`) or a dialogue
+ * file (`file:path`). */
+export interface Link {
+  from: string;
+  to: string;
+  /** ref: a field of from names to; fact: from sets, clears, needs or
+   * checks the fact; effect: from changes a fact that to depends on. */
+  kind: "ref" | "fact" | "effect";
+  /** Reads from from to to ("reveals"); back reads the other way, as a
+   * heading at to ("revealed by"). */
+  verb: string;
+  back: string;
+  /** The field in from where it is written. */
+  path?: string;
+  /** The fact an effect goes through. */
+  via?: string;
 }
 
 /** One piece of story state: a flag, a state key on an entity, or carrying

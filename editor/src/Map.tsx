@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Entity, EntityRow, NewEntityRequest, State } from "./api";
 import { Icon } from "./icons";
 import { get, label, slug } from "./model";
-import { factName, roomsTouching } from "./factsmodel";
+import { factName, roomOf, roomsTouching } from "./factsmodel";
 import { gateText } from "./sheetmodel";
 import { beatLabel, beatOfFact, beatRooms, readBeats } from "./beatsmodel";
 import { adjacent, busiest, chip, heading, key, links, mapOf, maps, moveCells, plotOf, withPlot, wordsUsed, type Cell, type Link, type MapDef } from "./mapmodel";
@@ -90,7 +90,7 @@ export function MapView({ state, selected, onSelect, onClear, onChangeMany, onAr
   // Fit when the map changes; later edits keep the view where it is.
   useEffect(() => fit(), [current?.id]);
 
-  // Follow a room selected elsewhere onto its map.
+  // Follow what is selected elsewhere (a room, an exit, a thing) onto its map.
   // Only a new selection, or the selection moving to another map, moves
   // the map: an unrelated edit leaves a map the lens or the author chose.
   const firstSel = selected[0];
@@ -533,7 +533,9 @@ function MapPicker({ all, current, rows, state, onPick }: { all: MapDef[]; curre
 /** The map an entity is drawn on: a room's or dock's location, or for a
  * room docked somewhere (an elevator car), its dock's. */
 function mapFor(rows: Map<string, EntityRow>, id: string): string {
-  const r = rows.get(id);
+  let r = rows.get(id);
+  // An exit is on its from-room's map; a thing is on its room's.
+  if (r && !(r.components.includes("room") || r.components.includes("dock"))) r = rows.get(roomOf(id, rows));
   if (!r || !(r.components.includes("room") || r.components.includes("dock"))) return "";
   const at = rows.get(mapOf(r));
   return at?.components.includes("dock") ? mapOf(at) : mapOf(r);
