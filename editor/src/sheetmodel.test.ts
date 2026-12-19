@@ -10,7 +10,7 @@ const entities: EntityRow[] = [
   row("hall-den", ["exit"], { exit: { from: "hall", direction: "east", to: "den", back: "west", requires: "door" } }),
   row("bell", ["location", "portable", "usable"], { name: { value: "bell" }, location: { in: "hall" }, usable: { actions: [{ verb: "VERB_USE", result: { value: "Ding." }, flag: "door" }] } }),
   row("clerk", ["location", "speech"], { name: { value: "clerk" }, location: { in: "hall" }, speech: { dialogue: "dialogue/clerk.textproto" } }),
-  row("door-beat", ["beat"], { name: { value: "The door" }, beat: { order: 1, reached: { flag: "door" } } }),
+  row("door-beat", ["beat"], { name: { value: "The door" }, beat: { observed: { flag: "door" } } }),
 ];
 const rows = new Map(entities.map((r) => [r.id, r]));
 const beats = readBeats(entities).all;
@@ -47,11 +47,11 @@ describe("prose sheets", () => {
     expect(conditionsText([{ entity: "bell", in: "den", unset: true }, { entity: "den", state: "lit" }], rows, beats)).toBe("bell is not in Den and Den is lit");
     // No entity: the one it sits on.
     expect(conditionsText([{ state: "rung" }], rows, beats, "bell")).toBe("bell is rung");
-    // A beat reached by several states is only a hint beside one of them.
-    const two = readBeats([...entities, row("lit", ["beat"], { name: { value: "Lit" }, beat: { order: 2, reached: { conditions: [{ entity: "den", state: "lit" }, { entity: "hall", state: "lit" }] } } })]).all;
+    // A beat observed by several states is only a hint beside one of them.
+    const two = readBeats([...entities, row("lit", ["beat"], { name: { value: "Lit" }, beat: { observed: { conditions: [{ entity: "den", state: "lit" }, { entity: "hall", state: "lit" }] } } })]).all;
     expect(conditionsText([{ entity: "den", state: "lit" }], rows, two)).toBe("Den is lit (part of beat 2)");
     // So is one that also needs a state unset.
-    const mixed = readBeats([...entities, row("lit", ["beat"], { name: { value: "Lit" }, beat: { order: 2, reached: { conditions: [{ entity: "den", state: "lit" }, { entity: "hall", state: "lit", unset: true }] } } })]).all;
+    const mixed = readBeats([...entities, row("lit", ["beat"], { name: { value: "Lit" }, beat: { observed: { conditions: [{ entity: "den", state: "lit" }, { entity: "hall", state: "lit", unset: true }] } } })]).all;
     expect(conditionsText([{ entity: "den", state: "lit" }], rows, mixed)).toBe("Den is lit (part of beat 2)");
   });
 });

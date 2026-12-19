@@ -102,64 +102,27 @@ message Entity {
   Beat beat = 36;
 }
 
-// Beat is one step of the story as the author tells it: what happens, by
-// when, and what earlier choices change. The entity's name is the beat's
-// title. A beat is the author's plan, never shown to players: the engine
-// doesn't read it, and the editor's playtest marks when each is reached.
+// Beat is one step of the story as the author tells it. The entity's name
+// is the beat's title. A beat is the author's intent, never shown to
+// players: the engine doesn't read it. Links say what in the world makes it
+// happen; observed, when set, lets a playtest tell that it has.
 message Beat {
-  // Where the beat comes in the story, from 1. Zero puts it on the side:
-  // something players can do at any time. Beats that share an order are
-  // variants of one beat; outcomes of the beat before pick between them.
-  int32 order = 1;
+  reserved 1, 3 to 12;
+  reserved "order", "strands", "then", "target_minutes", "late_minutes", "needs", "reached", "turns", "ending", "pressure", "outcomes";
   // What happens, told as story.
   Text story = 2;
-  // Threads players can follow in any order before the beat is done, such
-  // as finding three things.
-  repeated Strand strands = 3;
-  // What happens once the strands are done.
-  Text then = 4;
-  // Minutes into the game the beat should be reached by, and when it
-  // counts as late. Zero means no target.
-  int32 target_minutes = 5;
-  int32 late_minutes = 6;
-  // Beats that must be reached first.
-  repeated string needs = 7 [(ref) = "beat"];
-  // What reaches the beat.
-  Reached reached = 8;
-  // Conditionals: what goes differently, when players are late, and what
-  // this beat changes in a later one.
-  repeated Turn turns = 9;
-  // Reaching the beat ends the game.
-  bool ending = 10;
-  // What pushes players on while the beat is open, told as story. A beat
-  // reached in the lobby has none: it is beat 0, and nothing hurries it.
-  Text pressure = 11;
-  // How the beat can turn out, best first, and where each leads: to a
-  // variant of the next beat, or a jump anywhere else, such as an ending.
-  repeated Outcome outcomes = 12;
+  // What in the world makes the beat happen: an entity's id, a fact
+  // (`flag:NAME`, `state:ENTITY.KEY`, `item:ENTITY`), a dialogue file
+  // (`file:PATH`), or an action, handler or line by its id (`bell#ring`,
+  // `file:dialogue/clerk.textproto#intro`).
+  repeated string links = 13;
+  // How a playtest can tell the beat has happened. Unset, the beat is
+  // still the author's intent, only not tracked.
+  Observed observed = 14;
 }
 
-// Outcome is one way a beat can turn out: "Through in time: Kit wakes
-// before the coach leaves."
-message Outcome {
-  // A short name, such as "In time" or "Too late".
-  Text name = 1;
-  // How players get it, such as "If the call is through by 32:00".
-  Text when = 2;
-  // What it means for what comes next.
-  Text then = 3;
-  // The beat it leads to.
-  string next = 4 [(ref) = "beat"];
-}
-
-// Strand is one thread of a beat.
-message Strand {
-  Text title = 1;
-  Text story = 2;
-}
-
-// Reached says what reaches a beat. One is set.
-message Reached {
+// Observed says how a playtest can tell a beat has happened. One is set.
+message Observed {
   // The game starts.
   bool start = 1;
   // A flag is set.
@@ -168,30 +131,8 @@ message Reached {
   repeated Condition conditions = 3;
   // A player walks into this room.
   string enters = 4 [(ref) = "room"];
-  // Players are in the lobby, waiting for the game to start. This beat
-  // opens the story as beat 0.
+  // Players are in the lobby, waiting for the game to start.
   bool lobby = 5;
-}
-
-// Turn is a conditional in a beat, told as story: "If nobody has rung it
-// by 9:00, the clock's chime makes the bell hum."
-message Turn {
-  TurnKind kind = 1;
-  // The condition, such as "If nobody has rung it by 9:00".
-  Text when = 2;
-  // What happens then.
-  Text then = 3;
-  // For a carry: the later beat it changes, which shows it too.
-  string to = 4 [(ref) = "beat"];
-}
-
-enum TurnKind {
-  // Something goes differently in this beat.
-  TURN_KIND_UNSPECIFIED = 0;
-  // What helps players who are late.
-  TURN_KIND_LATE = 1;
-  // A choice here that changes a later beat.
-  TURN_KIND_CARRY = 2;
 }
 
 // Aliases are more words players can use for a thing or character, besides
@@ -514,6 +455,10 @@ message Action {
   // An event sent to an entity's workflow after the action's own result,
   // such as a call button telling the elevator which floor called it.
   SendEvent send = 18;
+  // A name for the action that stays when the list is reordered, so a beat
+  // can link to it as `ENTITY#ID`. Optional; unique among the entity's
+  // actions and handlers.
+  string id = 19;
 }
 
 // Later is part of an action that happens after a delay, even if the
@@ -566,6 +511,10 @@ message Handler {
   // the entities this handler listens to. A query here finds them once,
   // from the world file, with no params.
   Target from = 4;
+  // A name for the handler that stays when the list is reordered, so a
+  // beat can link to it as `ENTITY#ID`. Optional; unique among the
+  // entity's actions and handlers.
+  string id = 5;
 }
 
 // Step is one node of a workflow: an action, or a flow node that runs
@@ -817,6 +766,9 @@ message Line {
   // What others in the room hear, such as "He whispers to {asker}." Empty:
   // they hear the line itself if the NPC's replies are public.
   Text overheard = 8;
+  // A name for the line that stays when the lines are reordered, so a beat
+  // can link to it as `file:PATH#ID`. Optional; unique in the file.
+  string id = 9;
 }
 
 enum LineOn {

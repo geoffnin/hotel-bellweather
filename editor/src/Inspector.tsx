@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import type { Entity, EntityRow, Schema, State } from "./api";
 import { MessageFields, type Ctx } from "./fields";
-import { FactStrip } from "./FactStrip";
+import { Links } from "./Links";
 import { ProseSheet } from "./ProseSheet";
 import { sheetOf } from "./sheetmodel";
 import { readBeats } from "./beatsmodel";
 import { Icon } from "./icons";
-import { addable, blank, iconOf, label, edit, title, usages } from "./model";
+import { addable, blank, iconOf, label, edit, title } from "./model";
 
 export const dots: Record<string, string> = {
   world: "c-world", zone: "c-world", floor: "c-world", room: "b-room", plot: "b-room", exit: "b-exit", location: "b-loc", description: "b-desc", intro: "b-desc",
@@ -42,10 +42,9 @@ export function AddComponent({ options, onAdd, label: text = "Add" }: { options:
   );
 }
 
-export function Inspector({ row, state, schema, onChange, onSelect, onFact }: { row: EntityRow; state: State; schema: Schema; onChange: (id: string, mutate: (e: Entity) => Entity) => void; onSelect: (id: string) => void; onFact?: (id: string) => void }) {
+export function Inspector({ row, state, schema, onChange, onSelect, onGo, onFollow }: { row: EntityRow; state: State; schema: Schema; onChange: (id: string, mutate: (e: Entity) => Entity) => void; onSelect: (id: string) => void; onGo?: (ref: string) => void; onFollow?: (ref: string) => void }) {
   const rows = new Map(state.entities.map((r) => [r.id, r]));
   const ctx: Ctx = { schema, state, set: (path, value) => onChange(row.id, edit(path, value)) };
-  const used = usages(state, schema, row.id);
   const comps = schema.components.filter((c) => row.components.includes(c.name));
   const template = schema.templates.find((t) => t.name === row.template);
   const beats = useMemo(() => readBeats(state.entities).all, [state.entities]);
@@ -72,12 +71,12 @@ export function Inspector({ row, state, schema, onChange, onSelect, onFact }: { 
       <div className="comp" style={{ borderTop: 0, paddingTop: 0 }}>
         <MessageFields message="bellweather.world.v2.Entity#name" value={row.entity} path={[]} ctx={{ ...ctx, schema: withNameOnly(schema) }} />
       </div>
-      {onFact && <FactStrip state={state} entity={row.id} onFact={onFact} />}
       {sheet.length > 0 && <ProseSheet sections={sheet} onSelect={onSelect} onEdit={(c) => {
         toggle(true);
         // Once the fold is open, bring that component into view.
         requestAnimationFrame(() => document.querySelector(`.comp[data-component="${c}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
       }} />}
+      {onGo && <Links state={state} schema={schema} of={row.id} onGo={onGo} onFollow={onFollow} />}
       {sheet.length > 0 && (
         <button className="workings" aria-expanded={open} onClick={() => toggle(!open)}>
           <Icon name={open ? "down" : "chev"} />
@@ -106,19 +105,6 @@ export function Inspector({ row, state, schema, onChange, onSelect, onFact }: { 
       ))}
       </>
       )}
-      <div className="sec">Used by · {used.length}</div>
-      <div className="uses">
-        {used.length === 0 && <span className="muted">Nothing points at this entity.</span>}
-        {used.map((u) => {
-          const r = rows.get(u.id);
-          return (
-            <button key={u.id + u.path} onClick={() => onSelect(u.id)}>
-              <Icon name={r ? iconOf(r, schema) : "box"} />
-              {label(r, rows)} <span className="muted mono">{u.path}</span>
-            </button>
-          );
-        })}
-      </div>
     </>
   );
 }

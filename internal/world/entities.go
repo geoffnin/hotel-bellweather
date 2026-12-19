@@ -197,6 +197,9 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	for _, id := range order {
 		l := table[id]
 		e, where := l.entity, fmt.Sprintf("%s: entity %s", manifestFile, id)
+		if err := checkMomentIDs(e); err != nil {
+			return nil, fmt.Errorf("%s: %w", manifestFile, err)
+		}
 		kind := "thing"
 		for _, c := range structural {
 			if slices.Contains(l.components, c) {

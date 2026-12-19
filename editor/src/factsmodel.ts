@@ -31,50 +31,6 @@ export function factWarning(f: Fact): string {
   return "";
 }
 
-export interface FactUse {
-  fact: string;
-  /** text: the entity's own description changes with the fact. */
-  role: "sets" | "clears" | "reads" | "reads_not" | "text";
-}
-
-/** The facts an entity touches through its own moments, and the facts
- * about it (its states, carrying it). */
-export function factsOf(id: string, index: FactIndex): { uses: FactUse[]; about: Fact[] } {
-  const uses: FactUse[] = [];
-  const seen = new Set<string>();
-  for (const m of index.moments) {
-    if (m.entity !== id || m.file) continue;
-    for (const role of ["sets", "clears", "reads", "reads_not"] as const) {
-      for (const fact of m[role]) {
-        const k = (m.kind === "text" ? "text" : role) + " " + fact;
-        if (!seen.has(k)) {
-          seen.add(k);
-          uses.push({ fact, role: m.kind === "text" ? "text" : role });
-        }
-      }
-    }
-  }
-  return { uses, about: index.facts.filter((f) => f.entity === id) };
-}
-
-/** The facts a dialogue file's lines read and set. */
-export function factsOfFile(file: string, index: FactIndex): FactUse[] {
-  const out: FactUse[] = [];
-  const seen = new Set<string>();
-  for (const m of index.moments) {
-    if (m.file !== file) continue;
-    for (const role of ["sets", "clears", "reads", "reads_not"] as const) {
-      for (const fact of m[role]) {
-        if (!seen.has(role + fact)) {
-          seen.add(role + fact);
-          out.push({ fact, role });
-        }
-      }
-    }
-  }
-  return out;
-}
-
 /** Everything that must hold before a moment can happen: the facts it
  * reads, and the facts their first setters read, all the way back. Facts
  * it needs unset are left unset. Engine facts (started) are left out:

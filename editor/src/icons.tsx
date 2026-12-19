@@ -25,6 +25,8 @@ tree:'<path d="M5 4v14a2 2 0 0 0 2 2h3M5 9h5M5 14.5h5"/><rect x="11" y="6.5" wid
 graph:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="12" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8.3 7.2 15.7 10.8M8.3 16.8l7.4-3.6"/>',
 sliders:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
 timeline:'<path d="M3 12h18"/><rect x="5" y="5" width="6" height="4" rx="1"/><rect x="11" y="15" width="8" height="4" rx="1"/>',
+back:'<path d="M20 12H5M11 6l-6 6 6 6"/>',
+forward:'<path d="M4 12h15M13 6l6 6-6 6"/>',
 play:'<path d="M7 4.5v15l12-7.5z"/>',
 stop:'<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
 pause:'<path d="M8 5v14M16 5v14"/>',

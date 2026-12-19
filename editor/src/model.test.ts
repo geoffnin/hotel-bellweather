@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, Schema, State } from "./api";
 import { placeFor } from "./NewEntity";
-import { addable, APPEND, blank, common, flatten, hasUnreviewedAI, hierarchy, label, matches, mentioned, parseQuery, placeOf, refOptions, Removal, edit, setIn, slug, summary, usages } from "./model";
+import { addable, APPEND, blank, common, flatten, hasUnreviewedAI, hierarchy, label, matches, mentioned, parseQuery, placeOf, refOptions, Removal, edit, setIn, slug, summary } from "./model";
 
 const row = (id: string, template: string, entity: Record<string, unknown>): EntityRow => ({
   id,
@@ -19,6 +19,8 @@ const state: State = {
   dialogues: [],
   flags: [],
   facts: { facts: [], moments: [] },
+  links: [],
+  warnings: [],
   entities: [
     row("world", "world", { world: {}, spawn: { start: "foyer", entry: "foyer" } }),
     row("hotel", "zone", { name: { value: "Hotel" }, zone: {} }),
@@ -103,17 +105,6 @@ describe("label", () => {
     expect(label(rows.get("key"))).toBe("brass key");
     expect(label(rows.get("foyer-north"), rows)).toBe("north to Hallway");
     expect(label(rows.get("world"))).toBe("world");
-  });
-});
-
-describe("usages", () => {
-  it("finds every ref field pointing at an entity", () => {
-    expect(usages(state, schema, "foyer")).toEqual([
-      { id: "world", path: "spawn.start" },
-      { id: "world", path: "spawn.entry" },
-      { id: "foyer-north", path: "exit.from" },
-    ]);
-    expect(usages(state, schema, "hallway").map((u) => u.id)).toEqual(["foyer-north", "key"]);
   });
 });
 

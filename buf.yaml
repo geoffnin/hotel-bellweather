@@ -13,3 +13,7 @@ breaking:
     - FIELD_NO_DELETE_UNLESS_NAME_RESERVED
   except:
     - FIELD_NO_DELETE
+    # World files are text protobuf: they name fields, never the message
+    # or enum types inside them, so a type no field uses any more can go.
+    - MESSAGE_NO_DELETE
+    - ENUM_NO_DELETE

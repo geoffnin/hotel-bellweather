@@ -66,6 +66,10 @@ type playRun struct {
 	// player leaves the lobby when another player joins, and the debugger
 	// watches the game without playing in it. watching is set from then.
 	spectate, watching bool
+	// The world's beats, its names, and when each beat was first seen.
+	beats map[string]world.Beat
+	names map[string]string
+	seen  []beatSeen
 }
 
 // historyEntry is one change the game made: what caused it, what the
@@ -211,6 +215,9 @@ type playStatus struct {
 	Breakpoints []string `json:"breakpoints"`
 	// Hit is the history entry the last breakpoint paused on, or -1.
 	Hit int `json:"hit"`
+	// Seen are the story beats this game has reached, in the order it
+	// reached them, each with what did it.
+	Seen []beatSeen `json:"seen"`
 	// Code is the game's invite code, and Server the loopback address the
 	// Godot client joins it at.
 	Code   string `json:"code,omitempty"`
@@ -328,6 +335,8 @@ func (pt *playtest) start(ctx context.Context, w *Workspace, name string, watch 
 		revision: revision,
 		watch:    clean(watch),
 		hit:      -1,
+		beats:    pw.Beats,
+		names:    pw.Names,
 	}
 	run.manager.Observe = run.observe
 	run.manager.Overhear = run.overhear
@@ -443,7 +452,13 @@ func (r *playRun) observe(code, label string, snap game.Snapshot) {
 	}
 	// A command is worth listing even when it changes nothing; a clock
 	// tick or a sync that changes nothing isn't.
-	if len(changes) == 0 && !strings.HasPrefix(label, "> ") {
+	listed := len(changes) > 0 || strings.HasPrefix(label, "> ")
+	seq := -1
+	if listed {
+		seq = r.nextSeq
+	}
+	r.see(seq, label, snap)
+	if !listed {
 		return
 	}
 	e := historyEntry{Seq: r.nextSeq, Label: label, Now: snap.Now, ElapsedMS: snap.ElapsedMS, Changes: changes}
@@ -649,7 +664,7 @@ func (pt *playtest) status(after, historyAfter int) playStatus {
 	pt.mu.Lock()
 	run, gen := pt.run, pt.generation
 	pt.mu.Unlock()
-	s := playStatus{Generation: gen, Entries: []playEntry{}, History: []historyEntry{}, Breakpoints: []string{}, Hit: -1, Client: os.Getenv(clientEnv)}
+	s := playStatus{Generation: gen, Entries: []playEntry{}, History: []historyEntry{}, Breakpoints: []string{}, Seen: []beatSeen{}, Hit: -1, Client: os.Getenv(clientEnv)}
 	if run == nil {
 		return s
 	}
@@ -676,6 +691,7 @@ func (pt *playtest) status(after, historyAfter int) playStatus {
 	}
 	s.Breakpoints = slices.Clone(run.watch)
 	s.Hit = run.hit
+	s.Seen = slices.Clone(run.seen)
 	run.mu.Unlock()
 	s.Running, s.World, s.Revision = true, run.world, run.revision
 	s.Code, s.Server = run.code, run.url

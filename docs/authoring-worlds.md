@@ -235,47 +235,40 @@ entities: {
 
 ## Story beats
 
-A beat is one step of the story as the author tells it, for the editor's
-Story workspace and for playtests. Players never see beats and the engine
-doesn't run them. The entity's name is the beat's title; the `beat`
-component can't combine with any other.
+A beat is one step of the story as the author tells it: intent, for the
+editor's Story workspace and for playtests. Players never see beats and the
+engine doesn't run them. The entity's name is the beat's title; the `beat`
+component can't combine with any other. The story's order is the order of
+the beats in the world file.
 
 ```textproto
 entities: {
   id: "beat-door"
   name: { value: "A door that wasn’t there" }
   beat: {
-    order: 2
     story: { value: "Somebody rings the brass bell on the desk..." }
-    target_minutes: 6
-    late_minutes: 9
-    needs: "beat-arrival"
-    reached: { flag: "door-revealed" }
-    turns: { kind: TURN_KIND_LATE when: { value: "If nobody has rung the bell by 9:00" } then: { value: "Mr. Alder taps it himself..." } }
+    links: "bell#ring"
+    links: "hallway-east"
+    observed: { flag: "door-revealed" }
   }
 }
 ```
 
-`order` places the beat in the story from 1; 0 puts it on the side, for
-things players can do any time. `strands` are threads followed in any order
-before `then`. `reached` takes one of `lobby`, `start`, a known `flag`,
-`conditions` (states and places, not `running`) or `enters` (a room), or
-nothing: a beat with no `reached` is a plan the editor can't see happen,
-and playing from it starts just after the beats it needs. A turn's kind is plain (something goes
-differently), `TURN_KIND_LATE` (help for players who are behind) or
-`TURN_KIND_CARRY`, which names the later beat it changes in `to`. Set
-`ending` on the beat that ends the game. The loader checks that `needs`,
-`to` and `next` name other beats and that what reaches a beat exists.
+`story` says what happens. `links` say what in the world makes it happen:
+an entity's id, a fact (`flag:NAME`, `state:ENTITY.KEY`, `item:ENTITY`), a
+dialogue file (`file:PATH`), or an action, workflow handler or dialogue line
+by its `id` (`bell#ring`, `file:dialogue/clerk.textproto#intro`). Give an
+action, handler or line an `id` when a beat should point at it: ids stay put
+when lists are reordered, where positions don't. An entity's action and
+handler ids are unique together; a line's id is unique in its file.
 
-A beat reached in the `lobby` opens the story as beat 0: players wait there
-for the party, and nothing hurries them, so it has no times, needs or
-`pressure`, and it comes first. Every other beat can say what pushes players
-on in `pressure`, and list its `outcomes`, best first: each has a `name`,
-`when` (how players get it), `then` (what it means) and the `next` beat it
-leads to. Beats that share an order are variants of one beat, numbered 5A,
-5B: an outcome that leads to the next order picks a variant ("in time"
-leads to 5A, "too late" to 5B). An outcome that leads anywhere else jumps,
-for example straight to an ending.
+`observed` says how a playtest can tell the beat has happened: one of
+`lobby`, `start`, a `flag`, `conditions` (states and places, not `running`)
+or `enters` (a room). A beat without it is still a beat, only not tracked.
+
+A beat that links to something that isn't there, or is observed by a flag
+nothing sets, doesn't stop the world loading: the editor shows it as a
+warning on the beat, so an unfinished outline never breaks play.
 
 ## Ending a game
 

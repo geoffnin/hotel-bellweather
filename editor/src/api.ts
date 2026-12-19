@@ -19,12 +19,39 @@ export interface State {
   author: string;
   revision: number;
   problem: string;
+  /** What is wrong but doesn't stop the world loading, such as a beat
+   * linking to nothing. */
+  warnings: string[];
   dirty: boolean;
   entities: EntityRow[];
   dialogues: string[];
   flags: string[];
   /** The story state the world reads and sets, and where. */
   facts: FactIndex;
+  /** Every relationship between the world's objects (internal/editor/links.go). */
+  links: Link[];
+}
+
+/** One relationship between two objects. An object is named by a ref: an
+ * entity's id, a fact's id (`flag:x`, `state:e.k`, `item:e`) or a dialogue
+ * file (`file:path`). */
+export interface Link {
+  from: string;
+  to: string;
+  /** ref: a field of from names to; fact: from sets, clears, needs or
+   * checks the fact; effect: from changes a fact that to depends on. */
+  kind: "ref" | "fact" | "effect";
+  /** Reads from from to to ("reveals"); back reads the other way, as a
+   * heading at to ("revealed by"). */
+  verb: string;
+  back: string;
+  /** The field in from where it is written. */
+  path?: string;
+  /** The fact an effect goes through. */
+  via?: string;
+  /** Which way cause runs: "on" when from acts on to, "in" when to acts
+   * on from, absent when the link only places or names things. */
+  flow?: "on" | "in";
 }
 
 /** One piece of story state: a flag, a state key on an entity, or carrying
@@ -224,6 +251,18 @@ export interface PlayHistory {
   hit?: string[];
 }
 
+/** When a playtest first saw a beat happen, and what did it. */
+export interface BeatSeen {
+  beat: string;
+  /** The history entry that made it happen, or -1. */
+  seq: number;
+  /** What caused that change: a command ("> ring bell"), the start. */
+  label: string;
+  elapsedMs: number;
+  /** What in the game showed it ("door-revealed was set"). */
+  why: string;
+}
+
 export interface PlayStatus {
   running: boolean;
   paused: boolean;
@@ -249,6 +288,9 @@ export interface PlayStatus {
   breakpoints: string[];
   /** The history entry a breakpoint paused on, or -1. */
   hit: number;
+  /** The story beats this game has reached, in order, each with what did
+   * it: recorded by the game as it changes, so none is missed. */
+  seen: BeatSeen[];
   /** The game's invite code, and where the Godot client joins it. */
   code?: string;
   server?: string;
@@ -377,6 +419,8 @@ export const api = {
   create: (req: NewEntityRequest) => call<State>("POST", "/api/entities", req),
   /** Puts deleted entities back, all or none, in the order given. */
   restore: (rs: Removed[]) => call<State>("POST", "/api/entities", { restore: rs }),
+  /** Puts an entity at another place in the world file. */
+  move: (id: string, to: number) => call<State>("POST", "/api/entities/move", { id, to }),
   /** Deletes entities, all or none; removed is in the order they came out. */
   remove: (ids: string[]) => call<{ state: State; removed: Removed[] }>("POST", "/api/entities/delete", { ids }),
   text: (ids: string[]) => call<string>("GET", `/api/text?${ids.map((id) => `id=${encodeURIComponent(id)}`).join("&")}`),

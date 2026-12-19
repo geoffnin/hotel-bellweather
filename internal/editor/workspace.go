@@ -48,7 +48,10 @@ type Workspace struct {
 	disk  [sha256.Size]byte
 	dirty bool
 	// problem is the loader's error for the working copy, or "".
-	problem  string
+	problem string
+	// warnings are what is wrong but doesn't stop the world loading,
+	// such as a beat linking to nothing.
+	warnings []string
 	revision int
 	// talk holds the dialogue files read for editing, by path. Files not
 	// in it are read from disk.
@@ -128,11 +131,13 @@ func (w *Workspace) load() error {
 // check loads the working copy with the real loader and records its error.
 func (w *Workspace) check() {
 	w.revision++
-	_, err := w.loadCopy()
-	w.problem = ""
+	loaded, err := w.loadCopy()
+	w.problem, w.warnings = "", nil
 	if err != nil {
 		w.problem = err.Error()
+		return
 	}
+	w.warnings = loaded.Warnings
 }
 
 // loadCopy loads the working copy, unsaved edits included, with the real
@@ -273,6 +278,29 @@ func (w *Workspace) Insert(rs ...Removed) error {
 		w.check()
 	}
 	return nil
+}
+
+// Move puts an entity at another place in the world file, where its
+// order means something, such as the order of the story's beats. It
+// returns where the entity was.
+func (w *Workspace) Move(id string, to int) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	from := w.find(id)
+	if from < 0 {
+		return 0, fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	if to < 0 || to >= len(w.table.Entities) {
+		return 0, fmt.Errorf("can't move %s to place %d of %d", id, to, len(w.table.Entities))
+	}
+	if to == from {
+		return from, nil
+	}
+	e := w.table.Entities[from]
+	w.table.Entities = slices.Insert(slices.Delete(w.table.Entities, from, from+1), to, e)
+	w.dirty = true
+	w.check()
+	return from, nil
 }
 
 // Delete removes entities, all or none. The result lists them in the order

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntityRow, Fact, FactIndex, Moment } from "./api";
-import { crosses, factName, factWarning, factsOf, roomOf, tryEntity, tryFact, tryMoment, upstream } from "./factsmodel";
+import { crosses, factName, factWarning, roomOf, tryEntity, tryFact, tryMoment, upstream } from "./factsmodel";
 
 const row = (id: string, components: string[], entity: Record<string, unknown> = {}): EntityRow => ({ id, template: "", components, entity: { id, ...entity } });
 const rows = new Map(
@@ -59,14 +59,6 @@ describe("facts", () => {
     expect(crosses(index.facts[3], index)).toBe(false);
     expect(crosses(index.facts[0], index)).toBe(true);
     expect(crosses(index.facts[2], index)).toBe(true);
-  });
-
-  it("lists what an entity touches", () => {
-    expect(factsOf("panel", index).uses).toEqual([
-      { fact: "state:panel.on", role: "sets" },
-      { fact: "item:key", role: "reads" },
-    ]);
-    expect(factsOf("panel", index).about.map((x) => x.id)).toEqual(["state:panel.on"]);
   });
 
   it("works out what must hold before a moment, all the way back", () => {

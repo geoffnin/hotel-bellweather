@@ -660,10 +660,6 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .chip.fact svg{width:12px;height:12px}
 .chip.fact.not{color:var(--dim);border-style:dashed}
 .chip.fact.on{background:rgba(52,211,153,.14);border-color:var(--green)}
-.factstrip{border-top:1px solid var(--line)}
-.factstrip .frows{padding:0 14px 10px;display:grid;gap:6px}
-.factstrip .frow{display:grid;grid-template-columns:92px 1fr;gap:8px;align-items:start}
-.factstrip .k{color:var(--dim);font-size:12px;padding-top:2px}
 .btn.try{border-color:var(--accline);color:#ddd6fe}
 .btn.try svg{color:var(--acc)}
 .trybar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 12px;border-bottom:1px solid var(--line);background:rgba(139,92,246,.07)}
@@ -676,12 +672,9 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .trybar .r{margin-left:auto}
 .playbody .lines p.setup{color:var(--teal);font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:12px}
 .playbody .lines p.setup::before{content:"— "}
-.factstrip.narrow .frow{grid-template-columns:1fr;gap:4px}
-.factstrip .chip.fact{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .chip.storybeat{background:none;font:inherit;font-size:12px;padding:2px 9px;cursor:pointer;color:#fcd34d;border-color:rgba(245,158,11,.45)}
 .chip.storybeat svg{width:12px;height:12px}
 .chip.storybeat:hover,.chip.fact:hover{background:rgba(255,255,255,.05)}
-.factstrip .chip.storybeat{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .cond.when{color:#fcd34d;border-color:rgba(245,158,11,.45)}
 .pad.row2{display:flex;gap:8px;flex-wrap:wrap}
 .mapws .lens{display:inline-flex;align-items:center;gap:6px;margin-left:10px;color:var(--green)}
@@ -701,41 +694,22 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .outline .ol .it .n,.outline .ol .it .t{color:var(--mute);font-variant-numeric:tabular-nums}
 .outline .ol .it .t{font-size:12px}
 .outline .ol .it.sel{background:var(--accbg);box-shadow:inset 2px 0 0 var(--acc)}
-.outline .ol .it.side .n{color:var(--pink)}
 .outline .ol .it.lit .tt{color:#a7f3d0}
 .outline .ol .it.static{cursor:default;color:var(--dim)}
 .outline .ol .it.static:hover{background:none}
 .outline .addb{margin:4px 14px 0;align-self:flex-start;display:inline-flex;gap:5px;align-items:center;font-size:12px}
 .storyws .sheet{background:var(--bg);padding:0 30px 40px 0;position:relative}
 .storyws .sheet>.empty p{margin-top:12px}
-.beat .time{text-align:right;padding:16px 18px 0 0;color:var(--dim);font-variant-numeric:tabular-nums;font-size:12.5px;position:relative}
-.beat .time .late{display:block;color:var(--mute);font-size:11px}
 .beat .card{margin-left:14px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:13px 16px 12px;cursor:pointer;max-width:860px}
 .beat .card.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc);cursor:default}
 .beat .card.lit{border-color:rgba(52,211,153,.6)}
 .beat .card h3{margin:0 0 6px;font-size:15px;display:flex;gap:10px;align-items:baseline}
 .beat .card h3 .k{font-size:11px;color:var(--amber);letter-spacing:.06em;font-weight:600}
-.beat.side .card h3 .k{color:var(--pink)}
 .beat .card h3 .bt{background:none;border:0;padding:0;font:inherit;color:var(--text);cursor:pointer}
-.beat .endchip{font-size:11px;color:var(--red);border-color:rgba(248,113,113,.5)}
 .beat .prose{font-family:Georgia,"Times New Roman",serif;font-size:14.5px;line-height:1.55;color:#e4e4e7;margin:0}
-.beat .prose.then{margin-top:11px}
 .beat .lbl{color:var(--mute);text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;margin-right:5px;font-family:Inter,system-ui,sans-serif}
 .beat .when{margin-top:9px;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--dim)}
 .beat .when b{color:var(--text);font-weight:500}
-.beat .ifs{margin-top:10px;border-left:2px solid var(--line2);padding:2px 0 2px 12px;display:grid;gap:5px;font-size:13px}
-.beat .ifs .if b{color:var(--amber);font-weight:600}
-.beat .ifs .if.late b{color:var(--green)}
-.beat .strands{display:grid;gap:10px;margin-top:11px}
-.beat .strand{border:1px dashed var(--line2);border-radius:8px;padding:9px 11px}
-.beat .strand .sh{font-weight:600;font-size:12.5px;margin-bottom:3px}
-.beat .strand .prose{font-size:13.5px}
-.carry{margin-top:10px;border:1px solid rgba(96,165,250,.45);background:rgba(96,165,250,.07);border-radius:8px;padding:8px 11px;font-size:13px;line-height:1.45}
-.carry .ck{font-size:10.5px;letter-spacing:.08em;color:var(--blue);font-weight:600;text-transform:uppercase;display:block;margin-bottom:2px}
-.carry b{color:var(--blue);font-weight:600}
-.carry .to{color:var(--mute);font-size:12px}
-.beat .card>.carry:first-of-type{margin:0 0 10px}
-.sidehd{margin:22px 0 10px 110px;font-size:11px;letter-spacing:.08em;color:var(--pink);font-weight:600;text-transform:uppercase}
 .storyinsp .bhd{padding:14px 14px 6px}
 .storyinsp .bhd .k{font-size:11px;color:var(--amber);letter-spacing:.08em;font-weight:600}
 .storyinsp .bhd h2{margin:3px 0 0;font-size:18px}
@@ -755,10 +729,6 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .beatrun th{text-align:left;color:var(--mute);font-weight:500;font-size:11px;padding:4px 6px;border-bottom:1px solid var(--line)}
 .beatrun td{padding:5px 6px;border-bottom:1px solid var(--line)}
 .beatrun td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
-.beatrun .pace{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line2);color:var(--dim);white-space:nowrap}
-.beatrun .pace.on-time{color:#a7f3d0;border-color:rgba(52,211,153,.5)}
-.beatrun .pace.late{color:#fcd34d;border-color:rgba(245,158,11,.5)}
-.beatrun .pace.overdue{color:#fca5a5;border-color:rgba(248,113,113,.5)}
 /* Inspector prose sheet: the entity as players meet it */
 .prosesheet section{border-top:1px solid var(--line);padding-bottom:6px}
 .prosesheet h3.sec{margin:0}
@@ -787,45 +757,16 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 
 /* Pace strip: one baseline per path, beats as diamonds on it, the late
    window as a band behind them, the end as a tick with its label above. */
-.pace{position:sticky;top:0;z-index:2;background:var(--bg);margin:0 0 16px;padding:10px 0 6px 126px;border-bottom:1px solid var(--line)}
-.pace .plbl{position:absolute;left:14px;top:10px;font-size:10.5px;color:var(--mute);letter-spacing:.06em;text-transform:uppercase}
-.pace .axis{position:relative;height:16px;color:var(--mute);font-size:10.5px;margin-right:24px}
-.pace .axis span{position:absolute;transform:translateX(-50%);font-variant-numeric:tabular-nums;white-space:nowrap}
-.pace .axis .endlbl{color:var(--red);font-weight:600;transform:translateX(-50%);top:0;background:var(--bg);padding:0 3px}
-.pace .track{position:relative;margin:4px 24px 0 0}
-.pace .base{position:absolute;left:0;right:0;height:0;border-top:2px solid var(--line2)}
-.pace .tick{position:absolute;top:5px;height:10px;border-left:1px solid var(--line2)}
-.pace .band{position:absolute;height:8px;border-radius:4px;background:rgba(245,158,11,.28)}
-.pace .end{position:absolute;top:1px;height:18px;border-left:2px solid var(--red);transform:translateX(-1px)}
-.pace .mk{position:absolute;transform:translateX(-50%);z-index:1;font:inherit;font-size:11px;line-height:1;color:var(--amber);background:none;border:0;padding:0 3px;cursor:pointer;text-align:center;min-width:24px;min-height:24px;font-variant-numeric:tabular-nums}
-.pace .mk i{display:block;width:10px;height:10px;margin:4px auto 4px;transform:rotate(45deg);background:var(--amber);border-radius:2px;box-shadow:0 0 0 3px var(--bg)}
-.pace .mk.lobby{color:var(--mute)}
-.pace .mk.lobby i{background:var(--bg);border:2px dashed var(--mute);width:8px;height:8px}
-.pace .mk.sel{color:#ddd6fe}.pace .mk.sel i{background:var(--acc);border-color:var(--acc)}
-.pace .mk:focus-visible{outline:2px solid var(--acc);border-radius:4px}
 
 /* Sheet rows: time, the rails of the story's paths, the card. */
-.beat{display:grid;grid-template-columns:96px auto 1fr;position:relative;margin-bottom:14px}
+.beat{display:grid;grid-template-columns:auto 1fr;position:relative;margin-bottom:14px}
 .beat .rails{position:relative;align-self:stretch;width:24px}
 .beat .rails .ln{position:absolute;left:12px;top:0;bottom:-14px;border-left:2px solid var(--line2);transform:translateX(-1px)}
 .beat .rails .ln.s{top:22px}
 .beat .rails .ln.e{bottom:auto;height:22px}
 .beat .rails .ln.s.e{display:none}
 .beat .rails .dot{position:absolute;left:12px;top:16px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--amber);transform:translateX(-6px);box-sizing:border-box}
-.beat .rails .dot.lobby{border:2px dashed var(--mute)}
-.beat .rails .dot.side{border-color:var(--pink)}
 .beat.sel .rails .dot{background:var(--acc);border-color:var(--acc)}
-.beat.lobbyb .card{background:transparent;border-style:dashed}
-.beat .calmchip{font-size:11px;color:var(--mute)}
-.beat .pressure{display:flex;gap:7px;align-items:flex-start;margin:10px 0 0;font-size:13px;color:var(--dim);line-height:1.45}
-.beat .pressure svg{flex:none;color:var(--amber);margin-top:1px}
-.beat .outs{margin-top:11px;border-top:1px solid var(--line);padding-top:8px;display:grid;gap:6px;font-size:13px;line-height:1.45}
-.beat .outs .ok{font-size:10.5px;letter-spacing:.08em;color:var(--mute);font-weight:600;text-transform:uppercase;display:flex;align-items:center;gap:5px}
-.beat .outs.fork .ok{color:var(--teal)}
-.beat .out{display:grid;grid-template-columns:20px 1fr auto;gap:8px;align-items:start}
-.beat .out .rank{width:18px;height:18px;border-radius:50%;border:1px solid var(--line2);font-size:11px;display:grid;place-items:center;color:var(--dim);margin-top:1px}
-.beat .out:first-of-type .rank{border-color:var(--amber);color:var(--amber)}
-.beat .out .to{white-space:nowrap;font-size:12px;color:var(--amber)}
 .lnk{background:none;border:0;padding:0;font:inherit;color:var(--acc);cursor:pointer}
 .lnk:hover{text-decoration:underline}
 
@@ -839,7 +780,6 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .bsec{padding:12px 14px 10px;border-bottom:1px solid var(--line)}
 .bsec h3{display:flex;align-items:center;gap:7px;margin:0 0 8px;font-size:10.5px;letter-spacing:.08em;color:var(--mute);font-weight:600;text-transform:uppercase}
 .bsec h3 svg{width:14px;height:14px;color:var(--dim)}
-.bsec h3 .forkchip{margin-left:auto;text-transform:none;letter-spacing:0;font-size:11.5px;color:var(--teal);display:flex;align-items:center;gap:4px;font-weight:500}
 .bsec input:not([type=checkbox]),.bsec textarea,.bsec select{width:100%;background:transparent;border:1px solid transparent;border-radius:6px;padding:5px 7px;color:var(--text);font:inherit;font-size:13px;resize:vertical}
 .bsec input:not([type=checkbox]):hover,.bsec textarea:hover,.bsec select:hover{border-color:var(--line2)}
 .bsec input:not([type=checkbox]):focus,.bsec textarea:focus,.bsec select:focus{border-color:var(--acc);background:var(--bg);outline:none}
@@ -847,8 +787,6 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .bsec select{background:var(--panel2);border-color:var(--line2)}
 .bprose textarea{font-family:Georgia,"Times New Roman",serif;font-size:14.5px;line-height:1.55;color:#e4e4e7;margin:0 -7px;width:calc(100% + 14px)}
 .bprose.small textarea{font-size:13.5px;margin:0;width:100%}
-.bstrand{border:1px dashed var(--line2);border-radius:8px;padding:4px 6px 2px;margin:8px 0}
-.bstrand .bline input{font-weight:600}
 .bline{display:flex;align-items:center;gap:4px}
 .bline>input,.bline>select{flex:1;min-width:0}
 .bfield{display:block;margin-top:8px}
@@ -868,48 +806,13 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .bfixed{flex:1;font-size:13px;padding:5px 7px}
 .tog{background:transparent;border:1px solid var(--line2);border-radius:6px;color:var(--mute);font:inherit;font-size:11.5px;padding:3px 7px;cursor:pointer;min-height:24px}
 .tog.on{border-color:var(--red);color:var(--red)}
-.btimes{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--dim);align-items:center}
-.btimes label{display:flex;align-items:center;gap:4px}
-.bsec .btimes input{width:58px;text-align:right;border-color:var(--line2);font-variant-numeric:tabular-nums}
-.bturn,.boutcome{border:1px solid var(--line);border-radius:8px;padding:4px 6px 6px;margin:8px 0;background:var(--panel2)}
-.bturn .bline input{font-weight:600;color:var(--amber)}
-.bturn.late .bline input{color:var(--green)}
-.bturn.carry .bline input{color:var(--blue)}
-.boutcome.best{border-color:rgba(245,158,11,.4)}
-.boutcome .bline input{font-weight:600}
-.boutcome .rank{flex:none;width:20px;height:20px;border-radius:50%;border:1px solid var(--line2);font-size:11px;display:grid;place-items:center;color:var(--dim)}
-.boutcome.best .rank{border-color:var(--amber);color:var(--amber)}
-.boutcome .up{transform:rotate(-90deg)}
-.bleads{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute);padding:2px 0 0 7px}
-.bleads select{flex:1;min-width:0}
 .brem{opacity:.55}
 .brem:hover,.brem:focus-visible{opacity:1}
 .badd{display:flex;align-items:center;gap:5px;background:none;border:0;color:var(--mute);font:inherit;font-size:12px;padding:4px 0;margin-top:4px;cursor:pointer;min-height:24px}
 .badd:hover{color:var(--acc)}
 .badd svg{width:13px;height:13px}
-.bcalm{display:flex;gap:8px;align-items:flex-start;margin:12px 14px;padding:10px 12px;border:1px dashed var(--line2);border-radius:8px;font-size:12.5px;color:var(--dim);line-height:1.45}
-.bcalm svg{flex:none;color:var(--mute)}
-.bending{display:flex;align-items:center;gap:8px;padding:12px 14px;font-size:13px;color:var(--dim);border-bottom:1px solid var(--line);cursor:pointer}
 .beated .fold{margin:10px 14px 0}
 .bsec textarea{overflow:hidden;resize:none}
-.beat .rails .dot.multi{box-shadow:0 0 0 3px var(--bg),0 0 0 4px var(--amber)}
-.beat .variants{margin-left:14px;max-width:860px}
-.beat .variants .vh{font-size:12px;color:var(--dim);padding:14px 0 8px;margin-top:-2px}
-.beat .variants .vh .k{font-size:11px;color:var(--amber);letter-spacing:.06em;font-weight:600;margin-right:4px}
-.beat .variants .card{margin:0 0 12px}
-.beat .variants .card:last-child{margin-bottom:0}
-.beat .via{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--dim);margin:-2px 0 7px}
-.beat .via b{color:var(--text);font-weight:600}
-.beat .via .jump{color:var(--pink)}
-.beat .via .jump b{color:var(--pink)}
-.beat .via .lnk{text-decoration:underline;text-underline-offset:2px}
-.beat .out .to.jump{color:var(--pink)}
-.ol .it.variant .n{color:var(--amber)}
-.pace .axis .notime{color:var(--mute);font-style:italic;transform:none}
-.pace .mk.untimed i{background:var(--bg);border:2px solid var(--amber);width:8px;height:8px}
-.pace .mk.ending{color:var(--red)}
-.pace .mk.ending i{background:var(--red)}
-.pace .mk.untimed.ending i{background:var(--bg);border-color:var(--red)}
 
 /* New dialogue file form, above the file list. */
 .newdlg{display:grid;gap:8px;margin:4px 6px 10px;padding:10px;border:1px solid var(--line2);border-radius:8px;background:var(--panel2)}
@@ -925,3 +828,78 @@ button.link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .play .heard{margin:2px 0 8px;font-size:13px}
 .play .heard q{quotes:"“" "”"}
 .play .heard .sys{margin-top:4px}
+.links{border-top:1px solid var(--line)}
+.links .lrows{padding:0 14px 10px;display:grid;gap:6px}
+.links .lrow{display:grid;grid-template-columns:104px 1fr;gap:8px;align-items:start}
+.links.narrow .lrow{grid-template-columns:1fr;gap:4px}
+.links .k{color:var(--dim);font-size:12px;padding-top:2px}
+.links .lrow.effect .k{color:var(--text)}
+.links .chips{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.chip.golink{background:none;font:inherit;font-size:12px;padding:2px 9px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:24px}
+.chip.golink .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.golink svg{width:12px;height:12px;flex:none}
+.chip.golink.fact{color:var(--green)}
+.chip.golink .via{color:var(--mute);white-space:nowrap}
+.chip.golink:hover{background:rgba(255,255,255,.05)}
+.chip.more{background:none;font:inherit;font-size:12px;color:var(--dim);cursor:pointer;border-style:dashed}
+.navbtns{display:inline-flex;gap:2px}
+.chip.golink.storybeat{color:#fcd34d}
+
+.beat .rails .dot.untracked{border-style:dashed;border-color:var(--mute)}
+.beat .when.links{align-items:center;gap:6px}
+.beat .when.links .chips{gap:5px}
+.chip.warnchip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--amber);border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.08);padding:1px 7px;font-weight:500;letter-spacing:0}
+.chip.warnchip svg{width:12px;height:12px}
+.bwarn{margin:10px 14px 0;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.07);border-radius:8px;padding:8px 11px;font-size:12.5px;line-height:1.45}
+.bwarn p{margin:0 0 4px;display:flex;gap:6px;align-items:flex-start}
+.bwarn p:last-child{margin:0}
+.bwarn svg{width:13px;height:13px;flex:none;margin-top:2px;color:var(--amber)}
+.blinks{margin:4px 0 8px}
+.blinks .chip.golink{padding:0 3px 0 0;cursor:default}
+.blinks .chip .lnk{display:inline-flex;align-items:center;gap:5px;color:inherit;padding:2px 2px 2px 9px;min-height:24px;max-width:240px}
+.blinks .chip .lnk:hover{text-decoration:none}
+.blinks .chip .x{display:inline-flex;align-items:center;justify-content:center;color:var(--mute);background:none;border:0;padding:0;cursor:pointer;width:22px;height:22px}
+.blinks .chip .x:hover{color:var(--red)}
+.iconbtn svg.up{transform:rotate(-90deg)}
+.status .warnbtn{display:inline-flex;gap:5px;align-items:center;background:none;border:0;padding:0 4px;margin-left:10px;color:var(--amber);font:inherit;cursor:pointer;min-height:24px}
+.status .warnbtn:hover{text-decoration:underline}
+.status .warnbtn svg{width:13px;height:13px}
+.bsec .seg{flex-wrap:nowrap}
+.bsec .seg button{padding-left:7px;padding-right:7px}
+.links .sec .follow{margin-left:auto;display:inline-flex;gap:4px;align-items:center;text-transform:none;letter-spacing:0;font-weight:500;font-size:12px;min-height:24px}
+.links .sec .follow svg{width:12px;height:12px}
+.threadws{flex:1;min-height:0;display:grid;grid-template-rows:minmax(220px,1fr) minmax(160px,38%)}
+.threadgraph{overflow:auto;position:relative;border-bottom:1px solid var(--line);background:var(--bg)}
+.threadbar{position:sticky;top:0;left:0;display:flex;align-items:center;gap:10px;padding:6px 24px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;background:linear-gradient(var(--bg) 70%,transparent);z-index:1}
+.threadbar .grow{flex:1}
+.threadbar{color:var(--mute)}
+.threadbar .steps{text-transform:none;letter-spacing:0;font-size:12px;margin-left:18px;display:inline-flex;align-items:center;gap:6px}
+.threadbar .steps select{width:auto;padding:1px 6px;min-height:24px}
+.wire.thread path{stroke:var(--line2);stroke:#6b6b78}
+.ah.thread{fill:#6b6b78}
+.wire.thread text{font-family:Inter,system-ui,sans-serif;font-size:10.5px;fill:var(--dim)}
+.lnode.tnode.beatnode rect{stroke:rgba(245,158,11,.6);fill:rgba(245,158,11,.07)}
+.lnode.tnode.factnode rect{stroke:rgba(52,211,153,.45)}
+.lnode.morenode rect{fill:none;stroke-dasharray:4 3}
+.threadnone{position:absolute;left:24px;right:24px;top:120px}
+.threadtext .bhead b{color:var(--text)}
+ul.thread{margin:0;padding-left:18px;line-height:1.6;font-size:13px}
+ul.thread li{margin-bottom:4px}
+ul.thread .link{background:none;border:0;padding:0;font:inherit;color:#c4b5fd;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(196,181,253,.35);text-underline-offset:2px}
+.beatrun td.did{font-size:12.5px}
+.beatrun td.did .link{background:none;border:0;padding:0;font:inherit;color:#c4b5fd;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(196,181,253,.35);text-underline-offset:2px}
+.beatrun .warnword{color:var(--amber)}
+/* Zoomed out: names only. */
+.mapsvg.far .mexit:not(.sel):not(.linked)>g,.mapsvg.far .msub,.mapsvg.far .mthing,.mapsvg.far .mmark,.mapsvg.far .handle,.mapsvg.far .micons,.mapsvg.far .mlenstext{display:none}
+.mname.big{font-size:17px}
+.mname.big.dim{fill:var(--mute);font-weight:500}
+.mapsvg.far .mcar,.mapsvg.far .mcartext{display:none}
+/* The selected thing's thread across the map. */
+.mthread{pointer-events:none}
+.mthread path{fill:none;stroke:#c4b5fd;stroke-width:2;stroke-dasharray:6 4}
+.tharrowhead{fill:#c4b5fd}
+.mthread rect{fill:var(--panel);stroke:rgba(196,181,253,.6)}
+.mthread text{fill:#ddd6fe;font-size:11.5px;text-anchor:middle}
+.mapsvg.far .mthread text{font-size:14px}
+.mexit.linked .line{stroke:#c4b5fd;opacity:1;stroke-width:3}
+.mexit.linked rect{stroke:#c4b5fd}

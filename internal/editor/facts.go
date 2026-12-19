@@ -266,7 +266,7 @@ func (x *indexer) entity(e *worldpb.Entity) {
 		}
 		path := fmt.Sprintf("usable.actions[%d]", i)
 		label := strings.ToUpper(verb[:1]) + verb[1:] + " " + name
-		m := x.moment(Moment{ID: id + "/" + path, Kind: "action", Label: label, Entity: id, Path: path, Room: room})
+		m := x.moment(Moment{ID: momentID(id, path, a.GetId()), Kind: "action", Label: label, Entity: id, Path: path, Room: room})
 		x.conditions(m, a.GetConditions())
 		if it := a.GetRequiresItem(); it != "" {
 			x.touch(m, "read", itemFact(it))
@@ -287,7 +287,7 @@ func (x *indexer) entity(e *worldpb.Entity) {
 	if wf := e.GetWorkflow(); wf != nil {
 		for i, h := range wf.GetHandlers() {
 			path := fmt.Sprintf("workflow.handlers[%d]", i)
-			m := x.moment(Moment{ID: id + "/" + path, Kind: "handler", Label: fmt.Sprintf("%s hears %s", name, h.GetEvent()), Entity: id, Path: path, Room: room})
+			m := x.moment(Moment{ID: momentID(id, path, h.GetId()), Kind: "handler", Label: fmt.Sprintf("%s hears %s", name, h.GetEvent()), Entity: id, Path: path, Room: room})
 			x.conditions(m, h.GetConditions())
 			x.step(m, id, h.GetRun().ProtoReflect())
 		}
@@ -297,6 +297,15 @@ func (x *indexer) entity(e *worldpb.Entity) {
 			x.step(m, id, a.GetRun().ProtoReflect())
 		}
 	}
+}
+
+// momentID names an action or handler: by its stable id when it has one,
+// as `ENTITY#ID`, the form beats link to; else by its place in the list.
+func momentID(entity, path, id string) string {
+	if id != "" {
+		return entity + "#" + id
+	}
+	return entity + "/" + path
 }
 
 func flagIf(name string) string {
@@ -392,7 +401,11 @@ func (x *indexer) dialogue(file string, d *worldpb.Dialogue) {
 			about = x.name(l.GetTopic())
 		}
 		path := fmt.Sprintf("lines[%d]", i)
-		m := x.moment(Moment{ID: file + "#" + path, Kind: "line", Label: fmt.Sprintf("%s on %s", who, about), Entity: npc, File: file, Path: path, Room: room})
+		mid := file + "#" + path
+		if l.GetId() != "" {
+			mid = fileRef(file) + "#" + l.GetId()
+		}
+		m := x.moment(Moment{ID: mid, Kind: "line", Label: fmt.Sprintf("%s on %s", who, about), Entity: npc, File: file, Path: path, Room: room})
 		x.touch(m, "set", flagIf(l.GetSets()))
 		for _, f := range l.GetWhen().GetFlags() {
 			x.touch(m, "read", flagFact(f))
@@ -424,6 +437,12 @@ func (w *Workspace) Facts() Facts {
 // facts builds the index from the dialogue files given; the caller holds
 // w.mu.
 func (w *Workspace) facts(files []string) Facts {
+	return IndexFacts(w.table.GetEntities(), w.talks(files))
+}
+
+// talks reads the dialogue files given, unsaved edits included; files
+// that don't read are left out. The caller holds w.mu.
+func (w *Workspace) talks(files []string) map[string]*worldpb.Dialogue {
 	talk := map[string]*worldpb.Dialogue{}
 	for _, file := range files {
 		if t := w.talk[file]; t != nil {
@@ -439,5 +458,5 @@ func (w *Workspace) facts(files []string) Facts {
 			talk[file] = d
 		}
 	}
-	return IndexFacts(w.table.GetEntities(), talk)
+	return talk
 }

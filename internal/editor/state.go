@@ -22,16 +22,20 @@ var (
 
 // State is a snapshot of the working copy.
 type State struct {
-	World     string        `json:"world"`
-	Author    string        `json:"author"`
-	Revision  int           `json:"revision"`
-	Problem   string        `json:"problem"`
+	World    string `json:"world"`
+	Author   string `json:"author"`
+	Revision int    `json:"revision"`
+	Problem  string `json:"problem"`
+	// Warnings are what is wrong but doesn't stop the world loading.
+	Warnings  []string      `json:"warnings"`
 	Dirty     bool          `json:"dirty"`
 	Entities  []EntityState `json:"entities"`
 	Dialogues []string      `json:"dialogues"`
 	Flags     []string      `json:"flags"`
 	// Facts is the story state the world reads and sets, and where.
 	Facts Facts `json:"facts"`
+	// Links are every relationship between the world's objects.
+	Links []Link `json:"links"`
 }
 
 // EntityState is one row of the entity table.
@@ -55,6 +59,7 @@ func (w *Workspace) State() (State, error) {
 		Author:    w.author,
 		Revision:  w.revision,
 		Problem:   w.problem,
+		Warnings:  append([]string{}, w.warnings...),
 		Dirty:     w.unsaved(),
 		Entities:  []EntityState{},
 		Dialogues: append([]string{}, w.dialogues()...),
@@ -85,7 +90,9 @@ func (w *Workspace) State() (State, error) {
 		s.Flags = append(s.Flags, f)
 	}
 	sort.Strings(s.Flags)
-	s.Facts = w.facts(s.Dialogues)
+	talk := w.talks(s.Dialogues)
+	s.Facts = IndexFacts(w.table.GetEntities(), talk)
+	s.Links = IndexLinks(w.table.GetEntities(), talk, s.Facts)
 	return s, nil
 }
 
