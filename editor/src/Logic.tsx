@@ -88,18 +88,21 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
     <div className="area logicws">
       <div className="ahead">
         <div className="seg">
-          <button className={mode === "overview" ? "on" : ""} onClick={() => setMode("overview")}>Overview</button>
-          <button className={mode === "flow" ? "on" : ""} onClick={() => setMode("flow")} title="The selected entity's workflow as a flow graph (double-click an entity)">Flow</button>
+          <button className={mode === "overview" ? "on" : ""} aria-pressed={mode === "overview"} onClick={() => setMode("overview")}>Overview</button>
+          <button className={mode === "flow" ? "on" : ""} aria-pressed={mode === "flow"} onClick={() => setMode("flow")} title="The selected entity's workflow as a flow graph (double-click an entity)">Flow</button>
         </div>
         {mode === "overview" && <div className="mapchips">
           {kinds.map(([k, name]) => (
-            <button key={k} className={`chip w-${k} ${shown.has(k) ? "on" : ""}`} onClick={() => toggle(k)} title={`Show ${name.toLowerCase()}`}>
+            <button key={k} className={`chip w-${k} ${shown.has(k) ? "on" : ""}`} aria-pressed={shown.has(k)} onClick={() => toggle(k)} title={`Show ${name.toLowerCase()}`}>
               <span className="swatch" />
               {name}
             </button>
           ))}
         </div>}
-        <span className="r muted hint">{mode === "overview" ? "Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · double-click a workflow for its flow" : "Control wires run in the order steps happen · coloured wires carry values · select a unit, then + adds after it · click an input to type · drag a value output onto an input"}</span>
+        {(() => {
+          const hint = mode === "overview" ? "Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · double-click a workflow for its flow" : "Control wires run in the order steps happen · coloured wires carry values · select a unit, then + adds after it · click an input to type · drag a value output onto an input";
+          return <span className="r muted hint" title={hint}>{hint}</span>;
+        })()}
       </div>
       <div className="logicsplit">
         <div className="graph" onPointerDown={(e) => e.target === e.currentTarget && onClear()}>
@@ -167,7 +170,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
                   const rule = queryRule(rows.get(owner)!, q);
                   return (
                     <g key={id} className={`lnode query ${selected.includes(owner) ? "sel" : ""}`} transform={`translate(${p.x} ${p.y - (QH - NH) / 2})`} data-id={id}
-                      role="button" tabIndex={0} aria-label={`Query ${q} of ${nodeName(rows, owner)}`}
+                      role="button" tabIndex={0} aria-label={`Query ${q} of ${nodeName(rows, owner)}, ${found.length ? `now: ${found.join(", ")}` : "finds nothing now"}`}
                       onPointerDown={(e) => { e.stopPropagation(); onSelect(owner); }}
                       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(owner); } }}>
                       <title>{`Query ${q} of ${nodeName(rows, owner)}, run at each press against the entities as they are then: ${rule}. In the world file it finds ${found.length ? found.join(", ") : "nothing"}.`}</title>
@@ -183,7 +186,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
                 const hasFlow = !!get(r?.entity, "workflow");
                 return (
                   <g key={id} className={`lnode ${selected.includes(id) ? "sel" : ""} ${id === ENGINE ? "engine" : ""} ${hasFlow ? "flow" : ""}`} transform={`translate(${p.x} ${p.y})`} data-id={id}
-                    role={id === ENGINE ? undefined : "button"} tabIndex={id === ENGINE ? undefined : 0} aria-label={id === ENGINE ? undefined : nodeName(rows, id)}
+                    role={id === ENGINE ? undefined : "button"} tabIndex={id === ENGINE ? undefined : 0} aria-label={id === ENGINE ? undefined : `${nodeName(rows, id)}, ${hasFlow ? `${summaryOf(r!) ? `${summaryOf(r!)} ` : ""}workflow · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id}`}
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       if (id !== ENGINE) onSelect(id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
@@ -200,7 +203,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
                       <Icon name={id === ENGINE ? "rule" : r ? iconOf(r, schema) : "box"} />
                     </foreignObject>
                     <text x={30} y={17} className="lname">{clip(id === ENGINE ? "Engine" : nodeName(rows, id), 21)}</text>
-                    <text x={30} y={30} className="lsub">{id === ENGINE ? "docked, undocked" : clip(hasFlow ? `workflow · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id, 25)}</text>
+                    <text x={30} y={30} className="lsub">{id === ENGINE ? "docked, undocked" : clip(hasFlow ? summaryOf(r!) || `workflow · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id, 30)}</text>
                   </g>
                 );
               })}
@@ -238,6 +241,7 @@ function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; stat
       <div className="bhead">
         <b>{nodeName(rows, row.id)}</b> <span className="mono muted">{row.id}</span>
       </div>
+      {flow && (summaryOf(row) ? <p className="bsummary">{summaryOf(row)}</p> : <p className="bsummary none">No summary yet. Say what this does in a sentence in its workflow's summary, so it reads here and on the graph.</p>)}
       {incoming.length > 0 && (
         <section>
           <h4>Receives</h4>
@@ -357,6 +361,11 @@ function Ref({ id, name, onSelect }: { id: string; name: string; onSelect: (id: 
 
 /** A short name for a node: an unnamed exit is its room and direction,
  * such as `Hallway, west`. */
+/** A workflow's summary, as its author wrote it. */
+export function summaryOf(row: EntityRow): string {
+  return String(get(row.entity, "workflow", "summary", "value") ?? "").trim();
+}
+
 export function nodeName(rows: Map<string, EntityRow>, id: string): string {
   const r = rows.get(id);
   if (!r) return id;

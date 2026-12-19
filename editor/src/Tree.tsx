@@ -15,9 +15,11 @@ export function Left(props: TreeProps & { query: string; onQuery: (q: string) =>
   const [tab, setTab] = useState<"tree" | "queries">("tree");
   return (
     <div className="area queries">
-      <div className="tabs left" role="tablist">
+      <div className="tabs left">
+        <div className="tabs" role="tablist" aria-label="Left panel">
         <button role="tab" aria-selected={tab === "tree"} className={tab === "tree" ? "on" : ""} onClick={() => setTab("tree")}><Icon name="tree" />Hierarchy</button>
         <button role="tab" aria-selected={tab === "queries"} className={tab === "queries" ? "on" : ""} onClick={() => setTab("queries")}><Icon name="filter" />Queries</button>
+        </div>
         <button className="iconbtn r" title="New entity (N), under the selected one" aria-label="New entity" onClick={props.onNew}><Icon name="plus" /></button>
       </div>
       <div className="abody">
@@ -100,7 +102,7 @@ function Tree({ state, schema, broken, selected, onSelect, onChangeMany, renamin
           {...dropProps(r.id)}
         >
           {n.children.length ? (
-            <button className="tw" aria-label={open ? "Collapse" : "Expand"} onClick={() => setCollapsed((s) => { const c = new Set(s); if (open) c.add(r.id); else c.delete(r.id); return c; })}>
+            <button className="tw" aria-label={`${open ? "Collapse" : "Expand"} ${label(r, byId)}`} onClick={() => setCollapsed((s) => { const c = new Set(s); if (open) c.add(r.id); else c.delete(r.id); return c; })}>
               <Icon name={open ? "down" : "chev"} />
             </button>
           ) : <span className="tw" />}
@@ -121,7 +123,7 @@ function Tree({ state, schema, broken, selected, onSelect, onChangeMany, renamin
           {bad && <Icon name="warn" className="warn" />}
           {n.children.length > 0 && !open && <span className="n">{n.children.length}</span>}
         </div>
-        {open && n.children.map((c) => row(c, depth + 1))}
+        {open && n.children.length > 0 && <div role="group">{n.children.map((c) => row(c, depth + 1))}</div>}
       </div>
     );
   };

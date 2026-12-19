@@ -99,6 +99,99 @@ message Entity {
   Introduction introduction = 33;
   Workflow workflow = 34;
   Button button = 35;
+  Beat beat = 36;
+}
+
+// Beat is one step of the story as the author tells it: what happens, by
+// when, and what earlier choices change. The entity's name is the beat's
+// title. A beat is the author's plan, never shown to players: the engine
+// doesn't read it, and the editor's playtest marks when each is reached.
+message Beat {
+  // Where the beat comes in the story, from 1. Zero puts it on the side:
+  // something players can do at any time. Beats that share an order are
+  // variants of one beat; outcomes of the beat before pick between them.
+  int32 order = 1;
+  // What happens, told as story.
+  Text story = 2;
+  // Threads players can follow in any order before the beat is done, such
+  // as finding three things.
+  repeated Strand strands = 3;
+  // What happens once the strands are done.
+  Text then = 4;
+  // Minutes into the game the beat should be reached by, and when it
+  // counts as late. Zero means no target.
+  int32 target_minutes = 5;
+  int32 late_minutes = 6;
+  // Beats that must be reached first.
+  repeated string needs = 7 [(ref) = "beat"];
+  // What reaches the beat.
+  Reached reached = 8;
+  // Conditionals: what goes differently, when players are late, and what
+  // this beat changes in a later one.
+  repeated Turn turns = 9;
+  // Reaching the beat ends the game.
+  bool ending = 10;
+  // What pushes players on while the beat is open, told as story. A beat
+  // reached in the lobby has none: it is beat 0, and nothing hurries it.
+  Text pressure = 11;
+  // How the beat can turn out, best first, and where each leads: to a
+  // variant of the next beat, or a jump anywhere else, such as an ending.
+  repeated Outcome outcomes = 12;
+}
+
+// Outcome is one way a beat can turn out: "Through in time: Kit wakes
+// before the coach leaves."
+message Outcome {
+  // A short name, such as "In time" or "Too late".
+  Text name = 1;
+  // How players get it, such as "If the call is through by 32:00".
+  Text when = 2;
+  // What it means for what comes next.
+  Text then = 3;
+  // The beat it leads to.
+  string next = 4 [(ref) = "beat"];
+}
+
+// Strand is one thread of a beat.
+message Strand {
+  Text title = 1;
+  Text story = 2;
+}
+
+// Reached says what reaches a beat. One is set.
+message Reached {
+  // The game starts.
+  bool start = 1;
+  // A flag is set.
+  string flag = 2 [(ref) = "flag"];
+  // Every condition holds, such as a state an action sets.
+  repeated Condition conditions = 3;
+  // A player walks into this room.
+  string enters = 4 [(ref) = "room"];
+  // Players are in the lobby, waiting for the game to start. This beat
+  // opens the story as beat 0.
+  bool lobby = 5;
+}
+
+// Turn is a conditional in a beat, told as story: "If nobody has rung it
+// by 9:00, the clock's chime makes the bell hum."
+message Turn {
+  TurnKind kind = 1;
+  // The condition, such as "If nobody has rung it by 9:00".
+  Text when = 2;
+  // What happens then.
+  Text then = 3;
+  // For a carry: the later beat it changes, which shows it too.
+  string to = 4 [(ref) = "beat"];
+}
+
+enum TurnKind {
+  // Something goes differently in this beat.
+  TURN_KIND_UNSPECIFIED = 0;
+  // What helps players who are late.
+  TURN_KIND_LATE = 1;
+  // A choice here that changes a later beat.
+  TURN_KIND_CARRY = 2;
 }
 
 // Aliases are more words players can use for a thing or character, besides
@@ -445,6 +538,9 @@ message Workflow {
   // Queries and activities are nodes the handlers use, by name.
   repeated Query queries = 3;
   repeated Activity activities = 4;
+  // What the workflow does, in a sentence or two, for authors. The engine
+  // doesn't read it.
+  Text summary = 5;
 }
 
 enum Overlap {

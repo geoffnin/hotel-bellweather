@@ -148,6 +148,8 @@ type playEntry struct {
 	// To names the players a message went to, when the debugger only
 	// watches the game.
 	To []string `json:"to,omitempty"`
+	// Note is the editor's own line, such as how "try from here" started.
+	Note string `json:"note,omitempty"`
 }
 
 // playPeer is the playtester's connection: it keeps what the game sends.
@@ -227,6 +229,79 @@ type playStatus struct {
 // client) can join before anyone types start, and with the clock stopped.
 type startOptions struct {
 	lobby, paused bool
+	from          *tryFrom
+}
+
+// tryFrom is where "try from here" starts a game: the player is put in a
+// room, carrying things, with facts already set, right after start.
+type tryFrom struct {
+	Room string `json:"room"`
+	// Facts are fact ids from the fact index: flag:NAME or
+	// state:ENTITY.KEY. Carrying a thing is given in Carry.
+	Facts []string `json:"facts"`
+	Carry []string `json:"carry"`
+}
+
+// setUp applies a tryFrom to a game that has started.
+func (run *playRun) setUp(ctx context.Context, from *tryFrom, names map[string]string) error {
+	for _, f := range from.Facts {
+		kind, rest, _ := strings.Cut(f, ":")
+		var op game.Operation
+		switch kind {
+		case "flag":
+			op = func(s *game.State, _ int64) (any, []game.Delivery, error) {
+				s.DebugFlag(rest, true)
+				return nil, nil, nil
+			}
+		case "state":
+			entity, key, ok := strings.Cut(rest, ".")
+			if !ok {
+				return fmt.Errorf("fact %s names no state", f)
+			}
+			op = func(s *game.State, _ int64) (any, []game.Delivery, error) {
+				out, err := s.DebugChange(world.Change{Entity: entity, Set: key})
+				return nil, out, err
+			}
+		case "item":
+			from.Carry = append(from.Carry, rest)
+			continue
+		default:
+			return fmt.Errorf("unknown fact %s", f)
+		}
+		if _, err := run.manager.Debug(ctx, run.code, "try from here sets "+rest, op); err != nil {
+			return err
+		}
+	}
+	err := run.manager.DebugPlayer(ctx, run.peer, "try from here places the player", func(s *game.State, player string) ([]game.Delivery, error) {
+		return nil, s.DebugSetup(player, from.Room, from.Carry)
+	})
+	if err != nil {
+		return err
+	}
+	name := func(id string) string {
+		if n := names[id]; n != "" {
+			return n
+		}
+		return id
+	}
+	note := "Started"
+	if from.Room != "" {
+		note += " in " + name(from.Room)
+	}
+	if n := len(from.Facts); n > 0 {
+		note += fmt.Sprintf(" with %d fact%s set", n, map[bool]string{true: "", false: "s"}[n == 1])
+	}
+	if len(from.Carry) > 0 {
+		carried := make([]string, len(from.Carry))
+		for i, c := range from.Carry {
+			carried[i] = name(c)
+		}
+		note += ", carrying " + strings.Join(carried, ", ")
+	}
+	run.peer.add(playEntry{Note: note})
+	run.peer.add(playEntry{Typed: "look"})
+	_, err = handle(ctx, run, protocol.Request{Op: "command", Text: "look"})
+	return err
 }
 
 // start ends any game being played and starts a new one of the working
@@ -280,6 +355,12 @@ func (pt *playtest) start(ctx context.Context, w *Workspace, name string, watch 
 			run.mu.Lock()
 			run.code = v.Game.Code
 			run.mu.Unlock()
+		}
+	}
+	if o.from != nil && !o.lobby && !o.paused {
+		if err := run.setUp(ctx, o.from, pw.Names); err != nil {
+			run.manager.Close()
+			return fmt.Errorf("try from here: %w", err)
 		}
 	}
 	if o.paused {
@@ -705,11 +786,13 @@ func (pt *playtest) routes(mux *http.ServeMux, w *Workspace) {
 			// can join first; Paused also stops its clock.
 			Lobby  bool `json:"lobby"`
 			Paused bool `json:"paused"`
+			// From starts the game somewhere else, with facts set.
+			From *tryFrom `json:"from"`
 		}
 		if !decode(rw, r, &req) {
 			return
 		}
-		answer(rw, pt.start(r.Context(), w, req.Name, req.Breakpoints, startOptions{lobby: req.Lobby, paused: req.Paused}))
+		answer(rw, pt.start(r.Context(), w, req.Name, req.Breakpoints, startOptions{lobby: req.Lobby, paused: req.Paused, from: req.From}))
 	})
 	// POST /api/playtest/client opens the Godot client, joined to the game.
 	mux.HandleFunc("POST /api/playtest/client", func(rw http.ResponseWriter, r *http.Request) {

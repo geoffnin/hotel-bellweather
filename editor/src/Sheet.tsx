@@ -23,25 +23,25 @@ export function Queries({ state, schema, query, broken, onQuery }: { state: Stat
     <>
         <div className="sec">Saved queries</div>
         {saved.map((s) => (
-          <button key={s.q} className={`qrow ${query.trim() === s.q ? "on" : ""}`} onClick={() => onQuery(s.q)}>
+          <button key={s.q} className={`qrow ${query.trim() === s.q ? "on" : ""}`} aria-pressed={query.trim() === s.q} onClick={() => onQuery(s.q)}>
             <Icon name={s.icon} />
             {s.label}
             <span className="n">{s.n}</span>
           </button>
         ))}
-        <button className={`qrow ${query.trim() === "is:problem" ? "on" : ""}`} onClick={() => onQuery("is:problem")}>
+        <button className={`qrow ${query.trim() === "is:problem" ? "on" : ""}`} aria-pressed={query.trim() === "is:problem"} onClick={() => onQuery("is:problem")}>
           <Icon name="warn" />
           Problems
           <span className={`n ${problems ? "bad" : ""}`}>{problems}</span>
         </button>
-        <button className={`qrow ${query.trim() === "is:unreviewed" ? "on" : ""}`} onClick={() => onQuery("is:unreviewed")}>
+        <button className={`qrow ${query.trim() === "is:unreviewed" ? "on" : ""}`} aria-pressed={query.trim() === "is:unreviewed"} onClick={() => onQuery("is:unreviewed")}>
           <Icon name="sparkle" />
           AI text not reviewed
           <span className="n">{unreviewed}</span>
         </button>
         <div className="sec">By component</div>
         {schema.components.map((c) => (
-          <button key={c.name} className={`qrow ${query.trim() === `has:${c.name}` ? "on" : ""}`} onClick={() => onQuery(`has:${c.name}`)}>
+          <button key={c.name} className={`qrow ${query.trim() === `has:${c.name}` ? "on" : ""}`} aria-pressed={query.trim() === `has:${c.name}`} onClick={() => onQuery(`has:${c.name}`)}>
             <span className={`dot ${dots[c.name] ?? ""}`} />
             {title(c.name)}
             <span className="n">{counts[c.name] ?? 0}</span>
@@ -76,7 +76,7 @@ export function Sheet({ state, schema, rows, query, selected, broken, onQuery, o
         <span className="muted">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
       </div>
       <div className="abody tablewrap">
-        <table className="sheet" aria-multiselectable="true">
+        <table className="sheet" role="grid" aria-label="Entities" aria-multiselectable="true">
           <thead>
             <tr>
               <th className="idx">#</th>

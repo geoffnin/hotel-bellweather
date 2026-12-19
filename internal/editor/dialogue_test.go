@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -178,5 +179,89 @@ func TestSchemaDescribesDialogue(t *testing.T) {
 	s := BuildSchema()
 	if len(s.Messages["bellweather.world.v2.Dialogue"].Fields) == 0 || len(s.Messages["bellweather.world.v2.Question"].Fields) == 0 {
 		t.Fatal("schema lacks the dialogue messages")
+	}
+}
+
+func TestNewDialogueIsListedAndSavedOnce(t *testing.T) {
+	dir := hotel(t)
+	w := open(t, dir)
+	for _, bad := range []string{"", "../x.textproto", "/abs.textproto", "dialogue/a.txt", "world.textproto", clerkFile, "dialogue/./b.textproto"} {
+		if err := w.NewDialogue(bad); err == nil {
+			t.Errorf("NewDialogue(%q) was accepted", bad)
+		}
+	}
+	const file = "dialogue/porter/porter.textproto"
+	if err := w.NewDialogue(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.NewDialogue(file); err == nil {
+		t.Fatal("made the same file twice")
+	}
+	s, _ := w.State()
+	if !s.Dirty || s.Problem != "" || !slices.Contains(s.Dialogues, file) {
+		t.Fatalf("dirty %v, problem %q, dialogues %v", s.Dirty, s.Problem, s.Dialogues)
+	}
+	// Speaking it from an NPC loads.
+	e, err := w.Create(NewEntity{Template: "npc", ID: "porter", Name: "a porter", In: "foyer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Speech == nil {
+		e.Speech = &worldpb.Speech{}
+	}
+	e.Speech.Dialogue = file
+	if err := w.Update(e); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := w.State(); s.Problem != "" {
+		t.Fatal(s.Problem)
+	}
+	if err := w.Save(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := world.DecodeFile(file, data, &worldpb.Dialogue{}); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := w.State(); s.Dirty || !slices.Contains(s.Dialogues, file) {
+		t.Fatalf("dirty %v, dialogues %v", s.Dirty, s.Dialogues)
+	}
+}
+
+func TestNewDialogueIsNotSavedOverAFileThatAppeared(t *testing.T) {
+	dir := hotel(t)
+	w := open(t, dir)
+	const file = "dialogue/porter.textproto"
+	if err := w.NewDialogue(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, file), []byte("# someone else's\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Save(); err == nil || !strings.Contains(err.Error(), "appeared") {
+		t.Fatalf("Save = %v", err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, file)); string(data) != "# someone else's\n" {
+		t.Fatal("the other file was overwritten")
+	}
+}
+
+func TestHearUsesTheGamesMatching(t *testing.T) {
+	w := open(t, hotel(t))
+	h, err := w.Hear(clerkFile, "Where's the key?", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Speaker != "clerk" || h.Topic == "key" || h.Unknown == nil || h.Unknown.Topic != "key" || h.Unknown.Word != "key" {
+		t.Fatalf("not knowing the key: %+v unknown %+v", h, h.Unknown)
+	}
+	if h, _ = w.Hear(clerkFile, "Where's the key?", []string{"key"}, false); h.Topic != "key" || h.Rule != "in phrase" {
+		t.Fatalf("knowing the key: %+v", h)
+	}
+	if _, err := w.Hear("dialogue/nobody.textproto", "hello", nil, true); err == nil {
+		t.Fatal("heard a file no one speaks")
 	}
 }

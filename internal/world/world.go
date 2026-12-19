@@ -257,6 +257,9 @@ type World struct {
 	Actions    map[string]map[string]Action
 	// Workflows are behaviour owned by their entities, by entity id.
 	Workflows map[string]Workflow
+	// Beats are the author's outline of the story, by entity id. The
+	// engine doesn't run them; the editor and playtests read them.
+	Beats map[string]Beat
 	// entities are the authored entities, read by queries, in id order.
 	entities    map[string]*worldpb.Entity
 	entityOrder []string

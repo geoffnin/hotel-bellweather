@@ -3,9 +3,12 @@ package editor
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"slices"
+	"strings"
 
 	"google.golang.org/protobuf/proto"
 
@@ -35,6 +38,37 @@ func (w *Workspace) openTalk(file string) (*talkCopy, error) {
 	t := &talkCopy{msg: d, disk: sha256.Sum256(data)}
 	w.talk[file] = t
 	return t, nil
+}
+
+// NewDialogue makes a starter dialogue file in the working copy. Save
+// writes it. The name is a path in the world directory ending in
+// .textproto, such as dialogue/porter.textproto.
+func (w *Workspace) NewDialogue(file string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	clean := path.Clean(file)
+	switch {
+	case file == "" || clean != file || !fs.ValidPath(clean) || strings.Contains(clean, ".."):
+		return fmt.Errorf("%q isn't a file name inside the world folder", file)
+	case path.Ext(clean) != ".textproto" || path.Base(clean) == ".textproto":
+		return fmt.Errorf("a dialogue file's name ends in .textproto, unlike %q", file)
+	case clean == world.ManifestFile:
+		return fmt.Errorf("%s is the world file", clean)
+	case w.talk[clean] != nil:
+		return fmt.Errorf("%s already exists", clean)
+	}
+	if _, err := w.root.Stat(clean); !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s already exists", clean)
+	}
+	// Start with the two lines every NPC needs, so whoever speaks the file
+	// loads at once: a greeting and an answer to anything else.
+	d := &worldpb.Dialogue{Lines: []*worldpb.Line{
+		{On: worldpb.LineOn_LINE_ON_GREETING, Text: &worldpb.Text{Value: "Hello."}},
+		{On: worldpb.LineOn_LINE_ON_ANYTHING, Text: &worldpb.Text{Value: "I couldn’t tell you."}},
+	}}
+	w.talk[clean] = &talkCopy{msg: d, dirty: true, fresh: true}
+	w.check()
+	return nil
 }
 
 // Dialogue returns a dialogue file's working copy.

@@ -174,3 +174,23 @@ export function flagsUsed(ls: Line[]): string[] {
   for (const l of ls) for (const f of [...l.flags, ...l.notFlags, l.sets]) if (f) out.add(f);
   return [...out].sort();
 }
+
+const bareName = (n: string) => n.toLowerCase().trim().replace(/^(the|a|an) /, "").trim();
+
+/** What players can type to bring a topic up, as the game hears names:
+ * its id, its names (the first one, the one it is introduced by) and
+ * aliases without an article, and the last word of a longer name ("key"
+ * for "brass key"). */
+export function sayWords(id: string, e: Json | undefined): string[] {
+  const out: string[] = [id];
+  const names = [get(e, "name", "value"), get(e, "introduction", "name", "value"), ...((get(e, "aliases", "words") as string[] | undefined) ?? [])]
+    .filter((n): n is string => typeof n === "string" && n.trim() !== "")
+    .map(bareName);
+  for (const n of names) {
+    if (!out.includes(n)) out.push(n);
+    const words = n.split(/\s+/);
+    const last = words[words.length - 1];
+    if (words.length > 1 && last.length > 2 && !out.includes(last)) out.push(last);
+  }
+  return out;
+}

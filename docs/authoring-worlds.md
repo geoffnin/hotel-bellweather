@@ -133,6 +133,8 @@ A step is one node. Flow nodes hold other steps:
 - `when` runs `then` or `otherwise`, by conditions.
 - `call` runs one of the workflow's `activities`: a named step with `params`, shared by its handlers.
 
+A workflow's `summary` says what it does in a sentence or two, for authors: the world editor shows it in Logic and the Inspector. The engine doesn't read it.
+
 Action nodes do one thing. `set` and `clear` change a state of the workflow's own entity, and `move` moves it (`to`) or takes it `offstage`. `say` gives text to the players in the entity's room, or in the rooms of the entities a target finds (a room, or the room a thing such as a button is in). `tell` gives text to particular players: a target that finds a player tells that player alone, and one that finds anything else tells everyone in its room, leaving out the players `except` finds. `{name}` in a tell's text becomes the name of the entity the argument `name` holds, so `{by}` names whoever pressed. `send` raises an event at the entities a target finds. `wait_ms` pauses the branch for that much game time, and `wait` for a number of milliseconds given as a value, such as `"$ms"`. A wait lasts at least 1 ms, even when its value works out to 0 or less, and at most a week.
 
 `ask` sends an event like `send` and then waits for every entity it reached to answer. When all answer done, its `done` step runs (if any) and the branch carries on. If any refuses, its `refused` step runs instead of the rest of the branch, with `$why`, the reason given; with no `refused` step, the branch stops there. An entity with no workflow, no handler for the event, or a run under way that drops the event counts as refusing, and so does an ask that finds nobody. So does an ask that would queue behind a run that is itself waiting, however indirectly, on the asker, since it could never be answered. The receiver answers with `done: true` or `refuse: "reason"` (a refusal ends its branch); a run that ends without answering answers done.
@@ -230,6 +232,50 @@ entities: {
   button: { value: "shaft-b" works_if: { entity: "panel" state: "powered" } }
 }
 ```
+
+## Story beats
+
+A beat is one step of the story as the author tells it, for the editor's
+Story workspace and for playtests. Players never see beats and the engine
+doesn't run them. The entity's name is the beat's title; the `beat`
+component can't combine with any other.
+
+```textproto
+entities: {
+  id: "beat-door"
+  name: { value: "A door that wasn’t there" }
+  beat: {
+    order: 2
+    story: { value: "Somebody rings the brass bell on the desk..." }
+    target_minutes: 6
+    late_minutes: 9
+    needs: "beat-arrival"
+    reached: { flag: "door-revealed" }
+    turns: { kind: TURN_KIND_LATE when: { value: "If nobody has rung the bell by 9:00" } then: { value: "Mr. Alder taps it himself..." } }
+  }
+}
+```
+
+`order` places the beat in the story from 1; 0 puts it on the side, for
+things players can do any time. `strands` are threads followed in any order
+before `then`. `reached` takes one of `lobby`, `start`, a known `flag`,
+`conditions` (states and places, not `running`) or `enters` (a room), or
+nothing: a beat with no `reached` is a plan the editor can't see happen,
+and playing from it starts just after the beats it needs. A turn's kind is plain (something goes
+differently), `TURN_KIND_LATE` (help for players who are behind) or
+`TURN_KIND_CARRY`, which names the later beat it changes in `to`. Set
+`ending` on the beat that ends the game. The loader checks that `needs`,
+`to` and `next` name other beats and that what reaches a beat exists.
+
+A beat reached in the `lobby` opens the story as beat 0: players wait there
+for the party, and nothing hurries them, so it has no times, needs or
+`pressure`, and it comes first. Every other beat can say what pushes players
+on in `pressure`, and list its `outcomes`, best first: each has a `name`,
+`when` (how players get it), `then` (what it means) and the `next` beat it
+leads to. Beats that share an order are variants of one beat, numbered 5A,
+5B: an outcome that leads to the next order picks a variant ("in time"
+leads to 5A, "too late" to 5B). An outcome that leads anywhere else jumps,
+for example straight to an ending.
 
 ## Ending a game
 

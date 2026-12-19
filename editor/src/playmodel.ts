@@ -6,7 +6,7 @@ export interface Line {
   seq: number;
   /** typed: the player's command; command and world: the game's two text
    * streams, as the client splits them; error: a refused command. */
-  kind: "typed" | "command" | "world" | "error";
+  kind: "typed" | "command" | "world" | "error" | "setup";
   text: string;
 }
 
@@ -15,6 +15,7 @@ export function transcript(entries: PlayEntry[]): Line[] {
   const out: Line[] = [];
   for (const e of entries) {
     if (e.typed !== undefined) out.push({ seq: e.seq, kind: "typed", text: e.typed });
+    else if (e.note) out.push({ seq: e.seq, kind: "setup", text: e.note });
     else if (e.error) out.push({ seq: e.seq, kind: "error", text: e.error.message });
     else if (e.message?.type === "event" && e.message.text) {
       out.push({ seq: e.seq, kind: e.message.stream === "world" ? "world" : "command", text: e.message.text });
@@ -36,6 +37,7 @@ export interface LogRow {
 export function logRow(e: PlayEntry): LogRow {
   const time = clock(e.at);
   if (e.typed !== undefined) return { seq: e.seq, time, label: "typed", group: "typed", text: e.typed };
+  if (e.note) return { seq: e.seq, time, label: "editor", group: "typed", text: e.note };
   if (e.error) return { seq: e.seq, time, label: e.error.code, group: "error", text: e.error.message };
   const m = e.message ?? { type: "?" };
   const to = e.to?.length ? `→ ${e.to.join(", ")} · ` : "";

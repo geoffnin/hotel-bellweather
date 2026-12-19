@@ -338,3 +338,32 @@ func (s *State) DebugWithdraw(id string) ([]Delivery, error) {
 	}
 	return out, nil
 }
+
+// DebugSetup puts a player where the editor's "try from here" starts
+// them: in a room, carrying things. It sets no flags; the editor does that
+// with DebugFlag and DebugChange. The world file is untouched.
+func (s *State) DebugSetup(id, room string, carry []string) error {
+	e := playerID(id)
+	if _, ok := s.players[e]; !ok {
+		return protocol.Fail("NOT_IN_GAME", "That player isn't in this game.")
+	}
+	if room != "" {
+		r, ok := s.authored[room]
+		if _, isRoom := s.rooms[r]; !ok || !isRoom {
+			return fmt.Errorf("no room %q", room)
+		}
+		if err := s.move(e, r); err != nil {
+			return err
+		}
+	}
+	for _, it := range carry {
+		t, ok := s.authored[it]
+		if !ok {
+			return fmt.Errorf("no entity %q", it)
+		}
+		if err := s.move(t, e); err != nil {
+			return fmt.Errorf("%s can't be carried: %w", it, err)
+		}
+	}
+	return nil
+}
