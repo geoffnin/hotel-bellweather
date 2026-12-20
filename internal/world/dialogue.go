@@ -36,8 +36,8 @@ type npcDialogue struct {
 // replies set to flags, so the rest of the world can use them.
 func (w *World) readDialogue(read func(string, proto.Message) error, flags map[string]bool) (map[string]*worldpb.Dialogue, error) {
 	files := map[string]*worldpb.Dialogue{}
-	for _, id := range Keys(w.Speech) {
-		npc := w.Speech[id]
+	for _, d := range w.dialogues() {
+		id, npc := d.label, *d.speech
 		if !filepath.IsLocal(npc.Dialogue) {
 			return nil, fmt.Errorf("npc %s: dialogue must be a relative file within the world: %q", id, npc.Dialogue)
 		}
@@ -64,15 +64,15 @@ func (w *World) readDialogue(read func(string, proto.Message) error, flags map[s
 				flags[f] = true
 			}
 		}
-		files[id] = file
+		files[d.key] = file
 	}
 	return files, nil
 }
 
 func (w *World) compileDialogue(files map[string]*worldpb.Dialogue, flags map[string]bool, embedder dialogue.Embedder) error {
-	for _, id := range Keys(w.Speech) {
-		npc := w.Speech[id]
-		if lines := files[id].GetLines(); len(lines) > 0 {
+	for _, d := range w.dialogues() {
+		id, npc := d.label, d.speech
+		if lines := files[d.key].GetLines(); len(lines) > 0 {
 			ids := map[string]bool{}
 			for e := range w.entities {
 				ids[e] = true
@@ -82,17 +82,46 @@ func (w *World) compileDialogue(files map[string]*worldpb.Dialogue, flags map[st
 				return fmt.Errorf("npc %s: %w", id, err)
 			}
 			npc.dialogue = &npcDialogue{Lines: compiled}
-			w.Speech[id] = npc
+			w.store(d)
 			continue
 		}
-		bundle, err := compileNPCDialogue(npc.Dialogue, files[id], flags, embedder)
+		bundle, err := compileNPCDialogue(npc.Dialogue, files[d.key], flags, embedder)
 		if err != nil {
 			return fmt.Errorf("npc %s: %w", id, err)
 		}
 		npc.dialogue = bundle
-		w.Speech[id] = npc
+		w.store(d)
 	}
 	return nil
+}
+
+// dialogueRef is one dialogue file to load: an NPC's own, or one of its
+// sets'. speech is where it is compiled to.
+type dialogueRef struct {
+	key, label, npc string
+	speech          *Speech
+}
+
+// store keeps a compiled dialogue: an NPC's own speech is a copy, so it
+// goes back into w.Speech.
+func (w *World) store(d dialogueRef) {
+	if d.key == d.npc {
+		w.Speech[d.npc] = *d.speech
+	}
+}
+
+// dialogues lists every NPC's dialogues in a fixed order. An NPC's own
+// speech is written back to w.Speech once compiled; sets are pointers.
+func (w *World) dialogues() []dialogueRef {
+	var out []dialogueRef
+	for _, id := range Keys(w.Speech) {
+		npc := w.Speech[id]
+		out = append(out, dialogueRef{id, id, id, &npc})
+		for _, set := range Keys(npc.Sets) {
+			out = append(out, dialogueRef{id + "/" + set, id + " (set " + set + ")", id, npc.Sets[set]})
+		}
+	}
+	return out
 }
 
 // scriptLine finds the line number in a matcher error.

@@ -24,7 +24,7 @@ func TestWorkflowsAreChecked(t *testing.T) {
 	const allButtons = "name: \"elevator-buttons\"\n      with: \"button\""
 	for _, tc := range []struct{ name, old, new, want string }{
 		{"a button value the handler can't move to", bValue, strings.Replace(bValue, "shaft-b", "lounge", 1), "button b-button"},
-		{"a pressed handler without from", "      from: {\n        query: {\n          query: \"elevator-buttons\"\n        }\n      }\n", "", "needs from exactly when"},
+		{"a pressed handler without from", "      from: {\n        query: {\n          query: \"elevator-buttons\"\n        }\n      }\n", "", "needs from, and only it"},
 		{"a pressed handler using another argument", "value: \"$value\"", "value: \"$floor\"", "carry only $button, $value and $works"},
 		{"from that finds nothing", allButtons, allButtons + "\n      where: { field: \"button.value\" equals: \"lounge\" }", "from finds no button"},
 		{"an action changing an entity with a workflow", "      state: \"powered\"\n      requires_item: \"key\"", "      state: \"powered\"\n      requires_item: \"key\"\n      changes: {\n        entity: \"elevator\"\n        remove: true\n      }", "send it an event instead"},

@@ -16,6 +16,8 @@ func (s *State) matches(conditions []world.Condition) bool {
 		switch {
 		case c.Value != "" || c.Equals != "":
 			match = c.Value == c.Equals
+		case c.Is != "":
+			match = s.stateOf(e) == c.Is
 		case c.Running != "":
 			_, match = s.runs[s.authored[c.Running]]
 		case c.In != "":

@@ -135,7 +135,7 @@ A step is one node. Flow nodes hold other steps:
 
 A workflow's `summary` says what it does in a sentence or two, for authors: the world editor shows it in Logic and the Inspector. The engine doesn't read it.
 
-Action nodes do one thing. `set` and `clear` change a state of the workflow's own entity, and `move` moves it (`to`) or takes it `offstage`. `say` gives text to the players in the entity's room, or in the rooms of the entities a target finds (a room, or the room a thing such as a button is in). `tell` gives text to particular players: a target that finds a player tells that player alone, and one that finds anything else tells everyone in its room, leaving out the players `except` finds. `{name}` in a tell's text becomes the name of the entity the argument `name` holds, so `{by}` names whoever pressed. `send` raises an event at the entities a target finds. `wait_ms` pauses the branch for that much game time, and `wait` for a number of milliseconds given as a value, such as `"$ms"`. A wait lasts at least 1 ms, even when its value works out to 0 or less, and at most a week.
+Action nodes do one thing. `set` and `clear` change a state of the workflow's own entity, and `move` moves it (`to`) or takes it `offstage`. `rename` gives a thing a new name, such as "a wolf", and `speak` switches an NPC's dialogue to one of its speech's `sets`, by name (an empty `set` goes back to its own `dialogue`). `say` gives text to the players in the entity's room, or in the rooms of the entities a target finds (a room, or the room a thing such as a button is in). `tell` gives text to particular players: a target that finds a player tells that player alone, and one that finds anything else tells everyone in its room, leaving out the players `except` finds. `{name}` in a tell's text becomes the name of the entity the argument `name` holds, so `{by}` names whoever pressed. `send` raises an event at the entities a target finds. `wait_ms` pauses the branch for that much game time, and `wait` for a number of milliseconds given as a value, such as `"$ms"`. A wait lasts at least 1 ms, even when its value works out to 0 or less, and at most a week.
 
 `ask` sends an event like `send` and then waits for every entity it reached to answer. When all answer done, its `done` step runs (if any) and the branch carries on. If any refuses, its `refused` step runs instead of the rest of the branch, with `$why`, the reason given; with no `refused` step, the branch stops there. An entity with no workflow, no handler for the event, or a run under way that drops the event counts as refusing, and so does an ask that finds nobody. So does an ask that would queue behind a run that is itself waiting, however indirectly, on the asker, since it could never be answered. The receiver answers with `done: true` or `refuse: "reason"` (a refusal ends its branch); a run that ends without answering answers done.
 
@@ -230,6 +230,63 @@ entities: {
   location: { in: "elevator" }
   # Only B needs the key.
   button: { value: "shaft-b" works_if: { entity: "panel" state: "powered" } }
+}
+```
+
+### State machines
+
+A `state_machine` component lists the `states` an entity can be in, the first one where it starts, and the `transitions` between them. It only keeps the state. It does nothing else when the state changes: it raises `changed`, and workflows decide what the change means, such as renaming the entity, switching its dialogue or moving it.
+
+The state changes in two ways, both by events sent to the entity from an action's `send` or a workflow's `send` or `ask`:
+
+- **By transition.** An event named like a transition takes the first transition of that `name` that leaves the current state (`from`, any state when empty) and whose `conditions` hold, and goes `to` its state. Transitions can share a name, so one event can lead from different states to different places. If none fits, nothing happens, and an ask is refused.
+- **Directly.** The event `become`, with the argument `state`, goes to that state whatever the transitions say.
+
+The machine takes these events before any workflow on the entity sees them, so a workflow can send `become` or a transition's event to its own entity. A condition anywhere can test a machine's state with `entity` and `is`, such as `entity: "porter" is: "wolf"`.
+
+`changed` carries `$state` (the new state), `$from` (the old one), `$transition` (the event's name, or `become`), `$machine` (the entity), `$by`, and the new state's `values`. A state's values are named values it stands for, such as `color: "#3050ff"`, so one handler can apply whatever the state says without naming the states. A value name another state has and the new state doesn't arrives empty. The entity's own workflow handles `changed` with a handler that has no `from`, and at once, even mid-run. Any other workflow hears it with a handler whose `from` finds the machine, as with buttons.
+
+```textproto
+entities: {
+  id: "porter"
+  name: { value: "a porter" }
+  speech: {
+    dialogue: "dialogue/porter.textproto"
+    sets: { name: "wolf" dialogue: "dialogue/wolf.textproto" }
+  }
+  state_machine: {
+    states: { id: "man" }
+    states: { id: "wolf" values: { name: "howl" value: "yes" } }
+    transitions: { name: "moonrise" from: "man" to: "wolf" }
+    transitions: { name: "dawn" from: "wolf" to: "man" }
+  }
+  workflow: {
+    handlers: {
+      event: "changed"
+      run: { when: {
+        conditions: { value: "$state" equals: "wolf" }
+        then: { sequence: {
+          steps: { rename: { value: "a wolf" } }
+          steps: { speak: { set: "wolf" } }
+        } }
+        otherwise: { sequence: {
+          steps: { rename: { value: "a porter" } }
+          steps: { speak: {} }
+        } }
+      } }
+    }
+  }
+}
+entities: {
+  id: "lamp"
+  workflow: {
+    handlers: {
+      event: "changed"
+      from: { entity: "porter" }
+      conditions: { value: "$howl" equals: "yes" }
+      run: { say: { text: { value: "The lamp flickers." } } }
+    }
+  }
 }
 ```
 

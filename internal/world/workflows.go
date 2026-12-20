@@ -47,6 +47,8 @@ const (
 	StepRefuse
 	StepTell
 	StepLet
+	StepRename
+	StepSpeak
 )
 
 // Let kinds: what a let works out.
@@ -77,7 +79,8 @@ type Step struct {
 	// Activity is what a call runs; Args are a call's or a send's values.
 	Activity string
 	Args     map[string]string
-	// Key is the state a set or clear changes.
+	// Key is the state a set or clear changes, or the dialogue set a speak
+	// switches to.
 	Key      string
 	MoveTo   string
 	Offstage bool
@@ -274,6 +277,10 @@ func loadStep(p *worldpb.Step) (*Step, error) {
 		default:
 			err = fmt.Errorf("let %s needs a value", s.As)
 		}
+	case *worldpb.Step_Rename:
+		s.Kind, s.Text = StepRename, text(n.Rename)
+	case *worldpb.Step_Speak:
+		s.Kind, s.Key = StepSpeak, n.Speak.GetSet()
 	default:
 		return nil, fmt.Errorf("empty step")
 	}
@@ -328,8 +335,8 @@ func loadWorkflow(wf *worldpb.Workflow) (Workflow, error) {
 		if from != nil && (from.Self || from.Arg != "") {
 			return out, fmt.Errorf("handler for %s: from must name an entity or a query", h.GetEvent())
 		}
-		if (from != nil) != (h.GetEvent() == PressedEvent) {
-			return out, fmt.Errorf("handler for %s: a handler needs from exactly when it handles %s", h.GetEvent(), PressedEvent)
+		if from == nil && h.GetEvent() == PressedEvent || from != nil && h.GetEvent() != PressedEvent && h.GetEvent() != ChangedEvent {
+			return out, fmt.Errorf("handler for %s: a handler for %s needs from, and only it and %s can have one", h.GetEvent(), PressedEvent, ChangedEvent)
 		}
 		out.Handlers = append(out.Handlers, Handler{Event: h.GetEvent(), Conditions: conditions(h.GetConditions()), Run: run, From: from})
 	}
@@ -520,7 +527,7 @@ func (c *stepCheck) conditions(list []Condition, bound map[string]bool) error {
 	var rest []Condition
 	for _, cond := range list {
 		if cond.Value != "" || cond.Equals != "" {
-			if cond.Value == "" || cond.Equals == "" || cond.Entity != "" || cond.State != "" || cond.In != "" || cond.Running != "" {
+			if cond.Value == "" || cond.Equals == "" || cond.Entity != "" || cond.State != "" || cond.In != "" || cond.Running != "" || cond.Is != "" {
 				return fmt.Errorf("a compare condition needs value and equals, and nothing else")
 			}
 			for _, v := range []string{cond.Value, cond.Equals} {
@@ -535,7 +542,7 @@ func (c *stepCheck) conditions(list []Condition, bound map[string]bool) error {
 			rest = append(rest, cond)
 			continue
 		}
-		if cond.State != "" || cond.Running != "" || !identifier.MatchString(name) || !c.w.locatable(cond.Entity) {
+		if cond.State != "" || cond.Running != "" || cond.Is != "" || !identifier.MatchString(name) || !c.w.locatable(cond.Entity) {
 			return fmt.Errorf("invalid argument condition on %s", cond.Entity)
 		}
 		if !bound[name] {
@@ -745,6 +752,18 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 		for _, m := range placeholder.FindAllStringSubmatch(s.Text, -1) {
 			c.name("$"+m[1], bound)
 		}
+	case StepRename:
+		if strings.TrimSpace(s.Text) == "" || !c.w.thing(c.owner) {
+			return fmt.Errorf("rename needs a name, and only a thing can be renamed")
+		}
+	case StepSpeak:
+		sp, ok := c.w.Speech[c.owner]
+		if !ok {
+			return fmt.Errorf("speak needs speech on %s", c.owner)
+		}
+		if s.Key != "" && sp.Sets[s.Key] == nil {
+			return fmt.Errorf("speak: %s has no dialogue set %q", c.owner, s.Key)
+		}
 	case StepLet:
 		if !identifier.MatchString(s.As) {
 			return fmt.Errorf("let needs a valid name, not %q", s.As)
@@ -880,6 +899,12 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 					}
 				}
 			}
+			if h.Event == ChangedEvent {
+				if err := w.checkChanged(id, h, c); err != nil {
+					return fmt.Errorf("%s: %w", where, err)
+				}
+				continue
+			}
 			if h.From != nil {
 				if err := w.checkPressed(id, h, c); err != nil {
 					return fmt.Errorf("%s: %w", where, err)
@@ -902,6 +927,13 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 			return nil
 		}
 		to := s.Target.Entity
+		if s.Event == ChangedEvent {
+			return fmt.Errorf("%s sends %s, which only a state machine raises", from, ChangedEvent)
+		}
+		if m, ok := w.Machines[to]; ok && m.Takes(s.Event) {
+			// The machine takes it before any workflow could.
+			return w.checkMachineSend(from, to, s)
+		}
 		handlers, ok := needs[[2]string{to, s.Event}]
 		if !ok {
 			return fmt.Errorf("%s sends %s to %s, which has no workflow handler for it", from, s.Event, to)
@@ -954,8 +986,13 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 				}
 				// A run sending to its own owner is dropped or queued
 				// behind itself, never handled at once.
-				if (s.Kind == StepSend || s.Kind == StepAsk) && s.Target != nil && (s.Target.Self || s.Target.Entity == id) {
+				// Its own state machine takes events at once, though.
+				if (s.Kind == StepSend || s.Kind == StepAsk) && s.Target != nil && (s.Target.Self || s.Target.Entity == id) && !w.Machines[id].Takes(s.Event) {
 					err = fmt.Errorf("workflow %s sends %s to itself; use an activity instead", id, s.Event)
+					return
+				}
+				if (s.Kind == StepSend || s.Kind == StepAsk) && s.Target != nil && s.Target.Self {
+					err = check("workflow "+id, &Step{Kind: s.Kind, Event: s.Event, Args: s.Args, Target: &Target{Entity: id}})
 					return
 				}
 				err = check("workflow "+id, s)
@@ -976,6 +1013,55 @@ func (w *World) Sources(owner string, h Handler) []string {
 	default:
 		return w.Find(w.Workflows[owner].Queries[h.From.Query], nil)
 	}
+}
+
+// checkChanged checks a handler for changed: without from it hears its own
+// entity's machine, with from the machines from finds, and it uses only
+// the arguments changed carries.
+func (w *World) checkChanged(owner string, h Handler, c *stepCheck) error {
+	carried := func(machines []string) error {
+		for name := range c.free {
+			if slices.Contains(changedArgs, name) || slices.ContainsFunc(machines, func(m string) bool { return slices.Contains(w.Machines[m].ValueNames(), name) }) {
+				continue
+			}
+			return fmt.Errorf("%s events carry $%s and the states' values, not $%s", ChangedEvent, strings.Join(changedArgs, ", $"), name)
+		}
+		return nil
+	}
+	if h.From == nil {
+		if _, ok := w.Machines[owner]; !ok {
+			return fmt.Errorf("%s has no state machine; use from to hear another entity's", owner)
+		}
+		return carried([]string{owner})
+	}
+	if q := h.From.Query; q != "" {
+		query, ok := w.Workflows[owner].Queries[q]
+		if !ok {
+			return fmt.Errorf("from: unknown query %q", q)
+		}
+		if len(query.Params) > 0 {
+			return fmt.Errorf("from: query %s has params, which from can't give", q)
+		}
+	}
+	sources := w.Sources(owner, h)
+	if len(sources) == 0 {
+		return fmt.Errorf("from finds no state machine")
+	}
+	for _, e := range sources {
+		if _, ok := w.Machines[e]; !ok {
+			return fmt.Errorf("from finds %s, which has no state machine", e)
+		}
+	}
+	if err := carried(sources); err != nil {
+		return err
+	}
+	// Moving to a state name or testing a location against one can't work.
+	for _, name := range changedArgs {
+		if c.moves[name] || len(c.parents[name]) > 0 {
+			return fmt.Errorf("$%s names a state or a machine, not a place", name)
+		}
+	}
+	return nil
 }
 
 // checkPressed checks a handler for pressed: it listens to buttons, uses

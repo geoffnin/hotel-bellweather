@@ -73,7 +73,7 @@ const typeOf = (name: string): PortType => (name === "text" ? "text" : name === 
 
 /** The arguments an event carries, as far as the engine fixes them. Every
  * event also carries `by`, who caused it. */
-const eventArgs: Record<string, string[]> = { pressed: ["button", "value", "by"], docked: ["dock"], undocked: ["dock"] };
+const eventArgs: Record<string, string[]> = { pressed: ["button", "value", "by"], docked: ["dock"], undocked: ["dock"], changed: ["state", "from", "transition", "machine", "by"] };
 
 const REF = /^\$([a-z_][a-z0-9_]*)/i;
 

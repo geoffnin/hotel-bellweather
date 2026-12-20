@@ -32,6 +32,8 @@ type Snapshot struct {
 	Queued  map[string][]string `json:"queued"`
 	Timers  []SnapTimer         `json:"timers"`
 	Rapport map[string]int      `json:"rapport"`
+	// Machines maps each entity with a state machine to its state.
+	Machines map[string]string `json:"machines"`
 	// Next is when the clock next has something to do (a timer, a wait,
 	// the opening's next line), or 0 if nothing is due.
 	Next int64 `json:"next,omitempty"`
@@ -71,7 +73,10 @@ func (s *State) Snapshot() Snapshot {
 	out := Snapshot{
 		Now: s.LastTime, ElapsedMS: s.ElapsedMS, Started: s.started, Ending: s.ending, Won: s.won,
 		Locations: map[string]string{}, Players: []SnapPlayer{}, Flags: []string{}, States: []string{},
-		Runs: []SnapRun{}, Queued: map[string][]string{}, Timers: []SnapTimer{}, Rapport: map[string]int{},
+		Runs: []SnapRun{}, Queued: map[string][]string{}, Timers: []SnapTimer{}, Rapport: map[string]int{}, Machines: map[string]string{},
+	}
+	for e := range s.machines {
+		out.Machines[string(e)] = s.stateOf(e)
 	}
 	for e, l := range s.locations {
 		if l.parent != "" {
@@ -227,6 +232,13 @@ func describeStep(st *world.Step) string {
 		return "move to " + st.MoveTo
 	case world.StepSay:
 		return "say"
+	case world.StepRename:
+		return "rename to " + st.Text
+	case world.StepSpeak:
+		if st.Key == "" {
+			return "speak from own dialogue"
+		}
+		return "speak from " + st.Key
 	case world.StepSend:
 		return "send " + st.Event + target(st.Target)
 	case world.StepWait:
