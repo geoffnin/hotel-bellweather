@@ -124,6 +124,9 @@ func (s *State) own(e entity, name string, dock entity) []Delivery {
 
 // send delivers ev to e's workflow. An ask nobody takes up is refused.
 func (s *State) send(e entity, ev event) []Delivery {
+	if m, ok := s.machines[e]; ok && m.Takes(ev.name) {
+		return s.transition(e, m, ev)
+	}
 	wf, ok := s.workflows[e]
 	if !ok {
 		return s.answer(ev.reply, false, "")
@@ -227,11 +230,11 @@ func (s *State) hears(e entity, h world.Handler, source entity) bool {
 	return slices.Contains(s.find(s.workflows[e].Queries[h.From.Query], nil), string(source))
 }
 
-// heardBy lists e's pressed handlers that hear button now.
-func (s *State) heardBy(e, button entity) []int {
+// heardBy lists e's handlers for an event that hear source now.
+func (s *State) heardBy(e, source entity, name string) []int {
 	var out []int
 	for i, h := range s.workflows[e].Handlers {
-		if h.From != nil && h.Event == world.PressedEvent && s.hears(e, h, button) {
+		if h.From != nil && h.Event == name && s.hears(e, h, source) {
 			out = append(out, i)
 		}
 	}
@@ -244,7 +247,7 @@ func (s *State) heardBy(e, button entity) []int {
 func (s *State) press(button, actor entity) []Delivery {
 	var out []Delivery
 	for _, e := range s.listeners {
-		if heard := s.heardBy(e, button); len(heard) > 0 {
+		if heard := s.heardBy(e, button, world.PressedEvent); len(heard) > 0 {
 			ev := event{name: world.PressedEvent, actor: actor, source: button, heard: heard, args: map[string]string{
 				"button": string(button), "value": s.buttons[button], world.WorksArg: strconv.FormatBool(s.matches(s.buttonWorksIf[button])),
 			}}
@@ -522,6 +525,16 @@ func (s *State) perform(owner, actor entity, step *world.Step, args map[string]s
 		return s.raise(owner, actor, step, args), true
 	case world.StepTell:
 		return s.tell(owner, step, args), true
+	case world.StepRename:
+		s.renamed[owner] = step.Text
+		return nil, true
+	case world.StepSpeak:
+		if step.Key == "" {
+			delete(s.speaking, owner)
+		} else {
+			s.speaking[owner] = step.Key
+		}
+		return nil, true
 	}
 	change := world.Change{Entity: string(owner), Set: step.Key, Remove: step.Offstage, MoveTo: arg(step.MoveTo, args)}
 	if step.Kind == world.StepClear {

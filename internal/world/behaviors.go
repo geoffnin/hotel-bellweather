@@ -11,7 +11,7 @@ import (
 func conditions(list []*worldpb.Condition) []Condition {
 	var out []Condition
 	for _, c := range list {
-		out = append(out, Condition{Entity: c.GetEntity(), State: c.GetState(), Unset: c.GetUnset(), In: c.GetIn(), Running: c.GetRunning(), Value: c.GetValue(), Equals: c.GetEquals()})
+		out = append(out, Condition{Entity: c.GetEntity(), State: c.GetState(), Unset: c.GetUnset(), In: c.GetIn(), Running: c.GetRunning(), Value: c.GetValue(), Equals: c.GetEquals(), Is: c.GetIs()})
 	}
 	return out
 }
@@ -125,6 +125,9 @@ func (w *World) validateBehaviors(flags map[string]bool) error {
 	if err := w.validateWorkflows(states); err != nil {
 		return err
 	}
+	if err := w.validateMachines(states); err != nil {
+		return err
+	}
 	w.checkBeats(flags, states)
 	return nil
 }
@@ -168,8 +171,14 @@ func (w *World) checkConditions(states map[stateKey]bool, id string, list []Cond
 			return fmt.Errorf("entity %s: only a workflow can compare values", id)
 		}
 		if c.Running != "" {
-			if _, ok := w.Workflows[c.Running]; !ok || c.Entity != "" || c.State != "" || c.In != "" {
+			if _, ok := w.Workflows[c.Running]; !ok || c.Entity != "" || c.State != "" || c.In != "" || c.Is != "" {
 				return fmt.Errorf("entity %s: a running condition names an entity with a workflow, and nothing else", id)
+			}
+			continue
+		}
+		if c.Is != "" {
+			if m, ok := w.Machines[c.Entity]; !ok || !m.Has(c.Is) || c.State != "" || c.In != "" {
+				return fmt.Errorf("entity %s: an is condition names an entity with a state machine and one of its states", id)
 			}
 			continue
 		}
