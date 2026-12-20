@@ -170,7 +170,7 @@ func (w *World) checkConditions(states map[stateKey]bool, id string, list []Cond
 			return fmt.Errorf("entity %s: only a workflow can compare values", id)
 		}
 		if c.Running != "" {
-			if _, ok := w.Workflows[c.Running]; !ok || c.Entity != "" || c.State != "" || c.In != "" {
+			if _, ok := w.Workflows[c.Running]; !ok || c.Entity != "" || c.State != "" || c.In != "" || c.Is != "" {
 				return fmt.Errorf("entity %s: a running condition names an entity with a workflow, and nothing else", id)
 			}
 			continue

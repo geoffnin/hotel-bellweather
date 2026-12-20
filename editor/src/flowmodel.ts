@@ -100,6 +100,7 @@ const condText = (c: Json) => {
   if (c.value || c.equals) return `${c.value ?? "?"} is ${not}${c.equals ?? "?"}`;
   if (c.running) return `${c.running} is ${not}running`;
   if (c.in) return `${who} ${not}in ${c.in}`;
+  if (c.is) return `${who}'s state is ${not}${c.is}`;
   if (c.state) return `${who} ${c.unset ? "not " : ""}${c.state}`;
   return "?";
 };

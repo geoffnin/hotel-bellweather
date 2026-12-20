@@ -230,6 +230,7 @@ func TestStateMachinesAreChecked(t *testing.T) {
 		{"an unknown event", `event: "moonrise"`, `event: "sunset"`, "no workflow handler"},
 		{"a move to a state name", `steps: { speak: {} }`, `steps: { move: { to: "$state" } }`, "names a state or a transition"},
 		{"a move to a value that isn't a place", `steps: { speak: {} }`, `steps: { move: { to: "$mood" } }`, `unknown destination "calm"`},
+		{"is mixed into a running condition", `conditions: { value: "$howl" equals: "yes" }`, `conditions: { running: "porter" is: "wolf" }`, "running condition"},
 		{"an unknown dialogue set", `speak: { set: "wolf" }`, `speak: { set: "bear" }`, `no dialogue set "bear"`},
 		{"an is condition on an unknown state", `conditions: { value: "$howl" equals: "yes" }`, `conditions: { entity: "porter" is: "bear" }`, "an is condition"},
 	} {
