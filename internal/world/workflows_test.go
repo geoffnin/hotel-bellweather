@@ -23,12 +23,12 @@ func TestWorkflowsAreChecked(t *testing.T) {
 	const bValue = "button: {\n    value: \"shaft-b\""
 	const allButtons = "name: \"elevator-buttons\"\n      with: \"button\""
 	for _, tc := range []struct{ name, old, new, want string }{
-		{"a button value the handler can't move to", bValue, strings.Replace(bValue, "shaft-b", "lounge", 1), "button b-button"},
-		{"a pressed handler without from", "      from: {\n        query: {\n          query: \"elevator-buttons\"\n        }\n      }\n", "", "needs from, and only it"},
-		{"a pressed handler using another argument", "value: \"$value\"", "value: \"$floor\"", "carry only $button, $value and $works"},
+		{"a button value the handler can't move to", bValue, strings.Replace(bValue, "shaft-b", "lounge", 1), "b-button gives $value"},
+		{"a pressed handler without from", "      from: {\n        query: {\n          query: \"elevator-buttons\"\n        }\n      }\n", "", "a handler for pressed needs from"},
+		{"a pressed handler using another argument", "value: \"$value\"", "value: \"$floor\"", "pressed events carry $button, $value, $works, not $floor"},
 		{"from that finds nothing", allButtons, allButtons + "\n      where: { field: \"button.value\" equals: \"lounge\" }", "from finds no button"},
 		{"an action changing an entity with a workflow", "      state: \"powered\"\n      requires_item: \"key\"", "      state: \"powered\"\n      requires_item: \"key\"\n      changes: {\n        entity: \"elevator\"\n        remove: true\n      }", "send it an event instead"},
-		{"a direct send of pressed", "      state: \"powered\"\n      requires_item: \"key\"", "      state: \"powered\"\n      requires_item: \"key\"\n      send: {\n        to: {\n          entity: \"elevator\"\n        }\n        event: \"pressed\"\n      }", "no workflow handler for it"},
+		{"a direct send of pressed", "      state: \"powered\"\n      requires_item: \"key\"", "      state: \"powered\"\n      requires_item: \"key\"\n      send: {\n        to: {\n          entity: \"elevator\"\n        }\n        event: \"pressed\"\n      }", "only the engine raises pressed"},
 		{"a non-positive wait", "wait: \"$ms\"", "wait_ms: -1", "wait_ms must be positive"},
 		{"a wait that isn't a number", "wait: \"$ms\"", "wait: \"soon\"", "is not a number"},
 		{"a wait of zero", "wait: \"$ms\"", "wait: \"0\"", "must be from 1"},

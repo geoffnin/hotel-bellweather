@@ -335,8 +335,8 @@ func loadWorkflow(wf *worldpb.Workflow) (Workflow, error) {
 		if from != nil && (from.Self || from.Arg != "") {
 			return out, fmt.Errorf("handler for %s: from must name an entity or a query", h.GetEvent())
 		}
-		if from == nil && h.GetEvent() == PressedEvent || from != nil && h.GetEvent() != PressedEvent && h.GetEvent() != ChangedEvent {
-			return out, fmt.Errorf("handler for %s: a handler for %s needs from, and only it and %s can have one", h.GetEvent(), PressedEvent, ChangedEvent)
+		if from != nil && Engine[h.GetEvent()].Source == "" {
+			return out, fmt.Errorf("handler for %s: only a handler for an event other entities raise, such as %s, can have from", h.GetEvent(), PressedEvent)
 		}
 		out.Handlers = append(out.Handlers, Handler{Event: h.GetEvent(), Conditions: conditions(h.GetConditions()), Run: run, From: from})
 	}
@@ -692,6 +692,9 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 			return c.target(s.Target, bound)
 		}
 	case StepSend:
+		if _, ok := Engine[s.Event]; ok {
+			return fmt.Errorf("only the engine raises %s", s.Event)
+		}
 		if !identifier.MatchString(s.Event) {
 			return fmt.Errorf("invalid event name %q", s.Event)
 		}
@@ -712,6 +715,9 @@ func (c *stepCheck) step(s *Step, bound map[string]bool) error {
 			return fmt.Errorf("wait_ms must be positive")
 		}
 	case StepAsk:
+		if _, ok := Engine[s.Event]; ok {
+			return fmt.Errorf("only the engine raises %s", s.Event)
+		}
 		if !identifier.MatchString(s.Event) {
 			return fmt.Errorf("invalid event name %q", s.Event)
 		}
@@ -892,27 +898,11 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 			if err := c.step(h.Run, map[string]bool{ByArg: true}); err != nil {
 				return fmt.Errorf("%s: %w", where, err)
 			}
-			if h.Event == DockedEvent || h.Event == UndockedEvent {
-				for name := range c.free {
-					if name != "dock" {
-						return fmt.Errorf("%s: %s events carry only $dock, not $%s", where, h.Event, name)
-					}
-				}
-			}
-			if h.Event == ChangedEvent {
-				if err := w.checkChanged(id, h, c); err != nil {
+			if t, ok := Engine[h.Event]; ok {
+				// Only the engine raises it, so no send needs to reach it.
+				if err := w.checkEngineHandler(id, h, c, t); err != nil {
 					return fmt.Errorf("%s: %w", where, err)
 				}
-				continue
-			}
-			if h.From != nil {
-				if err := w.checkPressed(id, h, c); err != nil {
-					return fmt.Errorf("%s: %w", where, err)
-				}
-			}
-			if h.From != nil {
-				// Only a button's press reaches it: a direct send must
-				// find a handler without from.
 				continue
 			}
 			needs[[2]string{id, h.Event}] = append(needs[[2]string{id, h.Event}], handlerUse{c.free, c.moves, c.parents})
@@ -927,9 +917,6 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 			return nil
 		}
 		to := s.Target.Entity
-		if s.Event == ChangedEvent {
-			return fmt.Errorf("%s sends %s, which only a state machine raises", from, ChangedEvent)
-		}
 		if m, ok := w.Machines[to]; ok && m.Takes(s.Event) {
 			// The machine takes it before any workflow could.
 			return w.checkMachineSend(from, to, s)
@@ -1013,133 +1000,6 @@ func (w *World) Sources(owner string, h Handler) []string {
 	default:
 		return w.Find(w.Workflows[owner].Queries[h.From.Query], nil)
 	}
-}
-
-// checkChanged checks a handler for changed: without from it hears its own
-// entity's machine, with from the machines from finds, and it uses only
-// the arguments changed carries.
-func (w *World) checkChanged(owner string, h Handler, c *stepCheck) error {
-	carried := func(machines []string) error {
-		for name := range c.free {
-			if slices.Contains(changedArgs, name) || slices.ContainsFunc(machines, func(m string) bool { return slices.Contains(w.Machines[m].ValueNames(), name) }) {
-				continue
-			}
-			return fmt.Errorf("%s events carry $%s and the states' values, not $%s", ChangedEvent, strings.Join(changedArgs, ", $"), name)
-		}
-		return nil
-	}
-	if h.From == nil {
-		if _, ok := w.Machines[owner]; !ok {
-			return fmt.Errorf("%s has no state machine; use from to hear another entity's", owner)
-		}
-		if err := carried([]string{owner}); err != nil {
-			return err
-		}
-		return w.checkChangedPlaces(owner, []string{owner}, c)
-	}
-	if q := h.From.Query; q != "" {
-		query, ok := w.Workflows[owner].Queries[q]
-		if !ok {
-			return fmt.Errorf("from: unknown query %q", q)
-		}
-		if len(query.Params) > 0 {
-			return fmt.Errorf("from: query %s has params, which from can't give", q)
-		}
-	}
-	sources := w.Sources(owner, h)
-	if len(sources) == 0 {
-		return fmt.Errorf("from finds no state machine")
-	}
-	for _, e := range sources {
-		if _, ok := w.Machines[e]; !ok {
-			return fmt.Errorf("from finds %s, which has no state machine", e)
-		}
-	}
-	if err := carried(sources); err != nil {
-		return err
-	}
-	return w.checkChangedPlaces(owner, sources, c)
-}
-
-// checkChangedPlaces checks the changed arguments a handler moves to or
-// tests a location against: $machine against each machine it hears, and a
-// state value against every state's, which each state must then give.
-// State names and transitions are never places.
-func (w *World) checkChangedPlaces(owner string, machines []string, c *stepCheck) error {
-	for _, name := range Keys(c.free) {
-		if !c.moves[name] && len(c.parents[name]) == 0 {
-			continue
-		}
-		var values []string
-		switch name {
-		case StateArg, FromArg, TransitionArg:
-			return fmt.Errorf("$%s names a state or a transition, not a place", name)
-		case MachineArg:
-			values = machines
-		default:
-			for _, m := range machines {
-				for _, st := range w.Machines[m].States {
-					v, ok := w.Machines[m].Values[st][name]
-					if !ok {
-						return fmt.Errorf("$%s is used as a place, so every state of %s needs it, and %s has none", name, m, st)
-					}
-					values = append(values, v)
-				}
-			}
-		}
-		for _, v := range values {
-			if c.moves[name] {
-				if err := w.validateChange(Change{Entity: owner, MoveTo: v}); err != nil {
-					return fmt.Errorf("$%s: %w", name, err)
-				}
-			}
-			if err := w.checkParent(c.parents[name], v); err != nil {
-				return fmt.Errorf("$%s: %w", name, err)
-			}
-		}
-	}
-	return nil
-}
-
-// checkPressed checks a handler for pressed: it listens to buttons, uses
-// only $button and $value, and every button's value works where the
-// handler moves to it or tests a location against it.
-func (w *World) checkPressed(owner string, h Handler, c *stepCheck) error {
-	if q := h.From.Query; q != "" {
-		query, ok := w.Workflows[owner].Queries[q]
-		if !ok {
-			return fmt.Errorf("from: unknown query %q", q)
-		}
-		if len(query.Params) > 0 {
-			return fmt.Errorf("from: query %s has params, which from can't give", q)
-		}
-	}
-	sources := w.Sources(owner, h)
-	if len(sources) == 0 {
-		return fmt.Errorf("from finds no button")
-	}
-	for name := range c.free {
-		if name != "button" && name != "value" && name != WorksArg {
-			return fmt.Errorf("%s events carry only $button, $value and $%s, not $%s", PressedEvent, WorksArg, name)
-		}
-	}
-	for _, b := range sources {
-		value, ok := w.Buttons[b]
-		if !ok {
-			return fmt.Errorf("from finds %s, which isn't a button", b)
-		}
-		for name, v := range map[string]string{"button": b, "value": value} {
-			if c.moves[name] {
-				if err := w.validateChange(Change{Entity: owner, MoveTo: v}); err != nil {
-					return fmt.Errorf("button %s: %w", b, err)
-				}
-			}
-			if err := w.checkParent(c.parents[name], v); err != nil {
-				return fmt.Errorf("button %s: %w", b, err)
-			}
-		}
-	}
-	return nil
 }
 
 // activityUse is what an activity of this workflow needs of its params:

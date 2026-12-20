@@ -86,7 +86,7 @@ func TestWorkflowFlowAndQueries(t *testing.T) {
 	if len(rooms) < 2 || !slices.Contains(rooms, "hallway") {
 		t.Fatalf("west-rooms = %v", rooms)
 	}
-	if got := heard(s.send(entity("hallway"), event{name: "announce"}), "a"); got != "Now." {
+	if got := heard(s.send(entity("hallway"), envelope{event: event{name: "announce"}}), "a"); got != "Now." {
 		t.Fatalf("at once: %q", got)
 	}
 	if got := heard(wait(s, 999), "a"); got != "" {
@@ -119,7 +119,7 @@ func TestWorkflowQueueDrainsInFull(t *testing.T) {
 	call(s, "shaft-g")
 	const pings = maxDrain + maxDepth
 	for range pings {
-		s.send(entity("elevator"), event{name: "ping"})
+		s.send(entity("elevator"), envelope{event: event{name: "ping"}})
 	}
 	heard := 0
 	for _, d := range append(wait(s, 4000), wait(s, 1)...) {
@@ -194,7 +194,7 @@ func TestWorkflowQueuesFeedingEachOther(t *testing.T) {
 	w.Workflows["hallway-west"] = grille
 	s := newGame(t, Compile(w), "a")
 	call(s, "shaft-g")
-	s.send(entity("elevator"), event{name: "ping"})
+	s.send(entity("elevator"), envelope{event: event{name: "ping"}})
 	wait(s, 4000)
 	wait(s, 1)
 	if len(s.queued[entity("elevator")]) != 1 || len(s.pending) != 1 {
@@ -217,7 +217,7 @@ func TestZeroWaitsMoveTimeOn(t *testing.T) {
 	w.Workflows["hallway"] = pinger("lounge", "ping")
 	w.Workflows["lounge"] = pinger("hallway", "ping")
 	s := newGame(t, Compile(w), "a")
-	s.send(entity("hallway"), event{name: "ping"})
+	s.send(entity("hallway"), envelope{event: event{name: "ping"}})
 	start := s.LastTime
 	s.Advance(start + 50)
 	if len(s.pending) == 0 || s.pending[0].at <= start+50 {
@@ -247,7 +247,7 @@ func TestCircularAskIsRefused(t *testing.T) {
 		}}},
 	}}
 	s := newGame(t, Compile(w), "a")
-	s.send(entity("hallway"), event{name: "go"})
+	s.send(entity("hallway"), envelope{event: event{name: "go"}})
 	if len(s.runs) != 0 || len(s.queued) != 0 {
 		t.Fatalf("nothing is left waiting: runs %v, queued %v", s.runs, s.queued)
 	}

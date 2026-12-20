@@ -43,7 +43,7 @@ type State struct {
 	// events waiting for a run to end. depth counts nested sends while an
 	// operation runs.
 	runs   map[entity]*run
-	queued map[entity][]event
+	queued map[entity][]envelope
 	depth  int
 	// asks numbers the asks made, so each answer finds its own.
 	asks int
@@ -91,7 +91,7 @@ func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
 		Definitions: d, Code: code, host: playerID(id), LastTime: now,
 		players: map[entity]player{}, locations: maps.Clone(d.spawn),
 		visited: map[entity][]entity{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{}, states: map[property]bool{},
-		seen: map[entity]map[entity]roomMemory{}, runs: map[entity]*run{}, queued: map[entity][]event{}, openingNext: -1, waitingLast: -1, rng: seed(code),
+		seen: map[entity]map[entity]roomMemory{}, runs: map[entity]*run{}, queued: map[entity][]envelope{}, openingNext: -1, waitingLast: -1, rng: seed(code),
 		rapport: map[entity]int{}, heard: map[lineKey]int{}, topics: map[entity]bool{},
 		machineStates: map[entity]string{}, machineChanges: map[entity]int{}, renamed: map[entity]string{}, speaking: map[entity]string{},
 	}

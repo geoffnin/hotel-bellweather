@@ -22,23 +22,30 @@ import (
 // run is too, so events from elsewhere are dropped or queued, but events
 // about the entity's own changes start a fiber of their own at once.
 
-// event is something sent to a workflow: a name, the player whose action
-// raised it (if any), and named arguments. own is set on the engine's
-// events about the entity's own changes.
+// event is what happened: its name, the player whose action caused it
+// ($by, empty for the engine's own), the entity that raised it for
+// listeners (empty for an event sent straight to a workflow), and its
+// arguments.
 type event struct {
-	name  string
-	actor entity
-	args  map[string]string
-	own   bool
-	// source is the entity that raised an event its listeners hear, such
-	// as a pressed button; empty for events sent to the workflow.
-	source entity
-	// reply is the ask waiting for the answer, if the event was asked.
-	reply reply
-	// heard are the indices of the handlers whose from heard source when
-	// it was raised, so a press that waits in a queue still reaches them
-	// if the button moves meanwhile. Never changed once made.
-	heard []int
+	name string
+	by   entity
+	from entity
+	args map[string]string
+}
+
+// envelope is an event on its way to one workflow, with what decides how
+// it is handled there. Nothing in it changes once made.
+type envelope struct {
+	event
+	// answer is the ask waiting for the answer, if the event was asked.
+	answer reply
+	// atOnce is set on the engine's news about the entity's own changes:
+	// it is handled even while a run is under way.
+	atOnce bool
+	// handlers are, for an event with from, the handlers whose from heard
+	// it when it was raised, so a press that waits in a queue still
+	// reaches them if the button moves meanwhile.
+	handlers []int
 }
 
 // reply names the fiber of an ask waiting for an answer. id is the ask's
@@ -109,7 +116,7 @@ func cloneRuns(runs map[entity]*run) map[entity]*run {
 	return out
 }
 
-func cloneQueues(q map[entity][]event) map[entity][]event {
+func cloneQueues(q map[entity][]envelope) map[entity][]envelope {
 	out := maps.Clone(q)
 	for e, events := range out {
 		out[e] = slices.Clone(events)
@@ -119,27 +126,27 @@ func cloneQueues(q map[entity][]event) map[entity][]event {
 
 // own raises an engine event at e about its own change, such as docking.
 func (s *State) own(e entity, name string, dock entity) []Delivery {
-	return s.send(e, event{name: name, args: map[string]string{"dock": string(dock)}, own: true})
+	return s.send(e, envelope{event: event{name: name, args: map[string]string{"dock": string(dock)}}, atOnce: true})
 }
 
 // send delivers ev to e's workflow. An ask nobody takes up is refused.
-func (s *State) send(e entity, ev event) []Delivery {
+func (s *State) send(e entity, ev envelope) []Delivery {
 	if m, ok := s.machines[e]; ok && m.Takes(ev.name) {
 		return s.transition(e, m, ev)
 	}
 	wf, ok := s.workflows[e]
 	if !ok {
-		return s.answer(ev.reply, false, "")
+		return s.answer(ev.answer, false, "")
 	}
 	// Behind a run, or behind events still waiting their turn.
-	if _, busy := s.runs[e]; (busy || len(s.queued[e]) > 0) && !ev.own {
+	if _, busy := s.runs[e]; (busy || len(s.queued[e]) > 0) && !ev.atOnce {
 		// An ask queued behind a run that is itself waiting, however
 		// indirectly, on the asker would never be answered.
-		if wf.Queue && (ev.reply.owner == "" || !s.waitsOn(e, ev.reply.owner)) {
+		if wf.Queue && (ev.answer.owner == "" || !s.waitsOn(e, ev.answer.owner)) {
 			s.queued[e] = append(slices.Clone(s.queued[e]), ev)
 			return nil
 		}
-		return s.answer(ev.reply, false, "")
+		return s.answer(ev.answer, false, "")
 	}
 	return s.handle(e, ev)
 }
@@ -164,7 +171,7 @@ func (s *State) waitsOn(e, asker entity) bool {
 			}
 		}
 		for _, q := range s.queued[x] {
-			askers = append(askers, q.reply.owner)
+			askers = append(askers, q.answer.owner)
 		}
 		for _, a := range askers {
 			if a == e {
@@ -179,28 +186,28 @@ func (s *State) waitsOn(e, asker entity) bool {
 }
 
 // handle starts the run of e's first handler for ev.
-func (s *State) handle(e entity, ev event) []Delivery {
+func (s *State) handle(e entity, ev envelope) []Delivery {
 	if s.depth >= maxDepth {
-		return s.answer(ev.reply, false, "")
+		return s.answer(ev.answer, false, "")
 	}
 	s.depth++
 	defer func() { s.depth-- }()
 	for i, h := range s.workflows[e].Handlers {
 		// A handler with from hears only what its sources raise, as they
 		// were when it was raised, and one without only what is sent to it.
-		if (h.From != nil) != (ev.source != "") || h.From != nil && !slices.Contains(ev.heard, i) {
+		if (h.From != nil) != (ev.from != "") || h.From != nil && !slices.Contains(ev.handlers, i) {
 			continue
 		}
 		args := maps.Clone(ev.args)
 		if args == nil {
 			args = map[string]string{}
 		}
-		args[world.ByArg] = string(ev.actor)
+		args[world.ByArg] = string(ev.by)
 		if h.Event == ev.name && s.matchesWith(h.Conditions, args) {
-			return s.spawn(e, 0, ev.actor, ev.reply, frame{step: h.Run, args: args})
+			return s.spawn(e, 0, ev.by, ev.answer, frame{step: h.Run, args: args})
 		}
 	}
-	return s.answer(ev.reply, false, "")
+	return s.answer(ev.answer, false, "")
 }
 
 // find works out a workflow's query against the game as it is now: where
@@ -248,9 +255,9 @@ func (s *State) press(button, actor entity) []Delivery {
 	var out []Delivery
 	for _, e := range s.listeners {
 		if heard := s.heardBy(e, button, world.PressedEvent); len(heard) > 0 {
-			ev := event{name: world.PressedEvent, actor: actor, source: button, heard: heard, args: map[string]string{
+			ev := envelope{handlers: heard, event: event{name: world.PressedEvent, by: actor, from: button, args: map[string]string{
 				"button": string(button), "value": s.buttons[button], world.WorksArg: strconv.FormatBool(s.matches(s.buttonWorksIf[button])),
-			}}
+			}}}
 			out = append(out, s.send(e, ev)...)
 		}
 	}
@@ -552,7 +559,7 @@ func (s *State) raise(owner, actor entity, step *world.Step, args map[string]str
 	}
 	var out []Delivery
 	for _, to := range s.targets(owner, step.Target, args) {
-		out = append(out, s.send(to, event{name: step.Event, actor: actor, args: given})...)
+		out = append(out, s.send(to, envelope{event: event{name: step.Event, by: actor, args: given}})...)
 	}
 	return out
 }
@@ -589,7 +596,7 @@ func (s *State) ask(owner entity, id int, step *world.Step, args map[string]stri
 	var out []Delivery
 	for _, t := range to {
 		f.asking++
-		out = append(out, s.send(t, event{name: step.Event, actor: f.actor, args: given, reply: reply{owner: owner, fiber: id, id: f.ask}})...)
+		out = append(out, s.send(t, envelope{event: event{name: step.Event, by: f.actor, args: given}, answer: reply{owner: owner, fiber: id, id: f.ask}})...)
 	}
 	f.asking--
 	return out

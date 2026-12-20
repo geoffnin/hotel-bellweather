@@ -160,10 +160,10 @@ func TestStateMachineByTransition(t *testing.T) {
 	}
 	// No transition named moonrise leaves wolf: nothing changes, nothing
 	// is raised.
-	if out := s.send(porter, event{name: "moonrise"}); len(out) != 0 || s.stateOf(porter) != "wolf" {
+	if out := s.send(porter, envelope{event: event{name: "moonrise"}}); len(out) != 0 || s.stateOf(porter) != "wolf" {
 		t.Fatalf("moonrise from wolf does nothing: %+v", out)
 	}
-	out = s.send(porter, event{name: "dawn"})
+	out = s.send(porter, envelope{event: event{name: "dawn"}})
 	if s.stateOf(porter) != "man" || s.name(porter) != "a porter" || mentions(out, "lamp flickers") {
 		t.Fatalf("dawn turns him back, and the lamp keeps still: %q %+v", s.stateOf(porter), out)
 	}
@@ -178,17 +178,17 @@ func TestStateMachineBecome(t *testing.T) {
 	s := porterGame(t)
 	porter := entity("porter")
 	copied := s.Clone()
-	s.send(porter, event{name: world.BecomeEvent, args: map[string]string{world.StateArg: "wolf"}})
+	s.send(porter, envelope{event: event{name: world.BecomeEvent, args: map[string]string{world.StateArg: "wolf"}}})
 	if s.stateOf(porter) != "wolf" || copied.stateOf(porter) != "man" {
 		t.Fatalf("become: %q, copy %q", s.stateOf(porter), copied.stateOf(porter))
 	}
 	if !s.matches([]world.Condition{{Entity: "porter", Is: "wolf"}}) || s.matches([]world.Condition{{Entity: "porter", Is: "man"}}) {
 		t.Fatal("is reads the state")
 	}
-	if out := s.send(porter, event{name: world.BecomeEvent, args: map[string]string{world.StateArg: "wolf"}}); len(out) != 0 {
+	if out := s.send(porter, envelope{event: event{name: world.BecomeEvent, args: map[string]string{world.StateArg: "wolf"}}}); len(out) != 0 {
 		t.Fatalf("becoming the state it is in raises nothing: %+v", out)
 	}
-	s.send(porter, event{name: world.BecomeEvent, args: map[string]string{world.StateArg: "bear"}})
+	s.send(porter, envelope{event: event{name: world.BecomeEvent, args: map[string]string{world.StateArg: "bear"}}})
 	if s.stateOf(porter) != "wolf" {
 		t.Fatal("become to an unknown state does nothing")
 	}
@@ -228,7 +228,7 @@ func TestStateMachinesAreChecked(t *testing.T) {
 		{"a become to an unknown state", `event: "moonrise"`, `event: "become" args: { name: "state" value: "bear" }`, `no state "bear"`},
 		{"a become without a state", `event: "moonrise"`, `event: "become"`, "without the argument state"},
 		{"an unknown event", `event: "moonrise"`, `event: "sunset"`, "no workflow handler"},
-		{"a move to a state name", `steps: { speak: {} }`, `steps: { move: { to: "$state" } }`, "names a state or a transition"},
+		{"a move to a state name", `steps: { speak: {} }`, `steps: { move: { to: "$state" } }`, "$state never names a place"},
 		{"a move to a value that isn't a place", `steps: { speak: {} }`, `steps: { move: { to: "$mood" } }`, `unknown destination "calm"`},
 		{"is mixed into a running condition", `conditions: { value: "$howl" equals: "yes" }`, `conditions: { running: "porter" is: "wolf" }`, "running condition"},
 		{"an unknown dialogue set", `speak: { set: "wolf" }`, `speak: { set: "bear" }`, `no dialogue set "bear"`},

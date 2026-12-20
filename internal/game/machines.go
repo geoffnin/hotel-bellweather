@@ -23,9 +23,9 @@ func (s *State) stateOf(e entity) string {
 // transition handles an event e's machine takes. An ask is refused when
 // no transition of that name leaves the current state with its conditions
 // holding, or when a become names no state.
-func (s *State) transition(e entity, m world.StateMachine, ev event) []Delivery {
+func (s *State) transition(e entity, m world.StateMachine, ev envelope) []Delivery {
 	if s.depth >= maxDepth {
-		return s.answer(ev.reply, false, "")
+		return s.answer(ev.answer, false, "")
 	}
 	from, to := s.stateOf(e), ""
 	if ev.name == world.BecomeEvent {
@@ -41,12 +41,12 @@ func (s *State) transition(e entity, m world.StateMachine, ev event) []Delivery 
 		}
 	}
 	if to == "" {
-		return s.answer(ev.reply, false, "")
+		return s.answer(ev.answer, false, "")
 	}
 	// Becoming the state it is in changes nothing. A transition back into
 	// its own state is a deliberate change, and is still raised.
 	if ev.name == world.BecomeEvent && to == from {
-		return s.answer(ev.reply, true, "")
+		return s.answer(ev.answer, true, "")
 	}
 	s.machineStates[e] = to
 	s.machineChanges[e]++
@@ -54,9 +54,9 @@ func (s *State) transition(e entity, m world.StateMachine, ev event) []Delivery 
 	defer func() { s.depth-- }()
 	args := m.Args(to)
 	args[world.StateArg], args[world.FromArg], args[world.TransitionArg], args[world.MachineArg] = to, from, ev.name, string(e)
-	out := s.changed(e, ev.actor, args)
+	out := s.changed(e, ev.by, args)
 	// The asker carries on once the change's own handlers have started.
-	return append(out, s.answer(ev.reply, true, "")...)
+	return append(out, s.answer(ev.answer, true, "")...)
 }
 
 // changed raises changed at e's own workflow, at once even mid-run, and
@@ -70,14 +70,14 @@ func (s *State) changed(e, actor entity, args map[string]string) []Delivery {
 	var out []Delivery
 	gen := s.machineChanges[e]
 	if _, ok := s.workflows[e]; ok {
-		out = append(out, s.send(e, event{name: world.ChangedEvent, actor: actor, args: args, own: true})...)
+		out = append(out, s.send(e, envelope{event: event{name: world.ChangedEvent, by: actor, args: args}, atOnce: true})...)
 	}
 	for _, l := range s.listeners {
 		if s.machineChanges[e] != gen {
 			break
 		}
 		if heard := s.heardBy(l, e, world.ChangedEvent); len(heard) > 0 {
-			out = append(out, s.send(l, event{name: world.ChangedEvent, actor: actor, source: e, heard: heard, args: args})...)
+			out = append(out, s.send(l, envelope{event: event{name: world.ChangedEvent, by: actor, from: e, args: args}, handlers: heard})...)
 		}
 	}
 	return out
