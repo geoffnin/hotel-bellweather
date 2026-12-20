@@ -240,11 +240,11 @@ A `state_machine` component lists the `states` an entity can be in, the first on
 The state changes in two ways, both by events sent to the entity from an action's `send` or a workflow's `send` or `ask`:
 
 - **By transition.** An event named like a transition takes the first transition of that `name` that leaves the current state (`from`, any state when empty) and whose `conditions` hold, and goes `to` its state. Transitions can share a name, so one event can lead from different states to different places. If none fits, nothing happens, and an ask is refused.
-- **Directly.** The event `become`, with the argument `state`, goes to that state whatever the transitions say.
+- **Directly.** The event `become`, with the argument `state`, goes to that state whatever the transitions say. Becoming the state it is already in changes nothing and raises nothing; a transition back into its own state is still a change.
 
 The machine takes these events before any workflow on the entity sees them, so a workflow can send `become` or a transition's event to its own entity. A condition anywhere can test a machine's state with `entity` and `is`, such as `entity: "porter" is: "wolf"`.
 
-`changed` carries `$state` (the new state), `$from` (the old one), `$transition` (the event's name, or `become`), `$machine` (the entity), `$by`, and the new state's `values`. A state's values are named values it stands for, such as `color: "#3050ff"`, so one handler can apply whatever the state says without naming the states. A value name another state has and the new state doesn't arrives empty. The entity's own workflow handles `changed` with a handler that has no `from`, and at once, even mid-run. Any other workflow hears it with a handler whose `from` finds the machine, as with buttons.
+`changed` carries `$state` (the new state), `$from` (the old one), `$transition` (the event's name, or `become`), `$machine` (the entity), `$by`, and the new state's `values`. A state's values are named values it stands for, such as `color: "#3050ff"`, so one handler can apply whatever the state says without naming the states. A value name another state has and the new state doesn't arrives empty. A value can name a place, such as `room: "cellar"`, for a handler to `move` to; then every state must give it, and the loader checks each one. If a handler changes the machine again before every listener has heard, listeners hear only the newer change. The entity's own workflow handles `changed` with a handler that has no `from`, and at once, even mid-run. Any other workflow hears it with a handler whose `from` finds the machine, as with buttons.
 
 ```textproto
 entities: {

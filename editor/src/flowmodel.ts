@@ -415,7 +415,11 @@ export function flow(row: EntityRow): Flow {
     const event = String(h.event ?? "");
     const run = h.run as Json | undefined;
     const runPath: Path = ["workflow", "handlers", i, "run"];
-    const names = eventArgs[event] ?? [...new Set([...refs(run), "by"])];
+    // changed also carries the machine's state values, named by the author.
+    const names =
+      event === "changed"
+        ? [...new Set([...eventArgs.changed, ...refs(run), ...refs({ conditions: h.conditions } as Json)])]
+        : (eventArgs[event] ?? [...new Set([...refs(run), "by"])]);
     const e: Unit = { id: `h${i}`, kind: "event", title: `On ${event}`, inputs: [], outputs: [{ id: "out", name: "", type: "control", insert: before(runPath, run) }, ...outs(names)], col: 1, row: row0 };
     units.push(e);
     const from = h.from as Json | undefined;

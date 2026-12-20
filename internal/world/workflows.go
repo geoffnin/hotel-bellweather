@@ -1032,7 +1032,10 @@ func (w *World) checkChanged(owner string, h Handler, c *stepCheck) error {
 		if _, ok := w.Machines[owner]; !ok {
 			return fmt.Errorf("%s has no state machine; use from to hear another entity's", owner)
 		}
-		return carried([]string{owner})
+		if err := carried([]string{owner}); err != nil {
+			return err
+		}
+		return w.checkChangedPlaces(owner, []string{owner}, c)
 	}
 	if q := h.From.Query; q != "" {
 		query, ok := w.Workflows[owner].Queries[q]
@@ -1055,10 +1058,44 @@ func (w *World) checkChanged(owner string, h Handler, c *stepCheck) error {
 	if err := carried(sources); err != nil {
 		return err
 	}
-	// Moving to a state name or testing a location against one can't work.
-	for _, name := range changedArgs {
-		if c.moves[name] || len(c.parents[name]) > 0 {
-			return fmt.Errorf("$%s names a state or a machine, not a place", name)
+	return w.checkChangedPlaces(owner, sources, c)
+}
+
+// checkChangedPlaces checks the changed arguments a handler moves to or
+// tests a location against: $machine against each machine it hears, and a
+// state value against every state's, which each state must then give.
+// State names and transitions are never places.
+func (w *World) checkChangedPlaces(owner string, machines []string, c *stepCheck) error {
+	for _, name := range Keys(c.free) {
+		if !c.moves[name] && len(c.parents[name]) == 0 {
+			continue
+		}
+		var values []string
+		switch name {
+		case StateArg, FromArg, TransitionArg:
+			return fmt.Errorf("$%s names a state or a transition, not a place", name)
+		case MachineArg:
+			values = machines
+		default:
+			for _, m := range machines {
+				for _, st := range w.Machines[m].States {
+					v, ok := w.Machines[m].Values[st][name]
+					if !ok {
+						return fmt.Errorf("$%s is used as a place, so every state of %s needs it, and %s has none", name, m, st)
+					}
+					values = append(values, v)
+				}
+			}
+		}
+		for _, v := range values {
+			if c.moves[name] {
+				if err := w.validateChange(Change{Entity: owner, MoveTo: v}); err != nil {
+					return fmt.Errorf("$%s: %w", name, err)
+				}
+			}
+			if err := w.checkParent(c.parents[name], v); err != nil {
+				return fmt.Errorf("$%s: %w", name, err)
+			}
 		}
 	}
 	return nil

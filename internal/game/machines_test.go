@@ -185,12 +185,34 @@ func TestStateMachineBecome(t *testing.T) {
 	if !s.matches([]world.Condition{{Entity: "porter", Is: "wolf"}}) || s.matches([]world.Condition{{Entity: "porter", Is: "man"}}) {
 		t.Fatal("is reads the state")
 	}
+	if out := s.send(porter, event{name: world.BecomeEvent, args: map[string]string{world.StateArg: "wolf"}}); len(out) != 0 {
+		t.Fatalf("becoming the state it is in raises nothing: %+v", out)
+	}
 	s.send(porter, event{name: world.BecomeEvent, args: map[string]string{world.StateArg: "bear"}})
 	if s.stateOf(porter) != "wolf" {
 		t.Fatal("become to an unknown state does nothing")
 	}
 	if snap := s.Snapshot(); snap.Machines["porter"] != "wolf" {
 		t.Fatalf("snapshot: %v", snap.Machines)
+	}
+}
+
+// A handler that changes the machine again before the listeners hear the
+// first change leaves them with the newer one only: the lamp, listening
+// for the wolf's howl, never hears a wolf that is already a man again.
+func TestStateMachineNestedChange(t *testing.T) {
+	w, err := world.Load(porterDir(t, func(s string) string {
+		return strings.Replace(s, `steps: { rename: { value: "a wolf" } }`, `steps: { send: { to: { self: true } event: "become" args: { name: "state" value: "man" } } }`, 1)
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newGame(t, Compile(w), "a")
+	apply(t, s, "a", "start", 0)
+	s.Advance(60_000)
+	out := apply(t, s, "a", "open curtain", 0)
+	if s.stateOf(entity("porter")) != "man" || mentions(out, "lamp flickers") {
+		t.Fatalf("the porter is a man again and the lamp kept still: %q %+v", s.stateOf(entity("porter")), out)
 	}
 }
 
@@ -206,6 +228,8 @@ func TestStateMachinesAreChecked(t *testing.T) {
 		{"a become to an unknown state", `event: "moonrise"`, `event: "become" args: { name: "state" value: "bear" }`, `no state "bear"`},
 		{"a become without a state", `event: "moonrise"`, `event: "become"`, "without the argument state"},
 		{"an unknown event", `event: "moonrise"`, `event: "sunset"`, "no workflow handler"},
+		{"a move to a state name", `steps: { speak: {} }`, `steps: { move: { to: "$state" } }`, "names a state or a transition"},
+		{"a move to a value that isn't a place", `steps: { speak: {} }`, `steps: { move: { to: "$mood" } }`, `unknown destination "calm"`},
 		{"an unknown dialogue set", `speak: { set: "wolf" }`, `speak: { set: "bear" }`, `no dialogue set "bear"`},
 		{"an is condition on an unknown state", `conditions: { value: "$howl" equals: "yes" }`, `conditions: { entity: "porter" is: "bear" }`, "an is condition"},
 	} {

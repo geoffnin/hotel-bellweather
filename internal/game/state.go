@@ -62,8 +62,11 @@ type State struct {
 	// is in once it has left its first, new names, and the dialogue set
 	// each NPC speaks from when not its own.
 	machineStates map[entity]string
-	renamed       map[entity]string
-	speaking      map[entity]string
+	// machineChanges counts each machine's changes, so news of a change
+	// stops once a newer one has gone out.
+	machineChanges map[entity]int
+	renamed        map[entity]string
+	speaking       map[entity]string
 
 	Code       string
 	host       entity
@@ -90,7 +93,7 @@ func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
 		visited: map[entity][]entity{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{}, states: map[property]bool{},
 		seen: map[entity]map[entity]roomMemory{}, runs: map[entity]*run{}, queued: map[entity][]event{}, openingNext: -1, waitingLast: -1, rng: seed(code),
 		rapport: map[entity]int{}, heard: map[lineKey]int{}, topics: map[entity]bool{},
-		machineStates: map[entity]string{}, renamed: map[entity]string{}, speaking: map[entity]string{},
+		machineStates: map[entity]string{}, machineChanges: map[entity]int{}, renamed: map[entity]string{}, speaking: map[entity]string{},
 	}
 	if err := s.Add(id, name); err != nil {
 		return nil, err
@@ -126,6 +129,7 @@ func (s *State) Clone() *State {
 	n.topics = maps.Clone(s.topics)
 	n.states = maps.Clone(s.states)
 	n.machineStates = maps.Clone(s.machineStates)
+	n.machineChanges = maps.Clone(s.machineChanges)
 	n.renamed = maps.Clone(s.renamed)
 	n.speaking = maps.Clone(s.speaking)
 	if s.EmptySince != nil {
