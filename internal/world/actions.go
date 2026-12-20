@@ -122,7 +122,7 @@ func (w *World) validateBehaviors(flags map[string]bool) error {
 	if err := w.validateConditions(states); err != nil {
 		return err
 	}
-	if err := w.validateWorkflows(states); err != nil {
+	if err := w.validateBehaviours(states); err != nil {
 		return err
 	}
 	if err := w.validateMachines(states); err != nil {
@@ -141,8 +141,8 @@ func (w *World) collectStates(flags map[string]bool, states map[stateKey]bool) e
 				flags[a.Flag] = true
 			}
 			if a.State != "" {
-				if _, owned := w.Workflows[id]; owned {
-					return fmt.Errorf("action %s/%s: %s has a workflow, so only the workflow changes its state", id, verb, id)
+				if _, owned := w.Behaviours[id]; owned {
+					return fmt.Errorf("action %s/%s: %s has a behaviour, so only the behaviour changes its state", id, verb, id)
 				}
 				states[stateKey{id, a.State}] = true
 			}
@@ -151,8 +151,8 @@ func (w *World) collectStates(flags map[string]bool, states map[stateKey]bool) e
 					if err := w.validateChange(c); err != nil {
 						return fmt.Errorf("action %s/%s: %w", id, verb, err)
 					}
-					if _, owned := w.Workflows[c.Entity]; owned {
-						return fmt.Errorf("action %s/%s: %s has a workflow, so only the workflow changes it: send it an event instead", id, verb, c.Entity)
+					if _, owned := w.Behaviours[c.Entity]; owned {
+						return fmt.Errorf("action %s/%s: %s has a behaviour, so only the behaviour changes it: send it an event instead", id, verb, c.Entity)
 					}
 					if c.Set != "" {
 						states[stateKey{c.Entity, c.Set}] = true
@@ -167,11 +167,11 @@ func (w *World) collectStates(flags map[string]bool, states map[stateKey]bool) e
 func (w *World) checkConditions(states map[stateKey]bool, id string, list []Condition) error {
 	for _, c := range list {
 		if c.Value != "" || c.Equals != "" {
-			return fmt.Errorf("entity %s: only a workflow can compare values", id)
+			return fmt.Errorf("entity %s: only a behaviour can compare values", id)
 		}
 		if c.Running != "" {
-			if _, ok := w.Workflows[c.Running]; !ok || c.Entity != "" || c.State != "" || c.In != "" || c.Is != "" {
-				return fmt.Errorf("entity %s: a running condition names an entity with a workflow, and nothing else", id)
+			if _, ok := w.Behaviours[c.Running]; !ok || c.Entity != "" || c.State != "" || c.In != "" || c.Is != "" {
+				return fmt.Errorf("entity %s: a running condition names an entity with a behaviour, and nothing else", id)
 			}
 			continue
 		}

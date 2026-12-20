@@ -17,14 +17,14 @@ const state: State = {
     row("hall", { name: { value: "Hall" }, room: {} }),
     row("dock-a", { dock: {} }),
     row("dock-b", { dock: {} }),
-    row("grille-a", { exit: { from: "hall", direction: "west", to: "dock-a" }, workflow: { handlers: [{ event: "open", run: { say: { text: { value: "Ding." }, to: { entity: "hall" } } } }] } }),
-    row("grille-b", { exit: { from: "hall", direction: "east", to: "dock-b" }, workflow: { handlers: [{ event: "open", run: { say: { text: { value: "Ding." } } } }] } }),
+    row("grille-a", { exit: { from: "hall", direction: "west", to: "dock-a" }, behaviour: { handlers: [{ event: "open", run: { say: { text: { value: "Ding." }, to: { entity: "hall" } } } }] } }),
+    row("grille-b", { exit: { from: "hall", direction: "east", to: "dock-b" }, behaviour: { handlers: [{ event: "open", run: { say: { text: { value: "Ding." } } } }] } }),
     row("button-a", { name: { value: "A button" }, usable: { actions: [{ verb: "VERB_USE", send: { to: { entity: "car" }, event: "ride", args: [{ name: "dock", value: "dock-a" }] } }] } }),
     row("car", {
       name: { value: "Car" },
       room: {},
       location: { in: "dock-a" },
-      workflow: {
+      behaviour: {
         handlers: [
           { event: "ride", run: { call: { activity: "ride-to", args: [{ name: "dock", value: "$dock" }] } } },
           { event: "docked", run: { send: { to: { query: { query: "grilles", args: [{ name: "dock", value: "$dock" }] } }, event: "open" } } },
@@ -42,7 +42,7 @@ group("wiring", () => {
   it("draws an action's send to its entity", () => {
     expect(wires).toContainEqual(expect.objectContaining({ kind: "send", from: "button-a", to: "car", event: "ride", args: ["dock = dock-a"], maybe: false }));
   });
-  it("draws engine events into workflows that handle them", () => {
+  it("draws engine events into behaviours that handle them", () => {
     expect(wires).toContainEqual(expect.objectContaining({ kind: "engine", from: ENGINE, to: "car", event: "docked" }));
   });
   it("resolves a query send to every entity it could find", () => {
@@ -61,11 +61,11 @@ group("buttons", () => {
   const listening: State = {
     ...state,
     entities: [
-      ...state.entities.map((r) => (r.id !== "car" ? r : row("car", { ...r.entity, workflow: { ...(r.entity.workflow as object), handlers: [
-        ...((r.entity.workflow as { handlers: unknown[] }).handlers),
+      ...state.entities.map((r) => (r.id !== "car" ? r : row("car", { ...r.entity, behaviour: { ...(r.entity.behaviour as object), handlers: [
+        ...((r.entity.behaviour as { handlers: unknown[] }).handlers),
         { event: "pressed", from: { query: { query: "panel" } }, run: { call: { activity: "ride-to", args: [{ name: "dock", value: "$value" }] } } },
       ], queries: [
-        ...((r.entity.workflow as { queries: unknown[] }).queries),
+        ...((r.entity.behaviour as { queries: unknown[] }).queries),
         { name: "panel", with: ["button", "location"], where: [{ field: "location.in", equals: "hall", not: true }] },
       ] } }))),
       row("b1", { button: { value: "dock-a" }, location: { in: "car" } }),
@@ -73,7 +73,7 @@ group("buttons", () => {
       row("b3", { button: { value: "dock-b" }, location: { in: "hall" } }),
     ],
   };
-  it("draws the buttons a handler listens to as members of one query node, feeding the workflow", () => {
+  it("draws the buttons a handler listens to as members of one query node, feeding the behaviour", () => {
     const wires = wiring(listening);
     expect(wires.filter((w) => w.kind === "member").map((w) => [w.from, w.to, w.args[0]])).toEqual([["b1", "car#panel", "value = dock-a"], ["b2", "car#panel", "value = dock-b"]]);
     expect(wires.filter((w) => w.event === "pressed").map((w) => [w.from, w.to])).toEqual([["car#panel", "car"]]);
@@ -98,8 +98,8 @@ group("forwarded values", () => {
       row("dock-a", { dock: {} }),
       row("dock-c", { dock: {} }),
       row("desk", { usable: { actions: [{ verb: "VERB_USE", send: { to: { entity: "lobby" }, event: "go", args: [{ name: "floor", value: "dock-c" }] } }] } }),
-      row("lobby", { workflow: { handlers: [{ event: "go", run: { send: { to: { entity: "car" }, event: "ride", args: [{ name: "where", value: "$floor" }] } } }] } }),
-      row("car", { room: {}, workflow: {
+      row("lobby", { behaviour: { handlers: [{ event: "go", run: { send: { to: { entity: "car" }, event: "ride", args: [{ name: "where", value: "$floor" }] } } }] } }),
+      row("car", { room: {}, behaviour: {
         handlers: [{ event: "ride", run: { call: { activity: "ride-to", args: [{ name: "dock", value: "$where" }] } } }],
         activities: [{ name: "ride-to", params: ["dock"], run: { move: { to: "$dock" } } }],
       } }),
@@ -129,7 +129,7 @@ group("runQuery", () => {
     expect(runQuery(state, car, "grilles", { dock: ["dock-b"] })).toEqual(["grille-b"]);
   });
   it("negates a param match when any of its values differs", () => {
-    const not = row("car", { workflow: { queries: [{ name: "others", with: ["exit"], where: [{ field: "exit.to", equals: "$dock", not: true }], params: ["dock"] }] } });
+    const not = row("car", { behaviour: { queries: [{ name: "others", with: ["exit"], where: [{ field: "exit.to", equals: "$dock", not: true }], params: ["dock"] }] } });
     expect(runQuery(state, not, "others", { dock: ["dock-a"] })).toEqual(["grille-b"]);
     expect(runQuery(state, not, "others", { dock: ["dock-a", "dock-b"] })).toEqual(["grille-a", "grille-b"]);
     expect(runQuery(state, not, "others", { dock: [] })).toEqual(["grille-a", "grille-b"]);
@@ -146,7 +146,7 @@ group("layers", () => {
 
 group("describe", () => {
   it("writes a step tree as indented lines", () => {
-    const run = (state.entities.find((r) => r.id === "car")!.entity.workflow as { activities: { run: unknown }[] }).activities[0].run;
+    const run = (state.entities.find((r) => r.id === "car")!.entity.behaviour as { activities: { run: unknown }[] }).activities[0].run;
     expect(describe(run as never, rows).map((l) => `${"  ".repeat(l.depth)}${l.text}`)).toEqual(["In order:", "  Leave, going offstage", "  Wait 4 s", "  Move to $dock"]);
   });
   it("names entities and links them", () => {
@@ -158,8 +158,8 @@ group("describe", () => {
 group("review fixes", () => {
   it("resolves a send to an activity param from what its caller passes", () => {
     const s: State = { ...state, entities: [
-      row("bell", { name: { value: "Bell" }, workflow: { handlers: [{ event: "ring", run: { say: { text: { value: "Ring." } } } }] } }),
-      row("porter", { workflow: {
+      row("bell", { name: { value: "Bell" }, behaviour: { handlers: [{ event: "ring", run: { say: { text: { value: "Ring." } } } }] } }),
+      row("porter", { behaviour: {
         handlers: [{ event: "go", run: { call: { activity: "ring-at", args: [{ name: "dest", value: "bell" }] } } }],
         activities: [{ name: "ring-at", params: ["dest"], run: { send: { to: { arg: "dest" }, event: "ring" } } }],
       } }),
@@ -168,11 +168,11 @@ group("review fixes", () => {
   });
   it("passes on arguments sent through a query", () => {
     const s: State = { ...state, entities: [
-      row("bell", { name: { value: "Bell" }, workflow: { handlers: [{ event: "ring", run: { say: { text: { value: "Ring." } } } }] } }),
-      row("relay", { workflow: { handlers: [{ event: "pass", run: { send: { to: { arg: "dest" }, event: "ring" } } }] } }),
-      row("porter", { workflow: {
+      row("bell", { name: { value: "Bell" }, behaviour: { handlers: [{ event: "ring", run: { say: { text: { value: "Ring." } } } }] } }),
+      row("relay", { behaviour: { handlers: [{ event: "pass", run: { send: { to: { arg: "dest" }, event: "ring" } } }] } }),
+      row("porter", { behaviour: {
         handlers: [{ event: "go", run: { send: { to: { query: { query: "relays" } }, event: "pass", args: [{ name: "dest", value: "bell" }] } } }],
-        queries: [{ name: "relays", with: ["workflow"] }],
+        queries: [{ name: "relays", with: ["behaviour"] }],
       } }),
     ] };
     expect(argValues(s, "relay", "dest")).toEqual(["bell"]);
@@ -184,7 +184,7 @@ group("review fixes", () => {
       messages: { Floor: { fields: [{ name: "order", type: "int" }, { name: "hidden", type: "bool" }, { name: "label", type: "string" }] } },
     };
     const s: Known = { ...state, schema, entities: [row("ground", { floor: { order: 1 } }), row("first", { floor: {} }), row("cellar", { floor: { order: 2, hidden: true } })] };
-    const q = (where: Record<string, unknown>) => runQuery(s, row("o", { workflow: { queries: [{ name: "q", with: ["floor"], where: [where] }] } }), "q");
+    const q = (where: Record<string, unknown>) => runQuery(s, row("o", { behaviour: { queries: [{ name: "q", with: ["floor"], where: [where] }] } }), "q");
     expect(q({ field: "floor.order", equals: "0" })).toEqual(["first"]);
     expect(q({ field: "floor.order", equals: "0", not: true })).toEqual(["ground", "cellar"]);
     expect(q({ field: "floor.hidden", equals: "false" })).toEqual(["ground", "first"]);

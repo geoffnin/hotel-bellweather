@@ -1,8 +1,8 @@
-// A workflow drawn as a flow graph, in the manner of Bolt's flow graphs:
+// A behaviour drawn as a flow graph, in the manner of Bolt's flow graphs:
 // units with ports, control wires that run left to right in the order
 // steps happen, and value wires that carry an event's arguments, values
 // worked out on the way and a query's results to the inputs that use them.
-// It is a view of the workflow component's data: every unit knows where
+// It is a view of the behaviour component's data: every unit knows where
 // its step sits in the entity, so the graph can edit that data in place
 // (see flowedit.ts); nothing else is stored.
 import type { EntityRow, Json } from "./api";
@@ -120,10 +120,10 @@ export function before(slot: Path, step: Json | undefined): Insert {
   return { slot, where: "before" };
 }
 
-/** The flow graph of one entity's workflow: each handler and activity as
+/** The flow graph of one entity's behaviour: each handler and activity as
  * a chain of units, and its queries as value units on the left. */
 export function flow(row: EntityRow): Flow {
-  const wf = get(row.entity, "workflow") as Json | undefined;
+  const wf = get(row.entity, "behaviour") as Json | undefined;
   const units: Unit[] = [];
   const wires: FlowWire[] = [];
   if (!wf) return { units, wires };
@@ -415,7 +415,7 @@ export function flow(row: EntityRow): Flow {
   handlers.forEach((h, i) => {
     const event = String(h.event ?? "");
     const run = h.run as Json | undefined;
-    const runPath: Path = ["workflow", "handlers", i, "run"];
+    const runPath: Path = ["behaviour", "handlers", i, "run"];
     // changed also carries the machine's state values, named by the author.
     const names =
       event === "changed"
@@ -435,7 +435,7 @@ export function flow(row: EntityRow): Flow {
   });
   activities.forEach((a, i) => {
     const params = (a.params as string[] | undefined) ?? [];
-    const runPath: Path = ["workflow", "activities", i, "run"];
+    const runPath: Path = ["behaviour", "activities", i, "run"];
     const e: Unit = { id: `a${i}`, kind: "entry", title: `Activity ${a.name}`, inputs: [], outputs: [{ id: "out", name: "", type: "control", insert: before(runPath, a.run as Json) }, ...outs(params)], col: 1, row: row0 };
     units.push(e);
     chain(e, a.run as Json, runPath, new Map(params.map((p) => [p, { unit: e.id, port: p }])), []);

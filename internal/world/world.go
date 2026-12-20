@@ -104,10 +104,10 @@ type Later struct {
 }
 type Condition struct {
 	Entity, State, In string
-	// Running, instead of Entity, holds while that entity's workflow has a
+	// Running, instead of Entity, holds while that entity's behaviour has a
 	// run under way.
 	Running string
-	// Value and Equals, only in a workflow, compare two values once `$name`
+	// Value and Equals, only in a behaviour, compare two values once `$name`
 	// arguments are filled in.
 	Value, Equals string
 	// Is, with Entity, holds while that entity's state machine is in it.
@@ -129,7 +129,7 @@ type Action struct {
 	Effect                       *Effect
 	// Later happens after delays, in order.
 	Later []Later
-	// Send raises an event at workflows after the action's result.
+	// Send raises an event at behaviours after the action's result.
 	Send *Step
 	// Undo makes the action a switch: while the flag or local state is set, a use clears it
 	// and shows Undo (and UndoObservation to others) instead of Repeat.
@@ -259,8 +259,8 @@ type World struct {
 	Containers map[string]bool
 	Clocks     map[string]Clock
 	Actions    map[string]map[string]Action
-	// Workflows are behaviour owned by their entities, by entity id.
-	Workflows map[string]Workflow
+	// Behaviours are behaviour owned by their entities, by entity id.
+	Behaviours map[string]Behaviour
 	// Machines are entities' state machines, by entity id.
 	Machines map[string]StateMachine
 	// Beats are the author's outline of the story, by entity id. The

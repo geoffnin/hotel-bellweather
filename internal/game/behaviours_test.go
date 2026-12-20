@@ -19,7 +19,7 @@ func call(s *State, dock string) {
 
 // A wait ends the step, not the run: the resume comes back through the
 // timer queue and the run carries on from the step after the wait. While
-// it waits the run is under way, so a dropping workflow ignores more
+// it waits the run is under way, so a dropping behaviour ignores more
 // events, and a game copied mid-run carries on the same way.
 func TestWorkflowWaitResumesAndDrops(t *testing.T) {
 	s := newGame(t, Compile(hotel(t)), "a")
@@ -45,12 +45,12 @@ func TestWorkflowWaitResumesAndDrops(t *testing.T) {
 	}
 }
 
-// A queueing workflow takes events that arrive mid-run in turn.
+// A queueing behaviour takes events that arrive mid-run in turn.
 func TestWorkflowQueue(t *testing.T) {
 	w := hotel(t)
-	wf := w.Workflows["elevator"]
+	wf := w.Behaviours["elevator"]
 	wf.Queue = true
-	w.Workflows["elevator"] = wf
+	w.Behaviours["elevator"] = wf
 	s := newGame(t, Compile(w), "a")
 	call(s, "shaft-g")
 	call(s, "shaft-1")
@@ -73,7 +73,7 @@ func TestWorkflowFlowAndQueries(t *testing.T) {
 	say := func(text string, to *world.Target) *world.Step {
 		return &world.Step{Kind: world.StepSay, Text: text, Target: to}
 	}
-	w.Workflows["hallway"] = world.Workflow{Handlers: []world.Handler{{Event: "announce", Run: &world.Step{Kind: world.StepSequence, Steps: []*world.Step{
+	w.Behaviours["hallway"] = world.Behaviour{Handlers: []world.Handler{{Event: "announce", Run: &world.Step{Kind: world.StepSequence, Steps: []*world.Step{
 		{Kind: world.StepParallel, Steps: []*world.Step{
 			say("Now.", nil),
 			{Kind: world.StepSequence, Steps: []*world.Step{{Kind: world.StepWait, WaitMS: 1000}, say("Later.", nil)}},
@@ -109,12 +109,12 @@ func TestWorkflowQueueDrainsInFull(t *testing.T) {
 	w := hotel(t)
 	s := newGame(t, Compile(w), "a")
 	room := s.parent(playerID("a")).clientID()
-	wf := w.Workflows["elevator"]
+	wf := w.Behaviours["elevator"]
 	wf.Queue = true
 	wf.Handlers = append(slices.Clone(wf.Handlers), world.Handler{Event: "ping", Run: &world.Step{
 		Kind: world.StepSay, Text: "Ping.", Target: &world.Target{Entity: room},
 	}})
-	w.Workflows["elevator"] = wf
+	w.Behaviours["elevator"] = wf
 	s = newGame(t, Compile(w), "a")
 	call(s, "shaft-g")
 	const pings = maxDrain + maxDepth
@@ -138,9 +138,9 @@ func TestWorkflowQueueDrainsInFull(t *testing.T) {
 // after G the car sets off for 1 at once, and gets there.
 func TestFailedOperationKeepsRuns(t *testing.T) {
 	w := hotel(t)
-	wf := w.Workflows["elevator"]
+	wf := w.Behaviours["elevator"]
 	wf.Queue = true
-	w.Workflows["elevator"] = wf
+	w.Behaviours["elevator"] = wf
 	s := newGame(t, Compile(w), "a")
 	call(s, "shaft-g")
 	call(s, "shaft-1")
@@ -177,21 +177,21 @@ func TestFailedOperationKeepsRuns(t *testing.T) {
 	}
 }
 
-// Two queueing workflows that keep messaging each other don't hang the
+// Two queueing behaviours that keep messaging each other don't hang the
 // game: each poll takes at most maxDrain of the queued events.
 func TestWorkflowQueuesFeedingEachOther(t *testing.T) {
 	w := hotel(t)
-	wf := w.Workflows["elevator"]
+	wf := w.Behaviours["elevator"]
 	wf.Queue = true
 	wf.Handlers = append(slices.Clone(wf.Handlers), world.Handler{Event: "ping", Run: &world.Step{
 		Kind: world.StepSend, Event: "pong", Target: &world.Target{Entity: "hallway-west"},
 	}})
-	w.Workflows["elevator"] = wf
-	grille := w.Workflows["hallway-west"]
+	w.Behaviours["elevator"] = wf
+	grille := w.Behaviours["hallway-west"]
 	grille.Handlers = append(slices.Clone(grille.Handlers), world.Handler{Event: "pong", Run: &world.Step{
 		Kind: world.StepSend, Event: "ping", Target: &world.Target{Entity: "elevator"},
 	}})
-	w.Workflows["hallway-west"] = grille
+	w.Behaviours["hallway-west"] = grille
 	s := newGame(t, Compile(w), "a")
 	call(s, "shaft-g")
 	s.send(entity("elevator"), envelope{event: event{name: "ping"}})
@@ -202,20 +202,20 @@ func TestWorkflowQueuesFeedingEachOther(t *testing.T) {
 	}
 }
 
-// A wait worked out as zero still moves time on, so two workflows that
+// A wait worked out as zero still moves time on, so two behaviours that
 // wait zero and message each other step through time instead of looping
 // at one instant.
 func TestZeroWaitsMoveTimeOn(t *testing.T) {
 	w := hotel(t)
-	pinger := func(to, event string) world.Workflow {
-		return world.Workflow{Queue: true, Handlers: []world.Handler{{Event: event, Run: &world.Step{Kind: world.StepSequence, Steps: []*world.Step{
+	pinger := func(to, event string) world.Behaviour {
+		return world.Behaviour{Queue: true, Handlers: []world.Handler{{Event: event, Run: &world.Step{Kind: world.StepSequence, Steps: []*world.Step{
 			{Kind: world.StepLet, As: "z", Let: world.LetProduct, A: "0", B: "5"},
 			{Kind: world.StepWait, Wait: "$z"},
 			{Kind: world.StepSend, Target: &world.Target{Entity: to}, Event: "ping"},
 		}}}}}
 	}
-	w.Workflows["hallway"] = pinger("lounge", "ping")
-	w.Workflows["lounge"] = pinger("hallway", "ping")
+	w.Behaviours["hallway"] = pinger("lounge", "ping")
+	w.Behaviours["lounge"] = pinger("hallway", "ping")
 	s := newGame(t, Compile(w), "a")
 	s.send(entity("hallway"), envelope{event: event{name: "ping"}})
 	start := s.LastTime
@@ -235,11 +235,11 @@ func TestZeroWaitsMoveTimeOn(t *testing.T) {
 // still wait their turn.
 func TestCircularAskIsRefused(t *testing.T) {
 	w := hotel(t)
-	w.Workflows["hallway"] = world.Workflow{Queue: true, Handlers: []world.Handler{
+	w.Behaviours["hallway"] = world.Behaviour{Queue: true, Handlers: []world.Handler{
 		{Event: "go", Run: &world.Step{Kind: world.StepAsk, Target: &world.Target{Entity: "lounge"}, Event: "ping"}},
 		{Event: "back", Run: &world.Step{Kind: world.StepDone}},
 	}}
-	w.Workflows["lounge"] = world.Workflow{Queue: true, Handlers: []world.Handler{
+	w.Behaviours["lounge"] = world.Behaviour{Queue: true, Handlers: []world.Handler{
 		{Event: "ping", Run: &world.Step{Kind: world.StepSequence, Steps: []*world.Step{
 			{Kind: world.StepAsk, Target: &world.Target{Entity: "hallway"}, Event: "back",
 				Refused: &world.Step{Kind: world.StepSet, Key: "refused"}},
@@ -295,13 +295,13 @@ func TestWhereAndLevel(t *testing.T) {
 // it was pressed, even if the button has moved by the time it runs.
 func TestQueuedPressKeepsWhoHeardIt(t *testing.T) {
 	w := hotel(t)
-	wf := w.Workflows["elevator"]
+	wf := w.Behaviours["elevator"]
 	wf.Queue = true
 	wf.Queries = maps.Clone(wf.Queries)
 	q := wf.Queries["elevator-buttons"]
 	q.Where = []world.Match{{Component: "location", Field: "in", Equals: "elevator"}}
 	wf.Queries["elevator-buttons"] = q
-	w.Workflows["elevator"] = wf
+	w.Behaviours["elevator"] = wf
 	s := newGame(t, Compile(w), "a")
 	s.press(entity("g-button"), "")
 	s.press(entity("first-button"), "")

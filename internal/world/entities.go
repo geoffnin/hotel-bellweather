@@ -35,35 +35,35 @@ type Rule struct {
 // rules covers every component. Pairs not listed in With are not supported
 // yet, so an author never sets a component the engine would ignore.
 var rules = map[string]Rule{
-	"container":   {With: []string{"workflow", "aliases", "introduction", "speech", "location", "portable", "description", "usable", "clock", "scenery", "state_machine"}},
+	"container":   {With: []string{"behaviour", "aliases", "introduction", "speech", "location", "portable", "description", "usable", "clock", "scenery", "state_machine"}},
 	"world":       {With: []string{"intro", "spawn"}},
 	"intro":       {With: []string{"world", "spawn"}, Requires: []string{"world"}},
 	"spawn":       {With: []string{"world", "intro"}, Requires: []string{"world"}},
 	"zone":        {},
 	"floor":       {With: []string{"location"}, Requires: []string{"location"}},
-	"exit":        {With: []string{"workflow", "usable", "description", "state_machine"}},
-	"room":        {With: []string{"workflow", "usable", "location", "description", "clock", "plot", "state_machine"}, Requires: []string{"location"}},
+	"exit":        {With: []string{"behaviour", "usable", "description", "state_machine"}},
+	"room":        {With: []string{"behaviour", "usable", "location", "description", "clock", "plot", "state_machine"}, Requires: []string{"location"}},
 	"dock":        {With: []string{"location", "plot"}, Requires: []string{"location", "plot"}},
-	"plot":        {With: []string{"workflow", "usable", "room", "dock", "location", "description", "clock", "state_machine"}, Requires: []string{"location"}},
-	"location":    {With: []string{"workflow", "aliases", "introduction", "container", "scenery", "floor", "room", "dock", "plot", "description", "clock", "portable", "usable", "speech", "button", "state_machine"}},
-	"description": {With: []string{"workflow", "aliases", "introduction", "player", "container", "exit", "scenery", "room", "plot", "location", "clock", "portable", "usable", "speech", "button", "state_machine"}},
-	"clock":       {With: []string{"workflow", "aliases", "introduction", "container", "speech", "portable", "scenery", "room", "plot", "location", "description", "usable", "state_machine"}},
+	"plot":        {With: []string{"behaviour", "usable", "room", "dock", "location", "description", "clock", "state_machine"}, Requires: []string{"location"}},
+	"location":    {With: []string{"behaviour", "aliases", "introduction", "container", "scenery", "floor", "room", "dock", "plot", "description", "clock", "portable", "usable", "speech", "button", "state_machine"}},
+	"description": {With: []string{"behaviour", "aliases", "introduction", "player", "container", "exit", "scenery", "room", "plot", "location", "clock", "portable", "usable", "speech", "button", "state_machine"}},
+	"clock":       {With: []string{"behaviour", "aliases", "introduction", "container", "speech", "portable", "scenery", "room", "plot", "location", "description", "usable", "state_machine"}},
 	"portable":    {With: []string{"aliases", "introduction", "container", "speech", "clock", "location", "description", "usable", "state_machine"}},
-	"scenery":     {With: []string{"workflow", "aliases", "introduction", "container", "location", "description", "usable", "clock", "button", "state_machine"}, Requires: []string{"location", "description"}},
-	"usable":      {With: []string{"workflow", "aliases", "introduction", "container", "speech", "plot", "room", "exit", "scenery", "location", "description", "clock", "portable", "state_machine"}},
-	"speech":      {With: []string{"workflow", "aliases", "introduction", "container", "clock", "portable", "usable", "location", "description", "state_machine"}},
+	"scenery":     {With: []string{"behaviour", "aliases", "introduction", "container", "location", "description", "usable", "clock", "button", "state_machine"}, Requires: []string{"location", "description"}},
+	"usable":      {With: []string{"behaviour", "aliases", "introduction", "container", "speech", "plot", "room", "exit", "scenery", "location", "description", "clock", "portable", "state_machine"}},
+	"speech":      {With: []string{"behaviour", "aliases", "introduction", "container", "clock", "portable", "usable", "location", "description", "state_machine"}},
 	"player":      {With: []string{"description"}},
-	"aliases":     {With: []string{"workflow", "introduction", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock", "button", "state_machine"}},
-	// A workflow changes its own entity, so not yet a portable one, which
+	"aliases":     {With: []string{"behaviour", "introduction", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock", "button", "state_machine"}},
+	// A behaviour changes its own entity, so not yet a portable one, which
 	// players also move.
-	"workflow": {With: []string{"exit", "container", "room", "plot", "location", "description", "clock", "scenery", "usable", "speech", "aliases", "introduction", "state_machine"}},
+	"behaviour": {With: []string{"exit", "container", "room", "plot", "location", "description", "clock", "scenery", "usable", "speech", "aliases", "introduction", "state_machine"}},
 	// A button is pressed, not used, so not usable too.
 	"button":       {With: []string{"location", "description", "aliases", "scenery", "introduction", "state_machine"}, Requires: []string{"location"}},
-	"introduction": {With: []string{"workflow", "aliases", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock", "button", "state_machine"}},
+	"introduction": {With: []string{"behaviour", "aliases", "container", "location", "description", "portable", "usable", "speech", "scenery", "clock", "button", "state_machine"}},
 	// A beat is the author's plan of the story, never part of the world.
 	"beat": {},
 	// A state machine only keeps a state, so it fits any thing or place.
-	"state_machine": {With: []string{"container", "exit", "room", "plot", "location", "description", "clock", "portable", "scenery", "usable", "speech", "aliases", "workflow", "button", "introduction"}},
+	"state_machine": {With: []string{"container", "exit", "room", "plot", "location", "description", "clock", "portable", "scenery", "usable", "speech", "aliases", "behaviour", "button", "introduction"}},
 }
 
 var color = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -146,7 +146,7 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 	w.Actions = map[string]map[string]Action{}
 	w.Containers = map[string]bool{}
 	w.Clocks = map[string]Clock{}
-	w.Workflows = map[string]Workflow{}
+	w.Behaviours = map[string]Behaviour{}
 	w.Machines = map[string]StateMachine{}
 	w.Beats = map[string]Beat{}
 	w.entities = map[string]*worldpb.Entity{}
@@ -376,12 +376,12 @@ func loadEntities(read func(string, proto.Message) error) (*World, error) {
 		}
 		w.entities[id] = e
 		w.entityOrder = append(w.entityOrder, id)
-		if wf := e.GetWorkflow(); wf != nil {
-			workflow, err := loadWorkflow(wf)
+		if wf := e.GetBehaviour(); wf != nil {
+			behaviour, err := loadBehaviour(wf)
 			if err != nil {
-				return nil, fmt.Errorf("%s: workflow: %w", where, err)
+				return nil, fmt.Errorf("%s: behaviour: %w", where, err)
 			}
-			w.Workflows[id] = workflow
+			w.Behaviours[id] = behaviour
 		}
 		if m := e.GetStateMachine(); m != nil {
 			machine, err := loadMachine(m)

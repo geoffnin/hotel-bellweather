@@ -88,18 +88,18 @@ type Definitions struct {
 	playerDescription string
 	// naming holds things' aliases and introductions.
 	naming map[entity]world.Naming
-	// workflows are entities' authored behaviour.
-	workflows map[entity]world.Workflow
+	// behaviours are entities' authored behaviour.
+	behaviours map[entity]world.Behaviour
 	// machines are entities' state machines.
 	machines map[entity]world.StateMachine
 	// buttons are things players press, with their values, and listeners
-	// the workflows with a handler that listens for presses, in id order.
+	// the behaviours with a handler that listens for presses, in id order.
 	// Which button each one hears is worked out at the press.
 	buttons map[entity]string
 	// buttonWorksIf holds when each button works.
 	buttonWorksIf map[entity][]world.Condition
 	listeners     []entity
-	// findIn works out a workflow's query; see State.find.
+	// findIn works out a behaviour's query; see State.find.
 	findIn func(query world.Query, args map[string]string, live func(id, component, field string) (string, bool)) []string
 }
 
@@ -116,7 +116,7 @@ func Compile(w *world.World) *Definitions {
 		speech: map[entity]speech{}, things: map[entity]bool{}, spawn: map[entity]location{},
 		zones: w.Zones, floors: w.Floors, zoneFloors: map[string][]string{},
 		playerDescription: w.PlayerDescription, naming: map[entity]world.Naming{},
-		workflows: map[entity]world.Workflow{}, machines: map[entity]world.StateMachine{}, findIn: w.FindLive,
+		behaviours: map[entity]world.Behaviour{}, machines: map[entity]world.StateMachine{}, findIn: w.FindLive,
 		buttons: map[entity]string{}, buttonWorksIf: map[entity][]world.Condition{},
 	}
 	if d.manifest.StartText == "" {
@@ -190,8 +190,8 @@ func Compile(w *world.World) *Definitions {
 			d.verbs[verb] = true
 		}
 	}
-	for id, wf := range w.Workflows {
-		d.workflows[d.authored[id]] = wf
+	for id, wf := range w.Behaviours {
+		d.behaviours[d.authored[id]] = wf
 	}
 	for id, m := range w.Machines {
 		d.machines[d.authored[id]] = m
@@ -203,8 +203,8 @@ func Compile(w *world.World) *Definitions {
 		}
 		d.verbs["use"] = true
 	}
-	for _, id := range world.Keys(w.Workflows) {
-		for _, h := range w.Workflows[id].Handlers {
+	for _, id := range world.Keys(w.Behaviours) {
+		for _, h := range w.Behaviours[id].Handlers {
 			if h.From != nil {
 				d.listeners = append(d.listeners, d.authored[id])
 				break

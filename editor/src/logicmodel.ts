@@ -1,5 +1,5 @@
 // Pure helpers for the Logic workspace: who sends which events to whom, and
-// each workflow written out as plain steps. Nothing here runs a workflow;
+// each behaviour written out as plain steps. Nothing here runs a behaviour;
 // it reads the world data the way the engine would.
 import type { EntityRow, Json, Schema, State } from "./api";
 import { get, label } from "./model";
@@ -7,7 +7,7 @@ import { get, label } from "./model";
 /** The engine, as the sender of events such as `docked`. */
 export const ENGINE = "@engine";
 
-/** Events the engine raises at a room's workflow, with their arguments. */
+/** Events the engine raises at a room's behaviour, with their arguments. */
 export const engineEvents: Record<string, string[]> = { docked: ["dock"], undocked: ["dock"] };
 
 export type WireKind = "send" | "engine" | "move" | "say" | "member";
@@ -86,7 +86,7 @@ export function argValues(state: State, to: string, name: string, seen: Set<stri
     }
   }
   const row = rows.get(to);
-  if (row && get(row.entity, "workflow")) {
+  if (row && get(row.entity, "behaviour")) {
     for (const [event, names] of Object.entries(engineEvents)) {
       if (!names.includes(name) || !handlers(row).some((h) => h.event === event)) continue;
       for (const d of state.entities) if (d.components.includes("dock")) out.add(d.id);
@@ -134,7 +134,7 @@ export interface Handler {
 }
 
 export const handlers = (row: EntityRow): Handler[] =>
-  ((get(row.entity, "workflow", "handlers") as Json[] | undefined) ?? []).map((h) => ({ event: String(h.event ?? ""), conditions: (h.conditions as Json[]) ?? [], run: h.run as Step | undefined, from: h.from as Json | undefined }));
+  ((get(row.entity, "behaviour", "handlers") as Json[] | undefined) ?? []).map((h) => ({ event: String(h.event ?? ""), conditions: (h.conditions as Json[]) ?? [], run: h.run as Step | undefined, from: h.from as Json | undefined }));
 
 /** The entities a handler listens to: its from's entity, or what its query
  * finds in the world file. */
@@ -145,10 +145,10 @@ export function sources(state: State, owner: EntityRow, h: Handler): string[] {
   return q ? runQuery(state, owner, String(q.query ?? "")) : [];
 }
 
-const activities = (row: EntityRow) => (get(row.entity, "workflow", "activities") as Json[] | undefined) ?? [];
-const queriesOf = (row: EntityRow) => (get(row.entity, "workflow", "queries") as Json[] | undefined) ?? [];
+const activities = (row: EntityRow) => (get(row.entity, "behaviour", "activities") as Json[] | undefined) ?? [];
+const queriesOf = (row: EntityRow) => (get(row.entity, "behaviour", "queries") as Json[] | undefined) ?? [];
 
-/** Each place a step tree lives in a workflow, with its name. */
+/** Each place a step tree lives in a behaviour, with its name. */
 function trees(row: EntityRow): { where: string; run?: Step }[] {
   return [
     ...handlers(row).map((h) => ({ where: `on ${h.event}`, run: h.run })),
@@ -197,7 +197,7 @@ export function scalarDefault(schema: Schema | undefined, path: string[]): strin
   }
 }
 
-/** A workflow query's rule in a few words: the components it needs and
+/** A behaviour query's rule in a few words: the components it needs and
  * the fields it compares, such as "button, location · location.in = car". */
 export function queryRule(owner: EntityRow, name: string): string {
   const q = queriesOf(owner).find((x) => x.name === name);
@@ -207,7 +207,7 @@ export function queryRule(owner: EntityRow, name: string): string {
   return [withs, ...where].join(" · ");
 }
 
-/** The entities a workflow's query finds. A `$param` matches any value the
+/** The entities a behaviour's query finds. A `$param` matches any value the
  * param could take, as far as the world shows; given values narrow it. */
 export function runQuery(state: State, owner: EntityRow, name: string, given: Record<string, string[]> = {}): string[] {
   const schema = (state as Known).schema;
@@ -292,10 +292,10 @@ export function wiring(state: State): Wire[] {
     for (const id of ids) push({ kind: "send", from: s.owner, to: id, event: s.event, args: args(s.args), where: s.where, maybe });
   }
   for (const r of state.entities) {
-    if (!get(r.entity, "workflow")) continue;
+    if (!get(r.entity, "behaviour")) continue;
     for (const h of handlers(r)) {
       // A handler listening through a query is one input: its sources
-      // feed the query's node, and the node feeds the workflow.
+      // feed the query's node, and the node feeds the behaviour.
       const q = get(h.from, "query", "query") as string | undefined;
       const via = q ? queryNode(r.id, q) : "";
       // The node is there even when the query finds nothing yet.
@@ -340,12 +340,12 @@ export function layers(nodes: string[], wires: Wire[]): Map<string, number> {
     }
     if (!changed) break;
   }
-  // Rooms moved to or spoken in sit one right of the workflow that does it.
+  // Rooms moved to or spoken in sit one right of the behaviour that does it.
   for (const w of wires) if ((w.kind === "move" || w.kind === "say") && !flow.some((f) => f.to === w.to || f.from === w.to)) depth.set(w.to, Math.max(depth.get(w.to) ?? 0, (depth.get(w.from) ?? 0) + 1));
   return depth;
 }
 
-/** A line of a workflow written out: words, with entity ids to link. */
+/** A line of a behaviour written out: words, with entity ids to link. */
 export interface Line {
   depth: number;
   text: string;

@@ -121,9 +121,9 @@ changes: { entity: "signal" set: "lit" }
 
 Use `clear` to reset a state. `remove` moves an entity offstage. `move_to` accepts a room or, for portable entities, a container. `give_to_actor: true` moves a portable entity directly into the player's inventory. Changes can target distant entities. To hand out a ticket only while the guide holds it, combine `conditions: { entity: "ticket" in: "guide" }` with `changes: { entity: "ticket" give_to_actor: true }`.
 
-## Workflows
+## Behaviours
 
-A `workflow` component gives an entity behaviour of its own, such as an elevator that answers calls. Its `handlers` react to events sent to the entity. The first handler for the event whose `conditions` hold runs its `run` step.
+A `behaviour` component lets an entity act on its own, such as an elevator that answers calls. Its `handlers` react to events sent to the entity. The first handler for the event whose `conditions` hold runs its `run` step.
 
 A step is one node. Flow nodes hold other steps:
 
@@ -131,37 +131,47 @@ A step is one node. Flow nodes hold other steps:
 - `parallel` runs them all at once, and ends when the slowest ends.
 - `for_each` runs a step for each entity a target finds, binding it to `$each`, or to the name in `as`. The steps run all at once, or `in_turn` with an optional `gap_ms`.
 - `when` runs `then` or `otherwise`, by conditions.
-- `call` runs one of the workflow's `activities`: a named step with `params`, shared by its handlers.
+- `call` runs one of the behaviour's `activities`: a named step with `params`, shared by its handlers.
 
-A workflow's `summary` says what it does in a sentence or two, for authors: the world editor shows it in Logic and the Inspector. The engine doesn't read it.
+A behaviour's `summary` says what it does in a sentence or two, for authors: the world editor shows it in Logic and the Inspector. The engine doesn't read it.
 
-Action nodes do one thing. `set` and `clear` change a state of the workflow's own entity, and `move` moves it (`to`) or takes it `offstage`. `rename` gives a thing a new name, such as "a wolf", and `speak` switches an NPC's dialogue to one of its speech's `sets`, by name (an empty `set` goes back to its own `dialogue`). `say` gives text to the players in the entity's room, or in the rooms of the entities a target finds (a room, or the room a thing such as a button is in). `tell` gives text to particular players: a target that finds a player tells that player alone, and one that finds anything else tells everyone in its room, leaving out the players `except` finds. `{name}` in a tell's text becomes the name of the entity the argument `name` holds, so `{by}` names whoever pressed. `send` raises an event at the entities a target finds. `wait_ms` pauses the branch for that much game time, and `wait` for a number of milliseconds given as a value, such as `"$ms"`. A wait lasts at least 1 ms, even when its value works out to 0 or less, and at most a week.
+Action nodes do one thing. `set` and `clear` change a state of the behaviour's own entity, and `move` moves it (`to`) or takes it `offstage`. `rename` gives a thing a new name, such as "a wolf", and `speak` switches an NPC's dialogue to one of its speech's `sets`, by name (an empty `set` goes back to its own `dialogue`). `say` gives text to the players in the entity's room, or in the rooms of the entities a target finds (a room, or the room a thing such as a button is in). `tell` gives text to particular players: a target that finds a player tells that player alone, and one that finds anything else tells everyone in its room, leaving out the players `except` finds. `{name}` in a tell's text becomes the name of the entity the argument `name` holds, so `{by}` names whoever pressed. `send` raises an event at the entities a target finds. `wait_ms` pauses the branch for that much game time, and `wait` for a number of milliseconds given as a value, such as `"$ms"`. A wait lasts at least 1 ms, even when its value works out to 0 or less, and at most a week.
 
-`ask` sends an event like `send` and then waits for every entity it reached to answer. When all answer done, its `done` step runs (if any) and the branch carries on. If any refuses, its `refused` step runs instead of the rest of the branch, with `$why`, the reason given; with no `refused` step, the branch stops there. An entity with no workflow, no handler for the event, or a run under way that drops the event counts as refusing, and so does an ask that finds nobody. So does an ask that would queue behind a run that is itself waiting, however indirectly, on the asker, since it could never be answered. The receiver answers with `done: true` or `refuse: "reason"` (a refusal ends its branch); a run that ends without answering answers done.
+`ask` sends an event like `send` and then waits for every entity it reached to answer. When all answer done, its `done` step runs (if any) and the branch carries on. If any refuses, its `refused` step runs instead of the rest of the branch, with `$why`, the reason given; with no `refused` step, the branch stops there. An entity with no behaviour, no handler for the event, or a run under way that drops the event counts as refusing, and so does an ask that finds nobody. So does an ask that would queue behind a run that is itself waiting, however indirectly, on the asker, since it could never be answered. The receiver answers with `done: true` or `refuse: "reason"` (a refusal ends its branch); a run that ends without answering answers done.
 
 `let` works out a value and names it, in `as`, for the steps after it in the same sequence (not for parallel branches beside it, or for steps after an enclosing sequence or branch): `where` is the place the first entity a target finds is in, `level` is the `order` of the floor an entity is on (a dock's floor for a docked car), `difference` is how far apart two numbers are, never negative, and `product` is two numbers multiplied. Each number is a literal or a `$name`.
 
 Every event carries `$by`, the entity that caused it: the player who pressed a button, or for a send, whoever caused the run that sent it. It is empty for the engine's own events.
 
-A target is `self`, an `entity` id, an `arg`, or a `query`. A query is a node of the workflow, listed in its `queries`. It finds the entities that have all the components in `with` and whose fields match `where`, such as exits whose `exit.to` is `$dock`. It can also return the entity a field names (`select: "exit.from"`). A query keeps no state, and it is worked out each time a step asks.
+An event is a name, who caused it (`$by`) and named text arguments. Events you send are yours to name, and the handlers they reach say which arguments they need. The engine raises four events of its own, with fixed arguments, and only the engine can raise them:
 
-Only an entity's own workflow changes it. An action can't change an entity that has a workflow. Instead it uses `send`, after its own result. An event can carry `args`. In a step, condition or query argument, `$name` stands for the argument of that name. The loader checks what each direct sender gives against the handlers it reaches. The engine raises `docked` and `undocked`, with `$dock`, at a room that docks or leaves a dock.
+| Event | Arguments | Heard by |
+| --- | --- | --- |
+| `docked`, `undocked` | `$dock` | the room's own behaviour, at once |
+| `pressed` | `$button`, `$value`, `$works` | handlers whose `from` finds the button |
+| `changed` | `$state`, `$from`, `$transition`, `$machine` and the state's values | the machine's own behaviour, at once, and handlers whose `from` finds the machine |
 
-A workflow does one run at a time. With `overlap: OVERLAP_DROP`, the default, events from elsewhere that arrive mid-run are ignored. With `OVERLAP_QUEUE` they are handled in turn after the run. Engine events about the entity's own changes are always handled at once. Any condition can test `running: "elevator"` to check whether a run is under way.
+The loader checks every handler for one of these against this table: the arguments it uses, its `from`, and every value an argument can hold where the handler moves to it or tests a location against it.
 
-A condition in a workflow can also compare two values: `value` and `equals`, each a literal or a `$name`, such as `value: "$from" equals: "$value"`. It holds when they are the same, or with `unset: true` when they differ. In the Flow view, its two values are inputs of the If unit, so a `let`'s output can be wired into them.
+A target is `self`, an `entity` id, an `arg`, or a `query`. A query is a node of the behaviour, listed in its `queries`. It finds the entities that have all the components in `with` and whose fields match `where`, such as exits whose `exit.to` is `$dock`. It can also return the entity a field names (`select: "exit.from"`). A query keeps no state, and it is worked out each time a step asks.
+
+Only an entity's own behaviour changes it. An action can't change an entity that has a behaviour. Instead it uses `send`, after its own result. An event can carry `args`. In a step, condition or query argument, `$name` stands for the argument of that name. The loader checks what each direct sender gives against the handlers it reaches. The engine raises `docked` and `undocked`, with `$dock`, at a room that docks or leaves a dock.
+
+A behaviour does one run at a time. With `overlap: OVERLAP_DROP`, the default, events from elsewhere that arrive mid-run are ignored. With `OVERLAP_QUEUE` they are handled in turn after the run. Engine events about the entity's own changes are always handled at once. Any condition can test `running: "elevator"` to check whether a run is under way.
+
+A condition in a behaviour can also compare two values: `value` and `equals`, each a literal or a `$name`, such as `value: "$from" equals: "$value"`. It holds when they are the same, or with `unset: true` when they differ. In the Flow view, its two values are inputs of the If unit, so a `let`'s output can be wired into them.
 
 ### Buttons
 
-A `button` component makes a thing players press (`press`, `push` or `use`). The engine tells the player and the room that it was pressed, and nothing else: what happens is up to the workflows listening. A button has a `value`, what it stands for, such as the dock a floor button calls. `works_if` lists conditions the button needs, such as a keyhole turned; they don't stop the press, but the event says whether they held.
+A `button` component makes a thing players press (`press`, `push` or `use`). The engine tells the player and the room that it was pressed, and nothing else: what happens is up to the behaviours listening. A button has a `value`, what it stands for, such as the dock a floor button calls. `works_if` lists conditions the button needs, such as a keyhole turned; they don't stop the press, but the event says whether they held.
 
-A handler for `pressed` names what it listens to in `from`: one entity, or a query of the workflow, which then finds every button it matches. So one handler serves a whole panel, and adding a floor is adding a button. The event carries `$button`, the button pressed, `$value`, its value, `$works`, `"true"` or `"false"` by the button's `works_if`, and `$by`, the player who pressed it. So one handler can work out everything from the event: which button, where it is, whether it works and who pressed it. The query runs at each press, against where things are at that moment, so a button carried or moved into the car during play counts as a car button. A query compares `location.in` with where the entity is now; other fields come from the world file. The loader also checks every button the query finds in the world file against the handler, so a value the handler can't move to is caught before the game runs. A `where` match with `not: true` matches when the field differs.
+A handler for `pressed` names what it listens to in `from`: one entity, or a query of the behaviour, which then finds every button it matches. So one handler serves a whole panel, and adding a floor is adding a button. The event carries `$button`, the button pressed, `$value`, its value, `$works`, `"true"` or `"false"` by the button's `works_if`, and `$by`, the player who pressed it. So one handler can work out everything from the event: which button, where it is, whether it works and who pressed it. The query runs at each press, against where things are at that moment, so a button carried or moved into the car during play counts as a car button. A query compares `location.in` with where the entity is now; other fields come from the world file. The loader also checks every button the query finds in the world file against the handler, so a value the handler can't move to is caught before the game runs. A `where` match with `not: true` matches when the field differs.
 
 ```textproto
 entities: {
   id: "elevator"
   room: {}
-  workflow: {
+  behaviour: {
     queries: {
       name: "elevator-buttons"
       with: "button"
@@ -235,16 +245,16 @@ entities: {
 
 ### State machines
 
-A `state_machine` component lists the `states` an entity can be in, the first one where it starts, and the `transitions` between them. It only keeps the state. It does nothing else when the state changes: it raises `changed`, and workflows decide what the change means, such as renaming the entity, switching its dialogue or moving it.
+A `state_machine` component lists the `states` an entity can be in, the first one where it starts, and the `transitions` between them. It only keeps the state. It does nothing else when the state changes: it raises `changed`, and behaviours decide what the change means, such as renaming the entity, switching its dialogue or moving it.
 
-The state changes in two ways, both by events sent to the entity from an action's `send` or a workflow's `send` or `ask`:
+The state changes in two ways, both by events sent to the entity from an action's `send` or a behaviour's `send` or `ask`:
 
 - **By transition.** An event named like a transition takes the first transition of that `name` that leaves the current state (`from`, any state when empty) and whose `conditions` hold, and goes `to` its state. Transitions can share a name, so one event can lead from different states to different places. If none fits, nothing happens, and an ask is refused.
 - **Directly.** The event `become`, with the argument `state`, goes to that state whatever the transitions say. Becoming the state it is already in changes nothing and raises nothing; a transition back into its own state is still a change.
 
-The machine takes these events before any workflow on the entity sees them, so a workflow can send `become` or a transition's event to its own entity. A condition anywhere can test a machine's state with `entity` and `is`, such as `entity: "porter" is: "wolf"`.
+The machine takes these events before any behaviour on the entity sees them, so a behaviour can send `become` or a transition's event to its own entity. A condition anywhere can test a machine's state with `entity` and `is`, such as `entity: "porter" is: "wolf"`.
 
-`changed` carries `$state` (the new state), `$from` (the old one), `$transition` (the event's name, or `become`), `$machine` (the entity), `$by`, and the new state's `values`. A state's values are named values it stands for, such as `color: "#3050ff"`, so one handler can apply whatever the state says without naming the states. A value name another state has and the new state doesn't arrives empty. A value can name a place, such as `room: "cellar"`, for a handler to `move` to; then every state must give it, and the loader checks each one. If a handler changes the machine again before every listener has heard, listeners hear only the newer change. The entity's own workflow handles `changed` with a handler that has no `from`, and at once, even mid-run. Any other workflow hears it with a handler whose `from` finds the machine, as with buttons.
+`changed` carries `$state` (the new state), `$from` (the old one), `$transition` (the event's name, or `become`), `$machine` (the entity), `$by`, and the new state's `values`. A state's values are named values it stands for, such as `color: "#3050ff"`, so one handler can apply whatever the state says without naming the states. A value name another state has and the new state doesn't arrives empty. A value can name a place, such as `room: "cellar"`, for a handler to `move` to; then every state must give it, and the loader checks each one. If a handler changes the machine again before every listener has heard, listeners hear only the newer change. The entity's own behaviour handles `changed` with a handler that has no `from`, and at once, even mid-run. Any other behaviour hears it with a handler whose `from` finds the machine, as with buttons.
 
 ```textproto
 entities: {
@@ -260,7 +270,7 @@ entities: {
     transitions: { name: "moonrise" from: "man" to: "wolf" }
     transitions: { name: "dawn" from: "wolf" to: "man" }
   }
-  workflow: {
+  behaviour: {
     handlers: {
       event: "changed"
       run: { when: {
@@ -279,7 +289,7 @@ entities: {
 }
 entities: {
   id: "lamp"
-  workflow: {
+  behaviour: {
     handlers: {
       event: "changed"
       from: { entity: "porter" }

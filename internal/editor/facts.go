@@ -28,13 +28,13 @@ type Fact struct {
 	Clears   []string `json:"clears"`
 	Reads    []string `json:"reads"`
 	ReadsNot []string `json:"reads_not"`
-	// Tests are moments that check it inside one branch of a workflow:
+	// Tests are moments that check it inside one branch of a behaviour:
 	// it changes which way the run goes, but isn't needed for it to start.
 	Tests []string `json:"tests"`
 }
 
 // Moment is one place in the world that touches facts: an action, a
-// passage, a line of dialogue, a workflow handler, a text addition.
+// passage, a line of dialogue, a behaviour handler, a text addition.
 type Moment struct {
 	ID string `json:"id"`
 	// Kind is action, exit, text, name, line, question, handler, activity,
@@ -53,7 +53,7 @@ type Moment struct {
 	Clears   []string `json:"clears"`
 	Reads    []string `json:"reads"`
 	ReadsNot []string `json:"reads_not"`
-	// Tests are facts checked inside a workflow's branches (an If, a
+	// Tests are facts checked inside a behaviour's branches (an If, a
 	// step's own conditions). Unlike Reads, the moment can start without
 	// them: one branch or another runs.
 	Tests []string `json:"tests"`
@@ -284,15 +284,15 @@ func (x *indexer) entity(e *worldpb.Entity) {
 			x.changes(m, l.GetChanges())
 		}
 	}
-	if wf := e.GetWorkflow(); wf != nil {
+	if wf := e.GetBehaviour(); wf != nil {
 		for i, h := range wf.GetHandlers() {
-			path := fmt.Sprintf("workflow.handlers[%d]", i)
+			path := fmt.Sprintf("behaviour.handlers[%d]", i)
 			m := x.moment(Moment{ID: id + "/" + path, Kind: "handler", Label: fmt.Sprintf("%s hears %s", name, h.GetEvent()), Entity: id, Path: path, Room: room})
 			x.conditions(m, h.GetConditions())
 			x.step(m, id, h.GetRun().ProtoReflect())
 		}
 		for i, a := range wf.GetActivities() {
-			path := fmt.Sprintf("workflow.activities[%d]", i)
+			path := fmt.Sprintf("behaviour.activities[%d]", i)
 			m := x.moment(Moment{ID: id + "/" + path, Kind: "activity", Label: fmt.Sprintf("%s: %s", name, a.GetName()), Entity: id, Path: path, Room: room})
 			x.step(m, id, a.GetRun().ProtoReflect())
 		}
@@ -336,7 +336,7 @@ func (x *indexer) changes(m *Moment, list []*worldpb.Change) {
 	}
 }
 
-// step walks a workflow step tree: sets and clears change the owner's
+// step walks a behaviour step tree: sets and clears change the owner's
 // state, and every condition in it is a test of one branch.
 func (x *indexer) step(m *Moment, owner string, msg protoreflect.Message) {
 	if !msg.IsValid() {

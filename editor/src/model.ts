@@ -135,7 +135,7 @@ export function summary(entity: Entity, component: string, rows?: Map<string, En
       return String(v.value ?? "");
     case "state_machine":
       return ((v.states as Json[]) ?? []).map((s) => String(s.id ?? "")).join(" · ");
-    case "workflow":
+    case "behaviour":
       return ((v.handlers as Json[]) ?? []).map((h) => `on ${h.event}`).join(", ");
     case "clock":
       return String(get(v, "near", "value") ?? "");

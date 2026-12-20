@@ -140,7 +140,7 @@ type Field struct {
 	// Ref is the schema's (ref) option: components, "flag" or "dialogue".
 	Ref string `json:"ref,omitempty"`
 	// Oneof names the oneof the field belongs to, if any: at most one of
-	// its fields is set, such as the kind of a workflow step.
+	// its fields is set, such as the kind of a behaviour step.
 	Oneof string `json:"oneof,omitempty"`
 }
 

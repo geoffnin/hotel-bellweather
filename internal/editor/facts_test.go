@@ -67,7 +67,7 @@ func TestFactsIndexTheHotel(t *testing.T) {
 // conditions are needed for it to start.
 func TestWorkflowBranchConditionsAreTestsNotReads(t *testing.T) {
 	cond := func(e, s string) *worldpb.Condition { return &worldpb.Condition{Entity: e, State: s} }
-	wf := &worldpb.Entity{Id: "car", Workflow: &worldpb.Workflow{Handlers: []*worldpb.Handler{{
+	wf := &worldpb.Entity{Id: "car", Behaviour: &worldpb.Behaviour{Handlers: []*worldpb.Handler{{
 		Event:      "pressed",
 		Conditions: []*worldpb.Condition{cond("car", "powered")},
 		Run: &worldpb.Step{Node: &worldpb.Step_When{When: &worldpb.When{

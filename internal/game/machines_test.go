@@ -10,7 +10,7 @@ import (
 )
 
 // porterWorld is the hotel with a porter who turns into a wolf: a state
-// machine keeps whether he is a man or a wolf, and his workflow does what
+// machine keeps whether he is a man or a wolf, and his behaviour does what
 // the change means. A curtain lets the moonlight in, and a lamp listens to
 // his changes from across the foyer.
 const porterWorld = `
@@ -29,7 +29,7 @@ entities: {
     transitions: { name: "moonrise" from: "man" to: "wolf" }
     transitions: { name: "dawn" from: "wolf" to: "man" }
   }
-  workflow: {
+  behaviour: {
     handlers: {
       event: "changed"
       run: {
@@ -70,7 +70,7 @@ entities: {
   location: { in: "foyer" }
   description: { text: { value: "A green-shaded desk lamp." } }
   scenery: {}
-  workflow: {
+  behaviour: {
     handlers: {
       event: "changed"
       from: { entity: "porter" }
@@ -138,7 +138,7 @@ func mentions(out []Delivery, text string) bool {
 }
 
 // A player's action sends the machine its transition's event. The machine
-// changes state and raises changed; the porter's own workflow renames him
+// changes state and raises changed; the porter's own behaviour renames him
 // and switches his dialogue, and the lamp, listening from elsewhere, hears
 // the state's values.
 func TestStateMachineByTransition(t *testing.T) {
@@ -152,7 +152,7 @@ func TestStateMachineByTransition(t *testing.T) {
 		t.Fatalf("the moonlight turns him: %q %q", s.stateOf(porter), s.name(porter))
 	}
 	if !mentions(out, "jaw stretches") || !mentions(out, "lamp flickers") {
-		t.Fatalf("his workflow and the lamp react: %+v", out)
+		t.Fatalf("his behaviour and the lamp react: %+v", out)
 	}
 	out = apply(t, s, "a", "talk wolf", 0)
 	if !mentions(out, "only growls") {
@@ -227,7 +227,7 @@ func TestStateMachinesAreChecked(t *testing.T) {
 		{"a listener of an entity without a machine", `from: { entity: "porter" }`, `from: { entity: "clerk" }`, "has no state machine"},
 		{"a become to an unknown state", `event: "moonrise"`, `event: "become" args: { name: "state" value: "bear" }`, `no state "bear"`},
 		{"a become without a state", `event: "moonrise"`, `event: "become"`, "without the argument state"},
-		{"an unknown event", `event: "moonrise"`, `event: "sunset"`, "no workflow handler"},
+		{"an unknown event", `event: "moonrise"`, `event: "sunset"`, "no behaviour handler"},
 		{"a move to a state name", `steps: { speak: {} }`, `steps: { move: { to: "$state" } }`, "$state never names a place"},
 		{"a move to a value that isn't a place", `steps: { speak: {} }`, `steps: { move: { to: "$mood" } }`, `unknown destination "calm"`},
 		{"is mixed into a running condition", `conditions: { value: "$howl" equals: "yes" }`, `conditions: { running: "porter" is: "wolf" }`, "running condition"},

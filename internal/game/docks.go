@@ -122,13 +122,13 @@ func (s *State) dockNews(dock entity, arriving bool) []Delivery {
 	return out
 }
 
-// pending is a timer: a later step of an action, or a workflow's resume
+// pending is a timer: a later step of an action, or a behaviour's resume
 // after a wait, due at a game time.
 type pending struct {
 	at    int64
 	actor entity
 	step  world.Later
-	// resume is the entity whose workflow picks up again, and fiber the
+	// resume is the entity whose behaviour picks up again, and fiber the
 	// branch of its run that waited.
 	resume entity
 	fiber  int

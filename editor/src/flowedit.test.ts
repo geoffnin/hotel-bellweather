@@ -5,7 +5,7 @@ import { asTarget, freshName, insertStep, removeStep, setInput, templates } from
 
 const lift: Entity = {
   id: "lift",
-  workflow: {
+  behaviour: {
     handlers: [{ event: "pressed", from: { query: { query: "buttons" } }, run: { sequence: { steps: [{ let: { as: "from", where: { self: true } } }, { call: { activity: "ride", args: [{ name: "from", value: "$from" }, { name: "to", value: "$value" }] } }] } } }],
     queries: [{ name: "buttons", with: ["button"] }],
     activities: [
@@ -27,7 +27,7 @@ const lift: Entity = {
     ],
   },
 };
-const row = (e: Entity): EntityRow => ({ id: e.id, template: "", components: ["workflow"], entity: e });
+const row = (e: Entity): EntityRow => ({ id: e.id, template: "", components: ["behaviour"], entity: e });
 
 describe("flow of the new units", () => {
   const { units, wires } = flow(row(lift));
@@ -47,7 +47,7 @@ describe("flow of the new units", () => {
   });
 });
 
-const steps = (e: Entity) => ((e.workflow as Json).activities as Json[])[0].run as Json;
+const steps = (e: Entity) => ((e.behaviour as Json).activities as Json[])[0].run as Json;
 
 describe("flow edits", () => {
   it("adds a unit after a control output", () => {
@@ -58,10 +58,10 @@ describe("flow edits", () => {
     expect(((steps(e).sequence as Json).steps as Json[])[4]).toEqual({ done: true });
   });
   it("wraps a single step in a sequence to add before or after it", () => {
-    const one: Entity = { id: "x", workflow: { handlers: [{ event: "go", run: { done: true } }] } };
+    const one: Entity = { id: "x", behaviour: { handlers: [{ event: "go", run: { done: true } }] } };
     const ev = flow(row(one)).units.find((u) => u.title === "On go")!;
     const e = insertStep(one, ev.outputs[0].insert!, { set: "on" });
-    expect(((e.workflow as Json).handlers as Json[])[0].run).toEqual({ sequence: { steps: [{ set: "on" }, { done: true }] } });
+    expect(((e.behaviour as Json).handlers as Json[])[0].run).toEqual({ sequence: { steps: [{ set: "on" }, { done: true }] } });
   });
   it("opens the refused branch of an ask", () => {
     const ask = flow(row(lift)).units.find((u) => u.title === "Ask")!;
@@ -72,21 +72,21 @@ describe("flow edits", () => {
     const { units } = flow(row(lift));
     const e = removeStep(lift, units.find((u) => u.title === "Wait")!.step!);
     expect(((steps(e).sequence as Json).steps as Json[]).length).toBe(4);
-    const one: Entity = { id: "x", workflow: { handlers: [{ event: "go", run: { done: true } }] } };
+    const one: Entity = { id: "x", behaviour: { handlers: [{ event: "go", run: { done: true } }] } };
     const done = flow(row(one)).units.find((u) => u.title === "Done")!;
-    expect(((removeStep(one, done.step!).workflow as Json).handlers as Json[])[0].run).toEqual({ sequence: {} });
+    expect(((removeStep(one, done.step!).behaviour as Json).handlers as Json[])[0].run).toEqual({ sequence: {} });
   });
   it("types and wires inputs", () => {
     expect(asTarget("self")).toEqual({ self: true });
     expect(asTarget("$by")).toEqual({ arg: "by" });
     expect(asTarget("lobby")).toEqual({ entity: "lobby" });
-    const wait: Entity = { id: "x", workflow: { handlers: [{ event: "go", run: { wait_ms: 1000 } }] } };
-    const path = ["workflow", "handlers", 0, "run", "wait_ms"];
-    expect(((setInput(wait, path, "seconds", "2.5").workflow as Json).handlers as Json[])[0].run).toEqual({ wait_ms: 2500 });
-    expect(((setInput(wait, path, "seconds", "$ms").workflow as Json).handlers as Json[])[0].run).toEqual({ wait: "$ms" });
+    const wait: Entity = { id: "x", behaviour: { handlers: [{ event: "go", run: { wait_ms: 1000 } }] } };
+    const path = ["behaviour", "handlers", 0, "run", "wait_ms"];
+    expect(((setInput(wait, path, "seconds", "2.5").behaviour as Json).handlers as Json[])[0].run).toEqual({ wait_ms: 2500 });
+    expect(((setInput(wait, path, "seconds", "$ms").behaviour as Json).handlers as Json[])[0].run).toEqual({ wait: "$ms" });
   });
   it("names new values freshly", () => {
-    const fresh = freshName(lift.workflow);
+    const fresh = freshName(lift.behaviour);
     expect(fresh("from")).toBe("from2");
     expect(templates.find((t) => t.name === "Where is")!.step({ activities: [], fresh })).toEqual({ let: { as: "place", where: { self: true } } });
   });
@@ -102,9 +102,9 @@ describe("review fixes", () => {
     expect(seq[5]).toEqual({ done: true });
   });
   it("keeps a Let and a Wait added after it in one sequence", () => {
-    const one: Entity = { id: "x", workflow: { handlers: [{ event: "go", run: { sequence: { steps: [{ let: { as: "ms", product: { a: "4", b: "1000" } } }] } } }] } };
+    const one: Entity = { id: "x", behaviour: { handlers: [{ event: "go", run: { sequence: { steps: [{ let: { as: "ms", product: { a: "4", b: "1000" } } }] } } }] } };
     const mult = flow(row(one)).units.find((u) => u.title === "Multiply")!;
     const e = insertStep(one, mult.outputs.find((p) => p.id === "out")!.insert!, { wait: "$ms" });
-    expect(((e.workflow as Json).handlers as Json[])[0].run).toEqual({ sequence: { steps: [{ let: { as: "ms", product: { a: "4", b: "1000" } } }, { wait: "$ms" }] } });
+    expect(((e.behaviour as Json).handlers as Json[])[0].run).toEqual({ sequence: { steps: [{ let: { as: "ms", product: { a: "4", b: "1000" } } }, { wait: "$ms" }] } });
   });
 });

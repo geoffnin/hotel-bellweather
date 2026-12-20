@@ -10,7 +10,7 @@ import (
 
 // A state machine is the states an entity can be in and the transitions
 // between them. It only keeps the state. When the state changes it raises
-// ChangedEvent, and workflows that handle it do whatever the change means.
+// ChangedEvent, and behaviours that handle it do whatever the change means.
 
 // StateMachine is an entity's states, the first one where it starts, and
 // the transitions between them, in the order they are tried.
@@ -33,7 +33,7 @@ type Transition struct {
 // Machine events and their arguments.
 const (
 	// ChangedEvent is raised when a machine's state changes, at its own
-	// workflow and at the handlers whose From finds it, with StateArg,
+	// behaviour and at the handlers whose From finds it, with StateArg,
 	// FromArg, TransitionArg and MachineArg.
 	ChangedEvent = "changed"
 	// BecomeEvent sets a machine's state directly to its StateArg.

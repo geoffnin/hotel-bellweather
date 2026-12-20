@@ -1,7 +1,7 @@
-// Edits the flow graph makes to a workflow's data: add a unit after a
+// Edits the flow graph makes to a behaviour's data: add a unit after a
 // control output, remove a unit, and type or wire an input. Each returns
 // a changed copy of the entity; the editor sends it like any other edit,
-// and the loader's check says if the workflow still holds together.
+// and the loader's check says if the behaviour still holds together.
 import type { Entity, Json } from "./api";
 import type { EditAs, Insert, Path } from "./flowmodel";
 import { setIn } from "./model";
@@ -99,10 +99,10 @@ export const templates: Template[] = [
   { name: "If", group: "Flow", hint: "Run steps when conditions hold (edit conditions in the Inspector)", step: () => ({ when: { then: { sequence: {} } } }) },
   { name: "For each", group: "Flow", hint: "Run steps for every entity a target finds", step: ({ fresh }) => ({ for_each: { as: fresh("item"), each: { sequence: {} } } }) },
   { name: "Parallel", group: "Flow", hint: "Run branches side by side", step: () => ({ parallel: {} }) },
-  { name: "Do", group: "Flow", hint: "Run one of this workflow's activities", step: ({ activities }) => ({ call: { activity: activities[0] ?? "" } }) },
+  { name: "Do", group: "Flow", hint: "Run one of this behaviour's activities", step: ({ activities }) => ({ call: { activity: activities[0] ?? "" } }) },
 ];
 
-/** Names already used for values in a workflow, so a new one is fresh. */
+/** Names already used for values in a behaviour, so a new one is fresh. */
 export function freshName(wf: unknown): (base: string) => string {
   const used = new Set<string>();
   const walk = (v: unknown) => {

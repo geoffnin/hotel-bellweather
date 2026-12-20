@@ -113,7 +113,7 @@ var templates = []template{
 	{
 		Name: "button", Label: "Button", Icon: "button", Match: []string{"button"}, Create: true,
 		In: "room", InLabel: "Room",
-		Hint: "Something players press. A workflow listening to it decides what happens.",
+		Hint: "Something players press. A behaviour listening to it decides what happens.",
 		build: func(in string, _ []string) *worldpb.Entity {
 			e := &worldpb.Entity{
 				Description: &worldpb.Description{Text: placeholder("Describe it up close.")},

@@ -45,7 +45,7 @@ type SnapPlayer struct {
 	Connected bool   `json:"connected"`
 }
 
-// SnapRun is a workflow run under way: its owner and the steps its fibers
+// SnapRun is a behaviour run under way: its owner and the steps its fibers
 // are in, outermost first.
 type SnapRun struct {
 	Owner  string      `json:"owner"`
@@ -60,7 +60,7 @@ type SnapFiber struct {
 }
 
 // SnapTimer is something the clock will do: an action's later step, or a
-// workflow picking up after a wait.
+// behaviour picking up after a wait.
 type SnapTimer struct {
 	At     int64  `json:"at"`
 	Entity string `json:"entity"`
@@ -145,7 +145,7 @@ func (s *State) Snapshot() Snapshot {
 	for _, p := range s.pending {
 		t := SnapTimer{At: p.at}
 		if p.resume != "" {
-			t.Entity, t.What = string(p.resume), "workflow continues"
+			t.Entity, t.What = string(p.resume), "behaviour continues"
 		} else {
 			t.Entity, t.What = string(p.actor), describeLater(p.step)
 		}
@@ -190,7 +190,7 @@ func (s *State) nextDue() int64 {
 	return next
 }
 
-// describeStep names a workflow step in a few words.
+// describeStep names a behaviour step in a few words.
 func describeStep(st *world.Step) string {
 	if st == nil {
 		return "?"

@@ -97,7 +97,10 @@ message Entity {
   Player player = 31;
   Aliases aliases = 32;
   Introduction introduction = 33;
-  Workflow workflow = 34;
+  // Was workflow: renamed behaviour.
+  reserved 34;
+  reserved "workflow";
+  Behaviour behaviour = 39;
   Button button = 35;
   Beat beat = 36;
   StateMachine state_machine = 38;
@@ -401,14 +404,14 @@ message Scenery {}
 message Portable {}
 
 // Button is a thing players press (`press`, `push` or `use`). It has no
-// behaviour of its own: pressing it raises `pressed` at every workflow
+// behaviour of its own: pressing it raises `pressed` at every behaviour
 // handler whose `from` finds it, with the arguments `button` (its id) and
 // `value`, so one handler can serve a whole panel of buttons.
 message Button {
   // What this button stands for, such as the floor it calls.
   string value = 1;
   // The button works only while these hold, such as a keyhole turned. Its
-  // pressed event says so in `$works`: "true" or "false". The workflow
+  // pressed event says so in `$works`: "true" or "false". The behaviour
   // that hears it decides what a press that doesn't work does.
   repeated Condition works_if = 2;
 }
@@ -428,7 +431,7 @@ message Speech {
   bool public_replies = 2;
   // Include {choices} where the question labels should appear.
   Text clarification = 3;
-  // Other dialogue files the NPC can switch to, by name, with a workflow's
+  // Other dialogue files the NPC can switch to, by name, with a behaviour's
   // speak step. The NPC starts with dialogue.
   repeated DialogueSet sets = 4;
 }
@@ -442,12 +445,12 @@ message DialogueSet {
 // StateMachine is a set of states an entity can be in and the transitions
 // between them, such as a porter who is a man, then a wolf, then a man
 // again. It only keeps the state: it does nothing else when the state
-// changes. Instead it raises `changed`, which its own workflow, and any
-// workflow whose handler listens to it with `from`, can handle to rename
+// changes. Instead it raises `changed`, which its own behaviour, and any
+// behaviour whose handler listens to it with `from`, can handle to rename
 // the entity, switch its dialogue, move it, or anything else.
 //
 // The state changes in two ways, both events sent to the entity from an
-// action or a workflow:
+// action or a behaviour:
 //
 // - By transition: an event named like a transition takes the first
 //   transition of that name that leaves the current state and whose
@@ -514,13 +517,13 @@ message Condition {
   string entity = 1 [(ref) = "room,exit,description,speech"];
   string state = 2;
   bool unset = 3;
-  // Test the direct parent instead of a state key. In a workflow, `$name`
+  // Test the direct parent instead of a state key. In a behaviour, `$name`
   // stands for the event's argument of that name.
   string in = 4 [(ref) = "room,container,dock"];
-  // Instead of entity: holds while this entity's workflow has a run under
+  // Instead of entity: holds while this entity's behaviour has a run under
   // way, such as an elevator on its way to a floor.
-  string running = 5 [(ref) = "workflow"];
-  // Compare, only in a workflow: holds when value is the same as equals,
+  string running = 5 [(ref) = "behaviour"];
+  // Compare, only in a behaviour: holds when value is the same as equals,
   // once each `$name` is filled in from the event, such as value "$from"
   // and equals "$value". Unset makes it hold when they differ.
   string value = 6;
@@ -574,7 +577,7 @@ message Action {
   // What happens a while after the action, in order: an elevator car
   // leaves at once and docks at another floor a few seconds later.
   repeated Later later = 17;
-  // An event sent to an entity's workflow after the action's own result,
+  // An event sent to an entity's behaviour after the action's own result,
   // such as a call button telling the elevator which floor called it.
   SendEvent send = 18;
 }
@@ -588,11 +591,11 @@ message Later {
   Effect effect = 3;
 }
 
-// Workflow is behaviour owned by its entity, such as an elevator answering
+// Behaviour is what an entity does by itself, such as an elevator answering
 // calls. Its handlers react to events: they can read any entity, but their
 // actions change only this entity; to change another, they send it an
-// event and its own workflow decides.
-message Workflow {
+// event and its own behaviour decides.
+message Behaviour {
   // What happens to an event from elsewhere that arrives while a run is
   // under way. Events about this entity's own changes, such as `docked`,
   // are always handled at once.
@@ -601,7 +604,7 @@ message Workflow {
   // Queries and activities are nodes the handlers use, by name.
   repeated Query queries = 3;
   repeated Activity activities = 4;
-  // What the workflow does, in a sentence or two, for authors. The engine
+  // What the behaviour does, in a sentence or two, for authors. The engine
   // doesn't read it.
   Text summary = 5;
 }
@@ -615,10 +618,10 @@ enum Overlap {
   OVERLAP_QUEUE = 2;
 }
 
-// Handler is what a workflow does with one event. The first handler for
+// Handler is what a behaviour does with one event. The first handler for
 // the event whose conditions hold runs its step.
 //
-// Events come from actions and other workflows (`send`), and from the
+// Events come from actions and other behaviours (`send`), and from the
 // engine: a room that docks gets `docked` and one that leaves gets
 // `undocked`, each with the argument `dock`.
 message Handler {
@@ -631,7 +634,7 @@ message Handler {
   Target from = 4;
 }
 
-// Step is one node of a workflow: an action, or a flow node that runs
+// Step is one node of a behaviour: an action, or a flow node that runs
 // other steps. Exactly one is set.
 message Step {
   oneof node {
@@ -750,7 +753,7 @@ message When {
 }
 
 message Call {
-  // The activity's name in this workflow.
+  // The activity's name in this behaviour.
   string activity = 1;
   // A value for each of the activity's params.
   repeated Arg args = 2;
@@ -779,31 +782,31 @@ message SendEvent {
 // Target names entities for a step to act on. Exactly one is set.
 message Target {
   oneof of {
-    // The workflow's own entity.
+    // The behaviour's own entity.
     bool self = 1;
-    string entity = 2 [(ref) = "workflow,room,exit,description,container,dock"];
+    string entity = 2 [(ref) = "behaviour,room,exit,description,container,dock"];
     // The entity an argument names, without the `$`.
     string arg = 3;
-    // The entities one of the workflow's queries finds.
+    // The entities one of the behaviour's queries finds.
     QueryCall query = 4;
   }
 }
 
 message QueryCall {
-  // The query's name in this workflow.
+  // The query's name in this behaviour.
   string query = 1;
   // A value for each of the query's params.
   repeated Arg args = 2;
 }
 
-// Arg is a named value, such as the dock to go to. In a workflow, a value
+// Arg is a named value, such as the dock to go to. In a behaviour, a value
 // of `$name` passes on the argument of that name.
 message Arg {
   string name = 1;
   string value = 2;
 }
 
-// Query is a node of a workflow that finds entities when a step asks:
+// Query is a node of a behaviour that finds entities when a step asks:
 // those with all the components in `with` whose fields match `where`. It
 // holds no state and is worked out afresh each time.
 message Query {
@@ -828,7 +831,7 @@ message Match {
   bool not = 3;
 }
 
-// Activity is a named step that a workflow's handlers share, run with
+// Activity is a named step that a behaviour's handlers share, run with
 // `call`.
 message Activity {
   // What steps call it by.

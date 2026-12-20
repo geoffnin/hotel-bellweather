@@ -12,7 +12,7 @@ import (
 	"hotel-bellweather/internal/world"
 )
 
-// Workflows are behaviour written in the world: an entity's handlers for
+// Behaviours are behaviour written in the world: an entity's handlers for
 // the events sent to it, each a tree of steps. A run is made of fibers,
 // one per branch under way: a parallel or a for each starts one per child
 // and carries on when all of them finish. A fiber is a stack of frames,
@@ -24,7 +24,7 @@ import (
 
 // event is what happened: its name, the player whose action caused it
 // ($by, empty for the engine's own), the entity that raised it for
-// listeners (empty for an event sent straight to a workflow), and its
+// listeners (empty for an event sent straight to a behaviour), and its
 // arguments.
 type event struct {
 	name string
@@ -33,7 +33,7 @@ type event struct {
 	args map[string]string
 }
 
-// envelope is an event on its way to one workflow, with what decides how
+// envelope is an event on its way to one behaviour, with what decides how
 // it is handled there. Nothing in it changes once made.
 type envelope struct {
 	event
@@ -87,13 +87,13 @@ type fiber struct {
 	why         string
 }
 
-// run is a workflow's fibers under way.
+// run is a behaviour's fibers under way.
 type run struct {
 	fibers map[int]*fiber
 	last   int
 }
 
-// maxDepth bounds a chain of sends, so two workflows that keep messaging
+// maxDepth bounds a chain of sends, so two behaviours that keep messaging
 // each other can't hang the game.
 const maxDepth = 16
 
@@ -129,12 +129,12 @@ func (s *State) own(e entity, name string, dock entity) []Delivery {
 	return s.send(e, envelope{event: event{name: name, args: map[string]string{"dock": string(dock)}}, atOnce: true})
 }
 
-// send delivers ev to e's workflow. An ask nobody takes up is refused.
+// send delivers ev to e's behaviour. An ask nobody takes up is refused.
 func (s *State) send(e entity, ev envelope) []Delivery {
 	if m, ok := s.machines[e]; ok && m.Takes(ev.name) {
 		return s.transition(e, m, ev)
 	}
-	wf, ok := s.workflows[e]
+	wf, ok := s.behaviours[e]
 	if !ok {
 		return s.answer(ev.answer, false, "")
 	}
@@ -192,7 +192,7 @@ func (s *State) handle(e entity, ev envelope) []Delivery {
 	}
 	s.depth++
 	defer func() { s.depth-- }()
-	for i, h := range s.workflows[e].Handlers {
+	for i, h := range s.behaviours[e].Handlers {
 		// A handler with from hears only what its sources raise, as they
 		// were when it was raised, and one without only what is sent to it.
 		if (h.From != nil) != (ev.from != "") || h.From != nil && !slices.Contains(ev.handlers, i) {
@@ -210,7 +210,7 @@ func (s *State) handle(e entity, ev envelope) []Delivery {
 	return s.answer(ev.answer, false, "")
 }
 
-// find works out a workflow's query against the game as it is now: where
+// find works out a behaviour's query against the game as it is now: where
 // things and moving rooms are comes from the game, the rest from the world
 // file.
 func (s *State) find(query world.Query, args map[string]string) []string {
@@ -234,13 +234,13 @@ func (s *State) hears(e entity, h world.Handler, source entity) bool {
 	if h.From.Entity != "" {
 		return s.authored[h.From.Entity] == source
 	}
-	return slices.Contains(s.find(s.workflows[e].Queries[h.From.Query], nil), string(source))
+	return slices.Contains(s.find(s.behaviours[e].Queries[h.From.Query], nil), string(source))
 }
 
 // heardBy lists e's handlers for an event that hear source now.
 func (s *State) heardBy(e, source entity, name string) []int {
 	var out []int
-	for i, h := range s.workflows[e].Handlers {
+	for i, h := range s.behaviours[e].Handlers {
 		if h.From != nil && h.Event == name && s.hears(e, h, source) {
 			out = append(out, i)
 		}
@@ -248,7 +248,7 @@ func (s *State) heardBy(e, source entity, name string) []int {
 	return out
 }
 
-// press raises a button's pressed at every workflow that listens for
+// press raises a button's pressed at every behaviour that listens for
 // presses. Each handler's from, run now, decides whether it hears this
 // one, and the event keeps that decision for when it is handled.
 func (s *State) press(button, actor entity) []Delivery {
@@ -371,7 +371,7 @@ func (s *State) advance(e entity, id int) []Delivery {
 			for name, value := range step.Args {
 				given[name] = arg(value, args)
 			}
-			push(s.workflows[e].Activities[step.Activity].Run, given)
+			push(s.behaviours[e].Activities[step.Activity].Run, given)
 		case world.StepWait:
 			pop()
 			ms := step.WaitMS
@@ -565,7 +565,7 @@ func (s *State) raise(owner, actor entity, step *world.Step, args map[string]str
 }
 
 // waitMS is a wait worked out from a value, in milliseconds. It is always
-// at least 1, so a wait moves time on and two workflows waiting on each
+// at least 1, so a wait moves time on and two behaviours waiting on each
 // other can't loop at one instant, and at most world.MaxWaitMS; a value
 // that isn't a number waits the least.
 func waitMS(value string) int64 {
@@ -773,7 +773,7 @@ func (s *State) targets(owner entity, t *world.Target, args map[string]string) [
 		for name, value := range t.Args {
 			given[name] = arg(value, args)
 		}
-		ids = s.find(s.workflows[owner].Queries[t.Query], given)
+		ids = s.find(s.behaviours[owner].Queries[t.Query], given)
 	}
 	var out []entity
 	for _, id := range ids {

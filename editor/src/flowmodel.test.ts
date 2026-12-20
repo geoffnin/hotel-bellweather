@@ -3,10 +3,10 @@ import type { EntityRow } from "./api";
 import { flow } from "./flowmodel";
 
 const car: EntityRow = {
-  id: "car", template: "", components: ["workflow"],
+  id: "car", template: "", components: ["behaviour"],
   entity: {
     id: "car",
-    workflow: {
+    behaviour: {
       handlers: [{ event: "pressed", from: { query: { query: "panel" } }, conditions: [{ entity: "panel", state: "powered" }], run: { sequence: { steps: [{ say: { text: { value: "Off we go." } } }, { call: { activity: "ride-to", args: [{ name: "dock", value: "$value" }] } }] } } }],
       queries: [{ name: "panel", with: ["button"] }],
       activities: [{ name: "ride-to", params: ["dock"], run: { parallel: { steps: [{ wait_ms: 4000 }, { move: { to: "$dock" } }] } } }],
@@ -36,10 +36,10 @@ describe("flow", () => {
 
 describe("flow captions and ports", () => {
   const bot: EntityRow = {
-    id: "bot", template: "", components: ["workflow"],
+    id: "bot", template: "", components: ["behaviour"],
     entity: {
       id: "bot",
-      workflow: {
+      behaviour: {
         handlers: [{ event: "go", conditions: [{ entity: "bot", in: "hall", unset: true }, { running: "lift", unset: true }], run: { sequence: { steps: [
           { for_each: { over: { query: { query: "grilles", args: [{ name: "dock", value: "dock-a" }] } }, each: { say: { text: { value: "Ding." }, to: { arg: "each" } } } } },
         ] } } }],
@@ -66,10 +66,10 @@ describe("flow captions and ports", () => {
 
 describe("compare", () => {
   const lift: EntityRow = {
-    id: "lift", template: "", components: ["workflow"],
+    id: "lift", template: "", components: ["behaviour"],
     entity: {
       id: "lift",
-      workflow: {
+      behaviour: {
         handlers: [{ event: "go", run: { sequence: { steps: [
           { let: { as: "from", where: { self: true } } },
           { when: { conditions: [{ value: "$from", equals: "$to", unset: true }], then: { wait_ms: 1000 } } },
@@ -85,6 +85,6 @@ describe("compare", () => {
   it("takes a let's output as an input", () => {
     const where = units.find((u) => u.title === "Where is")!;
     expect(wires).toContainEqual({ from: where.id, out: "v:from", to: iff.id, in: "c0:value", type: "entity" });
-    expect(iff.inputs.find((p) => p.id === "c0:equals")).toMatchObject({ name: "is not", edit: { path: ["workflow", "handlers", 0, "run", "sequence", "steps", 1, "when", "conditions", 0, "equals"] } });
+    expect(iff.inputs.find((p) => p.id === "c0:equals")).toMatchObject({ name: "is not", edit: { path: ["behaviour", "handlers", 0, "run", "sequence", "steps", 1, "when", "conditions", 0, "equals"] } });
   });
 });

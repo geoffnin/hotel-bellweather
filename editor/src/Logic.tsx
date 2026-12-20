@@ -1,7 +1,7 @@
 // The Logic workspace: a wiring graph of who sends what to whom, and the
 // selected entity's behaviour written out as steps. The graph is a view of
 // the same entities as every other workspace; the Flow view edits a
-// workflow in place, and the Inspector beside it edits anything.
+// behaviour in place, and the Inspector beside it edits anything.
 import { useMemo, useState } from "react";
 import type { Entity, EntityRow, Json, State } from "./api";
 import { FlowView } from "./Flow";
@@ -30,7 +30,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
   const known = useMemo(() => ({ ...state, schema }), [state, schema]);
   const all = useMemo(() => wiring(known), [known]);
   const [shown, setShown] = useState<Set<WireKind>>(new Set(["send", "engine"]));
-  // Overview: who talks to whom. Flow: one workflow's flow graph.
+  // Overview: who talks to whom. Flow: one behaviour's flow graph.
   const [mode, setMode] = useState<"overview" | "flow">("overview");
   // A query node reads from the entities, so what it finds right now is
   // listed on the node, not drawn as arrows into it.
@@ -53,8 +53,8 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
   const nodes = useMemo(() => {
     const ids = new Set<string>();
     for (const w of wires) ids.add(w.from).add(w.to);
-    // Workflows nobody wires to still show, so they can be found.
-    for (const r of state.entities) if (get(r.entity, "workflow")) ids.add(r.id);
+    // Behaviours nobody wires to still show, so they can be found.
+    for (const r of state.entities) if (get(r.entity, "behaviour")) ids.add(r.id);
     return [...ids];
   }, [wires, state]);
   const depth = useMemo(() => layers(nodes, wires), [nodes, wires]);
@@ -89,7 +89,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
       <div className="ahead">
         <div className="seg">
           <button className={mode === "overview" ? "on" : ""} aria-pressed={mode === "overview"} onClick={() => setMode("overview")}>Overview</button>
-          <button className={mode === "flow" ? "on" : ""} aria-pressed={mode === "flow"} onClick={() => setMode("flow")} title="The selected entity's workflow as a flow graph (double-click an entity)">Flow</button>
+          <button className={mode === "flow" ? "on" : ""} aria-pressed={mode === "flow"} onClick={() => setMode("flow")} title="The selected entity's behaviour as a flow graph (double-click an entity)">Flow</button>
         </div>
         {mode === "overview" && <div className="mapchips">
           {kinds.map(([k, name]) => (
@@ -100,20 +100,20 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
           ))}
         </div>}
         {(() => {
-          const hint = mode === "overview" ? "Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · double-click a workflow for its flow" : "Control wires run in the order steps happen · coloured wires carry values · select a unit, then + adds after it · click an input to type · drag a value output onto an input";
+          const hint = mode === "overview" ? "Arrows run from sender to receiver · dashed means “one of these”, worked out from the world · double-click a behaviour for its flow" : "Control wires run in the order steps happen · coloured wires carry values · select a unit, then + adds after it · click an input to type · drag a value output onto an input";
           return <span className="r muted hint" title={hint}>{hint}</span>;
         })()}
       </div>
       <div className="logicsplit">
         <div className="graph" onPointerDown={(e) => e.target === e.currentTarget && onClear()}>
           {mode === "flow" ? (
-            focus && rows.get(focus) && get(rows.get(focus)!.entity, "workflow") ? (
+            focus && rows.get(focus) && get(rows.get(focus)!.entity, "behaviour") ? (
               <FlowView row={rows.get(focus)!} onSelect={(id) => rows.has(id) && onSelect(id)} onChange={onChange && ((m) => onChange(focus, m))} />
             ) : (
-              <div className="mapempty">Select an entity with a workflow to see its flow graph.</div>
+              <div className="mapempty">Select an entity with a behaviour to see its flow graph.</div>
             )
           ) : nodes.length === 0 ? (
-            <div className="mapempty">Nothing in this world sends events or has a workflow yet.</div>
+            <div className="mapempty">Nothing in this world sends events or has a behaviour yet.</div>
           ) : (
             <svg width={width} height={height} onPointerDown={(e) => e.target === e.currentTarget && onClear()}>
               <defs>
@@ -183,10 +183,10 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
                   );
                 }
                 const r = rows.get(id);
-                const hasFlow = !!get(r?.entity, "workflow");
+                const hasFlow = !!get(r?.entity, "behaviour");
                 return (
                   <g key={id} className={`lnode ${selected.includes(id) ? "sel" : ""} ${id === ENGINE ? "engine" : ""} ${hasFlow ? "flow" : ""}`} transform={`translate(${p.x} ${p.y})`} data-id={id}
-                    role={id === ENGINE ? undefined : "button"} tabIndex={id === ENGINE ? undefined : 0} aria-label={id === ENGINE ? undefined : `${nodeName(rows, id)}, ${hasFlow ? `${summaryOf(r!) ? `${summaryOf(r!)} ` : ""}workflow · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id}`}
+                    role={id === ENGINE ? undefined : "button"} tabIndex={id === ENGINE ? undefined : 0} aria-label={id === ENGINE ? undefined : `${nodeName(rows, id)}, ${hasFlow ? `${summaryOf(r!) ? `${summaryOf(r!)} ` : ""}behaviour · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id}`}
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       if (id !== ENGINE) onSelect(id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
@@ -197,13 +197,13 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
                       e.preventDefault();
                       onSelect(id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
                     }}>
-                    <title>{id === ENGINE ? "The engine raises docked and undocked when a room arrives at or leaves a dock" : `${nodeName(rows, id)} · ${id}${hasFlow ? " · has a workflow" : ""}`}</title>
+                    <title>{id === ENGINE ? "The engine raises docked and undocked when a room arrives at or leaves a dock" : `${nodeName(rows, id)} · ${id}${hasFlow ? " · has a behaviour" : ""}`}</title>
                     <rect width={NW} height={NH} rx={8} />
                     <foreignObject x={8} y={10} width={18} height={18}>
                       <Icon name={id === ENGINE ? "rule" : r ? iconOf(r, schema) : "box"} />
                     </foreignObject>
                     <text x={30} y={17} className="lname">{clip(id === ENGINE ? "Engine" : nodeName(rows, id), 21)}</text>
-                    <text x={30} y={30} className="lsub">{id === ENGINE ? "docked, undocked" : clip(hasFlow ? summaryOf(r!) || `workflow · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id, 30)}</text>
+                    <text x={30} y={30} className="lsub">{id === ENGINE ? "docked, undocked" : clip(hasFlow ? summaryOf(r!) || `behaviour · ${handlers(r!).length} handler${handlers(r!).length === 1 ? "" : "s"}` : id, 30)}</text>
                   </g>
                 );
               })}
@@ -220,7 +220,7 @@ export function LogicView({ state, schema, selected, onSelect, onClear, onChange
 
 /** What one entity does, written out, with what reaches it from elsewhere. */
 function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; state: State; rows: Map<string, EntityRow>; wires: Wire[]; onSelect: (id: string) => void }) {
-  const flow = get(row.entity, "workflow") as Json | undefined;
+  const flow = get(row.entity, "behaviour") as Json | undefined;
   // What reaches it, listing each source a listening query finds.
   const incoming = [
     ...wires.filter((w) => w.to === row.id && w.kind === "engine"),
@@ -241,7 +241,7 @@ function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; stat
       <div className="bhead">
         <b>{nodeName(rows, row.id)}</b> <span className="mono muted">{row.id}</span>
       </div>
-      {flow && (summaryOf(row) ? <p className="bsummary">{summaryOf(row)}</p> : <p className="bsummary none">No summary yet. Say what this does in a sentence in its workflow's summary, so it reads here and on the graph.</p>)}
+      {flow && (summaryOf(row) ? <p className="bsummary">{summaryOf(row)}</p> : <p className="bsummary none">No summary yet. Say what this does in a sentence in its behaviour's summary, so it reads here and on the graph.</p>)}
       {incoming.length > 0 && (
         <section>
           <h4>Receives</h4>
@@ -270,7 +270,7 @@ function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; stat
       {flow ? (
         <>
           <section>
-            <h4>Workflow</h4>
+            <h4>Behaviour</h4>
             <div className="bline muted">{overlap === "OVERLAP_QUEUE" ? "While a run is under way, other events wait their turn." : "While a run is under way, other events are ignored."} Engine events are always handled at once.</div>
             {handlers(row).map((h, i) => {
               const cs = h.conditions.map((c) => condition(c, rows));
@@ -320,7 +320,7 @@ function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; stat
           )}
         </>
       ) : (
-        sends.length === 0 && incoming.length === 0 && outgoing.length === 0 && <div className="muted">No workflow. Add one in the Inspector to give this entity behaviour.</div>
+        sends.length === 0 && incoming.length === 0 && outgoing.length === 0 && <div className="muted">No behaviour. Add one in the Inspector to make this entity do things on its own.</div>
       )}
       {outgoing.length > 0 && (
         <section>
@@ -362,9 +362,9 @@ function Ref({ id, name, onSelect }: { id: string; name: string; onSelect: (id: 
 
 /** A short name for a node: an unnamed exit is its room and direction,
  * such as `Hallway, west`. */
-/** A workflow's summary, as its author wrote it. */
+/** A behaviour's summary, as its author wrote it. */
 export function summaryOf(row: EntityRow): string {
-  return String(get(row.entity, "workflow", "summary", "value") ?? "").trim();
+  return String(get(row.entity, "behaviour", "summary", "value") ?? "").trim();
 }
 
 export function nodeName(rows: Map<string, EntityRow>, id: string): string {

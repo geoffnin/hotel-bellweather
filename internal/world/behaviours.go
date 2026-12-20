@@ -14,18 +14,18 @@ import (
 	worldpb "hotel-bellweather/internal/world/worldpbv2"
 )
 
-// A workflow is behaviour owned by its entity. It reacts to events with a
+// A behaviour is what an entity does by itself. It reacts to events with a
 // tree of steps: flow nodes (sequence, parallel, for each, when, call) that
 // hold other steps, and actions that do one thing. Actions change only the
-// workflow's own entity; anything else that should change gets an event,
-// and its own workflow decides. That keeps one writer per entity, so the
+// behaviour's own entity; anything else that should change gets an event,
+// and its own behaviour decides. That keeps one writer per entity, so the
 // loader can check every write without running anything.
 //
 // Steps find the entities they act on through targets, and a target can
-// be a query: a node of the workflow whose only job is to return the
+// be a query: a node of the behaviour whose only job is to return the
 // entities it is configured to find, worked out afresh each time a step
-// asks. Activities are named steps the workflow's handlers share. Both
-// are data inside the workflow component, not entities.
+// asks. Activities are named steps the behaviour's handlers share. Both
+// are data inside the behaviour component, not entities.
 
 // StepKind is which node a step is.
 type StepKind int
@@ -59,7 +59,7 @@ const (
 	LetProduct    = "product"
 )
 
-// Step is one node of a workflow. Which fields mean anything depends on
+// Step is one node of a behaviour. Which fields mean anything depends on
 // Kind.
 type Step struct {
 	Kind StepKind
@@ -106,8 +106,8 @@ type Target struct {
 	Args map[string]string
 }
 
-// Workflow is an entity's behaviour: handlers for the events sent to it.
-type Workflow struct {
+// Behaviour is an entity's behaviour: handlers for the events sent to it.
+type Behaviour struct {
 	// Queue keeps events that arrive during a run for when it ends;
 	// otherwise they are dropped.
 	Queue      bool
@@ -147,7 +147,7 @@ type Activity struct {
 	Run    *Step
 }
 
-// Engine events, raised at a room's workflow when it docks or leaves a
+// Engine events, raised at a room's behaviour when it docks or leaves a
 // dock, with the argument `dock`.
 const (
 	DockedEvent   = "docked"
@@ -287,8 +287,8 @@ func loadStep(p *worldpb.Step) (*Step, error) {
 	return s, err
 }
 
-func loadWorkflow(wf *worldpb.Workflow) (Workflow, error) {
-	var out Workflow
+func loadBehaviour(wf *worldpb.Behaviour) (Behaviour, error) {
+	var out Behaviour
 	switch wf.GetOverlap() {
 	case worldpb.Overlap_OVERLAP_UNSPECIFIED, worldpb.Overlap_OVERLAP_DROP:
 	case worldpb.Overlap_OVERLAP_QUEUE:
@@ -461,10 +461,10 @@ func fieldValue(m protoreflect.Message, component, field string) string {
 	return v.String()
 }
 
-// collectWorkflowStates records the state keys workflows set on their own
+// collectWorkflowStates records the state keys behaviours set on their own
 // entities, through activities too, so conditions anywhere can read them.
 func (w *World) collectWorkflowStates(states map[stateKey]bool) {
-	for id, wf := range w.Workflows {
+	for id, wf := range w.Behaviours {
 		for _, h := range wf.Handlers {
 			wf.walk(h.Run, map[string]bool{}, func(s *Step) {
 				if s.Kind == StepSet {
@@ -476,7 +476,7 @@ func (w *World) collectWorkflowStates(states map[stateKey]bool) {
 }
 
 // walk visits every step under s, following calls into activities once.
-func (wf Workflow) walk(s *Step, called map[string]bool, visit func(*Step)) {
+func (wf Behaviour) walk(s *Step, called map[string]bool, visit func(*Step)) {
 	if s == nil {
 		return
 	}
@@ -497,10 +497,10 @@ func (wf Workflow) walk(s *Step, called map[string]bool, visit func(*Step)) {
 	}
 }
 
-// stepCheck checks a step tree of one owner's workflow.
+// stepCheck checks a step tree of one owner's behaviour.
 type stepCheck struct {
 	w      *World
-	wf     Workflow
+	wf     Behaviour
 	states map[stateKey]bool
 	owner  string
 	// free are the `$names` the tree uses that it doesn't bind itself,
@@ -512,7 +512,7 @@ type stepCheck struct {
 }
 
 func newCheck(w *World, states map[stateKey]bool, owner string) *stepCheck {
-	return &stepCheck{w: w, wf: w.Workflows[owner], states: states, owner: owner, free: map[string]bool{}, moves: map[string]bool{}, parents: map[string][]string{}}
+	return &stepCheck{w: w, wf: w.Behaviours[owner], states: states, owner: owner, free: map[string]bool{}, moves: map[string]bool{}, parents: map[string][]string{}}
 }
 
 func (c *stepCheck) name(value string, bound map[string]bool) (string, bool) {
@@ -862,33 +862,33 @@ func (w *World) checkParent(entities []string, parent string) error {
 	return nil
 }
 
-func (w *World) validateWorkflows(states map[stateKey]bool) error {
-	for _, id := range Keys(w.Workflows) {
-		wf := w.Workflows[id]
+func (w *World) validateBehaviours(states map[stateKey]bool) error {
+	for _, id := range Keys(w.Behaviours) {
+		wf := w.Behaviours[id]
 		for _, name := range Keys(wf.Activities) {
 			a := wf.Activities[name]
 			// An activity can't call itself, however indirectly.
 			if wf.calls(a.Run, name) {
-				return fmt.Errorf("workflow %s: activity %s calls itself", id, name)
+				return fmt.Errorf("behaviour %s: activity %s calls itself", id, name)
 			}
 		}
 		for _, name := range Keys(wf.Activities) {
 			a := wf.Activities[name]
 			c := newCheck(w, states, id)
 			if err := c.step(a.Run, map[string]bool{}); err != nil {
-				return fmt.Errorf("workflow %s, activity %s: %w", id, name, err)
+				return fmt.Errorf("behaviour %s, activity %s: %w", id, name, err)
 			}
 			for arg := range c.free {
 				if !slices.Contains(a.Params, arg) {
-					return fmt.Errorf("workflow %s: activity %s uses $%s, which isn't one of its params", id, name, arg)
+					return fmt.Errorf("behaviour %s: activity %s uses $%s, which isn't one of its params", id, name, arg)
 				}
 			}
 		}
 	}
 	needs := map[[2]string][]handlerUse{}
-	for _, id := range Keys(w.Workflows) {
-		for _, h := range w.Workflows[id].Handlers {
-			where := fmt.Sprintf("workflow %s, handler for %s", id, h.Event)
+	for _, id := range Keys(w.Behaviours) {
+		for _, h := range w.Behaviours[id].Handlers {
+			where := fmt.Sprintf("behaviour %s, handler for %s", id, h.Event)
 			c := newCheck(w, states, id)
 			// Every event says who caused it: $by is always there,
 			// empty for the engine's own events.
@@ -918,12 +918,12 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 		}
 		to := s.Target.Entity
 		if m, ok := w.Machines[to]; ok && m.Takes(s.Event) {
-			// The machine takes it before any workflow could.
+			// The machine takes it before any behaviour could.
 			return w.checkMachineSend(from, to, s)
 		}
 		handlers, ok := needs[[2]string{to, s.Event}]
 		if !ok {
-			return fmt.Errorf("%s sends %s to %s, which has no workflow handler for it", from, s.Event, to)
+			return fmt.Errorf("%s sends %s to %s, which has no behaviour handler for it", from, s.Event, to)
 		}
 		for _, u := range handlers {
 			for name := range u.free {
@@ -965,9 +965,9 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 		}
 	}
 	var err error
-	for _, id := range Keys(w.Workflows) {
-		for _, h := range w.Workflows[id].Handlers {
-			w.Workflows[id].walk(h.Run, map[string]bool{}, func(s *Step) {
+	for _, id := range Keys(w.Behaviours) {
+		for _, h := range w.Behaviours[id].Handlers {
+			w.Behaviours[id].walk(h.Run, map[string]bool{}, func(s *Step) {
 				if err != nil {
 					return
 				}
@@ -975,14 +975,14 @@ func (w *World) validateWorkflows(states map[stateKey]bool) error {
 				// behind itself, never handled at once.
 				// Its own state machine takes events at once, though.
 				if (s.Kind == StepSend || s.Kind == StepAsk) && s.Target != nil && (s.Target.Self || s.Target.Entity == id) && !w.Machines[id].Takes(s.Event) {
-					err = fmt.Errorf("workflow %s sends %s to itself; use an activity instead", id, s.Event)
+					err = fmt.Errorf("behaviour %s sends %s to itself; use an activity instead", id, s.Event)
 					return
 				}
 				if (s.Kind == StepSend || s.Kind == StepAsk) && s.Target != nil && s.Target.Self {
-					err = check("workflow "+id, &Step{Kind: s.Kind, Event: s.Event, Args: s.Args, Target: &Target{Entity: id}})
+					err = check("behaviour "+id, &Step{Kind: s.Kind, Event: s.Event, Args: s.Args, Target: &Target{Entity: id}})
 					return
 				}
-				err = check("workflow "+id, s)
+				err = check("behaviour "+id, s)
 			})
 		}
 	}
@@ -998,11 +998,11 @@ func (w *World) Sources(owner string, h Handler) []string {
 	case h.From.Entity != "":
 		return []string{h.From.Entity}
 	default:
-		return w.Find(w.Workflows[owner].Queries[h.From.Query], nil)
+		return w.Find(w.Behaviours[owner].Queries[h.From.Query], nil)
 	}
 }
 
-// activityUse is what an activity of this workflow needs of its params:
+// activityUse is what an activity of this behaviour needs of its params:
 // the ones it moves its owner to and the ones it tests locations against,
 // through the activities it calls too.
 func (c *stepCheck) activityUse(name string) handlerUse {
@@ -1049,7 +1049,7 @@ func (c *stepCheck) collect(s *Step, bound map[string]bool) {
 }
 
 // calls reports whether s calls activity name, directly or through others.
-func (wf Workflow) calls(s *Step, name string) bool {
+func (wf Behaviour) calls(s *Step, name string) bool {
 	found := false
 	wf.walk(s, map[string]bool{}, func(step *Step) {
 		found = found || step.Kind == StepCall && step.Activity == name

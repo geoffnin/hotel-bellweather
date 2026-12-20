@@ -22,7 +22,7 @@ type EventType struct {
 	// handlers whose from finds them, such as a button's pressed. Empty
 	// when no handler can listen with from.
 	Source string
-	// Own is set when it is raised at the entity's own workflow, handled
+	// Own is set when it is raised at the entity's own behaviour, handled
 	// at once even mid-run, by a handler without from. OwnNeeds is the
 	// component the owner must have for that, if any.
 	Own      bool
@@ -94,7 +94,7 @@ func (w *World) checkEngineHandler(owner string, h Handler, c *stepCheck, t Even
 		return fmt.Errorf("only the engine raises %s, at the entity itself, so its handler can't have from", t.Name)
 	default:
 		if q := h.From.Query; q != "" {
-			query, ok := w.Workflows[owner].Queries[q]
+			query, ok := w.Behaviours[owner].Queries[q]
 			if !ok {
 				return fmt.Errorf("from: unknown query %q", q)
 			}

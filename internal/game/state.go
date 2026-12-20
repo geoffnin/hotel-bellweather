@@ -39,7 +39,7 @@ type State struct {
 	openingAt   int64
 	// pending are actions' later steps, in the order they are due.
 	pending []pending
-	// runs are the workflow runs under way, by owner, and queued the
+	// runs are the behaviour runs under way, by owner, and queued the
 	// events waiting for a run to end. depth counts nested sends while an
 	// operation runs.
 	runs   map[entity]*run
@@ -58,7 +58,7 @@ type State struct {
 	heard   map[lineKey]int
 	topics  map[entity]bool
 
-	// What workflows changed about their entities: the state each machine
+	// What behaviours changed about their entities: the state each machine
 	// is in once it has left its first, new names, and the dialogue set
 	// each NPC speaks from when not its own.
 	machineStates map[entity]string

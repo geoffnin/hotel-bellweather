@@ -5,8 +5,8 @@ import (
 )
 
 // A state machine takes the events named like its transitions, and
-// become, before any workflow sees them. It changes the entity's state and
-// raises changed; whatever the change means is up to the workflows that
+// become, before any behaviour sees them. It changes the entity's state and
+// raises changed; whatever the change means is up to the behaviours that
 // handle that.
 
 // stateOf is the state e's machine is in: its first until it changes.
@@ -59,7 +59,7 @@ func (s *State) transition(e entity, m world.StateMachine, ev envelope) []Delive
 	return append(out, s.answer(ev.answer, true, "")...)
 }
 
-// changed raises changed at e's own workflow, at once even mid-run, and
+// changed raises changed at e's own behaviour, at once even mid-run, and
 // at every handler whose from finds e.
 //
 // A handler can change the machine again before every listener has heard
@@ -69,7 +69,7 @@ func (s *State) transition(e entity, m world.StateMachine, ev envelope) []Delive
 func (s *State) changed(e, actor entity, args map[string]string) []Delivery {
 	var out []Delivery
 	gen := s.machineChanges[e]
-	if _, ok := s.workflows[e]; ok {
+	if _, ok := s.behaviours[e]; ok {
 		out = append(out, s.send(e, envelope{event: event{name: world.ChangedEvent, by: actor, args: args}, atOnce: true})...)
 	}
 	for _, l := range s.listeners {

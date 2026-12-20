@@ -1,7 +1,7 @@
-// The flow graph of one workflow, drawn like Bolt's: units with ports on
+// The flow graph of one behaviour, drawn like Bolt's: units with ports on
 // their sides, control wires in the order steps happen and value wires
 // carrying arguments, worked-out values and query results. It edits the
-// workflow in place: + after a control output opens the unit finder,
+// behaviour in place: + after a control output opens the unit finder,
 // Delete removes the selected unit, clicking an input types a value, and
 // dragging from a value output to an input wires it.
 import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
@@ -55,7 +55,7 @@ export function FlowView({ row, onSelect, onChange }: { row: EntityRow; onSelect
     return { at, w, h: y + 200 };
   }, [units]);
   const byId = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
-  if (!units.length) return <div className="mapempty">This entity has no workflow.</div>;
+  if (!units.length) return <div className="mapempty">This entity has no behaviour.</div>;
 
   const portY = (u: Unit, list: Port[], id: string) => {
     const i = list.findIndex((p) => p.id === id);
@@ -76,7 +76,7 @@ export function FlowView({ row, onSelect, onChange }: { row: EntityRow; onSelect
     change((e) => removeStep(e, path));
     setChosen(null);
   };
-  const wf = get(row.entity, "workflow") as Json | undefined;
+  const wf = get(row.entity, "behaviour") as Json | undefined;
   const activities = ((wf?.activities as Json[] | undefined) ?? []).map((a) => String(a.name));
   const found = finder ? templates.filter((t) => `${t.name} ${t.hint}`.toLowerCase().includes(finder.query.toLowerCase())) : [];
   const add = (t: (typeof templates)[number]) => {

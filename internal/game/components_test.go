@@ -127,7 +127,7 @@ func TestOffstageItem(t *testing.T) {
 	}
 }
 
-// Workflows bind and resolve canonical entity ids, so a player whose client id
+// Behaviours bind and resolve canonical entity ids, so a player whose client id
 // equals an authored id is never mistaken for it (a player is found as
 // itself, for a tell); marker components hold only the entities that have
 // them.

@@ -534,7 +534,7 @@ function StatePane({ status, history, breaks, known, state, refTo, onBreak, onEd
         </form>
       </div>
 
-      <h3>Workflows running</h3>
+      <h3>Behaviours running</h3>
       {snap.runs.length ? (
         snap.runs.map((r) => (
           <div key={r.owner} className={`run ${recent.has(r.owner) ? "new" : ""}`}>
@@ -698,7 +698,7 @@ function BreakpointsPane({ breaks, state, refTo, onChange }: { breaks: string[];
   };
   return (
     <div className="pane">
-      <p className="muted">The game pauses right after the command, tick or workflow step that changes what a breakpoint watches: an entity (where it is, its states, its workflow), a flag (flag:name) or a player. Click a dot anywhere in the debugger to add or remove one.</p>
+      <p className="muted">The game pauses right after the command, tick or behaviour step that changes what a breakpoint watches: an entity (where it is, its states, its behaviour), a flag (flag:name) or a player. Click a dot anywhere in the debugger to add or remove one.</p>
       <form className="add wide" onSubmit={add}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Entity id, or flag:name" list="play-subjects" aria-label="New breakpoint" />
         <datalist id="play-subjects">

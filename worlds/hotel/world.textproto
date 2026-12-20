@@ -1166,7 +1166,7 @@ entities: {
       }
     }
   }
-  workflow: {
+  behaviour: {
     overlap: OVERLAP_DROP
     handlers: {
       event: "pressed"
@@ -1482,7 +1482,7 @@ entities: {
       value: "The grille won't budge. Behind it, cables sway in an empty shaft."
     }
   }
-  workflow: {
+  behaviour: {
     handlers: {
       event: "open"
       run: {
@@ -1525,7 +1525,7 @@ entities: {
       value: "The grille is shut. Far above, chains creak in the dark."
     }
   }
-  workflow: {
+  behaviour: {
     handlers: {
       event: "open"
       run: {
@@ -1568,7 +1568,7 @@ entities: {
       value: "The grille won't budge. Behind it, cables sway in an empty shaft."
     }
   }
-  workflow: {
+  behaviour: {
     handlers: {
       event: "open"
       run: {

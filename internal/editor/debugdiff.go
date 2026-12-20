@@ -86,11 +86,11 @@ func diff(a, b game.Snapshot) []change {
 		now, still := rb[o]
 		switch {
 		case !ok && still:
-			add(o, "%s's workflow starts (at %s)", o, now)
+			add(o, "%s's behaviour starts (at %s)", o, now)
 		case ok && !still:
-			add(o, "%s's workflow ends", o)
+			add(o, "%s's behaviour ends", o)
 		case was != now:
-			add(o, "%s's workflow moves on to %s", o, now)
+			add(o, "%s's behaviour moves on to %s", o, now)
 		}
 	}
 	for _, e := range keys(a.Rapport, b.Rapport) {

@@ -39,7 +39,7 @@ func step(t *testing.T, s *State, input, want string) string {
 	return got
 }
 
-// press is step for a button: what happens comes from the workflow
+// press is step for a button: what happens comes from the behaviour
 // listening to it, in the world stream.
 func press(t *testing.T, s *State, input, want string) {
 	t.Helper()
@@ -219,7 +219,7 @@ func TestPressTellsThePresserAndTheRoom(t *testing.T) {
 func TestAskRefused(t *testing.T) {
 	refuse := func(t *testing.T) *world.World {
 		w := hotel(t)
-		grille := w.Workflows["exchange-east"]
+		grille := w.Behaviours["exchange-east"]
 		for i, h := range grille.Handlers {
 			if h.Event == "shut" {
 				grille.Handlers[i].Run = &world.Step{Kind: world.StepRefuse, Text: "jammed"}
@@ -234,7 +234,7 @@ func TestAskRefused(t *testing.T) {
 	}
 
 	w := refuse(t)
-	ask := w.Workflows["elevator"].Activities["ride"].Run.Steps[0]
+	ask := w.Behaviours["elevator"].Activities["ride"].Run.Steps[0]
 	if ask.Kind != world.StepAsk {
 		t.Fatalf("the ride starts with an ask: %+v", ask)
 	}

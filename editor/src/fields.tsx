@@ -17,7 +17,7 @@ export function MessageFields({ message, value, path, ctx }: { message: string; 
   const shape = ctx.schema.messages[message];
   if (!shape || shape.fields.length === 0) return <div className="muted">No settings. Having this component is what counts.</div>;
   // Fields of a oneof share one row: a picker for which one is set, then
-  // that field alone, so a workflow step shows what it is, not every kind
+  // that field alone, so a behaviour step shows what it is, not every kind
   // it could be.
   const done = new Set<string>();
   return (

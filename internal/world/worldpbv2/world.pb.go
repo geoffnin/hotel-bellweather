@@ -616,7 +616,7 @@ type Entity struct {
 	Player        *Player       `protobuf:"bytes,31,opt,name=player,proto3" json:"player,omitempty"`
 	Aliases       *Aliases      `protobuf:"bytes,32,opt,name=aliases,proto3" json:"aliases,omitempty"`
 	Introduction  *Introduction `protobuf:"bytes,33,opt,name=introduction,proto3" json:"introduction,omitempty"`
-	Workflow      *Workflow     `protobuf:"bytes,34,opt,name=workflow,proto3" json:"workflow,omitempty"`
+	Behaviour     *Behaviour    `protobuf:"bytes,39,opt,name=behaviour,proto3" json:"behaviour,omitempty"`
 	Button        *Button       `protobuf:"bytes,35,opt,name=button,proto3" json:"button,omitempty"`
 	Beat          *Beat         `protobuf:"bytes,36,opt,name=beat,proto3" json:"beat,omitempty"`
 	StateMachine  *StateMachine `protobuf:"bytes,38,opt,name=state_machine,json=stateMachine,proto3" json:"state_machine,omitempty"`
@@ -808,9 +808,9 @@ func (x *Entity) GetIntroduction() *Introduction {
 	return nil
 }
 
-func (x *Entity) GetWorkflow() *Workflow {
+func (x *Entity) GetBehaviour() *Behaviour {
 	if x != nil {
-		return x.Workflow
+		return x.Behaviour
 	}
 	return nil
 }
@@ -2354,7 +2354,7 @@ func (*Portable) Descriptor() ([]byte, []int) {
 }
 
 // Button is a thing players press (`press`, `push` or `use`). It has no
-// behaviour of its own: pressing it raises `pressed` at every workflow
+// behaviour of its own: pressing it raises `pressed` at every behaviour
 // handler whose `from` finds it, with the arguments `button` (its id) and
 // `value`, so one handler can serve a whole panel of buttons.
 type Button struct {
@@ -2362,7 +2362,7 @@ type Button struct {
 	// What this button stands for, such as the floor it calls.
 	Value string `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
 	// The button works only while these hold, such as a keyhole turned. Its
-	// pressed event says so in `$works`: "true" or "false". The workflow
+	// pressed event says so in `$works`: "true" or "false". The behaviour
 	// that hears it decides what a press that doesn't work does.
 	WorksIf       []*Condition `protobuf:"bytes,2,rep,name=works_if,json=worksIf,proto3" json:"works_if,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2503,7 +2503,7 @@ type Speech struct {
 	PublicReplies bool   `protobuf:"varint,2,opt,name=public_replies,json=publicReplies,proto3" json:"public_replies,omitempty"`
 	// Include {choices} where the question labels should appear.
 	Clarification *Text `protobuf:"bytes,3,opt,name=clarification,proto3" json:"clarification,omitempty"`
-	// Other dialogue files the NPC can switch to, by name, with a workflow's
+	// Other dialogue files the NPC can switch to, by name, with a behaviour's
 	// speak step. The NPC starts with dialogue.
 	Sets          []*DialogueSet `protobuf:"bytes,4,rep,name=sets,proto3" json:"sets,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2624,12 +2624,12 @@ func (x *DialogueSet) GetDialogue() string {
 // StateMachine is a set of states an entity can be in and the transitions
 // between them, such as a porter who is a man, then a wolf, then a man
 // again. It only keeps the state: it does nothing else when the state
-// changes. Instead it raises `changed`, which its own workflow, and any
-// workflow whose handler listens to it with `from`, can handle to rename
+// changes. Instead it raises `changed`, which its own behaviour, and any
+// behaviour whose handler listens to it with `from`, can handle to rename
 // the entity, switch its dialogue, move it, or anything else.
 //
 // The state changes in two ways, both events sent to the entity from an
-// action or a workflow:
+// action or a behaviour:
 //
 //   - By transition: an event named like a transition takes the first
 //     transition of that name that leaves the current state and whose
@@ -2988,13 +2988,13 @@ type Condition struct {
 	Entity string                 `protobuf:"bytes,1,opt,name=entity,proto3" json:"entity,omitempty"`
 	State  string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
 	Unset  bool                   `protobuf:"varint,3,opt,name=unset,proto3" json:"unset,omitempty"`
-	// Test the direct parent instead of a state key. In a workflow, `$name`
+	// Test the direct parent instead of a state key. In a behaviour, `$name`
 	// stands for the event's argument of that name.
 	In string `protobuf:"bytes,4,opt,name=in,proto3" json:"in,omitempty"`
-	// Instead of entity: holds while this entity's workflow has a run under
+	// Instead of entity: holds while this entity's behaviour has a run under
 	// way, such as an elevator on its way to a floor.
 	Running string `protobuf:"bytes,5,opt,name=running,proto3" json:"running,omitempty"`
-	// Compare, only in a workflow: holds when value is the same as equals,
+	// Compare, only in a behaviour: holds when value is the same as equals,
 	// once each `$name` is filled in from the event, such as value "$from"
 	// and equals "$value". Unset makes it hold when they differ.
 	Value  string `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`
@@ -3206,7 +3206,7 @@ type Action struct {
 	// What happens a while after the action, in order: an elevator car
 	// leaves at once and docks at another floor a few seconds later.
 	Later []*Later `protobuf:"bytes,17,rep,name=later,proto3" json:"later,omitempty"`
-	// An event sent to an entity's workflow after the action's own result,
+	// An event sent to an entity's behaviour after the action's own result,
 	// such as a call button telling the elevator which floor called it.
 	Send          *SendEvent `protobuf:"bytes,18,opt,name=send,proto3" json:"send,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -3425,11 +3425,11 @@ func (x *Later) GetEffect() *Effect {
 	return nil
 }
 
-// Workflow is behaviour owned by its entity, such as an elevator answering
+// Behaviour is what an entity does by itself, such as an elevator answering
 // calls. Its handlers react to events: they can read any entity, but their
 // actions change only this entity; to change another, they send it an
-// event and its own workflow decides.
-type Workflow struct {
+// event and its own behaviour decides.
+type Behaviour struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What happens to an event from elsewhere that arrives while a run is
 	// under way. Events about this entity's own changes, such as `docked`,
@@ -3439,27 +3439,27 @@ type Workflow struct {
 	// Queries and activities are nodes the handlers use, by name.
 	Queries    []*Query    `protobuf:"bytes,3,rep,name=queries,proto3" json:"queries,omitempty"`
 	Activities []*Activity `protobuf:"bytes,4,rep,name=activities,proto3" json:"activities,omitempty"`
-	// What the workflow does, in a sentence or two, for authors. The engine
+	// What the behaviour does, in a sentence or two, for authors. The engine
 	// doesn't read it.
 	Summary       *Text `protobuf:"bytes,5,opt,name=summary,proto3" json:"summary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Workflow) Reset() {
-	*x = Workflow{}
+func (x *Behaviour) Reset() {
+	*x = Behaviour{}
 	mi := &file_bellweather_world_v2_world_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Workflow) String() string {
+func (x *Behaviour) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Workflow) ProtoMessage() {}
+func (*Behaviour) ProtoMessage() {}
 
-func (x *Workflow) ProtoReflect() protoreflect.Message {
+func (x *Behaviour) ProtoReflect() protoreflect.Message {
 	mi := &file_bellweather_world_v2_world_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -3471,50 +3471,50 @@ func (x *Workflow) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Workflow.ProtoReflect.Descriptor instead.
-func (*Workflow) Descriptor() ([]byte, []int) {
+// Deprecated: Use Behaviour.ProtoReflect.Descriptor instead.
+func (*Behaviour) Descriptor() ([]byte, []int) {
 	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{40}
 }
 
-func (x *Workflow) GetOverlap() Overlap {
+func (x *Behaviour) GetOverlap() Overlap {
 	if x != nil {
 		return x.Overlap
 	}
 	return Overlap_OVERLAP_UNSPECIFIED
 }
 
-func (x *Workflow) GetHandlers() []*Handler {
+func (x *Behaviour) GetHandlers() []*Handler {
 	if x != nil {
 		return x.Handlers
 	}
 	return nil
 }
 
-func (x *Workflow) GetQueries() []*Query {
+func (x *Behaviour) GetQueries() []*Query {
 	if x != nil {
 		return x.Queries
 	}
 	return nil
 }
 
-func (x *Workflow) GetActivities() []*Activity {
+func (x *Behaviour) GetActivities() []*Activity {
 	if x != nil {
 		return x.Activities
 	}
 	return nil
 }
 
-func (x *Workflow) GetSummary() *Text {
+func (x *Behaviour) GetSummary() *Text {
 	if x != nil {
 		return x.Summary
 	}
 	return nil
 }
 
-// Handler is what a workflow does with one event. The first handler for
+// Handler is what a behaviour does with one event. The first handler for
 // the event whose conditions hold runs its step.
 //
-// Events come from actions and other workflows (`send`), and from the
+// Events come from actions and other behaviours (`send`), and from the
 // engine: a room that docks gets `docked` and one that leaves gets
 // `undocked`, each with the argument `dock`.
 type Handler struct {
@@ -3588,7 +3588,7 @@ func (x *Handler) GetFrom() *Target {
 	return nil
 }
 
-// Step is one node of a workflow: an action, or a flow node that runs
+// Step is one node of a behaviour: an action, or a flow node that runs
 // other steps. Exactly one is set.
 type Step struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -4521,7 +4521,7 @@ func (x *When) GetOtherwise() *Step {
 
 type Call struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The activity's name in this workflow.
+	// The activity's name in this behaviour.
 	Activity string `protobuf:"bytes,1,opt,name=activity,proto3" json:"activity,omitempty"`
 	// A value for each of the activity's params.
 	Args          []*Arg `protobuf:"bytes,2,rep,name=args,proto3" json:"args,omitempty"`
@@ -4833,7 +4833,7 @@ type isTarget_Of interface {
 }
 
 type Target_Self struct {
-	// The workflow's own entity.
+	// The behaviour's own entity.
 	Self bool `protobuf:"varint,1,opt,name=self,proto3,oneof"`
 }
 
@@ -4847,7 +4847,7 @@ type Target_Arg struct {
 }
 
 type Target_Query struct {
-	// The entities one of the workflow's queries finds.
+	// The entities one of the behaviour's queries finds.
 	Query *QueryCall `protobuf:"bytes,4,opt,name=query,proto3,oneof"`
 }
 
@@ -4861,7 +4861,7 @@ func (*Target_Query) isTarget_Of() {}
 
 type QueryCall struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The query's name in this workflow.
+	// The query's name in this behaviour.
 	Query string `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
 	// A value for each of the query's params.
 	Args          []*Arg `protobuf:"bytes,2,rep,name=args,proto3" json:"args,omitempty"`
@@ -4913,7 +4913,7 @@ func (x *QueryCall) GetArgs() []*Arg {
 	return nil
 }
 
-// Arg is a named value, such as the dock to go to. In a workflow, a value
+// Arg is a named value, such as the dock to go to. In a behaviour, a value
 // of `$name` passes on the argument of that name.
 type Arg struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -4967,7 +4967,7 @@ func (x *Arg) GetValue() string {
 	return ""
 }
 
-// Query is a node of a workflow that finds entities when a step asks:
+// Query is a node of a behaviour that finds entities when a step asks:
 // those with all the components in `with` whose fields match `where`. It
 // holds no state and is worked out afresh each time.
 type Query struct {
@@ -5114,7 +5114,7 @@ func (x *Match) GetNot() bool {
 	return false
 }
 
-// Activity is a named step that a workflow's handlers share, run with
+// Activity is a named step that a behaviour's handlers share, run with
 // `call`.
 type Activity struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -5907,8 +5907,7 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"provenance\"U\n" +
 	"\n" +
 	"Collection\x128\n" +
-	"\bentities\x18\x02 \x03(\v2\x1c.bellweather.world.v2.EntityR\bentitiesJ\x04\b\x01\x10\x02R\ainclude\"\xfa\n" +
-	"\n" +
+	"\bentities\x18\x02 \x03(\v2\x1c.bellweather.world.v2.EntityR\bentitiesJ\x04\b\x01\x10\x02R\ainclude\"\x8d\v\n" +
 	"\x06Entity\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12.\n" +
 	"\x04name\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04name\x121\n" +
@@ -5932,11 +5931,11 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\tcontainer\x18\x1e \x01(\v2\x1f.bellweather.world.v2.ContainerR\tcontainer\x124\n" +
 	"\x06player\x18\x1f \x01(\v2\x1c.bellweather.world.v2.PlayerR\x06player\x127\n" +
 	"\aaliases\x18  \x01(\v2\x1d.bellweather.world.v2.AliasesR\aaliases\x12F\n" +
-	"\fintroduction\x18! \x01(\v2\".bellweather.world.v2.IntroductionR\fintroduction\x12:\n" +
-	"\bworkflow\x18\" \x01(\v2\x1e.bellweather.world.v2.WorkflowR\bworkflow\x124\n" +
+	"\fintroduction\x18! \x01(\v2\".bellweather.world.v2.IntroductionR\fintroduction\x12=\n" +
+	"\tbehaviour\x18' \x01(\v2\x1f.bellweather.world.v2.BehaviourR\tbehaviour\x124\n" +
 	"\x06button\x18# \x01(\v2\x1c.bellweather.world.v2.ButtonR\x06button\x12.\n" +
 	"\x04beat\x18$ \x01(\v2\x1a.bellweather.world.v2.BeatR\x04beat\x12G\n" +
-	"\rstate_machine\x18& \x01(\v2\".bellweather.world.v2.StateMachineR\fstateMachine\"\x96\x04\n" +
+	"\rstate_machine\x18& \x01(\v2\".bellweather.world.v2.StateMachineR\fstateMachineJ\x04\b\"\x10#R\bworkflow\"\x96\x04\n" +
 	"\x04Beat\x12\x14\n" +
 	"\x05order\x18\x01 \x01(\x05R\x05order\x120\n" +
 	"\x05story\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x05story\x126\n" +
@@ -6092,13 +6091,13 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x04text\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04text\x12?\n" +
 	"\n" +
 	"conditions\x18\x03 \x03(\v2\x1f.bellweather.world.v2.ConditionR\n" +
-	"conditions\"\x80\x02\n" +
+	"conditions\"\x81\x02\n" +
 	"\tCondition\x128\n" +
 	"\x06entity\x18\x01 \x01(\tB \x8a\xb5\x18\x1croom,exit,description,speechR\x06entity\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x14\n" +
 	"\x05unset\x18\x03 \x01(\bR\x05unset\x12'\n" +
-	"\x02in\x18\x04 \x01(\tB\x17\x8a\xb5\x18\x13room,container,dockR\x02in\x12&\n" +
-	"\arunning\x18\x05 \x01(\tB\f\x8a\xb5\x18\bworkflowR\arunning\x12\x14\n" +
+	"\x02in\x18\x04 \x01(\tB\x17\x8a\xb5\x18\x13room,container,dockR\x02in\x12'\n" +
+	"\arunning\x18\x05 \x01(\tB\r\x8a\xb5\x18\tbehaviourR\arunning\x12\x14\n" +
 	"\x05value\x18\x06 \x01(\tR\x05value\x12\x16\n" +
 	"\x06equals\x18\a \x01(\tR\x06equals\x12\x0e\n" +
 	"\x02is\x18\b \x01(\tR\x02is\"\xd8\x01\n" +
@@ -6133,8 +6132,8 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x05Later\x12\x19\n" +
 	"\bafter_ms\x18\x01 \x01(\x05R\aafterMs\x126\n" +
 	"\achanges\x18\x02 \x03(\v2\x1c.bellweather.world.v2.ChangeR\achanges\x124\n" +
-	"\x06effect\x18\x03 \x01(\v2\x1c.bellweather.world.v2.EffectR\x06effect\"\xab\x02\n" +
-	"\bWorkflow\x127\n" +
+	"\x06effect\x18\x03 \x01(\v2\x1c.bellweather.world.v2.EffectR\x06effect\"\xac\x02\n" +
+	"\tBehaviour\x127\n" +
 	"\aoverlap\x18\x01 \x01(\x0e2\x1d.bellweather.world.v2.OverlapR\aoverlap\x129\n" +
 	"\bhandlers\x18\x02 \x03(\v2\x1d.bellweather.world.v2.HandlerR\bhandlers\x125\n" +
 	"\aqueries\x18\x03 \x03(\v2\x1b.bellweather.world.v2.QueryR\aqueries\x12>\n" +
@@ -6221,10 +6220,10 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\tSendEvent\x12,\n" +
 	"\x02to\x18\x01 \x01(\v2\x1c.bellweather.world.v2.TargetR\x02to\x12\x14\n" +
 	"\x05event\x18\x02 \x01(\tR\x05event\x12-\n" +
-	"\x04args\x18\x03 \x03(\v2\x19.bellweather.world.v2.ArgR\x04args\"\xbe\x01\n" +
+	"\x04args\x18\x03 \x03(\v2\x19.bellweather.world.v2.ArgR\x04args\"\xbf\x01\n" +
 	"\x06Target\x12\x14\n" +
-	"\x04self\x18\x01 \x01(\bH\x00R\x04self\x12K\n" +
-	"\x06entity\x18\x02 \x01(\tB1\x8a\xb5\x18-workflow,room,exit,description,container,dockH\x00R\x06entity\x12\x12\n" +
+	"\x04self\x18\x01 \x01(\bH\x00R\x04self\x12L\n" +
+	"\x06entity\x18\x02 \x01(\tB2\x8a\xb5\x18.behaviour,room,exit,description,container,dockH\x00R\x06entity\x12\x12\n" +
 	"\x03arg\x18\x03 \x01(\tH\x00R\x03arg\x127\n" +
 	"\x05query\x18\x04 \x01(\v2\x1f.bellweather.world.v2.QueryCallH\x00R\x05queryB\x04\n" +
 	"\x02of\"P\n" +
@@ -6398,7 +6397,7 @@ var file_bellweather_world_v2_world_proto_goTypes = []any{
 	(*Change)(nil),                    // 44: bellweather.world.v2.Change
 	(*Action)(nil),                    // 45: bellweather.world.v2.Action
 	(*Later)(nil),                     // 46: bellweather.world.v2.Later
-	(*Workflow)(nil),                  // 47: bellweather.world.v2.Workflow
+	(*Behaviour)(nil),                 // 47: bellweather.world.v2.Behaviour
 	(*Handler)(nil),                   // 48: bellweather.world.v2.Handler
 	(*Step)(nil),                      // 49: bellweather.world.v2.Step
 	(*Speak)(nil),                     // 50: bellweather.world.v2.Speak
@@ -6455,7 +6454,7 @@ var file_bellweather_world_v2_world_proto_depIdxs = []int32{
 	28,  // 21: bellweather.world.v2.Entity.player:type_name -> bellweather.world.v2.Player
 	16,  // 22: bellweather.world.v2.Entity.aliases:type_name -> bellweather.world.v2.Aliases
 	17,  // 23: bellweather.world.v2.Entity.introduction:type_name -> bellweather.world.v2.Introduction
-	47,  // 24: bellweather.world.v2.Entity.workflow:type_name -> bellweather.world.v2.Workflow
+	47,  // 24: bellweather.world.v2.Entity.behaviour:type_name -> bellweather.world.v2.Behaviour
 	33,  // 25: bellweather.world.v2.Entity.button:type_name -> bellweather.world.v2.Button
 	11,  // 26: bellweather.world.v2.Entity.beat:type_name -> bellweather.world.v2.Beat
 	38,  // 27: bellweather.world.v2.Entity.state_machine:type_name -> bellweather.world.v2.StateMachine
@@ -6520,11 +6519,11 @@ var file_bellweather_world_v2_world_proto_depIdxs = []int32{
 	61,  // 86: bellweather.world.v2.Action.send:type_name -> bellweather.world.v2.SendEvent
 	44,  // 87: bellweather.world.v2.Later.changes:type_name -> bellweather.world.v2.Change
 	68,  // 88: bellweather.world.v2.Later.effect:type_name -> bellweather.world.v2.Effect
-	3,   // 89: bellweather.world.v2.Workflow.overlap:type_name -> bellweather.world.v2.Overlap
-	48,  // 90: bellweather.world.v2.Workflow.handlers:type_name -> bellweather.world.v2.Handler
-	65,  // 91: bellweather.world.v2.Workflow.queries:type_name -> bellweather.world.v2.Query
-	67,  // 92: bellweather.world.v2.Workflow.activities:type_name -> bellweather.world.v2.Activity
-	8,   // 93: bellweather.world.v2.Workflow.summary:type_name -> bellweather.world.v2.Text
+	3,   // 89: bellweather.world.v2.Behaviour.overlap:type_name -> bellweather.world.v2.Overlap
+	48,  // 90: bellweather.world.v2.Behaviour.handlers:type_name -> bellweather.world.v2.Handler
+	65,  // 91: bellweather.world.v2.Behaviour.queries:type_name -> bellweather.world.v2.Query
+	67,  // 92: bellweather.world.v2.Behaviour.activities:type_name -> bellweather.world.v2.Activity
+	8,   // 93: bellweather.world.v2.Behaviour.summary:type_name -> bellweather.world.v2.Text
 	43,  // 94: bellweather.world.v2.Handler.conditions:type_name -> bellweather.world.v2.Condition
 	49,  // 95: bellweather.world.v2.Handler.run:type_name -> bellweather.world.v2.Step
 	62,  // 96: bellweather.world.v2.Handler.from:type_name -> bellweather.world.v2.Target
