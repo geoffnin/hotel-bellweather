@@ -266,7 +266,7 @@ func (c *command) converse(verb, target, input string, hook DialogueHook) error 
 	if words == 0 {
 		return protocol.Fail("NO_NPC", "That person is not here.")
 	}
-	n := c.speech[e]
+	n, _ := c.speechOf(e)
 	if sp, ok := n.dialogue.(world.Speech); ok && sp.HasLines() {
 		said := afterFields(input, 1+skip+words)
 		if verb == "talk" || strings.TrimSpace(said) == "" {

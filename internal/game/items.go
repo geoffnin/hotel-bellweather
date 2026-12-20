@@ -99,6 +99,9 @@ func (c *command) resolve(target string) (entity, bool) {
 // name is what players call an entity now: its introduced name once that
 // flag is set.
 func (s *State) name(e entity) string {
+	if name, ok := s.renamed[e]; ok {
+		return name
+	}
 	if i := s.naming[e].Introduction; i != nil && s.Flags[i.When] {
 		return i.Name
 	}

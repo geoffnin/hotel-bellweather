@@ -17,7 +17,9 @@ import (
 
 // lineKey is one line of one NPC.
 type lineKey struct {
-	npc   entity
+	npc entity
+	// set is the dialogue set the line is in, "" for the NPC's own.
+	set   string
 	index int
 }
 
@@ -41,7 +43,8 @@ func (c *command) topicIn(npc entity, phrase string) (entity, bool) {
 	// The party can bring up what it knows, and can always guess at what
 	// this NPC has lines about.
 	own := map[entity]bool{}
-	if sp, ok := c.speech[npc].dialogue.(world.Speech); ok {
+	n, _ := c.speechOf(npc)
+	if sp, ok := n.dialogue.(world.Speech); ok {
 		for _, id := range sp.Topics() {
 			own[entity(id)] = true
 		}
@@ -159,13 +162,13 @@ func (d *Definitions) HearTopic(npc, phrase string, known func(id string) bool) 
 // topic ("" for a greeting) in a tone.
 func (c *command) speakLine(npc entity, n speech, topic entity, tone world.Tone) world.Line {
 	sp := n.dialogue.(world.Speech)
-	l, ok := sp.Pick(string(topic), tone, c.rapport[npc], c.Flags, func(i int) int { return c.heard[lineKey{npc, i}] })
+	l, ok := sp.Pick(string(topic), tone, c.rapport[npc], c.Flags, func(i int) int { return c.heard[lineKey{npc, c.speaking[npc], i}] })
 	if !ok {
 		return l
 	}
 	// The NPC speaks under the name they had when they began.
 	speaker := capitalize(c.name(npc))
-	key := lineKey{npc, l.Index}
+	key := lineKey{npc, c.speaking[npc], l.Index}
 	text := l.Text
 	if c.heard[key] > 0 && l.Again != "" {
 		text = l.Again
@@ -291,7 +294,7 @@ func (c *command) show(target string) error {
 	if !found || c.parent(e) != c.actor {
 		return protocol.Fail("NOT_CARRIED", "You aren't carrying that.")
 	}
-	n := c.speech[npc]
+	n, _ := c.speechOf(npc)
 	if sp, ok := n.dialogue.(world.Speech); !ok || !sp.HasLines() {
 		return protocol.Fail("NO_TOPICS", capitalize(c.name(npc))+" isn't interested.")
 	}

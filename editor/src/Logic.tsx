@@ -260,6 +260,7 @@ function Behaviour({ row, state, rows, wires, onSelect }: { row: EntityRow; stat
           <div className="bline">Pressing it raises <code>pressed</code> with value = {String(get(row.entity, "button", "value") ?? "")} at every handler listening to it{outgoing.length ? "" : ". Nothing listens yet"}.</div>
         </section>
       )}
+      {get(row.entity, "state_machine") !== undefined && <MachineSection machine={get(row.entity, "state_machine") as Json} />}
       {sends.length > 0 && (
         <section>
           <h4>Actions</h4>
@@ -380,4 +381,35 @@ export function nodeName(rows: Map<string, EntityRow>, id: string): string {
 
 function clip(s: string, n: number) {
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+
+/** A state machine's states, with their values, and its transitions. It
+ * keeps the state and raises `changed`; handlers decide what that means. */
+function MachineSection({ machine }: { machine: Json }) {
+  const states = (machine.states as Json[] | undefined) ?? [];
+  const transitions = (machine.transitions as Json[] | undefined) ?? [];
+  return (
+    <section>
+      <h4>State machine</h4>
+      {states.map((s, i) => {
+        const values = ((s.values as Json[] | undefined) ?? []).map((v) => `${String(v.name)} = ${String(v.value)}`);
+        return (
+          <div key={i} className="bline">
+            <code>{String(s.id ?? "")}</code>{i === 0 && <span className="muted"> · starts here</span>}
+            {values.length > 0 && <span className="muted"> · {values.join(", ")}</span>}
+          </div>
+        );
+      })}
+      {transitions.map((t, i) => {
+        const from = (t.from as string[] | undefined) ?? [];
+        return (
+          <div key={`t${i}`} className="bline">
+            <code>{String(t.name ?? "")}</code>: {from.length ? from.join(", ") : "any state"} → {String(t.to ?? "")}
+            {((t.conditions as unknown[] | undefined) ?? []).length > 0 && <span className="muted"> · if its conditions hold</span>}
+          </div>
+        );
+      })}
+      <div className="bline muted">Sending it a transition's event, or <code>become</code> with a state, changes its state and raises <code>changed</code>.</div>
+    </section>
+  );
 }

@@ -367,6 +367,7 @@ export function condition(c: Json, rows: Map<string, EntityRow>): Line {
   const who = String(c.entity ?? "") || "this";
   const ids = c.entity ? [String(c.entity)] : [];
   if (c.in) return { depth: 0, text: `${name(who === "this" ? "" : who) || "this"} is${not} in ${name(String(c.in))}`, ids: [...ids, String(c.in)] };
+  if (c.is) return { depth: 0, text: `${who === "this" ? "this" : name(who)}'s state is${not} ${c.is}`, ids };
   if (c.state) return { depth: 0, text: `${who === "this" ? "this" : name(who)} is${not} ${c.state}`, ids };
   return { depth: 0, text: "always", ids };
 }
@@ -461,6 +462,11 @@ export function describe(step: Step | undefined, rows: Map<string, EntityRow>, d
     line("Answer: done");
   } else if (step.refuse !== undefined) {
     line(`Refuse: “${step.refuse}”, and stop`);
+  } else if (step.rename) {
+    line(`Rename to “${get(step, "rename", "value") ?? ""}”`);
+  } else if (step.speak) {
+    const set = get(step, "speak", "set");
+    line(set ? `Speak from the ${set} dialogue` : "Speak from its own dialogue");
   } else if (step.wait_ms !== undefined) {
     line(`Wait ${ms(step.wait_ms)}`);
   } else if (step.wait !== undefined) {

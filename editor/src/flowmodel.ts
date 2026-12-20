@@ -73,7 +73,7 @@ const typeOf = (name: string): PortType => (name === "text" ? "text" : name === 
 
 /** The arguments an event carries, as far as the engine fixes them. Every
  * event also carries `by`, who caused it. */
-const eventArgs: Record<string, string[]> = { pressed: ["button", "value", "by"], docked: ["dock"], undocked: ["dock"] };
+const eventArgs: Record<string, string[]> = { pressed: ["button", "value", "by"], docked: ["dock"], undocked: ["dock"], changed: ["state", "from", "transition", "machine", "by"] };
 
 const REF = /^\$([a-z_][a-z0-9_]*)/i;
 
@@ -100,6 +100,7 @@ const condText = (c: Json) => {
   if (c.value || c.equals) return `${c.value ?? "?"} is ${not}${c.equals ?? "?"}`;
   if (c.running) return `${c.running} is ${not}running`;
   if (c.in) return `${who} ${not}in ${c.in}`;
+  if (c.is) return `${who}'s state is ${not}${c.is}`;
   if (c.state) return `${who} ${c.unset ? "not " : ""}${c.state}`;
   return "?";
 };
@@ -415,7 +416,11 @@ export function flow(row: EntityRow): Flow {
     const event = String(h.event ?? "");
     const run = h.run as Json | undefined;
     const runPath: Path = ["workflow", "handlers", i, "run"];
-    const names = eventArgs[event] ?? [...new Set([...refs(run), "by"])];
+    // changed also carries the machine's state values, named by the author.
+    const names =
+      event === "changed"
+        ? [...new Set([...eventArgs.changed, ...refs(run), ...refs({ conditions: h.conditions } as Json)])]
+        : (eventArgs[event] ?? [...new Set([...refs(run), "by"])]);
     const e: Unit = { id: `h${i}`, kind: "event", title: `On ${event}`, inputs: [], outputs: [{ id: "out", name: "", type: "control", insert: before(runPath, run) }, ...outs(names)], col: 1, row: row0 };
     units.push(e);
     const from = h.from as Json | undefined;

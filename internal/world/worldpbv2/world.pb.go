@@ -619,6 +619,7 @@ type Entity struct {
 	Workflow      *Workflow     `protobuf:"bytes,34,opt,name=workflow,proto3" json:"workflow,omitempty"`
 	Button        *Button       `protobuf:"bytes,35,opt,name=button,proto3" json:"button,omitempty"`
 	Beat          *Beat         `protobuf:"bytes,36,opt,name=beat,proto3" json:"beat,omitempty"`
+	StateMachine  *StateMachine `protobuf:"bytes,38,opt,name=state_machine,json=stateMachine,proto3" json:"state_machine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -824,6 +825,13 @@ func (x *Entity) GetButton() *Button {
 func (x *Entity) GetBeat() *Beat {
 	if x != nil {
 		return x.Beat
+	}
+	return nil
+}
+
+func (x *Entity) GetStateMachine() *StateMachine {
+	if x != nil {
+		return x.StateMachine
 	}
 	return nil
 }
@@ -2495,6 +2503,9 @@ type Speech struct {
 	PublicReplies bool   `protobuf:"varint,2,opt,name=public_replies,json=publicReplies,proto3" json:"public_replies,omitempty"`
 	// Include {choices} where the question labels should appear.
 	Clarification *Text `protobuf:"bytes,3,opt,name=clarification,proto3" json:"clarification,omitempty"`
+	// Other dialogue files the NPC can switch to, by name, with a workflow's
+	// speak step. The NPC starts with dialogue.
+	Sets          []*DialogueSet `protobuf:"bytes,4,rep,name=sets,proto3" json:"sets,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2550,6 +2561,285 @@ func (x *Speech) GetClarification() *Text {
 	return nil
 }
 
+func (x *Speech) GetSets() []*DialogueSet {
+	if x != nil {
+		return x.Sets
+	}
+	return nil
+}
+
+type DialogueSet struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Dialogue file, relative to the world directory.
+	Dialogue      string `protobuf:"bytes,2,opt,name=dialogue,proto3" json:"dialogue,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DialogueSet) Reset() {
+	*x = DialogueSet{}
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DialogueSet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DialogueSet) ProtoMessage() {}
+
+func (x *DialogueSet) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DialogueSet.ProtoReflect.Descriptor instead.
+func (*DialogueSet) Descriptor() ([]byte, []int) {
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *DialogueSet) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DialogueSet) GetDialogue() string {
+	if x != nil {
+		return x.Dialogue
+	}
+	return ""
+}
+
+// StateMachine is a set of states an entity can be in and the transitions
+// between them, such as a porter who is a man, then a wolf, then a man
+// again. It only keeps the state: it does nothing else when the state
+// changes. Instead it raises `changed`, which its own workflow, and any
+// workflow whose handler listens to it with `from`, can handle to rename
+// the entity, switch its dialogue, move it, or anything else.
+//
+// The state changes in two ways, both events sent to the entity from an
+// action or a workflow:
+//
+//   - By transition: an event named like a transition takes the first
+//     transition of that name that leaves the current state and whose
+//     conditions hold. An ask is refused when none does.
+//   - Directly: the event `become`, with the argument `state`, goes to that
+//     state whatever the transitions say.
+//
+// `changed` carries `state` (the new state), `from` (the old one),
+// `transition` (its name, or `become`), `machine` (the entity) and the new
+// state's values. A transition back into the state it left still raises
+// it.
+type StateMachine struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The first is where the entity starts.
+	States      []*MachineState `protobuf:"bytes,1,rep,name=states,proto3" json:"states,omitempty"`
+	Transitions []*Transition   `protobuf:"bytes,2,rep,name=transitions,proto3" json:"transitions,omitempty"`
+	// What the machine stands for, for authors. The engine doesn't read it.
+	Summary       *Text `protobuf:"bytes,3,opt,name=summary,proto3" json:"summary,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StateMachine) Reset() {
+	*x = StateMachine{}
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StateMachine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StateMachine) ProtoMessage() {}
+
+func (x *StateMachine) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StateMachine.ProtoReflect.Descriptor instead.
+func (*StateMachine) Descriptor() ([]byte, []int) {
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *StateMachine) GetStates() []*MachineState {
+	if x != nil {
+		return x.States
+	}
+	return nil
+}
+
+func (x *StateMachine) GetTransitions() []*Transition {
+	if x != nil {
+		return x.Transitions
+	}
+	return nil
+}
+
+func (x *StateMachine) GetSummary() *Text {
+	if x != nil {
+		return x.Summary
+	}
+	return nil
+}
+
+type MachineState struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Lowercase identifier, unique in this machine, such as `wolf`.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// What the state means, for authors.
+	Notes *Text `protobuf:"bytes,2,opt,name=notes,proto3" json:"notes,omitempty"`
+	// Values the state stands for, such as `color` "#3050ff". Entering it
+	// raises changed with each as an argument: `$color`. A name that another
+	// state of the machine has and this one doesn't arrives empty.
+	Values        []*Arg `protobuf:"bytes,3,rep,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MachineState) Reset() {
+	*x = MachineState{}
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MachineState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MachineState) ProtoMessage() {}
+
+func (x *MachineState) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MachineState.ProtoReflect.Descriptor instead.
+func (*MachineState) Descriptor() ([]byte, []int) {
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *MachineState) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MachineState) GetNotes() *Text {
+	if x != nil {
+		return x.Notes
+	}
+	return nil
+}
+
+func (x *MachineState) GetValues() []*Arg {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+type Transition struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The event that takes it, such as `full_moon`. Transitions can share a
+	// name: one event can lead from several states, each somewhere else.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The states it leaves. Empty means any state.
+	From []string `protobuf:"bytes,2,rep,name=from,proto3" json:"from,omitempty"`
+	To   string   `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
+	// It is taken only while these hold.
+	Conditions    []*Condition `protobuf:"bytes,4,rep,name=conditions,proto3" json:"conditions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Transition) Reset() {
+	*x = Transition{}
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Transition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Transition) ProtoMessage() {}
+
+func (x *Transition) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Transition.ProtoReflect.Descriptor instead.
+func (*Transition) Descriptor() ([]byte, []int) {
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *Transition) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Transition) GetFrom() []string {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+func (x *Transition) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+func (x *Transition) GetConditions() []*Condition {
+	if x != nil {
+		return x.Conditions
+	}
+	return nil
+}
+
 // Clock chimes on a schedule. Players in its room hear `near`, everyone else
 // `far`. On a room, its room is itself; on a thing, the room it is in. A
 // carried clock follows its owner. Offstage clocks are silent. A world
@@ -2569,7 +2859,7 @@ type Clock struct {
 
 func (x *Clock) Reset() {
 	*x = Clock{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[30]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2581,7 +2871,7 @@ func (x *Clock) String() string {
 func (*Clock) ProtoMessage() {}
 
 func (x *Clock) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[30]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2594,7 +2884,7 @@ func (x *Clock) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Clock.ProtoReflect.Descriptor instead.
 func (*Clock) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{30}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *Clock) GetNear() *Text {
@@ -2643,7 +2933,7 @@ type Addition struct {
 
 func (x *Addition) Reset() {
 	*x = Addition{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[31]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2655,7 +2945,7 @@ func (x *Addition) String() string {
 func (*Addition) ProtoMessage() {}
 
 func (x *Addition) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[31]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2668,7 +2958,7 @@ func (x *Addition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Addition.ProtoReflect.Descriptor instead.
 func (*Addition) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{31}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *Addition) GetWhen() string {
@@ -2707,15 +2997,18 @@ type Condition struct {
 	// Compare, only in a workflow: holds when value is the same as equals,
 	// once each `$name` is filled in from the event, such as value "$from"
 	// and equals "$value". Unset makes it hold when they differ.
-	Value         string `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`
-	Equals        string `protobuf:"bytes,7,opt,name=equals,proto3" json:"equals,omitempty"`
+	Value  string `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`
+	Equals string `protobuf:"bytes,7,opt,name=equals,proto3" json:"equals,omitempty"`
+	// With entity: holds while that entity's state machine is in this
+	// state, such as entity "porter" and is "wolf".
+	Is            string `protobuf:"bytes,8,opt,name=is,proto3" json:"is,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Condition) Reset() {
 	*x = Condition{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[32]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2727,7 +3020,7 @@ func (x *Condition) String() string {
 func (*Condition) ProtoMessage() {}
 
 func (x *Condition) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[32]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2740,7 +3033,7 @@ func (x *Condition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Condition.ProtoReflect.Descriptor instead.
 func (*Condition) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{32}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *Condition) GetEntity() string {
@@ -2792,6 +3085,13 @@ func (x *Condition) GetEquals() string {
 	return ""
 }
 
+func (x *Condition) GetIs() string {
+	if x != nil {
+		return x.Is
+	}
+	return ""
+}
+
 // Apply one operation to the named entity.
 type Change struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2807,7 +3107,7 @@ type Change struct {
 
 func (x *Change) Reset() {
 	*x = Change{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[33]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2819,7 +3119,7 @@ func (x *Change) String() string {
 func (*Change) ProtoMessage() {}
 
 func (x *Change) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[33]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2832,7 +3132,7 @@ func (x *Change) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Change.ProtoReflect.Descriptor instead.
 func (*Change) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{33}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Change) GetEntity() string {
@@ -2915,7 +3215,7 @@ type Action struct {
 
 func (x *Action) Reset() {
 	*x = Action{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[34]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2927,7 +3227,7 @@ func (x *Action) String() string {
 func (*Action) ProtoMessage() {}
 
 func (x *Action) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[34]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2940,7 +3240,7 @@ func (x *Action) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Action.ProtoReflect.Descriptor instead.
 func (*Action) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{34}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *Action) GetVerb() Verb {
@@ -3076,7 +3376,7 @@ type Later struct {
 
 func (x *Later) Reset() {
 	*x = Later{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[35]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3088,7 +3388,7 @@ func (x *Later) String() string {
 func (*Later) ProtoMessage() {}
 
 func (x *Later) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[35]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3101,7 +3401,7 @@ func (x *Later) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Later.ProtoReflect.Descriptor instead.
 func (*Later) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{35}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *Later) GetAfterMs() int32 {
@@ -3148,7 +3448,7 @@ type Workflow struct {
 
 func (x *Workflow) Reset() {
 	*x = Workflow{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[36]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3160,7 +3460,7 @@ func (x *Workflow) String() string {
 func (*Workflow) ProtoMessage() {}
 
 func (x *Workflow) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[36]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3173,7 +3473,7 @@ func (x *Workflow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Workflow.ProtoReflect.Descriptor instead.
 func (*Workflow) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{36}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *Workflow) GetOverlap() Overlap {
@@ -3232,7 +3532,7 @@ type Handler struct {
 
 func (x *Handler) Reset() {
 	*x = Handler{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[37]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3244,7 +3544,7 @@ func (x *Handler) String() string {
 func (*Handler) ProtoMessage() {}
 
 func (x *Handler) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[37]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3257,7 +3557,7 @@ func (x *Handler) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Handler.ProtoReflect.Descriptor instead.
 func (*Handler) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{37}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *Handler) GetEvent() string {
@@ -3311,6 +3611,8 @@ type Step struct {
 	//	*Step_Tell
 	//	*Step_Let
 	//	*Step_Wait
+	//	*Step_Rename
+	//	*Step_Speak
 	Node          isStep_Node `protobuf_oneof:"node"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3318,7 +3620,7 @@ type Step struct {
 
 func (x *Step) Reset() {
 	*x = Step{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[38]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3330,7 +3632,7 @@ func (x *Step) String() string {
 func (*Step) ProtoMessage() {}
 
 func (x *Step) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[38]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3343,7 +3645,7 @@ func (x *Step) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Step.ProtoReflect.Descriptor instead.
 func (*Step) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{38}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *Step) GetNode() isStep_Node {
@@ -3506,6 +3808,24 @@ func (x *Step) GetWait() string {
 	return ""
 }
 
+func (x *Step) GetRename() *Text {
+	if x != nil {
+		if x, ok := x.Node.(*Step_Rename); ok {
+			return x.Rename
+		}
+	}
+	return nil
+}
+
+func (x *Step) GetSpeak() *Speak {
+	if x != nil {
+		if x, ok := x.Node.(*Step_Speak); ok {
+			return x.Speak
+		}
+	}
+	return nil
+}
+
 type isStep_Node interface {
 	isStep_Node()
 }
@@ -3595,6 +3915,17 @@ type Step_Wait struct {
 	Wait string `protobuf:"bytes,17,opt,name=wait,proto3,oneof"`
 }
 
+type Step_Rename struct {
+	// Action: give this entity a new name, such as "the wolf". Only a
+	// thing (an item or an NPC) can be renamed.
+	Rename *Text `protobuf:"bytes,18,opt,name=rename,proto3,oneof"`
+}
+
+type Step_Speak struct {
+	// Action: switch this NPC's dialogue to one of its speech's sets.
+	Speak *Speak `protobuf:"bytes,19,opt,name=speak,proto3,oneof"`
+}
+
 func (*Step_Sequence) isStep_Node() {}
 
 func (*Step_Parallel) isStep_Node() {}
@@ -3629,6 +3960,55 @@ func (*Step_Let) isStep_Node() {}
 
 func (*Step_Wait) isStep_Node() {}
 
+func (*Step_Rename) isStep_Node() {}
+
+func (*Step_Speak) isStep_Node() {}
+
+type Speak struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A set's name. Empty goes back to the speech's own dialogue.
+	Set           string `protobuf:"bytes,1,opt,name=set,proto3" json:"set,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Speak) Reset() {
+	*x = Speak{}
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Speak) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Speak) ProtoMessage() {}
+
+func (x *Speak) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Speak.ProtoReflect.Descriptor instead.
+func (*Speak) Descriptor() ([]byte, []int) {
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *Speak) GetSet() string {
+	if x != nil {
+		return x.Set
+	}
+	return ""
+}
+
 type Ask struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	To    *Target                `protobuf:"bytes,1,opt,name=to,proto3" json:"to,omitempty"`
@@ -3647,7 +4027,7 @@ type Ask struct {
 
 func (x *Ask) Reset() {
 	*x = Ask{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[39]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3659,7 +4039,7 @@ func (x *Ask) String() string {
 func (*Ask) ProtoMessage() {}
 
 func (x *Ask) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[39]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3672,7 +4052,7 @@ func (x *Ask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ask.ProtoReflect.Descriptor instead.
 func (*Ask) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{39}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *Ask) GetTo() *Target {
@@ -3726,7 +4106,7 @@ type Tell struct {
 
 func (x *Tell) Reset() {
 	*x = Tell{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[40]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3738,7 +4118,7 @@ func (x *Tell) String() string {
 func (*Tell) ProtoMessage() {}
 
 func (x *Tell) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[40]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3751,7 +4131,7 @@ func (x *Tell) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tell.ProtoReflect.Descriptor instead.
 func (*Tell) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{40}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *Tell) GetText() *Text {
@@ -3792,7 +4172,7 @@ type Let struct {
 
 func (x *Let) Reset() {
 	*x = Let{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[41]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3804,7 +4184,7 @@ func (x *Let) String() string {
 func (*Let) ProtoMessage() {}
 
 func (x *Let) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[41]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3817,7 +4197,7 @@ func (x *Let) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Let.ProtoReflect.Descriptor instead.
 func (*Let) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{41}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *Let) GetAs() string {
@@ -3913,7 +4293,7 @@ type Pair struct {
 
 func (x *Pair) Reset() {
 	*x = Pair{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[42]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3925,7 +4305,7 @@ func (x *Pair) String() string {
 func (*Pair) ProtoMessage() {}
 
 func (x *Pair) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[42]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3938,7 +4318,7 @@ func (x *Pair) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pair.ProtoReflect.Descriptor instead.
 func (*Pair) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{42}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *Pair) GetA() string {
@@ -3964,7 +4344,7 @@ type Steps struct {
 
 func (x *Steps) Reset() {
 	*x = Steps{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[43]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3976,7 +4356,7 @@ func (x *Steps) String() string {
 func (*Steps) ProtoMessage() {}
 
 func (x *Steps) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[43]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3989,7 +4369,7 @@ func (x *Steps) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Steps.ProtoReflect.Descriptor instead.
 func (*Steps) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{43}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *Steps) GetSteps() []*Step {
@@ -4016,7 +4396,7 @@ type ForEach struct {
 
 func (x *ForEach) Reset() {
 	*x = ForEach{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[44]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4028,7 +4408,7 @@ func (x *ForEach) String() string {
 func (*ForEach) ProtoMessage() {}
 
 func (x *ForEach) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[44]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4041,7 +4421,7 @@ func (x *ForEach) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForEach.ProtoReflect.Descriptor instead.
 func (*ForEach) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{44}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ForEach) GetOver() *Target {
@@ -4090,7 +4470,7 @@ type When struct {
 
 func (x *When) Reset() {
 	*x = When{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[45]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4102,7 +4482,7 @@ func (x *When) String() string {
 func (*When) ProtoMessage() {}
 
 func (x *When) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[45]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4115,7 +4495,7 @@ func (x *When) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use When.ProtoReflect.Descriptor instead.
 func (*When) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{45}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *When) GetConditions() []*Condition {
@@ -4151,7 +4531,7 @@ type Call struct {
 
 func (x *Call) Reset() {
 	*x = Call{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[46]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4163,7 +4543,7 @@ func (x *Call) String() string {
 func (*Call) ProtoMessage() {}
 
 func (x *Call) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[46]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4176,7 +4556,7 @@ func (x *Call) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Call.ProtoReflect.Descriptor instead.
 func (*Call) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{46}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *Call) GetActivity() string {
@@ -4205,7 +4585,7 @@ type Move struct {
 
 func (x *Move) Reset() {
 	*x = Move{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[47]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4217,7 +4597,7 @@ func (x *Move) String() string {
 func (*Move) ProtoMessage() {}
 
 func (x *Move) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[47]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4230,7 +4610,7 @@ func (x *Move) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Move.ProtoReflect.Descriptor instead.
 func (*Move) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{47}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *Move) GetTo() string {
@@ -4259,7 +4639,7 @@ type Say struct {
 
 func (x *Say) Reset() {
 	*x = Say{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[48]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4271,7 +4651,7 @@ func (x *Say) String() string {
 func (*Say) ProtoMessage() {}
 
 func (x *Say) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[48]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4284,7 +4664,7 @@ func (x *Say) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Say.ProtoReflect.Descriptor instead.
 func (*Say) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{48}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *Say) GetText() *Text {
@@ -4312,7 +4692,7 @@ type SendEvent struct {
 
 func (x *SendEvent) Reset() {
 	*x = SendEvent{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[49]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4324,7 +4704,7 @@ func (x *SendEvent) String() string {
 func (*SendEvent) ProtoMessage() {}
 
 func (x *SendEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[49]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4337,7 +4717,7 @@ func (x *SendEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendEvent.ProtoReflect.Descriptor instead.
 func (*SendEvent) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{49}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *SendEvent) GetTo() *Target {
@@ -4377,7 +4757,7 @@ type Target struct {
 
 func (x *Target) Reset() {
 	*x = Target{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[50]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4389,7 +4769,7 @@ func (x *Target) String() string {
 func (*Target) ProtoMessage() {}
 
 func (x *Target) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[50]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4402,7 +4782,7 @@ func (x *Target) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Target.ProtoReflect.Descriptor instead.
 func (*Target) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{50}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *Target) GetOf() isTarget_Of {
@@ -4491,7 +4871,7 @@ type QueryCall struct {
 
 func (x *QueryCall) Reset() {
 	*x = QueryCall{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[51]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4503,7 +4883,7 @@ func (x *QueryCall) String() string {
 func (*QueryCall) ProtoMessage() {}
 
 func (x *QueryCall) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[51]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4516,7 +4896,7 @@ func (x *QueryCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryCall.ProtoReflect.Descriptor instead.
 func (*QueryCall) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{51}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *QueryCall) GetQuery() string {
@@ -4545,7 +4925,7 @@ type Arg struct {
 
 func (x *Arg) Reset() {
 	*x = Arg{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[52]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4557,7 +4937,7 @@ func (x *Arg) String() string {
 func (*Arg) ProtoMessage() {}
 
 func (x *Arg) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[52]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4570,7 +4950,7 @@ func (x *Arg) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Arg.ProtoReflect.Descriptor instead.
 func (*Arg) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{52}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *Arg) GetName() string {
@@ -4608,7 +4988,7 @@ type Query struct {
 
 func (x *Query) Reset() {
 	*x = Query{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[53]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4620,7 +5000,7 @@ func (x *Query) String() string {
 func (*Query) ProtoMessage() {}
 
 func (x *Query) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[53]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4633,7 +5013,7 @@ func (x *Query) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Query.ProtoReflect.Descriptor instead.
 func (*Query) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{53}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *Query) GetName() string {
@@ -4685,7 +5065,7 @@ type Match struct {
 
 func (x *Match) Reset() {
 	*x = Match{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[54]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4697,7 +5077,7 @@ func (x *Match) String() string {
 func (*Match) ProtoMessage() {}
 
 func (x *Match) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[54]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4710,7 +5090,7 @@ func (x *Match) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Match.ProtoReflect.Descriptor instead.
 func (*Match) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{54}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *Match) GetField() string {
@@ -4749,7 +5129,7 @@ type Activity struct {
 
 func (x *Activity) Reset() {
 	*x = Activity{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[55]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4761,7 +5141,7 @@ func (x *Activity) String() string {
 func (*Activity) ProtoMessage() {}
 
 func (x *Activity) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[55]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4774,7 +5154,7 @@ func (x *Activity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Activity.ProtoReflect.Descriptor instead.
 func (*Activity) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{55}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *Activity) GetName() string {
@@ -4808,7 +5188,7 @@ type Effect struct {
 
 func (x *Effect) Reset() {
 	*x = Effect{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[56]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4820,7 +5200,7 @@ func (x *Effect) String() string {
 func (*Effect) ProtoMessage() {}
 
 func (x *Effect) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[56]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4833,7 +5213,7 @@ func (x *Effect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Effect.ProtoReflect.Descriptor instead.
 func (*Effect) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{56}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *Effect) GetRoom() string {
@@ -4880,7 +5260,7 @@ type Dialogue struct {
 
 func (x *Dialogue) Reset() {
 	*x = Dialogue{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[57]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4892,7 +5272,7 @@ func (x *Dialogue) String() string {
 func (*Dialogue) ProtoMessage() {}
 
 func (x *Dialogue) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[57]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4905,7 +5285,7 @@ func (x *Dialogue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Dialogue.ProtoReflect.Descriptor instead.
 func (*Dialogue) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{57}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *Dialogue) GetGreeting() *Text {
@@ -4993,7 +5373,7 @@ type Line struct {
 
 func (x *Line) Reset() {
 	*x = Line{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[58]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5005,7 +5385,7 @@ func (x *Line) String() string {
 func (*Line) ProtoMessage() {}
 
 func (x *Line) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[58]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5018,7 +5398,7 @@ func (x *Line) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Line.ProtoReflect.Descriptor instead.
 func (*Line) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{58}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *Line) GetOn() LineOn {
@@ -5091,7 +5471,7 @@ type LineWhen struct {
 
 func (x *LineWhen) Reset() {
 	*x = LineWhen{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[59]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5103,7 +5483,7 @@ func (x *LineWhen) String() string {
 func (*LineWhen) ProtoMessage() {}
 
 func (x *LineWhen) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[59]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5116,7 +5496,7 @@ func (x *LineWhen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LineWhen.ProtoReflect.Descriptor instead.
 func (*LineWhen) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{59}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *LineWhen) GetRapportAtLeast() int32 {
@@ -5182,7 +5562,7 @@ type Question struct {
 
 func (x *Question) Reset() {
 	*x = Question{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[60]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5194,7 +5574,7 @@ func (x *Question) String() string {
 func (*Question) ProtoMessage() {}
 
 func (x *Question) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[60]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5207,7 +5587,7 @@ func (x *Question) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Question.ProtoReflect.Descriptor instead.
 func (*Question) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{60}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *Question) GetId() string {
@@ -5276,7 +5656,7 @@ type Variant struct {
 
 func (x *Variant) Reset() {
 	*x = Variant{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[61]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5288,7 +5668,7 @@ func (x *Variant) String() string {
 func (*Variant) ProtoMessage() {}
 
 func (x *Variant) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[61]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5301,7 +5681,7 @@ func (x *Variant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Variant.ProtoReflect.Descriptor instead.
 func (*Variant) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{61}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *Variant) GetWhenFlag() string {
@@ -5329,7 +5709,7 @@ type Clarification struct {
 
 func (x *Clarification) Reset() {
 	*x = Clarification{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[62]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5341,7 +5721,7 @@ func (x *Clarification) String() string {
 func (*Clarification) ProtoMessage() {}
 
 func (x *Clarification) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[62]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5354,7 +5734,7 @@ func (x *Clarification) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Clarification.ProtoReflect.Descriptor instead.
 func (*Clarification) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{62}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *Clarification) GetPhrasings() []*Text {
@@ -5382,7 +5762,7 @@ type DialogueTests struct {
 
 func (x *DialogueTests) Reset() {
 	*x = DialogueTests{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[63]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5394,7 +5774,7 @@ func (x *DialogueTests) String() string {
 func (*DialogueTests) ProtoMessage() {}
 
 func (x *DialogueTests) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[63]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5407,7 +5787,7 @@ func (x *DialogueTests) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DialogueTests.ProtoReflect.Descriptor instead.
 func (*DialogueTests) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{63}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *DialogueTests) GetCases() []*DialogueCase {
@@ -5434,7 +5814,7 @@ type DialogueCase struct {
 
 func (x *DialogueCase) Reset() {
 	*x = DialogueCase{}
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[64]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5446,7 +5826,7 @@ func (x *DialogueCase) String() string {
 func (*DialogueCase) ProtoMessage() {}
 
 func (x *DialogueCase) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_world_v2_world_proto_msgTypes[64]
+	mi := &file_bellweather_world_v2_world_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5459,7 +5839,7 @@ func (x *DialogueCase) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DialogueCase.ProtoReflect.Descriptor instead.
 func (*DialogueCase) Descriptor() ([]byte, []int) {
-	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{64}
+	return file_bellweather_world_v2_world_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *DialogueCase) GetSays() *Text {
@@ -5527,7 +5907,7 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"provenance\"U\n" +
 	"\n" +
 	"Collection\x128\n" +
-	"\bentities\x18\x02 \x03(\v2\x1c.bellweather.world.v2.EntityR\bentitiesJ\x04\b\x01\x10\x02R\ainclude\"\xb1\n" +
+	"\bentities\x18\x02 \x03(\v2\x1c.bellweather.world.v2.EntityR\bentitiesJ\x04\b\x01\x10\x02R\ainclude\"\xfa\n" +
 	"\n" +
 	"\x06Entity\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12.\n" +
@@ -5555,7 +5935,8 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\fintroduction\x18! \x01(\v2\".bellweather.world.v2.IntroductionR\fintroduction\x12:\n" +
 	"\bworkflow\x18\" \x01(\v2\x1e.bellweather.world.v2.WorkflowR\bworkflow\x124\n" +
 	"\x06button\x18# \x01(\v2\x1c.bellweather.world.v2.ButtonR\x06button\x12.\n" +
-	"\x04beat\x18$ \x01(\v2\x1a.bellweather.world.v2.BeatR\x04beat\"\x96\x04\n" +
+	"\x04beat\x18$ \x01(\v2\x1a.bellweather.world.v2.BeatR\x04beat\x12G\n" +
+	"\rstate_machine\x18& \x01(\v2\".bellweather.world.v2.StateMachineR\fstateMachine\"\x96\x04\n" +
 	"\x04Beat\x12\x14\n" +
 	"\x05order\x18\x01 \x01(\x05R\x05order\x120\n" +
 	"\x05story\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x05story\x126\n" +
@@ -5670,11 +6051,31 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\bworks_if\x18\x02 \x03(\v2\x1f.bellweather.world.v2.ConditionR\aworksIf\"\v\n" +
 	"\tContainer\"@\n" +
 	"\x06Usable\x126\n" +
-	"\aactions\x18\x01 \x03(\v2\x1c.bellweather.world.v2.ActionR\aactions\"\x9b\x01\n" +
+	"\aactions\x18\x01 \x03(\v2\x1c.bellweather.world.v2.ActionR\aactions\"\xd2\x01\n" +
 	"\x06Speech\x12(\n" +
 	"\bdialogue\x18\x01 \x01(\tB\f\x8a\xb5\x18\bdialogueR\bdialogue\x12%\n" +
 	"\x0epublic_replies\x18\x02 \x01(\bR\rpublicReplies\x12@\n" +
-	"\rclarification\x18\x03 \x01(\v2\x1a.bellweather.world.v2.TextR\rclarification\"\xfa\x01\n" +
+	"\rclarification\x18\x03 \x01(\v2\x1a.bellweather.world.v2.TextR\rclarification\x125\n" +
+	"\x04sets\x18\x04 \x03(\v2!.bellweather.world.v2.DialogueSetR\x04sets\"K\n" +
+	"\vDialogueSet\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12(\n" +
+	"\bdialogue\x18\x02 \x01(\tB\f\x8a\xb5\x18\bdialogueR\bdialogue\"\xc4\x01\n" +
+	"\fStateMachine\x12:\n" +
+	"\x06states\x18\x01 \x03(\v2\".bellweather.world.v2.MachineStateR\x06states\x12B\n" +
+	"\vtransitions\x18\x02 \x03(\v2 .bellweather.world.v2.TransitionR\vtransitions\x124\n" +
+	"\asummary\x18\x03 \x01(\v2\x1a.bellweather.world.v2.TextR\asummary\"\x83\x01\n" +
+	"\fMachineState\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x120\n" +
+	"\x05notes\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x05notes\x121\n" +
+	"\x06values\x18\x03 \x03(\v2\x19.bellweather.world.v2.ArgR\x06values\"\x85\x01\n" +
+	"\n" +
+	"Transition\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04from\x18\x02 \x03(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\x12?\n" +
+	"\n" +
+	"conditions\x18\x04 \x03(\v2\x1f.bellweather.world.v2.ConditionR\n" +
+	"conditions\"\xfa\x01\n" +
 	"\x05Clock\x12.\n" +
 	"\x04near\x18\x01 \x01(\v2\x1a.bellweather.world.v2.TextR\x04near\x12,\n" +
 	"\x03far\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x03far\x12\x1f\n" +
@@ -5691,7 +6092,7 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x04text\x18\x02 \x01(\v2\x1a.bellweather.world.v2.TextR\x04text\x12?\n" +
 	"\n" +
 	"conditions\x18\x03 \x03(\v2\x1f.bellweather.world.v2.ConditionR\n" +
-	"conditions\"\xf0\x01\n" +
+	"conditions\"\x80\x02\n" +
 	"\tCondition\x128\n" +
 	"\x06entity\x18\x01 \x01(\tB \x8a\xb5\x18\x1croom,exit,description,speechR\x06entity\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x14\n" +
@@ -5699,7 +6100,8 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x02in\x18\x04 \x01(\tB\x17\x8a\xb5\x18\x13room,container,dockR\x02in\x12&\n" +
 	"\arunning\x18\x05 \x01(\tB\f\x8a\xb5\x18\bworkflowR\arunning\x12\x14\n" +
 	"\x05value\x18\x06 \x01(\tR\x05value\x12\x16\n" +
-	"\x06equals\x18\a \x01(\tR\x06equals\"\xd8\x01\n" +
+	"\x06equals\x18\a \x01(\tR\x06equals\x12\x0e\n" +
+	"\x02is\x18\b \x01(\tR\x02is\"\xd8\x01\n" +
 	"\x06Change\x128\n" +
 	"\x06entity\x18\x01 \x01(\tB \x8a\xb5\x18\x1croom,exit,description,speechR\x06entity\x12\x10\n" +
 	"\x03set\x18\x02 \x01(\tR\x03set\x12\x14\n" +
@@ -5746,7 +6148,7 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"conditions\x18\x02 \x03(\v2\x1f.bellweather.world.v2.ConditionR\n" +
 	"conditions\x12,\n" +
 	"\x03run\x18\x03 \x01(\v2\x1a.bellweather.world.v2.StepR\x03run\x120\n" +
-	"\x04from\x18\x04 \x01(\v2\x1c.bellweather.world.v2.TargetR\x04from\"\xd9\x05\n" +
+	"\x04from\x18\x04 \x01(\v2\x1c.bellweather.world.v2.TargetR\x04from\"\xc4\x06\n" +
 	"\x04Step\x129\n" +
 	"\bsequence\x18\x01 \x01(\v2\x1b.bellweather.world.v2.StepsH\x00R\bsequence\x129\n" +
 	"\bparallel\x18\x02 \x01(\v2\x1b.bellweather.world.v2.StepsH\x00R\bparallel\x12:\n" +
@@ -5765,8 +6167,12 @@ const file_bellweather_world_v2_world_proto_rawDesc = "" +
 	"\x06refuse\x18\x0e \x01(\tH\x00R\x06refuse\x120\n" +
 	"\x04tell\x18\x0f \x01(\v2\x1a.bellweather.world.v2.TellH\x00R\x04tell\x12-\n" +
 	"\x03let\x18\x10 \x01(\v2\x19.bellweather.world.v2.LetH\x00R\x03let\x12\x14\n" +
-	"\x04wait\x18\x11 \x01(\tH\x00R\x04waitB\x06\n" +
-	"\x04node\"\xde\x01\n" +
+	"\x04wait\x18\x11 \x01(\tH\x00R\x04wait\x124\n" +
+	"\x06rename\x18\x12 \x01(\v2\x1a.bellweather.world.v2.TextH\x00R\x06rename\x123\n" +
+	"\x05speak\x18\x13 \x01(\v2\x1b.bellweather.world.v2.SpeakH\x00R\x05speakB\x06\n" +
+	"\x04node\"\x19\n" +
+	"\x05Speak\x12\x10\n" +
+	"\x03set\x18\x01 \x01(\tR\x03set\"\xde\x01\n" +
 	"\x03Ask\x12,\n" +
 	"\x02to\x18\x01 \x01(\v2\x1c.bellweather.world.v2.TargetR\x02to\x12\x14\n" +
 	"\x05event\x18\x02 \x01(\tR\x05event\x12-\n" +
@@ -5943,7 +6349,7 @@ func file_bellweather_world_v2_world_proto_rawDescGZIP() []byte {
 }
 
 var file_bellweather_world_v2_world_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_bellweather_world_v2_world_proto_msgTypes = make([]protoimpl.MessageInfo, 65)
+var file_bellweather_world_v2_world_proto_msgTypes = make([]protoimpl.MessageInfo, 70)
 var file_bellweather_world_v2_world_proto_goTypes = []any{
 	(Origin)(0),                       // 0: bellweather.world.v2.Origin
 	(TurnKind)(0),                     // 1: bellweather.world.v2.TurnKind
@@ -5982,42 +6388,47 @@ var file_bellweather_world_v2_world_proto_goTypes = []any{
 	(*Container)(nil),                 // 34: bellweather.world.v2.Container
 	(*Usable)(nil),                    // 35: bellweather.world.v2.Usable
 	(*Speech)(nil),                    // 36: bellweather.world.v2.Speech
-	(*Clock)(nil),                     // 37: bellweather.world.v2.Clock
-	(*Addition)(nil),                  // 38: bellweather.world.v2.Addition
-	(*Condition)(nil),                 // 39: bellweather.world.v2.Condition
-	(*Change)(nil),                    // 40: bellweather.world.v2.Change
-	(*Action)(nil),                    // 41: bellweather.world.v2.Action
-	(*Later)(nil),                     // 42: bellweather.world.v2.Later
-	(*Workflow)(nil),                  // 43: bellweather.world.v2.Workflow
-	(*Handler)(nil),                   // 44: bellweather.world.v2.Handler
-	(*Step)(nil),                      // 45: bellweather.world.v2.Step
-	(*Ask)(nil),                       // 46: bellweather.world.v2.Ask
-	(*Tell)(nil),                      // 47: bellweather.world.v2.Tell
-	(*Let)(nil),                       // 48: bellweather.world.v2.Let
-	(*Pair)(nil),                      // 49: bellweather.world.v2.Pair
-	(*Steps)(nil),                     // 50: bellweather.world.v2.Steps
-	(*ForEach)(nil),                   // 51: bellweather.world.v2.ForEach
-	(*When)(nil),                      // 52: bellweather.world.v2.When
-	(*Call)(nil),                      // 53: bellweather.world.v2.Call
-	(*Move)(nil),                      // 54: bellweather.world.v2.Move
-	(*Say)(nil),                       // 55: bellweather.world.v2.Say
-	(*SendEvent)(nil),                 // 56: bellweather.world.v2.SendEvent
-	(*Target)(nil),                    // 57: bellweather.world.v2.Target
-	(*QueryCall)(nil),                 // 58: bellweather.world.v2.QueryCall
-	(*Arg)(nil),                       // 59: bellweather.world.v2.Arg
-	(*Query)(nil),                     // 60: bellweather.world.v2.Query
-	(*Match)(nil),                     // 61: bellweather.world.v2.Match
-	(*Activity)(nil),                  // 62: bellweather.world.v2.Activity
-	(*Effect)(nil),                    // 63: bellweather.world.v2.Effect
-	(*Dialogue)(nil),                  // 64: bellweather.world.v2.Dialogue
-	(*Line)(nil),                      // 65: bellweather.world.v2.Line
-	(*LineWhen)(nil),                  // 66: bellweather.world.v2.LineWhen
-	(*Question)(nil),                  // 67: bellweather.world.v2.Question
-	(*Variant)(nil),                   // 68: bellweather.world.v2.Variant
-	(*Clarification)(nil),             // 69: bellweather.world.v2.Clarification
-	(*DialogueTests)(nil),             // 70: bellweather.world.v2.DialogueTests
-	(*DialogueCase)(nil),              // 71: bellweather.world.v2.DialogueCase
-	(*descriptorpb.FieldOptions)(nil), // 72: google.protobuf.FieldOptions
+	(*DialogueSet)(nil),               // 37: bellweather.world.v2.DialogueSet
+	(*StateMachine)(nil),              // 38: bellweather.world.v2.StateMachine
+	(*MachineState)(nil),              // 39: bellweather.world.v2.MachineState
+	(*Transition)(nil),                // 40: bellweather.world.v2.Transition
+	(*Clock)(nil),                     // 41: bellweather.world.v2.Clock
+	(*Addition)(nil),                  // 42: bellweather.world.v2.Addition
+	(*Condition)(nil),                 // 43: bellweather.world.v2.Condition
+	(*Change)(nil),                    // 44: bellweather.world.v2.Change
+	(*Action)(nil),                    // 45: bellweather.world.v2.Action
+	(*Later)(nil),                     // 46: bellweather.world.v2.Later
+	(*Workflow)(nil),                  // 47: bellweather.world.v2.Workflow
+	(*Handler)(nil),                   // 48: bellweather.world.v2.Handler
+	(*Step)(nil),                      // 49: bellweather.world.v2.Step
+	(*Speak)(nil),                     // 50: bellweather.world.v2.Speak
+	(*Ask)(nil),                       // 51: bellweather.world.v2.Ask
+	(*Tell)(nil),                      // 52: bellweather.world.v2.Tell
+	(*Let)(nil),                       // 53: bellweather.world.v2.Let
+	(*Pair)(nil),                      // 54: bellweather.world.v2.Pair
+	(*Steps)(nil),                     // 55: bellweather.world.v2.Steps
+	(*ForEach)(nil),                   // 56: bellweather.world.v2.ForEach
+	(*When)(nil),                      // 57: bellweather.world.v2.When
+	(*Call)(nil),                      // 58: bellweather.world.v2.Call
+	(*Move)(nil),                      // 59: bellweather.world.v2.Move
+	(*Say)(nil),                       // 60: bellweather.world.v2.Say
+	(*SendEvent)(nil),                 // 61: bellweather.world.v2.SendEvent
+	(*Target)(nil),                    // 62: bellweather.world.v2.Target
+	(*QueryCall)(nil),                 // 63: bellweather.world.v2.QueryCall
+	(*Arg)(nil),                       // 64: bellweather.world.v2.Arg
+	(*Query)(nil),                     // 65: bellweather.world.v2.Query
+	(*Match)(nil),                     // 66: bellweather.world.v2.Match
+	(*Activity)(nil),                  // 67: bellweather.world.v2.Activity
+	(*Effect)(nil),                    // 68: bellweather.world.v2.Effect
+	(*Dialogue)(nil),                  // 69: bellweather.world.v2.Dialogue
+	(*Line)(nil),                      // 70: bellweather.world.v2.Line
+	(*LineWhen)(nil),                  // 71: bellweather.world.v2.LineWhen
+	(*Question)(nil),                  // 72: bellweather.world.v2.Question
+	(*Variant)(nil),                   // 73: bellweather.world.v2.Variant
+	(*Clarification)(nil),             // 74: bellweather.world.v2.Clarification
+	(*DialogueTests)(nil),             // 75: bellweather.world.v2.DialogueTests
+	(*DialogueCase)(nil),              // 76: bellweather.world.v2.DialogueCase
+	(*descriptorpb.FieldOptions)(nil), // 77: google.protobuf.FieldOptions
 }
 var file_bellweather_world_v2_world_proto_depIdxs = []int32{
 	0,   // 0: bellweather.world.v2.Provenance.origin:type_name -> bellweather.world.v2.Origin
@@ -6037,144 +6448,154 @@ var file_bellweather_world_v2_world_proto_depIdxs = []int32{
 	32,  // 14: bellweather.world.v2.Entity.portable:type_name -> bellweather.world.v2.Portable
 	35,  // 15: bellweather.world.v2.Entity.usable:type_name -> bellweather.world.v2.Usable
 	36,  // 16: bellweather.world.v2.Entity.speech:type_name -> bellweather.world.v2.Speech
-	37,  // 17: bellweather.world.v2.Entity.clock:type_name -> bellweather.world.v2.Clock
+	41,  // 17: bellweather.world.v2.Entity.clock:type_name -> bellweather.world.v2.Clock
 	23,  // 18: bellweather.world.v2.Entity.plot:type_name -> bellweather.world.v2.Plot
 	31,  // 19: bellweather.world.v2.Entity.scenery:type_name -> bellweather.world.v2.Scenery
 	34,  // 20: bellweather.world.v2.Entity.container:type_name -> bellweather.world.v2.Container
 	28,  // 21: bellweather.world.v2.Entity.player:type_name -> bellweather.world.v2.Player
 	16,  // 22: bellweather.world.v2.Entity.aliases:type_name -> bellweather.world.v2.Aliases
 	17,  // 23: bellweather.world.v2.Entity.introduction:type_name -> bellweather.world.v2.Introduction
-	43,  // 24: bellweather.world.v2.Entity.workflow:type_name -> bellweather.world.v2.Workflow
+	47,  // 24: bellweather.world.v2.Entity.workflow:type_name -> bellweather.world.v2.Workflow
 	33,  // 25: bellweather.world.v2.Entity.button:type_name -> bellweather.world.v2.Button
 	11,  // 26: bellweather.world.v2.Entity.beat:type_name -> bellweather.world.v2.Beat
-	8,   // 27: bellweather.world.v2.Beat.story:type_name -> bellweather.world.v2.Text
-	13,  // 28: bellweather.world.v2.Beat.strands:type_name -> bellweather.world.v2.Strand
-	8,   // 29: bellweather.world.v2.Beat.then:type_name -> bellweather.world.v2.Text
-	14,  // 30: bellweather.world.v2.Beat.reached:type_name -> bellweather.world.v2.Reached
-	15,  // 31: bellweather.world.v2.Beat.turns:type_name -> bellweather.world.v2.Turn
-	8,   // 32: bellweather.world.v2.Beat.pressure:type_name -> bellweather.world.v2.Text
-	12,  // 33: bellweather.world.v2.Beat.outcomes:type_name -> bellweather.world.v2.Outcome
-	8,   // 34: bellweather.world.v2.Outcome.name:type_name -> bellweather.world.v2.Text
-	8,   // 35: bellweather.world.v2.Outcome.when:type_name -> bellweather.world.v2.Text
-	8,   // 36: bellweather.world.v2.Outcome.then:type_name -> bellweather.world.v2.Text
-	8,   // 37: bellweather.world.v2.Strand.title:type_name -> bellweather.world.v2.Text
-	8,   // 38: bellweather.world.v2.Strand.story:type_name -> bellweather.world.v2.Text
-	39,  // 39: bellweather.world.v2.Reached.conditions:type_name -> bellweather.world.v2.Condition
-	1,   // 40: bellweather.world.v2.Turn.kind:type_name -> bellweather.world.v2.TurnKind
-	8,   // 41: bellweather.world.v2.Turn.when:type_name -> bellweather.world.v2.Text
-	8,   // 42: bellweather.world.v2.Turn.then:type_name -> bellweather.world.v2.Text
-	8,   // 43: bellweather.world.v2.Introduction.name:type_name -> bellweather.world.v2.Text
-	8,   // 44: bellweather.world.v2.World.start_text:type_name -> bellweather.world.v2.Text
-	8,   // 45: bellweather.world.v2.World.join_text:type_name -> bellweather.world.v2.Text
-	8,   // 46: bellweather.world.v2.Dock.arrival:type_name -> bellweather.world.v2.Text
-	8,   // 47: bellweather.world.v2.Dock.departure:type_name -> bellweather.world.v2.Text
-	39,  // 48: bellweather.world.v2.Exit.conditions:type_name -> bellweather.world.v2.Condition
-	39,  // 49: bellweather.world.v2.Exit.traverse_if:type_name -> bellweather.world.v2.Condition
-	8,   // 50: bellweather.world.v2.Exit.blocked:type_name -> bellweather.world.v2.Text
-	8,   // 51: bellweather.world.v2.Description.text:type_name -> bellweather.world.v2.Text
-	38,  // 52: bellweather.world.v2.Description.additions:type_name -> bellweather.world.v2.Addition
-	8,   // 53: bellweather.world.v2.Description.summary:type_name -> bellweather.world.v2.Text
-	27,  // 54: bellweather.world.v2.Description.details:type_name -> bellweather.world.v2.Detail
-	8,   // 55: bellweather.world.v2.Detail.text:type_name -> bellweather.world.v2.Text
-	8,   // 56: bellweather.world.v2.Intro.lines:type_name -> bellweather.world.v2.Text
-	8,   // 57: bellweather.world.v2.Intro.waiting:type_name -> bellweather.world.v2.Text
-	39,  // 58: bellweather.world.v2.Button.works_if:type_name -> bellweather.world.v2.Condition
-	41,  // 59: bellweather.world.v2.Usable.actions:type_name -> bellweather.world.v2.Action
-	8,   // 60: bellweather.world.v2.Speech.clarification:type_name -> bellweather.world.v2.Text
-	8,   // 61: bellweather.world.v2.Clock.near:type_name -> bellweather.world.v2.Text
-	8,   // 62: bellweather.world.v2.Clock.far:type_name -> bellweather.world.v2.Text
-	39,  // 63: bellweather.world.v2.Clock.conditions:type_name -> bellweather.world.v2.Condition
-	8,   // 64: bellweather.world.v2.Addition.text:type_name -> bellweather.world.v2.Text
-	39,  // 65: bellweather.world.v2.Addition.conditions:type_name -> bellweather.world.v2.Condition
-	2,   // 66: bellweather.world.v2.Action.verb:type_name -> bellweather.world.v2.Verb
-	8,   // 67: bellweather.world.v2.Action.result:type_name -> bellweather.world.v2.Text
-	8,   // 68: bellweather.world.v2.Action.observation:type_name -> bellweather.world.v2.Text
-	8,   // 69: bellweather.world.v2.Action.repeat:type_name -> bellweather.world.v2.Text
-	63,  // 70: bellweather.world.v2.Action.effect:type_name -> bellweather.world.v2.Effect
-	8,   // 71: bellweather.world.v2.Action.undo:type_name -> bellweather.world.v2.Text
-	8,   // 72: bellweather.world.v2.Action.undo_observation:type_name -> bellweather.world.v2.Text
-	39,  // 73: bellweather.world.v2.Action.conditions:type_name -> bellweather.world.v2.Condition
-	8,   // 74: bellweather.world.v2.Action.blocked:type_name -> bellweather.world.v2.Text
-	40,  // 75: bellweather.world.v2.Action.changes:type_name -> bellweather.world.v2.Change
-	40,  // 76: bellweather.world.v2.Action.undo_changes:type_name -> bellweather.world.v2.Change
-	42,  // 77: bellweather.world.v2.Action.later:type_name -> bellweather.world.v2.Later
-	56,  // 78: bellweather.world.v2.Action.send:type_name -> bellweather.world.v2.SendEvent
-	40,  // 79: bellweather.world.v2.Later.changes:type_name -> bellweather.world.v2.Change
-	63,  // 80: bellweather.world.v2.Later.effect:type_name -> bellweather.world.v2.Effect
-	3,   // 81: bellweather.world.v2.Workflow.overlap:type_name -> bellweather.world.v2.Overlap
-	44,  // 82: bellweather.world.v2.Workflow.handlers:type_name -> bellweather.world.v2.Handler
-	60,  // 83: bellweather.world.v2.Workflow.queries:type_name -> bellweather.world.v2.Query
-	62,  // 84: bellweather.world.v2.Workflow.activities:type_name -> bellweather.world.v2.Activity
-	8,   // 85: bellweather.world.v2.Workflow.summary:type_name -> bellweather.world.v2.Text
-	39,  // 86: bellweather.world.v2.Handler.conditions:type_name -> bellweather.world.v2.Condition
-	45,  // 87: bellweather.world.v2.Handler.run:type_name -> bellweather.world.v2.Step
-	57,  // 88: bellweather.world.v2.Handler.from:type_name -> bellweather.world.v2.Target
-	50,  // 89: bellweather.world.v2.Step.sequence:type_name -> bellweather.world.v2.Steps
-	50,  // 90: bellweather.world.v2.Step.parallel:type_name -> bellweather.world.v2.Steps
-	51,  // 91: bellweather.world.v2.Step.for_each:type_name -> bellweather.world.v2.ForEach
-	52,  // 92: bellweather.world.v2.Step.when:type_name -> bellweather.world.v2.When
-	53,  // 93: bellweather.world.v2.Step.call:type_name -> bellweather.world.v2.Call
-	54,  // 94: bellweather.world.v2.Step.move:type_name -> bellweather.world.v2.Move
-	55,  // 95: bellweather.world.v2.Step.say:type_name -> bellweather.world.v2.Say
-	56,  // 96: bellweather.world.v2.Step.send:type_name -> bellweather.world.v2.SendEvent
-	46,  // 97: bellweather.world.v2.Step.ask:type_name -> bellweather.world.v2.Ask
-	47,  // 98: bellweather.world.v2.Step.tell:type_name -> bellweather.world.v2.Tell
-	48,  // 99: bellweather.world.v2.Step.let:type_name -> bellweather.world.v2.Let
-	57,  // 100: bellweather.world.v2.Ask.to:type_name -> bellweather.world.v2.Target
-	59,  // 101: bellweather.world.v2.Ask.args:type_name -> bellweather.world.v2.Arg
-	45,  // 102: bellweather.world.v2.Ask.done:type_name -> bellweather.world.v2.Step
-	45,  // 103: bellweather.world.v2.Ask.refused:type_name -> bellweather.world.v2.Step
-	8,   // 104: bellweather.world.v2.Tell.text:type_name -> bellweather.world.v2.Text
-	57,  // 105: bellweather.world.v2.Tell.to:type_name -> bellweather.world.v2.Target
-	57,  // 106: bellweather.world.v2.Tell.except:type_name -> bellweather.world.v2.Target
-	57,  // 107: bellweather.world.v2.Let.where:type_name -> bellweather.world.v2.Target
-	49,  // 108: bellweather.world.v2.Let.difference:type_name -> bellweather.world.v2.Pair
-	49,  // 109: bellweather.world.v2.Let.product:type_name -> bellweather.world.v2.Pair
-	45,  // 110: bellweather.world.v2.Steps.steps:type_name -> bellweather.world.v2.Step
-	57,  // 111: bellweather.world.v2.ForEach.over:type_name -> bellweather.world.v2.Target
-	45,  // 112: bellweather.world.v2.ForEach.each:type_name -> bellweather.world.v2.Step
-	39,  // 113: bellweather.world.v2.When.conditions:type_name -> bellweather.world.v2.Condition
-	45,  // 114: bellweather.world.v2.When.then:type_name -> bellweather.world.v2.Step
-	45,  // 115: bellweather.world.v2.When.otherwise:type_name -> bellweather.world.v2.Step
-	59,  // 116: bellweather.world.v2.Call.args:type_name -> bellweather.world.v2.Arg
-	8,   // 117: bellweather.world.v2.Say.text:type_name -> bellweather.world.v2.Text
-	57,  // 118: bellweather.world.v2.Say.to:type_name -> bellweather.world.v2.Target
-	57,  // 119: bellweather.world.v2.SendEvent.to:type_name -> bellweather.world.v2.Target
-	59,  // 120: bellweather.world.v2.SendEvent.args:type_name -> bellweather.world.v2.Arg
-	58,  // 121: bellweather.world.v2.Target.query:type_name -> bellweather.world.v2.QueryCall
-	59,  // 122: bellweather.world.v2.QueryCall.args:type_name -> bellweather.world.v2.Arg
-	61,  // 123: bellweather.world.v2.Query.where:type_name -> bellweather.world.v2.Match
-	45,  // 124: bellweather.world.v2.Activity.run:type_name -> bellweather.world.v2.Step
-	8,   // 125: bellweather.world.v2.Effect.text:type_name -> bellweather.world.v2.Text
-	8,   // 126: bellweather.world.v2.Dialogue.greeting:type_name -> bellweather.world.v2.Text
-	8,   // 127: bellweather.world.v2.Dialogue.fallback:type_name -> bellweather.world.v2.Text
-	67,  // 128: bellweather.world.v2.Dialogue.questions:type_name -> bellweather.world.v2.Question
-	69,  // 129: bellweather.world.v2.Dialogue.clarifications:type_name -> bellweather.world.v2.Clarification
-	8,   // 130: bellweather.world.v2.Dialogue.off_topic:type_name -> bellweather.world.v2.Text
-	65,  // 131: bellweather.world.v2.Dialogue.lines:type_name -> bellweather.world.v2.Line
-	4,   // 132: bellweather.world.v2.Line.on:type_name -> bellweather.world.v2.LineOn
-	8,   // 133: bellweather.world.v2.Line.text:type_name -> bellweather.world.v2.Text
-	66,  // 134: bellweather.world.v2.Line.when:type_name -> bellweather.world.v2.LineWhen
-	8,   // 135: bellweather.world.v2.Line.again:type_name -> bellweather.world.v2.Text
-	8,   // 136: bellweather.world.v2.Line.overheard:type_name -> bellweather.world.v2.Text
-	5,   // 137: bellweather.world.v2.LineWhen.tones:type_name -> bellweather.world.v2.Tone
-	8,   // 138: bellweather.world.v2.Question.phrasings:type_name -> bellweather.world.v2.Text
-	8,   // 139: bellweather.world.v2.Question.reply:type_name -> bellweather.world.v2.Text
-	68,  // 140: bellweather.world.v2.Question.variant:type_name -> bellweather.world.v2.Variant
-	8,   // 141: bellweather.world.v2.Question.examples:type_name -> bellweather.world.v2.Text
-	8,   // 142: bellweather.world.v2.Question.near_misses:type_name -> bellweather.world.v2.Text
-	8,   // 143: bellweather.world.v2.Question.label:type_name -> bellweather.world.v2.Text
-	8,   // 144: bellweather.world.v2.Variant.reply:type_name -> bellweather.world.v2.Text
-	8,   // 145: bellweather.world.v2.Clarification.phrasings:type_name -> bellweather.world.v2.Text
-	71,  // 146: bellweather.world.v2.DialogueTests.cases:type_name -> bellweather.world.v2.DialogueCase
-	8,   // 147: bellweather.world.v2.DialogueCase.says:type_name -> bellweather.world.v2.Text
-	6,   // 148: bellweather.world.v2.DialogueCase.set:type_name -> bellweather.world.v2.CaseSet
-	72,  // 149: bellweather.world.v2.ref:extendee -> google.protobuf.FieldOptions
-	150, // [150:150] is the sub-list for method output_type
-	150, // [150:150] is the sub-list for method input_type
-	150, // [150:150] is the sub-list for extension type_name
-	149, // [149:150] is the sub-list for extension extendee
-	0,   // [0:149] is the sub-list for field type_name
+	38,  // 27: bellweather.world.v2.Entity.state_machine:type_name -> bellweather.world.v2.StateMachine
+	8,   // 28: bellweather.world.v2.Beat.story:type_name -> bellweather.world.v2.Text
+	13,  // 29: bellweather.world.v2.Beat.strands:type_name -> bellweather.world.v2.Strand
+	8,   // 30: bellweather.world.v2.Beat.then:type_name -> bellweather.world.v2.Text
+	14,  // 31: bellweather.world.v2.Beat.reached:type_name -> bellweather.world.v2.Reached
+	15,  // 32: bellweather.world.v2.Beat.turns:type_name -> bellweather.world.v2.Turn
+	8,   // 33: bellweather.world.v2.Beat.pressure:type_name -> bellweather.world.v2.Text
+	12,  // 34: bellweather.world.v2.Beat.outcomes:type_name -> bellweather.world.v2.Outcome
+	8,   // 35: bellweather.world.v2.Outcome.name:type_name -> bellweather.world.v2.Text
+	8,   // 36: bellweather.world.v2.Outcome.when:type_name -> bellweather.world.v2.Text
+	8,   // 37: bellweather.world.v2.Outcome.then:type_name -> bellweather.world.v2.Text
+	8,   // 38: bellweather.world.v2.Strand.title:type_name -> bellweather.world.v2.Text
+	8,   // 39: bellweather.world.v2.Strand.story:type_name -> bellweather.world.v2.Text
+	43,  // 40: bellweather.world.v2.Reached.conditions:type_name -> bellweather.world.v2.Condition
+	1,   // 41: bellweather.world.v2.Turn.kind:type_name -> bellweather.world.v2.TurnKind
+	8,   // 42: bellweather.world.v2.Turn.when:type_name -> bellweather.world.v2.Text
+	8,   // 43: bellweather.world.v2.Turn.then:type_name -> bellweather.world.v2.Text
+	8,   // 44: bellweather.world.v2.Introduction.name:type_name -> bellweather.world.v2.Text
+	8,   // 45: bellweather.world.v2.World.start_text:type_name -> bellweather.world.v2.Text
+	8,   // 46: bellweather.world.v2.World.join_text:type_name -> bellweather.world.v2.Text
+	8,   // 47: bellweather.world.v2.Dock.arrival:type_name -> bellweather.world.v2.Text
+	8,   // 48: bellweather.world.v2.Dock.departure:type_name -> bellweather.world.v2.Text
+	43,  // 49: bellweather.world.v2.Exit.conditions:type_name -> bellweather.world.v2.Condition
+	43,  // 50: bellweather.world.v2.Exit.traverse_if:type_name -> bellweather.world.v2.Condition
+	8,   // 51: bellweather.world.v2.Exit.blocked:type_name -> bellweather.world.v2.Text
+	8,   // 52: bellweather.world.v2.Description.text:type_name -> bellweather.world.v2.Text
+	42,  // 53: bellweather.world.v2.Description.additions:type_name -> bellweather.world.v2.Addition
+	8,   // 54: bellweather.world.v2.Description.summary:type_name -> bellweather.world.v2.Text
+	27,  // 55: bellweather.world.v2.Description.details:type_name -> bellweather.world.v2.Detail
+	8,   // 56: bellweather.world.v2.Detail.text:type_name -> bellweather.world.v2.Text
+	8,   // 57: bellweather.world.v2.Intro.lines:type_name -> bellweather.world.v2.Text
+	8,   // 58: bellweather.world.v2.Intro.waiting:type_name -> bellweather.world.v2.Text
+	43,  // 59: bellweather.world.v2.Button.works_if:type_name -> bellweather.world.v2.Condition
+	45,  // 60: bellweather.world.v2.Usable.actions:type_name -> bellweather.world.v2.Action
+	8,   // 61: bellweather.world.v2.Speech.clarification:type_name -> bellweather.world.v2.Text
+	37,  // 62: bellweather.world.v2.Speech.sets:type_name -> bellweather.world.v2.DialogueSet
+	39,  // 63: bellweather.world.v2.StateMachine.states:type_name -> bellweather.world.v2.MachineState
+	40,  // 64: bellweather.world.v2.StateMachine.transitions:type_name -> bellweather.world.v2.Transition
+	8,   // 65: bellweather.world.v2.StateMachine.summary:type_name -> bellweather.world.v2.Text
+	8,   // 66: bellweather.world.v2.MachineState.notes:type_name -> bellweather.world.v2.Text
+	64,  // 67: bellweather.world.v2.MachineState.values:type_name -> bellweather.world.v2.Arg
+	43,  // 68: bellweather.world.v2.Transition.conditions:type_name -> bellweather.world.v2.Condition
+	8,   // 69: bellweather.world.v2.Clock.near:type_name -> bellweather.world.v2.Text
+	8,   // 70: bellweather.world.v2.Clock.far:type_name -> bellweather.world.v2.Text
+	43,  // 71: bellweather.world.v2.Clock.conditions:type_name -> bellweather.world.v2.Condition
+	8,   // 72: bellweather.world.v2.Addition.text:type_name -> bellweather.world.v2.Text
+	43,  // 73: bellweather.world.v2.Addition.conditions:type_name -> bellweather.world.v2.Condition
+	2,   // 74: bellweather.world.v2.Action.verb:type_name -> bellweather.world.v2.Verb
+	8,   // 75: bellweather.world.v2.Action.result:type_name -> bellweather.world.v2.Text
+	8,   // 76: bellweather.world.v2.Action.observation:type_name -> bellweather.world.v2.Text
+	8,   // 77: bellweather.world.v2.Action.repeat:type_name -> bellweather.world.v2.Text
+	68,  // 78: bellweather.world.v2.Action.effect:type_name -> bellweather.world.v2.Effect
+	8,   // 79: bellweather.world.v2.Action.undo:type_name -> bellweather.world.v2.Text
+	8,   // 80: bellweather.world.v2.Action.undo_observation:type_name -> bellweather.world.v2.Text
+	43,  // 81: bellweather.world.v2.Action.conditions:type_name -> bellweather.world.v2.Condition
+	8,   // 82: bellweather.world.v2.Action.blocked:type_name -> bellweather.world.v2.Text
+	44,  // 83: bellweather.world.v2.Action.changes:type_name -> bellweather.world.v2.Change
+	44,  // 84: bellweather.world.v2.Action.undo_changes:type_name -> bellweather.world.v2.Change
+	46,  // 85: bellweather.world.v2.Action.later:type_name -> bellweather.world.v2.Later
+	61,  // 86: bellweather.world.v2.Action.send:type_name -> bellweather.world.v2.SendEvent
+	44,  // 87: bellweather.world.v2.Later.changes:type_name -> bellweather.world.v2.Change
+	68,  // 88: bellweather.world.v2.Later.effect:type_name -> bellweather.world.v2.Effect
+	3,   // 89: bellweather.world.v2.Workflow.overlap:type_name -> bellweather.world.v2.Overlap
+	48,  // 90: bellweather.world.v2.Workflow.handlers:type_name -> bellweather.world.v2.Handler
+	65,  // 91: bellweather.world.v2.Workflow.queries:type_name -> bellweather.world.v2.Query
+	67,  // 92: bellweather.world.v2.Workflow.activities:type_name -> bellweather.world.v2.Activity
+	8,   // 93: bellweather.world.v2.Workflow.summary:type_name -> bellweather.world.v2.Text
+	43,  // 94: bellweather.world.v2.Handler.conditions:type_name -> bellweather.world.v2.Condition
+	49,  // 95: bellweather.world.v2.Handler.run:type_name -> bellweather.world.v2.Step
+	62,  // 96: bellweather.world.v2.Handler.from:type_name -> bellweather.world.v2.Target
+	55,  // 97: bellweather.world.v2.Step.sequence:type_name -> bellweather.world.v2.Steps
+	55,  // 98: bellweather.world.v2.Step.parallel:type_name -> bellweather.world.v2.Steps
+	56,  // 99: bellweather.world.v2.Step.for_each:type_name -> bellweather.world.v2.ForEach
+	57,  // 100: bellweather.world.v2.Step.when:type_name -> bellweather.world.v2.When
+	58,  // 101: bellweather.world.v2.Step.call:type_name -> bellweather.world.v2.Call
+	59,  // 102: bellweather.world.v2.Step.move:type_name -> bellweather.world.v2.Move
+	60,  // 103: bellweather.world.v2.Step.say:type_name -> bellweather.world.v2.Say
+	61,  // 104: bellweather.world.v2.Step.send:type_name -> bellweather.world.v2.SendEvent
+	51,  // 105: bellweather.world.v2.Step.ask:type_name -> bellweather.world.v2.Ask
+	52,  // 106: bellweather.world.v2.Step.tell:type_name -> bellweather.world.v2.Tell
+	53,  // 107: bellweather.world.v2.Step.let:type_name -> bellweather.world.v2.Let
+	8,   // 108: bellweather.world.v2.Step.rename:type_name -> bellweather.world.v2.Text
+	50,  // 109: bellweather.world.v2.Step.speak:type_name -> bellweather.world.v2.Speak
+	62,  // 110: bellweather.world.v2.Ask.to:type_name -> bellweather.world.v2.Target
+	64,  // 111: bellweather.world.v2.Ask.args:type_name -> bellweather.world.v2.Arg
+	49,  // 112: bellweather.world.v2.Ask.done:type_name -> bellweather.world.v2.Step
+	49,  // 113: bellweather.world.v2.Ask.refused:type_name -> bellweather.world.v2.Step
+	8,   // 114: bellweather.world.v2.Tell.text:type_name -> bellweather.world.v2.Text
+	62,  // 115: bellweather.world.v2.Tell.to:type_name -> bellweather.world.v2.Target
+	62,  // 116: bellweather.world.v2.Tell.except:type_name -> bellweather.world.v2.Target
+	62,  // 117: bellweather.world.v2.Let.where:type_name -> bellweather.world.v2.Target
+	54,  // 118: bellweather.world.v2.Let.difference:type_name -> bellweather.world.v2.Pair
+	54,  // 119: bellweather.world.v2.Let.product:type_name -> bellweather.world.v2.Pair
+	49,  // 120: bellweather.world.v2.Steps.steps:type_name -> bellweather.world.v2.Step
+	62,  // 121: bellweather.world.v2.ForEach.over:type_name -> bellweather.world.v2.Target
+	49,  // 122: bellweather.world.v2.ForEach.each:type_name -> bellweather.world.v2.Step
+	43,  // 123: bellweather.world.v2.When.conditions:type_name -> bellweather.world.v2.Condition
+	49,  // 124: bellweather.world.v2.When.then:type_name -> bellweather.world.v2.Step
+	49,  // 125: bellweather.world.v2.When.otherwise:type_name -> bellweather.world.v2.Step
+	64,  // 126: bellweather.world.v2.Call.args:type_name -> bellweather.world.v2.Arg
+	8,   // 127: bellweather.world.v2.Say.text:type_name -> bellweather.world.v2.Text
+	62,  // 128: bellweather.world.v2.Say.to:type_name -> bellweather.world.v2.Target
+	62,  // 129: bellweather.world.v2.SendEvent.to:type_name -> bellweather.world.v2.Target
+	64,  // 130: bellweather.world.v2.SendEvent.args:type_name -> bellweather.world.v2.Arg
+	63,  // 131: bellweather.world.v2.Target.query:type_name -> bellweather.world.v2.QueryCall
+	64,  // 132: bellweather.world.v2.QueryCall.args:type_name -> bellweather.world.v2.Arg
+	66,  // 133: bellweather.world.v2.Query.where:type_name -> bellweather.world.v2.Match
+	49,  // 134: bellweather.world.v2.Activity.run:type_name -> bellweather.world.v2.Step
+	8,   // 135: bellweather.world.v2.Effect.text:type_name -> bellweather.world.v2.Text
+	8,   // 136: bellweather.world.v2.Dialogue.greeting:type_name -> bellweather.world.v2.Text
+	8,   // 137: bellweather.world.v2.Dialogue.fallback:type_name -> bellweather.world.v2.Text
+	72,  // 138: bellweather.world.v2.Dialogue.questions:type_name -> bellweather.world.v2.Question
+	74,  // 139: bellweather.world.v2.Dialogue.clarifications:type_name -> bellweather.world.v2.Clarification
+	8,   // 140: bellweather.world.v2.Dialogue.off_topic:type_name -> bellweather.world.v2.Text
+	70,  // 141: bellweather.world.v2.Dialogue.lines:type_name -> bellweather.world.v2.Line
+	4,   // 142: bellweather.world.v2.Line.on:type_name -> bellweather.world.v2.LineOn
+	8,   // 143: bellweather.world.v2.Line.text:type_name -> bellweather.world.v2.Text
+	71,  // 144: bellweather.world.v2.Line.when:type_name -> bellweather.world.v2.LineWhen
+	8,   // 145: bellweather.world.v2.Line.again:type_name -> bellweather.world.v2.Text
+	8,   // 146: bellweather.world.v2.Line.overheard:type_name -> bellweather.world.v2.Text
+	5,   // 147: bellweather.world.v2.LineWhen.tones:type_name -> bellweather.world.v2.Tone
+	8,   // 148: bellweather.world.v2.Question.phrasings:type_name -> bellweather.world.v2.Text
+	8,   // 149: bellweather.world.v2.Question.reply:type_name -> bellweather.world.v2.Text
+	73,  // 150: bellweather.world.v2.Question.variant:type_name -> bellweather.world.v2.Variant
+	8,   // 151: bellweather.world.v2.Question.examples:type_name -> bellweather.world.v2.Text
+	8,   // 152: bellweather.world.v2.Question.near_misses:type_name -> bellweather.world.v2.Text
+	8,   // 153: bellweather.world.v2.Question.label:type_name -> bellweather.world.v2.Text
+	8,   // 154: bellweather.world.v2.Variant.reply:type_name -> bellweather.world.v2.Text
+	8,   // 155: bellweather.world.v2.Clarification.phrasings:type_name -> bellweather.world.v2.Text
+	76,  // 156: bellweather.world.v2.DialogueTests.cases:type_name -> bellweather.world.v2.DialogueCase
+	8,   // 157: bellweather.world.v2.DialogueCase.says:type_name -> bellweather.world.v2.Text
+	6,   // 158: bellweather.world.v2.DialogueCase.set:type_name -> bellweather.world.v2.CaseSet
+	77,  // 159: bellweather.world.v2.ref:extendee -> google.protobuf.FieldOptions
+	160, // [160:160] is the sub-list for method output_type
+	160, // [160:160] is the sub-list for method input_type
+	160, // [160:160] is the sub-list for extension type_name
+	159, // [159:160] is the sub-list for extension extendee
+	0,   // [0:159] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_world_v2_world_proto_init() }
@@ -6183,8 +6604,8 @@ func file_bellweather_world_v2_world_proto_init() {
 		return
 	}
 	file_bellweather_world_v2_world_proto_msgTypes[11].OneofWrappers = []any{}
-	file_bellweather_world_v2_world_proto_msgTypes[30].OneofWrappers = []any{}
-	file_bellweather_world_v2_world_proto_msgTypes[38].OneofWrappers = []any{
+	file_bellweather_world_v2_world_proto_msgTypes[34].OneofWrappers = []any{}
+	file_bellweather_world_v2_world_proto_msgTypes[42].OneofWrappers = []any{
 		(*Step_Sequence)(nil),
 		(*Step_Parallel)(nil),
 		(*Step_ForEach)(nil),
@@ -6202,27 +6623,29 @@ func file_bellweather_world_v2_world_proto_init() {
 		(*Step_Tell)(nil),
 		(*Step_Let)(nil),
 		(*Step_Wait)(nil),
+		(*Step_Rename)(nil),
+		(*Step_Speak)(nil),
 	}
-	file_bellweather_world_v2_world_proto_msgTypes[41].OneofWrappers = []any{
+	file_bellweather_world_v2_world_proto_msgTypes[46].OneofWrappers = []any{
 		(*Let_Where)(nil),
 		(*Let_Level)(nil),
 		(*Let_Difference)(nil),
 		(*Let_Product)(nil),
 	}
-	file_bellweather_world_v2_world_proto_msgTypes[50].OneofWrappers = []any{
+	file_bellweather_world_v2_world_proto_msgTypes[55].OneofWrappers = []any{
 		(*Target_Self)(nil),
 		(*Target_Entity)(nil),
 		(*Target_Arg)(nil),
 		(*Target_Query)(nil),
 	}
-	file_bellweather_world_v2_world_proto_msgTypes[59].OneofWrappers = []any{}
+	file_bellweather_world_v2_world_proto_msgTypes[64].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_world_v2_world_proto_rawDesc), len(file_bellweather_world_v2_world_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   65,
+			NumMessages:   70,
 			NumExtensions: 1,
 			NumServices:   0,
 		},

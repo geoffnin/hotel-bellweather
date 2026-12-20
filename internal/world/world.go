@@ -110,7 +110,9 @@ type Condition struct {
 	// Value and Equals, only in a workflow, compare two values once `$name`
 	// arguments are filled in.
 	Value, Equals string
-	Unset         bool
+	// Is, with Entity, holds while that entity's state machine is in it.
+	Is    string
+	Unset bool
 }
 type Change struct {
 	Entity, Set, Clear, MoveTo string
@@ -165,6 +167,8 @@ type Speech struct {
 	Clarification string
 	Dialogue      string
 	dialogue      *npcDialogue
+	// Sets are the other dialogues the NPC can switch to, by name.
+	Sets map[string]*Speech
 }
 
 type Area struct {
@@ -257,6 +261,8 @@ type World struct {
 	Actions    map[string]map[string]Action
 	// Workflows are behaviour owned by their entities, by entity id.
 	Workflows map[string]Workflow
+	// Machines are entities' state machines, by entity id.
+	Machines map[string]StateMachine
 	// Beats are the author's outline of the story, by entity id. The
 	// engine doesn't run them; the editor and playtests read them.
 	Beats map[string]Beat
