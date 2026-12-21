@@ -7,7 +7,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"hotel-bellweather/internal/protocol"
 )
@@ -150,5 +152,63 @@ func TestSessionKeepsOutputOfAFailedOperation(t *testing.T) {
 	defer mu.Unlock()
 	if !slices.ContainsFunc(published, func(t string) bool { return strings.Contains(t, "Ding.") }) {
 		t.Fatalf("the bell's line was lost with the failed operation: %q", published)
+	}
+}
+
+// stepClock is a clock a test moves by hand.
+type stepClock struct{ ms atomic.Int64 }
+
+func (c *stepClock) Now() time.Time { return time.UnixMilli(c.ms.Load()) }
+
+// A join that seats and greets a player and then fails is thrown away
+// whole: the player never arrives, and the timer output that came due
+// meanwhile reaches the players with the next operation that succeeds.
+func TestSessionKeepsTimerOutputOfAFailedArrival(t *testing.T) {
+	d, _, err := CompileCore("../../worlds/playground")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := d.New("GAME", "ann", "Ann", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The clock strikes 90 s into play, heard only in the gallery.
+	for _, step := range []string{"north", "up"} {
+		if _, err := s.Apply("ann", step, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Refresh()
+	var published []string
+	var mu sync.Mutex
+	clock := &stepClock{}
+	session := NewSession(s, clock, func(out []Delivery) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, d := range out {
+			published = append(published, d.Message.Text)
+		}
+	})
+	defer session.Stop()
+	ctx := context.Background()
+	clock.ms.Store(90001)
+	if _, err := session.Do(ctx, func(s *State, now int64) (any, []Delivery, error) {
+		if err := s.Add("bo", "Bo"); err != nil {
+			return nil, nil, err
+		}
+		return nil, s.Arrival("bo", true), errors.New("refused after Bo arrived")
+	}); err == nil {
+		t.Fatal("the join didn't fail")
+	}
+	if _, err := session.Do(ctx, func(*State, int64) (any, []Delivery, error) { return nil, nil, nil }); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.ContainsFunc(published, func(t string) bool { return strings.Contains(t, "strikes 12") }) {
+		t.Fatalf("the strike was lost with the failed join: %q", published)
+	}
+	if slices.ContainsFunc(published, func(t string) bool { return strings.Contains(t, "Bo") }) {
+		t.Fatalf("the failed join was told: %q", published)
 	}
 }
