@@ -124,10 +124,21 @@ func (s *State) coreApply(id, input string) ([]Delivery, error) {
 	return s.flush(), nil
 }
 
+// coreAdvance runs the game's due timers. What they tell stays in the
+// game until Refresh, which the session calls only once an operation has
+// succeeded: the game is shared by the candidate states, so output taken
+// here would be lost with a failed operation's candidate. The next
+// Advance then works out the same elapsed time again.
 func (s *State) coreAdvance(now int64) ([]Delivery, bool) {
 	now = max(now, s.LastTime)
 	if !s.Paused {
-		s.ElapsedMS += now - s.LastTime
+		end := now
+		if s.EmptySince != nil {
+			// An empty game stops counting at the grace deadline, as the
+			// old engine's does.
+			end = min(end, *s.EmptySince+GraceMS)
+		}
+		s.ElapsedMS += max(0, end-s.LastTime)
 	}
 	s.LastTime = now
 	changed := false
@@ -138,7 +149,7 @@ func (s *State) coreAdvance(now int64) ([]Delivery, bool) {
 	// The game's clock is the time it has been played, so a paused game's
 	// timers wait too.
 	s.play.game.Advance(s.ElapsedMS)
-	return s.flush(), changed
+	return nil, changed
 }
 
 func (s *State) coreConnected(id string, connected bool) {

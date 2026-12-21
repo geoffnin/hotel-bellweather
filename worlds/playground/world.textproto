@@ -225,8 +225,16 @@ entity {
 entity {
   id: "car-out"
   component { [std.names.Names] { name: "out" aliases: ["grille", "$self.exit.to.names.name"] } }
-  component { [std.exit.Exit] { to: "lobby" } }
+  component { [std.exit.Exit] { to: "lobby" door: "car-grille" } }
   component { [std.placed.Placed] { in: "car" } }
+}
+
+# The car's own grille: the call system locks it while the car travels.
+entity {
+  id: "car-grille"
+  component { [std.names.Names] { name: "the car's grille" } }
+  component { [std.description.Description] { text: "The folding grille on the inside of the car." } }
+  component { [std.exit.Door] {} }
 }
 
 entity {

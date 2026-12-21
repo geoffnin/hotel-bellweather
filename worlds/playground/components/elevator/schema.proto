@@ -8,7 +8,8 @@ import "bellweather/core/v1/options.proto";
 
 message Elevator {
   option (bellweather.core.v1.component) = {};
-  // The car's own way out, pointed at the landing it stops at.
+  // The car's own way out, pointed at the landing it stops at. Its door
+  // is locked while the car travels.
   string out = 1 [(bellweather.core.v1.entity) = { needs: ["Exit"] }];
   // How long the car takes from one floor to the next.
   int64 ms_per_floor = 2;

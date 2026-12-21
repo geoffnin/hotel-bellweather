@@ -2,6 +2,8 @@ package game
 
 import (
 	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 
 	"hotel-bellweather/internal/protocol"
@@ -64,5 +66,40 @@ func TestCoreWorldPlaysThroughTheSession(t *testing.T) {
 	out, _ = s.Apply("ann", "help", 3000, nil)
 	if len(out) != 1 || out[0].Message.Kind != "help" {
 		t.Fatalf("help %+v", out)
+	}
+}
+
+// A failed operation's candidate state is thrown away; what the world's
+// timers told meanwhile must still reach the players.
+func TestFailedOperationKeepsTimerOutput(t *testing.T) {
+	d, _, err := CompileCore("../../worlds/playground")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := d.New("GAME", "ann", "Ann", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Refresh()
+	// The clock strikes 90 s into play; Ann is in the lobby, out of earshot,
+	// so she goes up to the gallery first.
+	for _, step := range []string{"north", "up"} {
+		if _, err := s.Apply("ann", step, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Refresh()
+	failed := s.Clone()
+	failed.Advance(90000)
+	if err := failed.Add("ann", "Ann"); err == nil {
+		t.Fatal("Ann joined twice")
+	}
+	s.Advance(90001)
+	var told []string
+	for _, d := range s.Refresh() {
+		told = append(told, d.Message.Text)
+	}
+	if !slices.ContainsFunc(told, func(t string) bool { return strings.Contains(t, "strikes 12") }) {
+		t.Fatalf("the strike was lost with the failed operation: %q", told)
 	}
 }

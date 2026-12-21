@@ -25,6 +25,7 @@ system {
     { tell { to { here: "$by" except: "$by" } text: "{by} presses {from}." } },
     { let { name: "floors" abs { sub { a: "$self.placed.in.floor.order" b: "$from.button.floor.floor.order" } } } },
     { tell { to { here: "$self" } text: "The car shudders and begins to move." } },
+    { attach { entity: "$self.elevator.out.exit.door" component: "Locked" } },
     { move { entity: "$self" to: "" } },
     { wait { ms { mul { a: "$floors" b: "$self.elevator.ms_per_floor" } } } },
     { move { entity: "$self" to: "$from.button.floor" } }
@@ -68,6 +69,7 @@ system {
             { set { field: "$g.exit.to" value: "$self" } },
             { detach { entity: "$g" component: "Locked" } },
             { set { field: "$self.elevator.out.exit.to" value: "$g.placed.in" } },
+            { detach { entity: "$self.elevator.out.exit.door" component: "Locked" } },
             { tell { to { here: "$g" } style: "chime" text: "A bell chimes and the grille rattles open." } },
             { tell { to { here: "$self" } style: "chime" text: "A bell chimes and the grille rattles open on {g.placed.in.names.name}." } }
           ]
