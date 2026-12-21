@@ -1,0 +1,14 @@
+# proto-file: proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+# A world system on joined that runs first and stops replaces this one,
+# for example to hold everyone in a lobby until started.
+system {
+  name: "join"
+  on: "joined"
+  for { from: true has: "World" }
+  do: [
+    { move { entity: "$by" to: "$self.world.entry" } },
+    { tell { to { one: "$by" } stream: "command" text: "{self.world.start_text}" } }
+  ]
+}

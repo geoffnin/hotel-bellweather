@@ -1,0 +1,147 @@
+# proto-file: ../../../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+
+entity {
+  id: "world"
+  component { [std.world.World] { entry: "lobby" start_text: "You arrive at the hotel." } }
+}
+
+entity {
+  id: "hotel"
+  component { [std.location.Location] { accepts: [ROOMS] } }
+}
+
+entity {
+  id: "ground"
+  component { [std.floor.Floor] { label: "G" order: 0 } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.placed.Placed] { in: "hotel" } }
+}
+
+entity {
+  id: "first"
+  component { [std.floor.Floor] { label: "1" order: 1 } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.placed.Placed] { in: "hotel" } }
+}
+
+entity {
+  id: "lobby"
+  component { [std.names.Names] { name: "the lobby" } }
+  component { [std.description.Description] { text: "A long lobby with a lift at one end." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+}
+
+entity {
+  id: "landing"
+  component { [std.names.Names] { name: "the landing" } }
+  component { [std.description.Description] { text: "A narrow landing." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "first" } }
+}
+
+entity {
+  id: "car"
+  component { [lift.elevator.Elevator] { out: "car-out" } }
+  component { [std.names.Names] { name: "the lift car" } }
+  component { [std.description.Description] { text: "A brass cage with two buttons." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+}
+
+entity {
+  id: "car-out"
+  component { [std.names.Names] { name: "out" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "lobby" } }
+  component { [std.placed.Placed] { in: "car" } }
+}
+
+entity {
+  id: "shaft-g"
+  component { [lift.elevator.Shaft] { car: "car" floor: "ground" } }
+  component { [std.names.Names] { name: "the shaft" } }
+  component { [std.location.Location] { accepts: [PEOPLE] } }
+}
+
+entity {
+  id: "shaft-1"
+  component { [lift.elevator.Shaft] { car: "car" floor: "first" } }
+  component { [std.names.Names] { name: "the shaft" } }
+  component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.placed.Placed] { in: "first" } }
+}
+
+entity {
+  id: "grille-g"
+  component { [lift.elevator.Grille] { car: "car" shaft: "shaft-g" } }
+  component { [std.names.Names] { name: "the grille" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "car" } }
+  component { [std.placed.Placed] { in: "lobby" } }
+}
+
+entity {
+  id: "grille-1"
+  component { [lift.elevator.Grille] { car: "car" shaft: "shaft-1" } }
+  component { [std.names.Names] { name: "the grille" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "shaft-1" } }
+  component { [std.tags.Locked] {} }
+  component { [std.placed.Placed] { in: "landing" } }
+}
+
+entity {
+  id: "call-g"
+  component { [lift.elevator.Button] { car: "car" floor: "ground" } }
+  component { [std.names.Names] { name: "the call button" aliases: ["button"] } }
+  component { [std.placed.Placed] { in: "lobby" } }
+}
+
+entity {
+  id: "call-1"
+  component { [lift.elevator.Button] { car: "car" floor: "first" } }
+  component { [std.names.Names] { name: "the call button" aliases: ["button"] } }
+  component { [std.placed.Placed] { in: "landing" } }
+}
+
+entity {
+  id: "car-g"
+  component { [lift.elevator.Button] { car: "car" floor: "ground" } }
+  component { [std.names.Names] { name: "G" aliases: ["ground"] } }
+  component { [std.placed.Placed] { in: "car" } }
+}
+
+entity {
+  id: "car-1"
+  component { [lift.elevator.Button] { car: "car" floor: "first" } }
+  component { [std.names.Names] { name: "1" aliases: ["one"] } }
+  component { [std.placed.Placed] { in: "car" } }
+}
+
+entity {
+  id: "chest"
+  component { [std.names.Names] { name: "the chest" } }
+  component { [std.location.Location] { accepts: [THINGS] seen_inside: true } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "lobby" } }
+}
+
+entity {
+  id: "coin"
+  component { [std.names.Names] { name: "a brass coin" aliases: ["coin"] } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "chest" } }
+}
+
+entity {
+  id: "key"
+  component { [std.names.Names] { name: "a small key" aliases: ["key"] } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "landing" } }
+}
+
+entity {
+  id: "clock"
+  component { [lift.clock.Clock] { hour: 11 } }
+  component { [std.timer.Timer] { every_ms: 60000 signal: "struck" } }
+  component { [std.placed.Placed] { in: "lobby" } }
+}

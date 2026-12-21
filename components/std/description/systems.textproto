@@ -1,0 +1,11 @@
+# proto-file: proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "look" aliases: ["examine", "x", "l"] signal: "look" bare: "$by.placed.in" }
+
+system {
+  name: "look"
+  on: "look"
+  for { from: true has: "Description" }
+  do: [ { tell { to { one: "$by" } text: "{self.description.text}" } } ]
+}

@@ -1,0 +1,16 @@
+// Inventory is what a person carries. It holds Portable things.
+syntax = "proto3";
+
+package std.inventory;
+
+import "bellweather/core/v1/options.proto";
+
+message Inventory {
+  option (bellweather.core.v1.component) = {};
+  // What is carried, in order. Only move writes it.
+  repeated string contents = 1 [(bellweather.core.v1.entity) = {}];
+}
+
+message TakeInventory {
+  option (bellweather.core.v1.signal) = {};
+}

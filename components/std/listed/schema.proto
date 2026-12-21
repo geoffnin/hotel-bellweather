@@ -1,0 +1,13 @@
+// Listed shows a thing in its room's list of things.
+syntax = "proto3";
+
+package std.listed;
+
+import "bellweather/core/v1/options.proto";
+
+message Listed {
+  option (bellweather.core.v1.component) = {};
+  // The heading it is listed under, such as "People". Empty is the
+  // room's own list.
+  string section = 1;
+}

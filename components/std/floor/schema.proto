@@ -1,0 +1,14 @@
+// Floor is one level of a zone: a Location holding its rooms.
+syntax = "proto3";
+
+package std.floor;
+
+import "bellweather/core/v1/options.proto";
+
+message Floor {
+  option (bellweather.core.v1.component) = {};
+  // Shown in the map's floor list, such as "G".
+  string label = 1;
+  // Lower floors have lower numbers.
+  int32 order = 2;
+}

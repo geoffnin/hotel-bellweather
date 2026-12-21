@@ -1,0 +1,78 @@
+// The signals the engine raises itself: one for each of the four
+// operations, and the session signals the server raises at the world.
+syntax = "proto3";
+
+package bellweather.core.v1;
+
+import "bellweather/core/v1/options.proto";
+
+option go_package = "hotel-bellweather/internal/core/corepb";
+
+// Moved is raised at an entity that move put somewhere else. was and to
+// are its old and new holders, empty for offstage; via is the exit used.
+message Moved {
+  option (signal) = {};
+  string was = 1 [(entity) = {}];
+  string to = 2 [(entity) = {}];
+  string via = 3 [(entity) = {}];
+}
+
+// Left is raised at the holder that thing left.
+message Left {
+  option (signal) = {};
+  string thing = 1 [(entity) = {}];
+  string to = 2 [(entity) = {}];
+  string via = 3 [(entity) = {}];
+}
+
+// Entered is raised at the holder that thing entered.
+message Entered {
+  option (signal) = {};
+  string thing = 1 [(entity) = {}];
+  string was = 2 [(entity) = {}];
+  string via = 3 [(entity) = {}];
+}
+
+// Transited is raised at the exit that thing went through.
+message Transited {
+  option (signal) = {};
+  string thing = 1 [(entity) = {}];
+  string was = 2 [(entity) = {}];
+  string to = 3 [(entity) = {}];
+}
+
+// Attached is raised at an entity that gained a component.
+message Attached {
+  option (signal) = {};
+  string component = 1;
+}
+
+// Detached is raised at an entity that lost a component.
+message Detached {
+  option (signal) = {};
+  string component = 1;
+}
+
+// Changed is raised at an entity when set gave one of its fields a new
+// value.
+message Changed {
+  option (signal) = {};
+  string component = 1;
+  string field = 2;
+}
+
+// Joined is raised at the world entity when a player first takes a seat;
+// by is the player's new entity.
+message Joined {
+  option (signal) = {};
+}
+
+// Started is raised at the world entity when the game starts.
+message Started {
+  option (signal) = {};
+}
+
+// Quit is raised at the world entity when a player leaves for good.
+message Quit {
+  option (signal) = {};
+}

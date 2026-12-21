@@ -1,0 +1,24 @@
+// Tags: components with no fields. Attaching or detaching one is how an
+// entity's behaviour changes.
+syntax = "proto3";
+
+package std.tags;
+
+import "bellweather/core/v1/options.proto";
+
+// Locked stops go through an exit, or through every exit that shares a
+// locked door.
+message Locked {
+  option (bellweather.core.v1.component) = {};
+}
+
+// Lit is a light that is on.
+message Lit {
+  option (bellweather.core.v1.component) = {};
+}
+
+// Hidden keeps an exit or thing out of reach, lists and the map until it
+// is detached.
+message Hidden {
+  option (bellweather.core.v1.component) = {};
+}

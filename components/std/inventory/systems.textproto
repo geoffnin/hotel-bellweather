@@ -1,0 +1,17 @@
+# proto-file: proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "inventory" aliases: ["i", "inv"] signal: "take_inventory" bare: "$by" }
+
+system {
+  name: "inventory"
+  on: "take_inventory"
+  for { from: true has: "Inventory" }
+  do: [
+    { when {
+      if { compare { a: "$self.inventory.contents" equals: "" } }
+      then: [ { tell { to { one: "$by" } text: "You are carrying nothing." } } ]
+      else: [ { tell { to { one: "$by" } text: "You are carrying {self.inventory.contents.names.name}." } } ]
+    } }
+  ]
+}
