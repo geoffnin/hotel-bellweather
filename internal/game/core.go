@@ -17,6 +17,12 @@ import (
 // same sessions and admission as the old engine's: a State whose play is
 // set hands the world to a core.Game and keeps only the roster, the clock
 // and the panes it last sent. The old engine's fields stay empty.
+//
+// This is a stopgap until the server switches to the core outright, after
+// the hotel and the King's Road are ported. All it does with a running
+// game is pass in commands, session signals and the clock, and copy out
+// the pane components on each player's entity: the streams' new lines,
+// and the room, map and vocab views the kernel draws.
 
 // corePlay is a running core game. Clones of a State share it: nothing in
 // the core path fails after it has changed the game.
@@ -95,19 +101,19 @@ func (s *State) coreAdd(id, name string) error {
 	return nil
 }
 
-// flush turns the lines the game told into events for each player.
+// flush sends each player the lines their CommandStream and WorldStream
+// gathered since the last flush, which empties them.
 func (s *State) flush() []Delivery {
 	var out []Delivery
-	for _, l := range s.play.game.Out() {
-		id, ok := s.play.client[l.Player]
-		if !ok {
-			continue
+	for _, e := range s.party {
+		id := e.clientID()
+		for _, l := range s.play.game.Lines(s.play.entity[id]) {
+			style := l.Style
+			if style == "" {
+				style = map[string]string{"command": "result", "world": "observe"}[l.Stream]
+			}
+			out = append(out, Delivery{[]string{id}, protocol.Message{Type: "event", Game: s.Code, Stream: l.Stream, Kind: "core", Text: l.Text, Style: style}})
 		}
-		style := l.Style
-		if style == "" {
-			style = map[string]string{"command": "result", "world": "observe"}[l.Stream]
-		}
-		out = append(out, Delivery{[]string{id}, protocol.Message{Type: "event", Game: s.Code, Stream: l.Stream, Kind: "core", Text: l.Text, Style: style}})
 	}
 	return out
 }

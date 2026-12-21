@@ -85,8 +85,10 @@ func (c *checker) cond(x *corepb.Condition, scope map[string]bool) {
 			c.path(op.Greater, scope)
 		case *corepb.Compare_Less:
 			c.path(op.Less, scope)
+		case *corepb.Compare_Contains:
+			c.path(op.Contains, scope)
 		default:
-			c.fail("compare needs equals, differs, greater or less")
+			c.fail("compare needs equals, differs, greater, less or contains")
 		}
 	}
 	for _, w := range x.GetWhere() {
@@ -141,7 +143,13 @@ func (c *checker) steps(steps []*corepb.Step, scope map[string]bool) {
 			} else {
 				c.path(x.Set.GetField(), scope)
 			}
+			if x.Set.GetValue() != "" && len(x.Set.GetValues()) > 0 {
+				c.fail("set %s: give value or values, not both", x.Set.GetField())
+			}
 			c.path(x.Set.GetValue(), scope)
+			for _, v := range x.Set.GetValues() {
+				c.path(v, scope)
+			}
 		case *corepb.Step_Raise:
 			if c.reg.signals[x.Raise.GetSignal()] == nil {
 				c.fail("raise: no signal %q", x.Raise.GetSignal())

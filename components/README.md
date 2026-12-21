@@ -24,8 +24,19 @@ spec.
 
 The server plays a world on this core when its `world.textproto` starts
 with `# proto-message: bellweather.core.v1.World`. The standard packages
-are built into the server (`components/embed.go`). It draws each player's
-room, map and word panes from the standard components: Location, Placed,
-Exit, Names, Listed, Portable, Player, and Mappable and Floor for the map.
-[`worlds/playground`](../worlds/playground) is a world written for it.
+are built into the server (`components/embed.go`).
 
+What a player sees is four components on their entity, from
+[`std/panes`](std/panes/schema.proto), which `Join` gives every player:
+
+- `CommandStream` and `WorldStream` gather the lines `tell` sends them. The
+  server sends each new line once and empties the stream.
+- `RoomView` and `MapView` are drawn by the kernel from the room components
+  (Location, Placed, Exit, Names, Listed, Hidden, Mappable, Floor) and
+  sent again when the drawing changes. `MapView.known` is the rooms that
+  player knows: the standard `remember rooms` system adds a room on
+  entering it, and any system may add more.
+
+The server does nothing else with them. The word pane (verbs and targets in
+reach) is worked out from reach each time, not stored.
+[`worlds/playground`](../worlds/playground) is a world written for the core.

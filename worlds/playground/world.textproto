@@ -48,7 +48,7 @@ entity {
 entity {
   id: "lobby"
   component { [std.names.Names] { name: "the Lobby" } }
-  component { [std.description.Description] { text: "A narrow lobby of dark panelling and worn brass. A reception desk runs along one wall beneath a rack of pigeonholes. The lift grille stands to the east, the lost-property room opens to the west, and a long corridor leads north." } }
+  component { [std.description.Description] { text: "A narrow lobby of dark panelling and worn brass. A reception desk runs along one wall beneath a rack of pigeonholes, and a framed plan of the Annex hangs beside it. The lift grille stands to the east, the lost-property room opens to the west, and a long corridor leads north." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "floor-g" } }
   component { [std.mappable.Mappable] { x: 0 y: 0 fill: "#3a2f22" } }
@@ -66,6 +66,20 @@ entity {
   component { [std.names.Names] { name: "the pigeonholes" aliases: ["pigeonhole", "rack"] } }
   component { [std.description.Description] { text: "Rows of little wooden cubbies, one per room, most of them empty." } }
   component { [std.placed.Placed] { in: "lobby" } }
+}
+
+# The plan puts the first floor on the map of whoever reads it, and only
+# theirs: MapView is each player's own knowledge, and systems write it.
+entity {
+  id: "plan"
+  component { [std.names.Names] { name: "the framed plan" aliases: ["plan", "floor plan"] } }
+  component { [std.description.Description] { text: "A framed plan of the Annex, drawn in brown ink. The first floor is shaded, as if someone meant you to read it." } }
+  component { [playground.plan.FloorPlan] {
+    rooms: ["landing", "gallery", "room-101"]
+    reading: "You trace the first floor with a finger: a landing at the top of the stairs, the Gallery beside it and Room 101 at the far end. You could find your way up there now."
+  } }
+  component { [std.placed.Placed] { in: "lobby" } }
+  component { [std.listed.Listed] {} }
 }
 
 # Bell counts its rings with let and set, and its own look system reads the count.

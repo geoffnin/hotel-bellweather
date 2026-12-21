@@ -21,7 +21,7 @@ func (g *Game) command(player Entity, line string, depth int) {
 	if len(words) == 0 {
 		return
 	}
-	say := func(s string) { g.out = append(g.out, Line{Player: player, Stream: "command", Text: s}) }
+	say := func(s string) { g.append(player, "command", s, "") }
 	word := strings.ToLower(words[0])
 	v := g.reg.verbs[word]
 	if v == nil {

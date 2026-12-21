@@ -1,0 +1,51 @@
+// The panes are what a player's client shows, kept as components on the
+// player's entity. Join gives every player all four. The server copies
+// them to that player's client and does nothing else.
+//
+// The two streams append: tell adds lines, and the server sends each new
+// line once and then drops it. The two views replace: the kernel draws
+// them from the room components and the player's knowledge after each
+// command, and the server sends a view again only when its drawing
+// changes. Systems never write a drawn view; they change what it shows
+// through data, such as Hidden, Mappable or the rooms a MapView knows.
+syntax = "proto3";
+
+package std.panes;
+
+import "bellweather/core/v1/options.proto";
+
+// Line is one line of text in a stream.
+message Line {
+  string text = 1;
+  // How the client styles it, such as "room"; empty is the stream's own.
+  string style = 2;
+}
+
+// CommandStream is the reply to the player's own commands: a tell to the
+// player whose command started the chain lands here.
+message CommandStream {
+  option (bellweather.core.v1.component) = {};
+  // Lines told and not yet sent. Only tell adds to it.
+  repeated Line lines = 1;
+}
+
+// WorldStream is what the player notices of everything else.
+message WorldStream {
+  option (bellweather.core.v1.component) = {};
+  repeated Line lines = 1;
+}
+
+// RoomView is the room panel: exits, people and things where the player
+// is. The kernel draws it from Location, Exit, Names, Listed and Hidden.
+message RoomView {
+  option (bellweather.core.v1.component) = {};
+}
+
+// MapView is the player's own map. It is drawn from the rooms the player
+// knows: those are drawn in full, and rooms one visible exit away are
+// drawn faint and nameless. A system adds a room on entering it; any
+// system may add more, such as a floor plan the player reads.
+message MapView {
+  option (bellweather.core.v1.component) = {};
+  repeated string known = 1 [(bellweather.core.v1.entity) = {needs: "Location"}];
+}

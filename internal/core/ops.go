@@ -58,7 +58,6 @@ func (g *Game) move(e, to, via Entity, cause *Signal) error {
 		}
 		p.Set(p.Descriptor().Fields().ByName("in"), protoreflect.ValueOfString(to))
 	}
-	g.remember(e)
 	g.raise(cause, "moved", e, map[string]any{"was": from, "to": to, "via": via})
 	if from != "" {
 		g.raise(cause, "left", from, map[string]any{"thing": e, "to": to, "via": via})
@@ -188,8 +187,10 @@ func (g *Game) set(e Entity, component, field string, v any, cause *Signal) erro
 		return fmt.Errorf("set: %s has no field %q", component, field)
 	case component == cPlaced || ((component == cLocation || component == cInventory) && field == "contents"):
 		return errors.New("set: only move changes where things are")
-	case fd.IsList() || fd.IsMap() || fd.Message() != nil:
-		return fmt.Errorf("set: %s.%s isn't a single value", component, field)
+	case fd.IsMap() || fd.Message() != nil:
+		return fmt.Errorf("set: %s.%s isn't a value set can write", component, field)
+	case fd.IsList():
+		return g.setList(e, m, fd, v, cause)
 	case component == cNames && field == "name" && text(v) == "":
 		return errors.New("set: Names.name can't be empty: it is what messages call it")
 	}
@@ -208,8 +209,40 @@ func (g *Game) set(e Entity, component, field string, v any, cause *Signal) erro
 	return nil
 }
 
-// Join makes a player's entity, with Player, Names and Inventory, and
-// raises joined at the world so its systems can place them.
+// setList gives a repeated field a new list, and raises changed only if
+// it differs.
+func (g *Game) setList(e Entity, m protoreflect.Message, fd protoreflect.FieldDescriptor, v any, cause *Signal) error {
+	name := string(m.Descriptor().Name()) + "." + string(fd.Name())
+	items, ok := v.([]any)
+	if !ok {
+		return fmt.Errorf("set: %s is a list: give it values", name)
+	}
+	l := m.NewField(fd).List()
+	for _, item := range items {
+		pv, err := toProto(fd, item)
+		if err != nil {
+			return fmt.Errorf("set %s: %w", name, err)
+		}
+		l.Append(pv)
+	}
+	old := m.Get(fd).List()
+	if old.Len() == l.Len() && func() bool {
+		for i := range l.Len() {
+			if !old.Get(i).Equal(l.Get(i)) {
+				return false
+			}
+		}
+		return true
+	}() {
+		return nil
+	}
+	m.Set(fd, protoreflect.ValueOfList(l))
+	g.raise(cause, "changed", e, map[string]any{"component": string(m.Descriptor().Name()), "field": string(fd.Name())})
+	return nil
+}
+
+// Join makes a player's entity, with Player, Names, Inventory and the four
+// panes, and raises joined at the world so its systems can place them.
 func (g *Game) Join(name string) Entity {
 	g.ids++
 	e := fmt.Sprintf("player-%d", g.ids)
@@ -218,7 +251,7 @@ func (g *Game) Join(name string) Entity {
 		e = fmt.Sprintf("player-%d", g.ids)
 	}
 	g.newEntity(e)
-	for _, c := range []string{cPlayer, cNames, cInventory} {
+	for _, c := range []string{cPlayer, cNames, cInventory, cCommandStream, cWorldStream, cRoomView, cMapView} {
 		m, err := g.newComponent(c)
 		if err != nil {
 			g.log.Error("join", "err", err)

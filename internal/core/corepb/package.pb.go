@@ -641,6 +641,7 @@ type Compare struct {
 	//	*Compare_Differs
 	//	*Compare_Greater
 	//	*Compare_Less
+	//	*Compare_Contains
 	Op            isCompare_Op `protobuf_oneof:"op"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -726,6 +727,15 @@ func (x *Compare) GetLess() string {
 	return ""
 }
 
+func (x *Compare) GetContains() string {
+	if x != nil {
+		if x, ok := x.Op.(*Compare_Contains); ok {
+			return x.Contains
+		}
+	}
+	return ""
+}
+
 type isCompare_Op interface {
 	isCompare_Op()
 }
@@ -746,6 +756,11 @@ type Compare_Less struct {
 	Less string `protobuf:"bytes,5,opt,name=less,proto3,oneof"`
 }
 
+type Compare_Contains struct {
+	// a is a list that has this item.
+	Contains string `protobuf:"bytes,6,opt,name=contains,proto3,oneof"`
+}
+
 func (*Compare_Equals) isCompare_Op() {}
 
 func (*Compare_Differs) isCompare_Op() {}
@@ -753,6 +768,8 @@ func (*Compare_Differs) isCompare_Op() {}
 func (*Compare_Greater) isCompare_Op() {}
 
 func (*Compare_Less) isCompare_Op() {}
+
+func (*Compare_Contains) isCompare_Op() {}
 
 // Where is true when entity is placed in `in`, directly or anywhere
 // inside it.
@@ -1201,11 +1218,14 @@ func (x *Detach) GetComponent() string {
 }
 
 // Set gives a field a value. field is a path ending in a component and
-// one of its fields, such as `$g.exit.to`.
+// one of its fields, such as `$g.exit.to`. A repeated field takes values
+// instead: the new list, in which a value that is itself a list adds all
+// its items, so ["$p.map_view.known", "$room"] adds a room to the list.
 type Set struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Field         string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
 	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	Values        []string               `protobuf:"bytes,3,rep,name=values,proto3" json:"values,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1252,6 +1272,13 @@ func (x *Set) GetValue() string {
 		return x.Value
 	}
 	return ""
+}
+
+func (x *Set) GetValues() []string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
 }
 
 // Raise raises a signal at an entity, with `by` the same as the signal
@@ -2195,13 +2222,14 @@ const file_bellweather_core_v1_package_proto_rawDesc = "" +
 	"\x03not\x18\x06 \x03(\v2\x1e.bellweather.core.v1.ConditionR\x03not\";\n" +
 	"\x03Has\x12\x16\n" +
 	"\x06entity\x18\x01 \x01(\tR\x06entity\x12\x1c\n" +
-	"\tcomponent\x18\x02 \x01(\tR\tcomponent\"\x85\x01\n" +
+	"\tcomponent\x18\x02 \x01(\tR\tcomponent\"\xa3\x01\n" +
 	"\aCompare\x12\f\n" +
 	"\x01a\x18\x01 \x01(\tR\x01a\x12\x18\n" +
 	"\x06equals\x18\x02 \x01(\tH\x00R\x06equals\x12\x1a\n" +
 	"\adiffers\x18\x03 \x01(\tH\x00R\adiffers\x12\x1a\n" +
 	"\agreater\x18\x04 \x01(\tH\x00R\agreater\x12\x14\n" +
-	"\x04less\x18\x05 \x01(\tH\x00R\x04lessB\x04\n" +
+	"\x04less\x18\x05 \x01(\tH\x00R\x04less\x12\x1c\n" +
+	"\bcontains\x18\x06 \x01(\tH\x00R\bcontainsB\x04\n" +
 	"\x02op\"/\n" +
 	"\x05Where\x12\x16\n" +
 	"\x06entity\x18\x01 \x01(\tR\x06entity\x12\x0e\n" +
@@ -2229,10 +2257,11 @@ const file_bellweather_core_v1_package_proto_rawDesc = "" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\">\n" +
 	"\x06Detach\x12\x16\n" +
 	"\x06entity\x18\x01 \x01(\tR\x06entity\x12\x1c\n" +
-	"\tcomponent\x18\x02 \x01(\tR\tcomponent\"1\n" +
+	"\tcomponent\x18\x02 \x01(\tR\tcomponent\"I\n" +
 	"\x03Set\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"]\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\x12\x16\n" +
+	"\x06values\x18\x03 \x03(\tR\x06values\"]\n" +
 	"\x05Raise\x12\x16\n" +
 	"\x06signal\x18\x01 \x01(\tR\x06signal\x12\x0e\n" +
 	"\x02at\x18\x02 \x01(\tR\x02at\x12,\n" +
@@ -2402,6 +2431,7 @@ func file_bellweather_core_v1_package_proto_init() {
 		(*Compare_Differs)(nil),
 		(*Compare_Greater)(nil),
 		(*Compare_Less)(nil),
+		(*Compare_Contains)(nil),
 	}
 	file_bellweather_core_v1_package_proto_msgTypes[9].OneofWrappers = []any{
 		(*Step_Move)(nil),

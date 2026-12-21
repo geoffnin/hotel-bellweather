@@ -87,11 +87,7 @@ type Game struct {
 	// signals queued for each.
 	busy map[string][]pendingRun
 
-	out []Line
 	ids int
-	// visited lists the rooms each player has been in, in order: what
-	// their map shows.
-	visited map[Entity][]Entity
 }
 
 // Signal is something that happened: name, the entity it is about (from),
@@ -110,11 +106,52 @@ type Signal struct {
 // Now is the game's clock in milliseconds.
 func (g *Game) Now() int64 { return g.now }
 
-// Out returns the lines told since the last call, and forgets them.
-func (g *Game) Out() []Line {
-	out := g.out
-	g.out = nil
+// Lines takes the lines told to a player since the last call from their
+// CommandStream and WorldStream, command stream first.
+func (g *Game) Lines(player Entity) []Line {
+	var out []Line
+	for _, s := range []struct{ component, stream string }{{cCommandStream, "command"}, {cWorldStream, "world"}} {
+		m := g.comps[player][s.component]
+		if m == nil {
+			continue
+		}
+		fd := m.Descriptor().Fields().ByName("lines")
+		l := m.Mutable(fd).List()
+		for i := range l.Len() {
+			line := l.Get(i).Message()
+			out = append(out, Line{Player: player, Stream: s.stream, Text: line.Get(line.Descriptor().Fields().ByName("text")).String(),
+				Style: line.Get(line.Descriptor().Fields().ByName("style")).String()})
+		}
+		l.Truncate(0)
+	}
 	return out
+}
+
+// Out takes the lines told to every player, in the order they joined.
+func (g *Game) Out() []Line {
+	var out []Line
+	for _, p := range g.With(cPlayer) {
+		out = append(out, g.Lines(p)...)
+	}
+	return out
+}
+
+// append adds a line to one of a player's streams. A player without that
+// stream doesn't get it.
+func (g *Game) append(player Entity, stream, msg, style string) {
+	c := map[string]string{"command": cCommandStream, "world": cWorldStream}[stream]
+	m := g.comps[player][c]
+	if m == nil {
+		return
+	}
+	l := m.Mutable(m.Descriptor().Fields().ByName("lines")).List()
+	line := l.NewElement()
+	fs := line.Message().Descriptor().Fields()
+	line.Message().Set(fs.ByName("text"), protoreflect.ValueOfString(msg))
+	if style != "" {
+		line.Message().Set(fs.ByName("style"), protoreflect.ValueOfString(style))
+	}
+	l.Append(line)
 }
 
 // Has reports whether e has a component.

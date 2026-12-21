@@ -8,27 +8,24 @@ import (
 	"hotel-bellweather/internal/protocol"
 )
 
-// What a player's client shows besides the streams: the room they are in,
-// the map they know and the words they can use. The kernel draws these
-// from the standard components (Location, Placed, Exit, Names, Mappable,
-// Floor, Player), so no system writes them.
+// The views a player's client shows besides the streams: the room they are
+// in (RoomView), the map they know (MapView) and the words they can use.
+// The kernel draws them for players with those components, from the
+// standard room components (Location, Placed, Exit, Names, Mappable, Floor,
+// Hidden, Listed) and the rooms the player's MapView knows, which systems
+// write. No system writes a drawn view.
 
 const (
 	cMappable = "Mappable"
 	cFloor    = "Floor"
 	cListed   = "Listed"
 	cLocked   = "Locked"
-)
 
-// remember records the room a player is in as visited.
-func (g *Game) remember(e Entity) {
-	if !g.Has(e, cPlayer) {
-		return
-	}
-	if room := g.roomOf(e); room != "" && !slices.Contains(g.visited[e], room) {
-		g.visited[e] = append(g.visited[e], room)
-	}
-}
+	cCommandStream = "CommandStream"
+	cWorldStream   = "WorldStream"
+	cRoomView      = "RoomView"
+	cMapView       = "MapView"
+)
 
 // RoomOf is the room an entity is in, or "" when it is offstage.
 func (g *Game) RoomOf(e Entity) Entity { return g.roomOf(e) }
@@ -36,8 +33,12 @@ func (g *Game) RoomOf(e Entity) Entity { return g.roomOf(e) }
 // Name is what messages call an entity.
 func (g *Game) Name(e Entity) string { return g.nameOf(e) }
 
-// Visited is whether a player has been in a room.
-func (g *Game) Visited(player, room Entity) bool { return slices.Contains(g.visited[player], room) }
+// known lists the rooms a player's MapView knows, in the order learnt.
+func (g *Game) known(player Entity) []Entity { return strs(g.raw(player, cMapView, "known")) }
+
+// Visited is whether a player knows a room: they have been there, or a
+// system told their MapView about it.
+func (g *Game) Visited(player, room Entity) bool { return slices.Contains(g.known(player), room) }
 
 // words are the names a player can call an entity by.
 func (g *Game) words(e Entity) []string {
@@ -95,7 +96,7 @@ func (g *Game) usable(e Entity) bool {
 // there, and where the rest of the players are.
 func (g *Game) RoomPane(player Entity) *protocol.RoomPane {
 	room := g.roomOf(player)
-	if room == "" {
+	if room == "" || !g.Has(player, cRoomView) {
 		return nil
 	}
 	pane := &protocol.RoomPane{Type: "room", Name: capitalize(g.nameOf(room)),
@@ -221,13 +222,13 @@ func num(v any) int64 {
 
 var sides = map[string]string{"north": "n", "east": "e", "south": "s", "west": "w"}
 
-// MapPane is what a player knows of the map they are on. Rooms they have
-// been in are "visited"; rooms one visible exit away are "remembered" and
-// nameless. Hidden exits, and rooms only they lead to, are left out.
+// MapPane is what a player knows of the map they are on. Rooms their
+// MapView knows are "visited"; rooms one visible exit away are
+// "remembered" and nameless. Hidden exits, and rooms only they lead to, are left out.
 func (g *Game) MapPane(player Entity) *protocol.MapPane {
 	here := g.roomOf(player)
 	hp, ok := g.placeOf(here)
-	if !ok {
+	if !ok || !g.Has(player, cMapView) {
 		return nil
 	}
 	current := hp.mapID()
@@ -249,7 +250,7 @@ func (g *Game) MapPane(player Entity) *protocol.MapPane {
 			state := "known"
 			if f == hp.floor {
 				state = "here"
-			} else if slices.ContainsFunc(g.visited[player], func(r Entity) bool { p, ok := g.placeOf(r); return ok && p.floor == f }) {
+			} else if slices.ContainsFunc(g.known(player), func(r Entity) bool { p, ok := g.placeOf(r); return ok && p.floor == f }) {
 				state = "visited"
 			}
 			pane.Zone.Floors = append(pane.Zone.Floors, protocol.MapFloor{ID: f, Map: f, Name: capitalize(g.nameOf(f)),
@@ -272,7 +273,7 @@ func (g *Game) MapPane(player Entity) *protocol.MapPane {
 		return n
 	}
 	edges := map[[2]string]string{}
-	for _, v := range g.visited[player] {
+	for _, v := range g.known(player) {
 		if !onMap(v) {
 			continue
 		}

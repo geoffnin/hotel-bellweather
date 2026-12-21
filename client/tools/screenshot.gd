@@ -174,7 +174,7 @@ func live() -> void:
 
 
 ## The Bellweather Annex, the playground for the new engine core: the
-## desk bell, the glass cabinet, the wet paint, the secret stair, the dark
+## desk bell, the floor plan, the glass cabinet, the wet paint, the secret stair, the dark
 ## cellar and the lift. A second player rings the bell from the lobby.
 func playground() -> void:
 	settings.effects_enabled = true
@@ -188,6 +188,9 @@ func playground() -> void:
 	maya.start()
 	await wait(1.5)
 	await type_line("ring bell")
+	await wait(0.5)
+	# The plan puts the first floor on this player's map, not Maya's.
+	await type_line("read plan")
 	await wait(0.5)
 	await type_line("west")
 	await wait(0.5)

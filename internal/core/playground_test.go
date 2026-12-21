@@ -61,6 +61,33 @@ func TestPlaygroundTour(t *testing.T) {
 	expect(t, h[bo], "Ding. The desk bell rings in the Lobby.")
 	expect(t, run(ann, "look bell")[ann], "It has been struck once today.")
 
+	// The panes are components on each player, and what a player knows of
+	// the map is their MapView, which systems write: the plan teaches its
+	// reader the first floor, and nobody else.
+	for _, c := range []string{"CommandStream", "WorldStream", "RoomView", "MapView"} {
+		if !g.Has(ann, c) {
+			t.Fatalf("Ann has no %s", c)
+		}
+	}
+	if !g.Visited(ann, "lobby") || g.Visited(ann, "gallery") {
+		t.Fatalf("Ann's map before the plan: %v", g.Get(ann, "MapView", "known"))
+	}
+	h = run(ann, "read plan")
+	expect(t, h[ann], "You trace the first floor")
+	expect(t, h[bo], "Ann studies the framed plan.")
+	for _, r := range []Entity{"landing", "gallery", "room-101"} {
+		if !g.Visited(ann, r) || g.Visited(bo, r) {
+			t.Fatalf("after Ann reads the plan, %s: Ann %v, Bo %v", r, g.Visited(ann, r), g.Visited(bo, r))
+		}
+	}
+	run(ann, "read plan")
+	if known := g.Get(ann, "MapView", "known").([]any); len(known) != 4 {
+		t.Fatalf("reading the plan twice: %v", known)
+	}
+	if f := g.MapPane(ann).Zone.Floors; f[0].State != "visited" || g.MapPane(bo).Zone.Floors[0].State != "known" {
+		t.Fatalf("floor list: Ann %+v, Bo %+v", f, g.MapPane(bo).Zone.Floors)
+	}
+
 	// The cabinet is seen into, so what it holds can be taken.
 	run(ann, "west")
 	expect(t, run(ann, "take key")[ann], "You take the brass key.")

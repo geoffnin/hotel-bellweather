@@ -1,0 +1,19 @@
+// A floor plan that teaches whoever reads it the rooms it shows: they go
+// on that player's map alone, as if they had been there.
+syntax = "proto3";
+
+package playground.plan;
+
+import "bellweather/core/v1/options.proto";
+
+message FloorPlan {
+  option (bellweather.core.v1.component) = {};
+  // The rooms drawn on the plan.
+  repeated string rooms = 1 [(bellweather.core.v1.entity) = {needs: "Location"}];
+  // What reading it says.
+  string reading = 2;
+}
+
+message Read {
+  option (bellweather.core.v1.signal) = {};
+}

@@ -462,7 +462,6 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 	g := &Game{
 		reg: reg, log: log, comps: map[Entity]map[string]*dynamicpb.Message{}, seq: map[Entity]int{},
 		byComp: map[string]map[Entity]struct{}{}, timerGen: map[Entity]int{}, busy: map[string][]pendingRun{},
-		visited: map[Entity][]Entity{},
 	}
 	var errs []error
 	fail := func(e string, f string, a ...any) { errs = append(errs, fmt.Errorf("%s: %s", e, fmt.Sprintf(f, a...))) }

@@ -2,6 +2,7 @@ package core
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -121,6 +122,11 @@ func (g *Game) parts(has []*corepb.Has, compare []*corepb.Compare, where []*core
 }
 
 func (g *Game) compare(c *corepb.Compare, vars map[string]any) bool {
+	if op, ok := c.GetOp().(*corepb.Compare_Contains); ok {
+		l, _ := g.value(c.GetA(), vars).([]any)
+		item := text(g.value(op.Contains, vars))
+		return slices.ContainsFunc(l, func(x any) bool { return text(x) == item })
+	}
 	a := text(g.value(c.GetA(), vars))
 	var b string
 	var want func(int) bool
@@ -278,7 +284,7 @@ func (g *Game) tell(r *run, t *corepb.Tell) {
 				stream = "command"
 			}
 		}
-		g.out = append(g.out, Line{Player: p, Stream: stream, Text: msg, Style: t.GetStyle()})
+		g.append(p, stream, msg, t.GetStyle())
 	}
 }
 

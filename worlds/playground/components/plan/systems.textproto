@@ -1,0 +1,29 @@
+# proto-file: ../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "read" aliases: ["study"] signal: "read" }
+
+# Each room on the plan joins the reader's MapView, unless they know it
+# already. Nobody else's map changes.
+system {
+  name: "read-plan"
+  on: "read"
+  for { from: true has: "FloorPlan" }
+  do: [
+    { tell { to { one: "$by" } text: "{self.floor_plan.reading}" } },
+    { tell { to { here: "$by" except: "$by" } text: "{by} studies {self}." } },
+    { for_each {
+      as: "r"
+      query { has: "Location" compare { a: "$self.floor_plan.rooms" contains: "$r" } }
+      do: [
+        { when {
+          if {
+            has { entity: "$by" component: "MapView" }
+            not { compare { a: "$by.map_view.known" contains: "$r" } }
+          }
+          then: [ { set { field: "$by.map_view.known" values: ["$by.map_view.known", "$r"] } } ]
+        } }
+      ]
+    } }
+  ]
+}
