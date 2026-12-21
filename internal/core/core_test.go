@@ -69,11 +69,21 @@ func TestTakeAndDropKeepBothSidesInStep(t *testing.T) {
 	}
 	expect(t, do(g, maya, "take the coin"), "You already have a brass coin.")
 	expect(t, do(g, maya, "i"), "You are carrying a brass coin.")
+	if err := g.attach("coin", "Hidden", nil); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, do(g, maya, "i"), "You are carrying nothing.")
+	expect(t, do(g, maya, "take chest"), "You take the chest.")
+	expect(t, do(g, maya, "i"), "You are carrying the chest.")
+	if err := g.detach("coin", "Hidden", nil); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, do(g, maya, "i"), "You are carrying a brass coin and the chest.")
 	expect(t, do(g, maya, "drop coin"), "You drop a brass coin.")
 	if g.Holder("coin") != "lobby" {
 		t.Fatalf("coin dropped into %q", g.Holder("coin"))
 	}
-	expect(t, do(g, maya, "inventory"), "You are carrying nothing.")
+	expect(t, do(g, maya, "inventory"), "You are carrying the chest.")
 }
 
 func TestReachLimitsWhatCommandsName(t *testing.T) {

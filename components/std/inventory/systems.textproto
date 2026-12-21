@@ -9,7 +9,7 @@ system {
   for { from: true has: "Inventory" }
   do: [
     { when {
-      if { compare { a: "$self.inventory.contents" equals: "" } }
+      if { compare { a: "$self.inventory.contents.names.name" equals: "" } }
       then: [ { tell { to { one: "$by" } text: "You are carrying nothing." } } ]
       else: [ { tell { to { one: "$by" } text: "You are carrying {self.inventory.contents.names.name}." } } ]
     } }

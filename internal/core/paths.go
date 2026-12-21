@@ -11,7 +11,8 @@ import (
 // resolve reads a path: a variable, then pairs of component and field
 // names, such as `$from.button.car`. A field holding an entity id is
 // followed to that entity; a field holding a list maps the rest of the
-// path over it. A missing component or variable gives nil.
+// path over it, leaving out Hidden entities. A missing component or
+// variable gives nil.
 func (g *Game) resolve(path string, vars map[string]any, depth int) any {
 	tokens := strings.Split(strings.TrimPrefix(path, "$"), ".")
 	v, ok := vars[tokens[0]]
@@ -36,8 +37,13 @@ func (g *Game) read(v any, component, field string, depth int) any {
 		}
 		return g.readField(x, component, field, depth)
 	case []any:
+		// Mapping a path over a list of entities leaves out Hidden ones,
+		// so a listed inventory never shows what is hidden.
 		var out []any
 		for _, item := range x {
+			if e, ok := item.(string); ok && g.Has(e, cHidden) {
+				continue
+			}
 			r := g.read(item, component, field, depth)
 			if l, ok := r.([]any); ok {
 				out = append(out, l...)
