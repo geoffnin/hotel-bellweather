@@ -1,0 +1,83 @@
+# proto-file: ../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "light" aliases: ["ignite"] signal: "light" component: "Lamp" }
+verbs { verb: "snuff" aliases: ["extinguish", "douse"] signal: "snuff" component: "Lamp" }
+
+system {
+  name: "light"
+  on: "light"
+  for { from: true has: "Lamp" }
+  do: [
+    { when {
+      if { has { entity: "$self" component: "Lit" } }
+      then: [ { tell { to { one: "$by" } text: "{self} is already lit." } }, { stop {} } ]
+    } },
+    { attach { entity: "$self" component: "Lit" } },
+    { tell { to { one: "$by" } text: "You light {self}. Warm yellow light spills out." } },
+    { tell { to { here: "$by" except: "$by" } text: "{by} lights {self}." } }
+  ]
+}
+
+system {
+  name: "snuff"
+  on: "snuff"
+  for { from: true has: "Lamp" }
+  do: [
+    { when {
+      if { not { has { entity: "$self" component: "Lit" } } }
+      then: [ { tell { to { one: "$by" } text: "{self} isn't lit." } }, { stop {} } ]
+    } },
+    { detach { entity: "$self" component: "Lit" } },
+    { tell { to { one: "$by" } text: "You turn down the wick of {self.names.name} until the flame goes out." } },
+    { tell { to { here: "$by" except: "$by" } text: "{by} puts out {self}." } }
+  ]
+}
+
+system {
+  name: "look-lamp"
+  on: "look"
+  for { from: true has: "Lamp" }
+  do: [
+    { when {
+      if { has { entity: "$self" component: "Lit" } }
+      then: [ { tell { to { one: "$by" } text: "{self.lamp.lit_text}" } } ]
+      else: [ { tell { to { one: "$by" } text: "{self.lamp.dark_text}" } } ]
+    } },
+    { stop {} }
+  ]
+}
+
+# A dark room shows nothing unless its lamp is lit inside it, carried or
+# set down. These run before the standard look and arrive, and stop them.
+system {
+  name: "dark-look"
+  on: "look"
+  for { from: true has: "Dark" }
+  do: [
+    { when {
+      if { not { has { entity: "$self.dark.lamp" component: "Lit" } where { entity: "$self.dark.lamp" in: "$self" } } }
+      then: [ { tell { to { one: "$by" } text: "{self.dark.unlit_text}" } }, { stop {} } ]
+    } }
+  ]
+}
+
+system {
+  name: "dark-arrive"
+  on: "entered"
+  for { from: true has: "Dark" }
+  do: [
+    { when {
+      if {
+        has { entity: "$thing" component: "Player" }
+        compare { a: "$via" differs: "" }
+        not { has { entity: "$self.dark.lamp" component: "Lit" } where { entity: "$self.dark.lamp" in: "$self" } }
+      }
+      then: [
+        { tell { to { one: "$thing" } style: "room" text: "{self.dark.unlit_text}" } },
+        { tell { to { here: "$self" except: "$thing" } text: "Someone shuffles in out of the dark." } },
+        { stop {} }
+      ]
+    } }
+  ]
+}

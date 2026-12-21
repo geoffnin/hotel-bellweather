@@ -136,8 +136,8 @@ func TestTheLift(t *testing.T) {
 		t.Fatal("the ground floor's shaft and grille weren't put back when the car left")
 	}
 	g.Out()
-	expect(t, do(g, bo, "go grille"), "the grille is locked.")
-	expect(t, do(g, bo, "go shaft"), "the grille is locked.")
+	expect(t, do(g, bo, "go grille"), "The grille is locked.")
+	expect(t, do(g, bo, "go shaft"), "The grille is locked.")
 	expect(t, do(g, maya, "press g"), "The car is already moving.")
 
 	g.Advance(g.Now() + 3999)

@@ -264,7 +264,9 @@ func (g *Game) tell(r *run, t *corepb.Tell) {
 	for _, x := range to.GetExcept() {
 		except[ent(x)] = true
 	}
-	msg := g.render(t.GetText(), r.vars)
+	// A told line is a sentence, so it starts with a capital, even when
+	// it starts with a name such as "the lift car".
+	msg := capitalize(g.render(t.GetText(), r.vars))
 	for _, p := range players {
 		if except[p] {
 			continue

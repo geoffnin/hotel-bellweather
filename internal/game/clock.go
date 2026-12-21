@@ -57,6 +57,9 @@ func (s *State) everyone() []string {
 // grace. It also narrates the wait while the party is in the lobby, and
 // plays out a paced opening after the host starts.
 func (s *State) Advance(now int64) ([]Delivery, bool) {
+	if s.play != nil {
+		return s.coreAdvance(now)
+	}
 	if now < s.LastTime {
 		now = s.LastTime
 	}

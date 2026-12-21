@@ -70,6 +70,12 @@ type SnapTimer struct {
 // Snapshot pictures the state. Call it where the state can't change
 // meanwhile: inside an operation, or on a committed state.
 func (s *State) Snapshot() Snapshot {
+	if s.play != nil {
+		// The debugger pictures the old engine's state only.
+		return Snapshot{Now: s.LastTime, ElapsedMS: s.ElapsedMS, Started: true, Locations: map[string]string{}, Players: []SnapPlayer{},
+			Flags: []string{}, States: []string{}, Runs: []SnapRun{}, Queued: map[string][]string{}, Timers: []SnapTimer{},
+			Rapport: map[string]int{}, Machines: map[string]string{}}
+	}
 	out := Snapshot{
 		Now: s.LastTime, ElapsedMS: s.ElapsedMS, Started: s.started, Ending: s.ending, Won: s.won,
 		Locations: map[string]string{}, Players: []SnapPlayer{}, Flags: []string{}, States: []string{},

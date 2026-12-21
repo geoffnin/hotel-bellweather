@@ -10,8 +10,9 @@ message Location {
   // What is placed here, in order. Only move writes it; a world file
   // leaves it out and says where each thing is with Placed.
   repeated string contents = 1 [(bellweather.core.v1.entity) = {}];
-  // What may be placed here. People have an Inventory, rooms have a
-  // Location and aren't Portable, and everything else is a thing.
+  // What may be placed here. People have an Inventory; rooms are
+  // Locations that accept people or rooms and aren't Portable; everything
+  // else is a thing, a cabinet that holds only things included.
   repeated Kind accepts = 2;
   // Those inside see and hear the place this one is in.
   bool sees_outside = 3;

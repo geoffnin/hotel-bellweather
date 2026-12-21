@@ -1,0 +1,15 @@
+// A desk bell that counts how often it is struck.
+syntax = "proto3";
+
+package playground.bell;
+
+import "bellweather/core/v1/options.proto";
+
+message Bell {
+  option (bellweather.core.v1.component) = {};
+  int32 rings = 1;
+}
+
+message Ring {
+  option (bellweather.core.v1.signal) = {};
+}

@@ -21,3 +21,11 @@ A world's entities are in `worlds/<name>/world.textproto`, in the format of
 [`proto/bellweather/core/v1/world.proto`](../proto/bellweather/core/v1/world.proto).
 `internal/core/testdata/lift` is a small world with the lift from the core
 spec.
+
+The server plays a world on this core when its `world.textproto` starts
+with `# proto-message: bellweather.core.v1.World`. The standard packages
+are built into the server (`components/embed.go`). It draws each player's
+room, map and word panes from the standard components: Location, Placed,
+Exit, Names, Listed, Portable, Player, and Mappable and Floor for the map.
+[`worlds/playground`](../worlds/playground) is a world written for it.
+

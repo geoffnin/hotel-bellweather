@@ -8,11 +8,11 @@ name: Godot
 
 on:
   pull_request:
-    paths: ["client/**", "cmd/server/**", "internal/**", "worlds/**", "go.mod", "go.sum", "Dockerfile", ".github/workflows/godot.yml"]
+    paths: ["client/**", "cmd/server/**", "internal/**", "components/**", "worlds/**", "go.mod", "go.sum", "Dockerfile", ".github/workflows/godot.yml"]
   # Runs on main save the image cache that pull requests restore from.
   push:
     branches: [main]
-    paths: ["client/**", "cmd/server/**", "internal/**", "worlds/**", "go.mod", "go.sum", "Dockerfile", ".github/workflows/godot.yml"]
+    paths: ["client/**", "cmd/server/**", "internal/**", "components/**", "worlds/**", "go.mod", "go.sum", "Dockerfile", ".github/workflows/godot.yml"]
   workflow_dispatch:
 
 permissions:

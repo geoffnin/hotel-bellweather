@@ -160,6 +160,9 @@ func (s *State) itemStyle(e entity) string {
 // world, the code to share and who starts it. Sharing tells the host to
 // type share for an online code instead of handing out this game's own.
 func (s *State) Notice(id string, created, sharing bool) string {
+	if s.play != nil {
+		return s.coreNotice(created, sharing)
+	}
 	e := playerID(id)
 	var who string
 	switch {

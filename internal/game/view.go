@@ -52,6 +52,9 @@ func (s *State) itemViews(parent entity) []protocol.ItemView {
 
 // View projects only what this player can see, in join and authored ID order.
 func (s *State) View(id string) *protocol.GameView {
+	if s.play != nil {
+		return s.coreView(id)
+	}
 	self := playerID(id)
 	if _, ok := s.players[self]; !ok {
 		return nil
@@ -87,6 +90,10 @@ func (s *State) View(id string) *protocol.GameView {
 
 // Arrival sends the initial room and optionally announces a new player.
 func (s *State) Arrival(id string, announce bool) []Delivery {
+	if s.play != nil {
+		// The world's systems on joined place and greet the player.
+		return s.flush()
+	}
 	e := playerID(id)
 	room := s.parent(e)
 	var out []Delivery

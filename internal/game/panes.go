@@ -172,6 +172,9 @@ func (s *State) RoomPane(id string) *protocol.RoomPane {
 // Refresh returns the map, room and vocab panes that changed since each
 // connected player was last sent them. The session calls it after every change it publishes.
 func (s *State) Refresh() []Delivery {
+	if s.play != nil {
+		return s.coreRefresh()
+	}
 	var out []Delivery
 	for _, e := range s.party {
 		if !s.players[e].connected {

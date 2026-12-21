@@ -1,0 +1,14 @@
+// A music box that plays a short tune over a few seconds.
+syntax = "proto3";
+
+package playground.musicbox;
+
+import "bellweather/core/v1/options.proto";
+
+message MusicBox {
+  option (bellweather.core.v1.component) = {};
+}
+
+message Wind {
+  option (bellweather.core.v1.signal) = {};
+}

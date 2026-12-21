@@ -89,6 +89,9 @@ type Game struct {
 
 	out []Line
 	ids int
+	// visited lists the rooms each player has been in, in order: what
+	// their map shows.
+	visited map[Entity][]Entity
 }
 
 // Signal is something that happened: name, the entity it is about (from),

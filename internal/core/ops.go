@@ -58,6 +58,7 @@ func (g *Game) move(e, to, via Entity, cause *Signal) error {
 		}
 		p.Set(p.Descriptor().Fields().ByName("in"), protoreflect.ValueOfString(to))
 	}
+	g.remember(e)
 	g.raise(cause, "moved", e, map[string]any{"was": from, "to": to, "via": via})
 	if from != "" {
 		g.raise(cause, "left", from, map[string]any{"thing": e, "to": to, "via": via})
@@ -99,15 +100,19 @@ func (g *Game) canHold(holder, e Entity) error {
 	return nil
 }
 
-// kind is what a Location's accepts compares: PEOPLE have an Inventory,
-// ROOMS have a Location and aren't Portable, and everything else is
-// THINGS.
+// kind is what a Location's accepts compares: PEOPLE have an Inventory;
+// ROOMS are places, Locations that take people or rooms and aren't
+// Portable; and everything else is THINGS, a cabinet that only holds
+// things included.
 func (g *Game) kind(e Entity) string {
 	switch {
 	case g.Has(e, cInventory):
 		return "PEOPLE"
 	case g.Has(e, cLocation) && !g.Has(e, cPortable):
-		return "ROOMS"
+		accepts := strs(g.raw(e, cLocation, "accepts"))
+		if slices.Contains(accepts, "PEOPLE") || slices.Contains(accepts, "ROOMS") {
+			return "ROOMS"
+		}
 	}
 	return "THINGS"
 }
@@ -253,6 +258,9 @@ func (g *Game) session(name string, by Entity) {
 	g.queue = append(g.queue, &Signal{Name: name, From: world, By: by})
 	g.drain()
 }
+
+// WorldEntity is the entity with the World component, or "".
+func (g *Game) WorldEntity() Entity { return g.worldEntity() }
 
 func (g *Game) worldEntity() Entity {
 	if w := g.With(cWorld); len(w) > 0 {

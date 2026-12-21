@@ -1,0 +1,142 @@
+package core
+
+import (
+	"io"
+	"log/slog"
+	"os"
+	"strings"
+	"testing"
+)
+
+// playground loads worlds/playground, which runs on the standard packages
+// and its own.
+func playground(t *testing.T) *Game {
+	t.Helper()
+	w, warnings, err := Compile(os.DirFS(std), os.DirFS("../../worlds/playground"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) > 0 {
+		t.Errorf("warnings: %v", warnings)
+	}
+	g, err := w.New(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+// heard splits what was told since the last call by player.
+func heard(g *Game) map[Entity]string {
+	out := map[Entity][]string{}
+	for _, l := range g.Out() {
+		out[l.Player] = append(out[l.Player], l.Text)
+	}
+	joined := map[Entity]string{}
+	for p, lines := range out {
+		joined[p] = strings.Join(lines, "\n")
+	}
+	return joined
+}
+
+// TestPlaygroundTour walks through each of the playground's exhibits, with
+// a second player watching some of them.
+func TestPlaygroundTour(t *testing.T) {
+	g := playground(t)
+	ann := g.Join("Ann")
+	bo := g.Join("Bo")
+	h := heard(g)
+	expect(t, h[ann], "A narrow lobby")
+	expect(t, h[ann], "Bo arrives.")
+	run := func(p Entity, line string) map[Entity]string {
+		t.Helper()
+		g.Command(p, line)
+		return heard(g)
+	}
+
+	// The bell counts its rings and is heard a room or two away.
+	expect(t, run(ann, "look bell")[ann], "Nobody has struck it today.")
+	h = run(ann, "ring bell")
+	expect(t, h[ann], "You strike the bell. Ding.")
+	expect(t, h[bo], "Ding. The desk bell rings in the Lobby.")
+	expect(t, run(ann, "look bell")[ann], "It has been struck once today.")
+
+	// The cabinet is seen into, so what it holds can be taken.
+	run(ann, "west")
+	expect(t, run(ann, "take key")[ann], "You take the brass key.")
+	expect(t, run(ann, "inventory")[ann], "You are carrying the brass key.")
+
+	// The corridor marks whoever enters, and everyone sees the stripe.
+	run(ann, "east")
+	h = run(ann, "north")
+	expect(t, h[ann], "The wet wall leaves a green stripe down your sleeve.")
+	expect(t, h[bo], "Ann leaves north.")
+	h = run(bo, "north")
+	expect(t, h[ann], "Bo brushes the wet wall")
+	run(bo, "south")
+	h = run(ann, "south")
+	expect(t, h[bo], "Ann has a stripe of green paint down one sleeve.")
+	run(ann, "north")
+
+	// The candlestick reveals the stair; the cellar is dark without the lamp.
+	run(ann, "north")
+	if !g.Has("library-down", "Hidden") {
+		t.Fatal("the stair shows before the candlestick is pulled")
+	}
+	expect(t, run(ann, "pull candlestick")[ann], "the bookcase swings inward")
+	if g.Has("library-down", "Hidden") || g.Has("cellar-up", "Hidden") {
+		t.Fatal("the stair is still Hidden")
+	}
+	run(ann, "take lamp")
+	expect(t, run(ann, "down")[ann], "It is pitch dark.")
+	expect(t, run(ann, "look")[ann], "It is pitch dark.")
+	run(ann, "light lamp")
+	expect(t, run(ann, "look")[ann], "A vaulted wine cellar.")
+	expect(t, run(ann, "look lamp")[ann], "A steady flame burns inside.")
+
+	// The sink washes the paint off.
+	run(ann, "south")
+	expect(t, run(ann, "wash")[ann], "The green paint lifts away")
+	if g.Has(ann, "Painted") {
+		t.Error("still painted after washing")
+	}
+
+	// The lift: the grille is shut until the car comes down a floor.
+	expect(t, run(ann, "east")[ann], "The grille is locked.")
+	expect(t, run(ann, "press button")[ann], "You press the call button.")
+	g.Advance(g.Now() + 2999)
+	if g.Holder("car") != "" {
+		t.Fatalf("the car arrived early, in %q", g.Holder("car"))
+	}
+	g.Advance(g.Now() + 1)
+	expect(t, heard(g)[ann], "A bell chimes and the grille rattles open.")
+	run(ann, "east")
+	expect(t, run(ann, "press 1")[ann], "The car shudders and begins to move.")
+	expect(t, run(ann, "press g")[ann], "The car is already on its way somewhere.")
+	g.Advance(g.Now() + 6000)
+	expect(t, heard(g)[ann], "rattles open on the First-Floor Landing.")
+	run(ann, "out")
+	if g.RoomOf(ann) != "landing" {
+		t.Fatalf("Ann is in %q, want the landing", g.RoomOf(ann))
+	}
+
+	// Room 101's door is shared by both sides and opens with the key.
+	expect(t, run(ann, "west")[ann], "The door of Room 101 is locked.")
+	expect(t, run(ann, "unlock door")[ann], "You turn the brass key in the lock. It clicks open.")
+	run(ann, "west")
+	if g.RoomOf(ann) != "room-101" {
+		t.Fatalf("Ann is in %q, want Room 101", g.RoomOf(ann))
+	}
+
+	// The music box plays over several seconds, once at a time.
+	expect(t, run(ann, "wind box")[ann], "You turn the key in the base of the music box.")
+	expect(t, run(ann, "wind box")[ann], "The music box is still playing.")
+	g.Advance(g.Now() + 1500)
+	expect(t, heard(g)[ann], "opening bars of a waltz")
+	g.Advance(g.Now() + 6000)
+	expect(t, heard(g)[ann], "stops.")
+
+	// The clock strikes on its Timer, heard two rooms away.
+	g.Advance(90000)
+	expect(t, heard(g)[ann], "The grandfather clock in the Gallery strikes 12.")
+}

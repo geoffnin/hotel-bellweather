@@ -1,0 +1,26 @@
+// Wet paint that marks whoever walks through, and a sink that washes it
+// off.
+syntax = "proto3";
+
+package playground.paint;
+
+import "bellweather/core/v1/options.proto";
+
+// A room whose walls are wet.
+message WetPaint {
+  option (bellweather.core.v1.component) = {};
+}
+
+// Someone with paint on their sleeve.
+message Painted {
+  option (bellweather.core.v1.component) = {};
+}
+
+// A room with a tap to wash at.
+message Sink {
+  option (bellweather.core.v1.component) = {};
+}
+
+message Wash {
+  option (bellweather.core.v1.signal) = {};
+}
