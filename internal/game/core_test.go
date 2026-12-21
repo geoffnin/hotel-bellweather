@@ -27,12 +27,13 @@ func TestCoreWorldPlaysThroughTheSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := s.Arrival("ann", false)
-	if len(out) == 0 || out[0].Message.Stream != "command" {
-		t.Fatalf("arrival %+v", out)
+	s.Arrival("ann", false)
+	first := s.Refresh()
+	if len(first) == 0 || first[0].Message.Stream != "command" || !strings.Contains(first[0].Message.Text, "side door") {
+		t.Fatalf("arrival %+v", first)
 	}
 	panes := map[string]any{}
-	for _, d := range s.Refresh() {
+	for _, d := range first {
 		panes[d.Message.Type] = d.Message.Pane
 	}
 	room, _ := panes["room"].(*protocol.RoomPane)
@@ -66,10 +67,13 @@ func TestCoreWorldPlaysThroughTheSession(t *testing.T) {
 	if err := s.Add("bo", "Bo"); err != nil {
 		t.Fatal(err)
 	}
-	if out := s.Arrival("bo", true); len(out) == 0 {
+	s.Arrival("bo", true)
+	if !slices.ContainsFunc(s.Refresh(), func(d Delivery) bool {
+		return d.Recipients[0] == "bo" && strings.Contains(d.Message.Text, "side door")
+	}) {
 		t.Fatal("Bo arrived without a word")
 	}
-	out, _ = s.Apply("ann", "help", 3000, nil)
+	out, _ := s.Apply("ann", "help", 3000, nil)
 	if len(out) != 1 || out[0].Message.Kind != "help" {
 		t.Fatalf("help %+v", out)
 	}
