@@ -120,8 +120,10 @@ func (s *State) coreApply(id, input string) ([]Delivery, error) {
 	if strings.EqualFold(strings.TrimSpace(input), "help") {
 		return []Delivery{s.Event([]string{id}, "command", "help", s.play.game.Help(), nil)}, nil
 	}
+	// What the command told stays in the game until Refresh, which the
+	// session calls only once the whole operation has succeeded.
 	s.play.game.Command(p, input)
-	return s.flush(), nil
+	return nil, nil
 }
 
 // coreAdvance runs the game's due timers. What they tell stays in the

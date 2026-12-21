@@ -1,9 +1,12 @@
 package game
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"hotel-bellweather/internal/protocol"
@@ -48,11 +51,14 @@ func TestCoreWorldPlaysThroughTheSession(t *testing.T) {
 		t.Error("unchanged panes were sent again")
 	}
 
-	out, err = s.Apply("ann", "north", 2000, nil)
-	if err != nil || len(out) == 0 {
-		t.Fatalf("north: %v %+v", err, out)
+	if _, err = s.Apply("ann", "north", 2000, nil); err != nil {
+		t.Fatalf("north: %v", err)
 	}
-	raw, _ := json.Marshal(s.Refresh())
+	after := s.Refresh()
+	if len(after) == 0 || after[0].Message.Type != "event" {
+		t.Fatalf("north told nothing before the panes: %+v", after)
+	}
+	raw, _ := json.Marshal(after)
 	t.Logf("after north: %s", raw)
 	if v := s.View("ann"); v.Room.ID != "corridor" || v.Phase != "playing" || v.Self.Name != "Ann" {
 		t.Fatalf("view %+v", v)
@@ -101,5 +107,44 @@ func TestFailedOperationKeepsTimerOutput(t *testing.T) {
 	}
 	if !slices.ContainsFunc(told, func(t string) bool { return strings.Contains(t, "strikes 12") }) {
 		t.Fatalf("the strike was lost with the failed operation: %q", told)
+	}
+}
+
+// An operation that applies a command and then fails is thrown away
+// whole; what the game told before and during it reaches the players with
+// the next operation that succeeds.
+func TestSessionKeepsOutputOfAFailedOperation(t *testing.T) {
+	d, _, err := CompileCore("../../worlds/playground")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := d.New("GAME", "ann", "Ann", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var published []string
+	var mu sync.Mutex
+	session := NewSession(s, fixedClock{}, func(out []Delivery) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, d := range out {
+			published = append(published, d.Message.Text)
+		}
+	})
+	defer session.Stop()
+	ctx := context.Background()
+	if _, err := session.Do(ctx, func(s *State, now int64) (any, []Delivery, error) {
+		out, _ := s.Apply("ann", "ring bell", now, nil)
+		return nil, out, errors.New("refused after the command ran")
+	}); err == nil {
+		t.Fatal("the operation didn't fail")
+	}
+	if _, err := session.Do(ctx, func(*State, int64) (any, []Delivery, error) { return nil, nil, nil }); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.ContainsFunc(published, func(t string) bool { return strings.Contains(t, "Ding.") }) {
+		t.Fatalf("the bell's line was lost with the failed operation: %q", published)
 	}
 }
