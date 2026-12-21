@@ -1,0 +1,17 @@
+// Names are what players call an entity. The parser matches what a player
+// types against the name and aliases of the entities in reach.
+syntax = "proto3";
+
+package std.names;
+
+import "bellweather/core/v1/options.proto";
+
+message Names {
+  option (bellweather.core.v1.component) = {};
+  string name = 1;
+  // Other words for it. An alias can be a reference, such as an exit's
+  // `$self.exit.to.names.name`, so it answers to the room it leads to.
+  repeated string aliases = 2;
+  // The name it goes by once a player knows it.
+  string revealed = 3;
+}

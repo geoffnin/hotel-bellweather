@@ -1,0 +1,25 @@
+# proto-file: proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "say" signal: "say" text: true }
+verbs { verb: "shout" aliases: ["yell"] signal: "shout" text: true }
+
+system {
+  name: "say"
+  on: "say"
+  for { from: true has: "Player" }
+  do: [
+    { tell { to { one: "$self" } text: "You say, \"{text}\"" } },
+    { tell { to { here: "$self" except: "$self" } text: "{self} says, \"{text}\"" } }
+  ]
+}
+
+system {
+  name: "shout"
+  on: "shout"
+  for { from: true has: "Player" }
+  do: [
+    { tell { to { one: "$self" } text: "You shout, \"{text}\"" } },
+    { tell { to { heard: "$self" within: 2 except: "$self" } text: "{self} shouts, \"{text}\"" } }
+  ]
+}

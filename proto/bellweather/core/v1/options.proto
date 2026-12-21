@@ -1,0 +1,34 @@
+// Annotations that a component package's schema.proto puts on its messages
+// and fields, so the engine knows which messages are components, which are
+// signals, and which string fields name entities.
+syntax = "proto3";
+
+package bellweather.core.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "hotel-bellweather/internal/core/corepb";
+
+// ComponentOptions marks a message as a component: typed data an entity can have.
+// A component with no fields is a tag, such as Locked.
+message ComponentOptions {}
+
+// SignalOptions marks a message as a signal. Its name in systems is the message
+// name in snake case (Pressed is "pressed"), and its fields are the
+// signal's arguments, read in systems as `$field`.
+message SignalOptions {}
+
+// EntityOptions marks a string field as naming an entity, and says which
+// components that entity must have.
+message EntityOptions {
+  repeated string needs = 1;
+}
+
+extend google.protobuf.MessageOptions {
+  ComponentOptions component = 51000;
+  SignalOptions signal = 51001;
+}
+
+extend google.protobuf.FieldOptions {
+  EntityOptions entity = 51000;
+}

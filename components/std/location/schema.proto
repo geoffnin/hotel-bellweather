@@ -1,0 +1,28 @@
+// Location makes an entity a place: a room, a chest, a floor or a zone.
+syntax = "proto3";
+
+package std.location;
+
+import "bellweather/core/v1/options.proto";
+
+message Location {
+  option (bellweather.core.v1.component) = {};
+  // What is placed here, in order. Only move writes it; a world file
+  // leaves it out and says where each thing is with Placed.
+  repeated string contents = 1 [(bellweather.core.v1.entity) = {}];
+  // What may be placed here. People have an Inventory, rooms have a
+  // Location and aren't Portable, and everything else is a thing.
+  repeated Kind accepts = 2;
+  // Those inside see and hear the place this one is in.
+  bool sees_outside = 3;
+  // Those outside can see in and reach what is inside, like an open
+  // chest.
+  bool seen_inside = 4;
+}
+
+enum Kind {
+  NOTHING = 0;
+  PEOPLE = 1;
+  THINGS = 2;
+  ROOMS = 3;
+}

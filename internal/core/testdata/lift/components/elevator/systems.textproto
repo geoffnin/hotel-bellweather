@@ -1,0 +1,72 @@
+# proto-file: ../../../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "press" aliases: ["push"] signal: "pressed" component: "Button" }
+
+system {
+  name: "call"
+  on: "pressed"
+  for { has: "Elevator" compare { a: "$self" equals: "$from.button.car" } }
+  one_at_a_time {
+    per: "$self"
+    when_busy: [ { tell { to { one: "$by" } text: "The car is already moving." } } ]
+  }
+  do: [
+    { when {
+      if { compare { a: "$self.placed.in" equals: "$from.button.floor" } }
+      then: [ { tell { to { one: "$by" } text: "Nothing happens." } }, { stop {} } ]
+    } },
+    { let { name: "floors" abs { sub { a: "$self.placed.in.floor.order" b: "$from.button.floor.floor.order" } } } },
+    { tell { to { here: "$self" } text: "The car lurches into motion." } },
+    { move { entity: "$self" to: "" } },
+    { wait { ms { mul { a: "$floors" b: "4000" } } } },
+    { move { entity: "$self" to: "$from.button.floor" } }
+  ]
+}
+
+system {
+  name: "shafts"
+  on: "moved"
+  for { from: true has: "Elevator" }
+  do: [
+    { for_each {
+      as: "s"
+      query { has: "Shaft" compare { a: "$s.shaft.car" equals: "$self" } }
+      do: [
+        { when {
+          if { compare { a: "$self.placed.in" equals: "$s.shaft.floor" } }
+          then: [ { move { entity: "$s" to: "" } } ]
+          else: [ { move { entity: "$s" to: "$s.shaft.floor" } } ]
+        } }
+      ]
+    } }
+  ]
+}
+
+system {
+  name: "grilles"
+  on: "moved"
+  for { from: true has: "Elevator" }
+  do: [
+    { for_each {
+      as: "g"
+      query { has: "Grille" compare { a: "$g.grille.car" equals: "$self" } }
+      do: [
+        { when {
+          if { compare { a: "$self.placed.in" equals: "$g.grille.shaft.shaft.floor" } }
+          then: [
+            { set { field: "$g.exit.to" value: "$self" } },
+            { detach { entity: "$g" component: "Locked" } },
+            { set { field: "$self.elevator.out.exit.to" value: "$g.placed.in" } },
+            { tell { to { here: "$g" } text: "A bell chimes and the grille rattles open." } },
+            { tell { to { here: "$self" } text: "A bell chimes and the grille rattles open." } }
+          ]
+          else: [
+            { set { field: "$g.exit.to" value: "$g.grille.shaft" } },
+            { attach { entity: "$g" component: "Locked" } }
+          ]
+        } }
+      ]
+    } }
+  ]
+}

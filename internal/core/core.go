@@ -1,0 +1,399 @@
+// Package core is the game engine's kernel: entities, components, the four
+// operations that change them, the signals those raise, and the systems
+// that run on signals. See the "Core spec: entities, components, systems"
+// doc for the design.
+//
+// Entities are ids. Components are typed data, defined in component
+// packages (a directory with a schema.proto and a systems.textproto) that
+// are compiled when a world loads. All behaviour is in systems. The only
+// writes are move, attach, detach and set, and each raises a signal.
+//
+// A Game is not safe for concurrent use: the server runs it on one
+// goroutine.
+package core
+
+import (
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
+)
+
+// Entity is an entity's id.
+type Entity = string
+
+// The components the kernel itself reads.
+const (
+	cLocation  = "Location"
+	cPlaced    = "Placed"
+	cInventory = "Inventory"
+	cPortable  = "Portable"
+	cPlayer    = "Player"
+	cNames     = "Names"
+	cHidden    = "Hidden"
+	cExit      = "Exit"
+	cTimer     = "Timer"
+	cWorld     = "World"
+)
+
+// Limits on chains of signals.
+const (
+	// maxDepth bounds a chain of signals each raised by handling the last,
+	// so two systems that keep triggering each other can't hang the game.
+	maxDepth = 16
+	// maxSignals bounds the signals one command or timer can raise.
+	maxSignals = 4096
+	// maxRefDepth bounds references that point at references.
+	maxRefDepth = 8
+)
+
+// Line is text for one player's stream.
+type Line struct {
+	Player Entity
+	// Stream is "command" or "world".
+	Stream string
+	Text   string
+	Style  string
+}
+
+// Game is a running world.
+type Game struct {
+	reg *Registry
+	log *slog.Logger
+
+	// comps holds each entity's components by component name.
+	comps map[Entity]map[string]*dynamicpb.Message
+	// seq is the order entities were made in, so queries are stable.
+	seq  map[Entity]int
+	next int
+	// byComp indexes entities by component name.
+	byComp map[string]map[Entity]struct{}
+
+	// queue holds the signals of the command or timer being handled.
+	queue []*Signal
+	count int
+	// timers are pending waits and Timer ticks, in the order they are due.
+	timers []*timer
+	tseq   int
+	// timerGen counts attaches of Timer per entity, so a tick from a
+	// detached Timer stops.
+	timerGen map[Entity]int
+	now      int64
+	// busy holds the one_at_a_time groups with a run under way, and the
+	// signals queued for each.
+	busy map[string][]pendingRun
+
+	out []Line
+	ids int
+}
+
+// Signal is something that happened: name, the entity it is about (from),
+// what caused it (by), and its arguments.
+type Signal struct {
+	Name string
+	From Entity
+	By   Entity
+	Args map[string]any
+
+	depth int
+	// origin is the player whose command started the chain, if any.
+	origin Entity
+}
+
+// Now is the game's clock in milliseconds.
+func (g *Game) Now() int64 { return g.now }
+
+// Out returns the lines told since the last call, and forgets them.
+func (g *Game) Out() []Line {
+	out := g.out
+	g.out = nil
+	return out
+}
+
+// Has reports whether e has a component.
+func (g *Game) Has(e Entity, component string) bool {
+	_, ok := g.comps[e][component]
+	return ok
+}
+
+// Exists reports whether e is an entity.
+func (g *Game) Exists(e Entity) bool {
+	_, ok := g.comps[e]
+	return ok
+}
+
+// Get reads a field of one of e's components, or nil. References are
+// followed.
+func (g *Game) Get(e Entity, component, field string) any {
+	return g.readField(e, component, field, 0)
+}
+
+// Path resolves a path such as `$self.placed.in` with $self bound to e.
+func (g *Game) Path(e Entity, path string) any {
+	return g.resolve(path, map[string]any{"self": e}, 0)
+}
+
+// Holder is where e is placed, or "" when offstage.
+func (g *Game) Holder(e Entity) Entity {
+	s, _ := g.raw(e, cPlaced, "in").(string)
+	return s
+}
+
+// Contents lists what is placed in a holder, in order.
+func (g *Game) Contents(e Entity) []Entity {
+	m := g.holderMsg(e)
+	if m == nil {
+		return nil
+	}
+	return strs(g.rawMsg(m, "contents"))
+}
+
+// With lists the entities that have every one of the components, in the
+// order they were made.
+func (g *Game) With(components ...string) []Entity {
+	if len(components) == 0 {
+		return nil
+	}
+	smallest := components[0]
+	for _, c := range components[1:] {
+		if len(g.byComp[c]) < len(g.byComp[smallest]) {
+			smallest = c
+		}
+	}
+	var out []Entity
+	for e := range g.byComp[smallest] {
+		ok := true
+		for _, c := range components {
+			if !g.Has(e, c) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			out = append(out, e)
+		}
+	}
+	g.sortBySeq(out)
+	return out
+}
+
+func (g *Game) sortBySeq(es []Entity) {
+	slices.SortFunc(es, func(a, b Entity) int { return g.seq[a] - g.seq[b] })
+}
+
+// newEntity makes an empty entity.
+func (g *Game) newEntity(id Entity) {
+	g.comps[id] = map[string]*dynamicpb.Message{}
+	g.seq[id] = g.next
+	g.next++
+}
+
+// put stores a component without raising a signal: for loading.
+func (g *Game) put(e Entity, m *dynamicpb.Message) {
+	name := string(m.Descriptor().Name())
+	g.comps[e][name] = m
+	if g.byComp[name] == nil {
+		g.byComp[name] = map[Entity]struct{}{}
+	}
+	g.byComp[name][e] = struct{}{}
+}
+
+func (g *Game) remove(e Entity, name string) {
+	delete(g.comps[e], name)
+	delete(g.byComp[name], e)
+}
+
+// newComponent makes a component with its default values.
+func (g *Game) newComponent(name string) (*dynamicpb.Message, error) {
+	c := g.reg.comps[name]
+	if c == nil {
+		return nil, fmt.Errorf("no component %q", name)
+	}
+	return dynamicpb.NewMessage(c.desc), nil
+}
+
+// holderMsg is e's Location or Inventory.
+func (g *Game) holderMsg(e Entity) *dynamicpb.Message {
+	if m := g.comps[e][cLocation]; m != nil {
+		return m
+	}
+	return g.comps[e][cInventory]
+}
+
+// raw reads a field without following references.
+func (g *Game) raw(e Entity, component, field string) any {
+	m := g.comps[e][component]
+	if m == nil {
+		return nil
+	}
+	return g.rawMsg(m, field)
+}
+
+func (g *Game) rawMsg(m protoreflect.Message, field string) any {
+	fd := m.Descriptor().Fields().ByName(protoreflect.Name(field))
+	if fd == nil {
+		return nil
+	}
+	return fromProto(fd, m.Get(fd))
+}
+
+// readField reads a field and follows references in it: a string that is
+// a path, resolved with $self as e every time it is read.
+func (g *Game) readField(e Entity, component, field string, depth int) any {
+	v := g.raw(e, component, field)
+	return g.follow(e, v, depth)
+}
+
+func (g *Game) follow(e Entity, v any, depth int) any {
+	switch x := v.(type) {
+	case string:
+		if isPath(x) {
+			if depth >= maxRefDepth {
+				g.log.Error("reference too deep", "entity", e, "path", x)
+				return nil
+			}
+			return g.resolve(x, map[string]any{"self": e}, depth+1)
+		}
+	case []any:
+		var out []any
+		for _, item := range x {
+			r := g.follow(e, item, depth)
+			if l, ok := r.([]any); ok {
+				out = append(out, l...)
+			} else if r != nil {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	return v
+}
+
+// fromProto turns a field's value into a plain Go value: string, int64,
+// bool, an enum's name, or a []any for a repeated field.
+func fromProto(fd protoreflect.FieldDescriptor, v protoreflect.Value) any {
+	if fd.IsList() {
+		l := v.List()
+		out := make([]any, l.Len())
+		for i := range out {
+			out[i] = scalar(fd, l.Get(i))
+		}
+		return out
+	}
+	return scalar(fd, v)
+}
+
+func scalar(fd protoreflect.FieldDescriptor, v protoreflect.Value) any {
+	switch fd.Kind() {
+	case protoreflect.StringKind:
+		return v.String()
+	case protoreflect.BoolKind:
+		return v.Bool()
+	case protoreflect.EnumKind:
+		if ev := fd.Enum().Values().ByNumber(v.Enum()); ev != nil {
+			return string(ev.Name())
+		}
+		return int64(v.Enum())
+	case protoreflect.Int32Kind, protoreflect.Int64Kind, protoreflect.Sint32Kind,
+		protoreflect.Sint64Kind, protoreflect.Sfixed32Kind, protoreflect.Sfixed64Kind:
+		return v.Int()
+	case protoreflect.Uint32Kind, protoreflect.Uint64Kind, protoreflect.Fixed32Kind, protoreflect.Fixed64Kind:
+		return int64(v.Uint())
+	case protoreflect.MessageKind:
+		return v.Message()
+	}
+	return nil
+}
+
+// toProto turns a plain value into one for a field, or fails if it
+// doesn't fit the field's type.
+func toProto(fd protoreflect.FieldDescriptor, v any) (protoreflect.Value, error) {
+	s := text(v)
+	switch fd.Kind() {
+	case protoreflect.StringKind:
+		return protoreflect.ValueOfString(s), nil
+	case protoreflect.BoolKind:
+		b, err := strconv.ParseBool(s)
+		return protoreflect.ValueOfBool(b), err
+	case protoreflect.EnumKind:
+		if ev := fd.Enum().Values().ByName(protoreflect.Name(s)); ev != nil {
+			return protoreflect.ValueOfEnum(ev.Number()), nil
+		}
+		return protoreflect.Value{}, fmt.Errorf("%s has no value %q", fd.Enum().Name(), s)
+	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
+		n, err := strconv.ParseInt(s, 10, 32)
+		return protoreflect.ValueOfInt32(int32(n)), err
+	case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
+		n, err := strconv.ParseInt(s, 10, 64)
+		return protoreflect.ValueOfInt64(n), err
+	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
+		n, err := strconv.ParseUint(s, 10, 32)
+		return protoreflect.ValueOfUint32(uint32(n)), err
+	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
+		n, err := strconv.ParseUint(s, 10, 64)
+		return protoreflect.ValueOfUint64(n), err
+	}
+	return protoreflect.Value{}, fmt.Errorf("can't set a %s field", fd.Kind())
+}
+
+// text is a value as text: a list is joined as "a, b and c".
+func text(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case bool:
+		return strconv.FormatBool(x)
+	case []any:
+		parts := make([]string, 0, len(x))
+		for _, item := range x {
+			if t := text(item); t != "" {
+				parts = append(parts, t)
+			}
+		}
+		switch len(parts) {
+		case 0:
+			return ""
+		case 1:
+			return parts[0]
+		}
+		return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+	}
+	return fmt.Sprint(v)
+}
+
+func strs(v any) []string {
+	l, _ := v.([]any)
+	out := make([]string, 0, len(l))
+	for _, item := range l {
+		if s, ok := item.(string); ok && s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func isPath(s string) bool { return strings.HasPrefix(s, "$") }
+
+// snake turns a message name into the name paths use: StateMachine is
+// state_machine.
+func snake(name string) string {
+	var b strings.Builder
+	for i, r := range name {
+		if r >= 'A' && r <= 'Z' {
+			if i > 0 {
+				b.WriteByte('_')
+			}
+			r += 'a' - 'A'
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}

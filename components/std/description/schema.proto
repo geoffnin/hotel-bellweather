@@ -1,0 +1,17 @@
+// Description is what looking at an entity shows.
+syntax = "proto3";
+
+package std.description;
+
+import "bellweather/core/v1/options.proto";
+
+message Description {
+  option (bellweather.core.v1.component) = {};
+  string text = 1;
+  // A short line for lists.
+  string summary = 2;
+}
+
+message Look {
+  option (bellweather.core.v1.signal) = {};
+}
