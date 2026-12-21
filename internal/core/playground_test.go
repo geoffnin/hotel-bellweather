@@ -4,8 +4,11 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"hotel-bellweather/internal/core/corepb"
 )
 
 // playground loads worlds/playground, which runs on the standard packages
@@ -167,4 +170,59 @@ func TestPlaygroundTour(t *testing.T) {
 	// The clock strikes on its Timer, heard two rooms away.
 	g.Advance(90000)
 	expect(t, heard(g)[ann], "The grandfather clock in the Gallery strikes 12.")
+}
+
+// A clone is a separate game: what happens in one, the other never sees,
+// timers and parked waits included.
+func TestCloneIsASeparateGame(t *testing.T) {
+	g := playground(t)
+	ann := g.Join("Ann")
+	g.Out()
+	c := g.Clone()
+	c.Command(ann, "ring bell")
+	c.Command(ann, "north")
+	heard(c)
+	if g.Get("bell", "Bell", "rings") != int64(0) || g.RoomOf(ann) != "lobby" || c.RoomOf(ann) != "corridor" {
+		t.Fatalf("after the clone's commands: rings %v, Ann in %s here and %s in the clone",
+			g.Get("bell", "Bell", "rings"), g.RoomOf(ann), c.RoomOf(ann))
+	}
+	if h := heard(g); h[ann] != "" {
+		t.Fatalf("the original heard the clone: %q", h[ann])
+	}
+
+	// The clock strikes 90 s into play, heard in the gallery.
+	g.Command(ann, "north")
+	g.Command(ann, "up")
+	heard(g)
+	c = g.Clone()
+	c.Advance(90001)
+	if h := heard(c); !strings.Contains(h[ann], "strikes") {
+		t.Fatalf("the clone's clock didn't strike: %q", h[ann])
+	}
+	g.Advance(90001)
+	if h := heard(g); !strings.Contains(h[ann], "strikes") {
+		t.Fatalf("the clone used up the original's timer: %q", h[ann])
+	}
+}
+
+// set writes a list from values, adding a list's items; with no values it
+// empties the list.
+func TestSetWritesAList(t *testing.T) {
+	g := playground(t)
+	ann := g.Join("Ann")
+	set := func(values ...string) {
+		t.Helper()
+		g.begin()
+		g.exec(newRun(nil, &Signal{Name: "test", From: ann, By: ann}, ann, map[Entity]bool{},
+			[]*corepb.Step{{Step: &corepb.Step_Set{Set: &corepb.Set{Field: "$self.map_view.known", Values: values}}}}))
+		g.drain()
+	}
+	set("$self.map_view.known", "gallery")
+	if got := strs(g.Get(ann, "MapView", "known")); !slices.Equal(got, []string{"lobby", "gallery"}) {
+		t.Fatalf("known = %q", got)
+	}
+	set()
+	if got := strs(g.Get(ann, "MapView", "known")); len(got) != 0 {
+		t.Fatalf("set with no values left %q", got)
+	}
 }

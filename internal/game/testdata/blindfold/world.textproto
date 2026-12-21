@@ -1,0 +1,26 @@
+# proto-file: ../../../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+#
+# A one-room world for the server's tests: a blindfold that a system uses
+# to take the room view away from whoever wears it.
+
+entity {
+  id: "world"
+  component { [std.names.Names] { name: "The Blindfold Test" } }
+  component { [std.world.World] { entry: "parlour" max_players: 4 } }
+}
+
+entity {
+  id: "parlour"
+  component { [std.names.Names] { name: "the Parlour" } }
+  component { [std.description.Description] { text: "A small parlour with a blindfold on the table." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+}
+
+entity {
+  id: "blindfold"
+  component { [std.names.Names] { name: "the blindfold" aliases: ["blindfold"] } }
+  component { [std.description.Description] { text: "A strip of black silk." } }
+  component { [testdata.blindfold.Blindfold] {} }
+  component { [std.placed.Placed] { in: "parlour" } }
+}

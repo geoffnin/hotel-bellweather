@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,13 +25,17 @@ import (
 // the pane components on each player's entity: the streams' new lines,
 // and the room, map and vocab views the kernel draws.
 
-// corePlay is a running core game. Clones of a State share it: nothing in
-// the core path fails after it has changed the game.
+// corePlay is a running core game. A State's clone gets its own copy, so
+// a failed operation leaves nothing behind in the game.
 type corePlay struct {
 	game *core.Game
 	// entity maps a client's id to their player entity, and client back.
 	entity map[string]core.Entity
 	client map[core.Entity]string
+}
+
+func (p *corePlay) clone() *corePlay {
+	return &corePlay{game: p.game.Clone(), entity: maps.Clone(p.entity), client: maps.Clone(p.client)}
 }
 
 // IsCoreWorld reports whether dir holds a world for the new engine core.
@@ -133,10 +138,9 @@ func (s *State) coreApply(id, input string) ([]Delivery, error) {
 }
 
 // coreAdvance runs the game's due timers. What they tell stays in the
-// game until Refresh, which the session calls only once an operation has
-// succeeded: the game is shared by the candidate states, so output taken
-// here would be lost with a failed operation's candidate. The next
-// Advance then works out the same elapsed time again.
+// players' streams until Refresh, which the session calls only once an
+// operation has succeeded. A failed operation's copy of the game is
+// thrown away, timers and all, so the next Advance runs them again.
 func (s *State) coreAdvance(now int64) ([]Delivery, bool) {
 	now = max(now, s.LastTime)
 	if !s.Paused {
@@ -215,6 +219,14 @@ func (s *State) coreNotice(created, sharing bool) string {
 	return fmt.Sprintf("You joined %s. Type help for what you can do.", world)
 }
 
+// clearPane empties a pane on the client, as the client does itself when
+// it leaves a game.
+var clearPane = map[string]any{
+	"map":   map[string]any{"type": "map", "nodes": map[string]any{}, "edges": []any{}},
+	"room":  map[string]any{"type": "room"},
+	"vocab": map[string]any{"type": "vocab", "targets": map[string]any{}},
+}
+
 // coreRefresh sends what the game told since the last flush, then the
 // room, map and vocab panes that changed for each connected player.
 func (s *State) coreRefresh() []Delivery {
@@ -238,6 +250,12 @@ func (s *State) coreRefresh() []Delivery {
 		for _, kind := range []string{"map", "room", "vocab"} {
 			pane, ok := panes[kind]
 			if !ok {
+				// A view that was sent and is gone now, such as when a
+				// system detaches RoomView, is cleared on the client.
+				if s.sent[e][kind] != "" {
+					delete(s.sent[e], kind)
+					out = append(out, Delivery{[]string{e.clientID()}, protocol.Message{Type: kind, Game: s.Code, Pane: clearPane[kind]}})
+				}
 				continue
 			}
 			raw, err := json.Marshal(pane)

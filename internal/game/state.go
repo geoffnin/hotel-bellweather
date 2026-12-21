@@ -141,6 +141,9 @@ func (s *State) Clone() *State {
 		t := *s.EmptySince
 		n.EmptySince = &t
 	}
+	if s.play != nil {
+		n.play = s.play.clone()
+	}
 	return &n
 }
 

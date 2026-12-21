@@ -224,7 +224,7 @@ func (g *Game) step(r *run, step *corepb.Step) bool {
 	case *corepb.Step_Set:
 		e, component, field := g.fieldOf(x.Set.GetField(), r.vars)
 		val := v(x.Set.GetValue())
-		if vals := x.Set.GetValues(); len(vals) > 0 {
+		if vals := x.Set.GetValues(); len(vals) > 0 || x.Set.GetValue() == "" && g.isList(e, component, field) {
 			// A value that is a list adds all its items, as a reference
 			// in a list does.
 			list := []any{}

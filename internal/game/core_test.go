@@ -117,9 +117,8 @@ func TestFailedOperationKeepsTimerOutput(t *testing.T) {
 }
 
 // An operation that applies a command and then fails is thrown away
-// whole; what the game told before and during it reaches the players with
-// the next operation that succeeds.
-func TestSessionKeepsOutputOfAFailedOperation(t *testing.T) {
+// whole, in the core game too: the bell was never rung.
+func TestSessionRollsBackAFailedOperation(t *testing.T) {
 	d, _, err := CompileCore("../../worlds/playground")
 	if err != nil {
 		t.Fatal(err)
@@ -145,13 +144,19 @@ func TestSessionKeepsOutputOfAFailedOperation(t *testing.T) {
 	}); err == nil {
 		t.Fatal("the operation didn't fail")
 	}
-	if _, err := session.Do(ctx, func(*State, int64) (any, []Delivery, error) { return nil, nil, nil }); err != nil {
+	rings, err := session.Do(ctx, func(s *State, _ int64) (any, []Delivery, error) {
+		return s.play.game.Get("bell", "Bell", "rings"), nil, nil
+	})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if rings != int64(0) {
+		t.Errorf("the failed ring counted: rings = %v", rings)
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if !slices.ContainsFunc(published, func(t string) bool { return strings.Contains(t, "Ding.") }) {
-		t.Fatalf("the bell's line was lost with the failed operation: %q", published)
+	if slices.ContainsFunc(published, func(t string) bool { return strings.Contains(t, "Ding.") }) {
+		t.Fatalf("the failed operation's bell was told: %q", published)
 	}
 }
 
@@ -203,6 +208,20 @@ func TestSessionKeepsTimerOutputOfAFailedArrival(t *testing.T) {
 	if _, err := session.Do(ctx, func(*State, int64) (any, []Delivery, error) { return nil, nil, nil }); err != nil {
 		t.Fatal(err)
 	}
+	// Bo isn't in the core game either: not a player, not in Ann's party.
+	party, err := session.Do(ctx, func(s *State, _ int64) (any, []Delivery, error) {
+		var names []string
+		for _, p := range s.play.game.With("Player") {
+			names = append(names, s.play.game.Name(p))
+		}
+		for _, m := range s.play.game.RoomPane(s.play.entity["ann"]).Party {
+			names = append(names, m.Name)
+		}
+		return names, nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	if !slices.ContainsFunc(published, func(t string) bool { return strings.Contains(t, "strikes 12") }) {
@@ -210,5 +229,45 @@ func TestSessionKeepsTimerOutputOfAFailedArrival(t *testing.T) {
 	}
 	if slices.ContainsFunc(published, func(t string) bool { return strings.Contains(t, "Bo") }) {
 		t.Fatalf("the failed join was told: %q", published)
+	}
+	if slices.Contains(party.([]string), "Bo") {
+		t.Fatalf("the failed join left Bo in the game: %q", party)
+	}
+}
+
+// A view whose component a system detaches is cleared on the client, and
+// sent whole again when the component comes back.
+func TestDetachedViewIsCleared(t *testing.T) {
+	d, _, err := CompileCore("testdata/blindfold")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := d.New("GAME", "ann", "Ann", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Refresh()
+	room := func(command string) []string {
+		t.Helper()
+		if _, err := s.Apply("ann", command, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, d := range s.Refresh() {
+			if d.Message.Type == "room" {
+				raw, _ := json.Marshal(d.Message)
+				out = append(out, string(raw))
+			}
+		}
+		return out
+	}
+	if got := room("wear blindfold"); !slices.Equal(got, []string{`{"type":"room"}`}) {
+		t.Fatalf("after detaching RoomView: %q", got)
+	}
+	if got := room("look"); len(got) != 0 {
+		t.Fatalf("the clear was sent twice: %q", got)
+	}
+	if got := room("unwear blindfold"); len(got) != 1 || !strings.Contains(got[0], "The Parlour") {
+		t.Fatalf("after attaching RoomView again: %q", got)
 	}
 }

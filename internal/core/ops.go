@@ -209,6 +209,16 @@ func (g *Game) set(e Entity, component, field string, v any, cause *Signal) erro
 	return nil
 }
 
+// isList is whether a component's field is a repeated one.
+func (g *Game) isList(e Entity, component, field string) bool {
+	m := g.comps[e][component]
+	if m == nil {
+		return false
+	}
+	fd := m.Descriptor().Fields().ByName(protoreflect.Name(field))
+	return fd != nil && fd.IsList()
+}
+
 // setList gives a repeated field a new list, and raises changed only if
 // it differs.
 func (g *Game) setList(e Entity, m protoreflect.Message, fd protoreflect.FieldDescriptor, v any, cause *Signal) error {
