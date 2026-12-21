@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -30,10 +31,13 @@ type run struct {
 type frame struct {
 	steps []*corepb.Step
 	i     int
-	// For a for_each: the name, the entities and which one is bound.
+	// For a for_each: the name, the entities and which one is bound, and
+	// what the name held before, put back when the loop ends.
 	as    string
 	items []Entity
 	k     int
+	prev  any
+	had   bool
 }
 
 // pendingRun is a signal waiting for a busy one_at_a_time group.
@@ -130,7 +134,7 @@ func signalVars(s *Signal, self Entity) map[string]any {
 func (g *Game) start(sys *system, s *Signal, self Entity, stopped map[Entity]bool) {
 	r := newRun(sys, s, self, stopped, sys.GetDo())
 	if one := sys.GetOneAtATime(); one != nil {
-		r.key = sys.GetName() + "\x00" + text(g.resolve(one.GetPer(), r.vars, 0))
+		r.key = strings.Join([]string{sys.pkg, sys.GetOn(), sys.GetName(), text(g.resolve(one.GetPer(), r.vars, 0))}, "\x00")
 		if queued, busy := g.busy[r.key]; busy {
 			if one.GetBusy() == corepb.Busy_BUSY_QUEUE {
 				g.busy[r.key] = append(queued, pendingRun{sys, s, self, stopped})
@@ -179,6 +183,13 @@ func (g *Game) exec(r *run) {
 				r.vars[f.as] = f.items[f.k]
 				continue
 			}
+			if f.items != nil {
+				if f.had {
+					r.vars[f.as] = f.prev
+				} else {
+					delete(r.vars, f.as)
+				}
+			}
 			r.stack = r.stack[:len(r.stack)-1]
 			continue
 		}
@@ -198,7 +209,14 @@ func (g *Game) step(r *run, step *corepb.Step) bool {
 	var err error
 	switch x := step.GetStep().(type) {
 	case *corepb.Step_Move:
-		err = g.move(ent(x.Move.GetEntity()), ent(x.Move.GetTo()), ent(x.Move.GetVia()), r.sig)
+		// Only a literal "" means offstage: a path that finds nothing is
+		// a mistake, not a way off the map.
+		to := ent(x.Move.GetTo())
+		if to == "" && x.Move.GetTo() != "" {
+			err = fmt.Errorf("move: %s finds no holder", x.Move.GetTo())
+		} else {
+			err = g.move(ent(x.Move.GetEntity()), to, ent(x.Move.GetVia()), r.sig)
+		}
 	case *corepb.Step_Attach:
 		err = g.attach(ent(x.Attach.GetEntity()), x.Attach.GetComponent(), r.sig)
 	case *corepb.Step_Detach:
@@ -234,8 +252,10 @@ func (g *Game) step(r *run, step *corepb.Step) bool {
 			}
 		}
 		if len(items) > 0 {
-			r.vars[x.ForEach.GetAs()] = items[0]
-			r.stack = append(r.stack, frame{steps: x.ForEach.GetDo(), as: x.ForEach.GetAs(), items: items})
+			as := x.ForEach.GetAs()
+			prev, had := r.vars[as]
+			r.vars[as] = items[0]
+			r.stack = append(r.stack, frame{steps: x.ForEach.GetDo(), as: as, items: items, prev: prev, had: had})
 		}
 	case *corepb.Step_Let:
 		r.vars[x.Let.GetName()] = g.number(x.Let, r.vars)
@@ -245,7 +265,12 @@ func (g *Game) step(r *run, step *corepb.Step) bool {
 		return false
 	}
 	if err != nil {
-		g.log.Error("step failed", "system", r.sys.GetName(), "self", r.self, "err", err)
+		// A failed write ends the run, so nothing after it reports a
+		// change that didn't happen.
+		g.log.Error("step failed, run ended", "system", r.sys.GetName(), "self", r.self, "err", err)
+		r.stack = nil
+		g.end(r)
+		return false
 	}
 	return true
 }

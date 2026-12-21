@@ -91,14 +91,12 @@ func TestOthersSeeWhatYouDo(t *testing.T) {
 	maya, bo := g.Join("Maya"), g.Join("Bo")
 	g.Out()
 	g.Command(maya, "take coin")
-	for _, l := range g.Out() {
-		if l.Player == bo {
-			if l.Text != "Maya takes a brass coin." || l.Stream != "world" {
-				t.Errorf("Bo read %+v", l)
-			}
-		} else if l.Stream != "command" {
-			t.Errorf("Maya's reply went to %s", l.Stream)
-		}
+	want := []Line{
+		{Player: maya, Stream: "command", Text: "You take a brass coin."},
+		{Player: bo, Stream: "world", Text: "Maya takes a brass coin."},
+	}
+	if got := g.Out(); !slices.Equal(got, want) {
+		t.Errorf("take told %+v, want %+v", got, want)
 	}
 	g.Command(maya, `say hello there`)
 	out := g.Out()
@@ -189,6 +187,25 @@ func TestTimerRepeatsUntilDetached(t *testing.T) {
 	}
 }
 
+func TestTimerStartsWhenItsIntervalIsSet(t *testing.T) {
+	g := load(t)
+	maya := g.Join("Maya")
+	g.Out()
+	for _, err := range []error{
+		g.detach("clock", "Timer", nil),
+		g.attach("clock", "Timer", nil),
+		g.set("clock", "Timer", "signal", "struck", nil),
+		g.set("clock", "Timer", "every_ms", "1000", nil),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.drain()
+	g.Advance(1000)
+	expect(t, said(g, maya), "The clock strikes 12.")
+}
+
 func TestSignalsFromOperations(t *testing.T) {
 	g := load(t)
 	var seen []string
@@ -212,6 +229,8 @@ func TestSignalsFromOperations(t *testing.T) {
 	}
 }
 
+func maya(g *Game) Entity { return g.Join("Maya") }
+
 func TestMoveRefusesWhatAHolderDoesntAccept(t *testing.T) {
 	g := load(t)
 	for _, c := range []struct{ e, to string }{
@@ -227,6 +246,9 @@ func TestMoveRefusesWhatAHolderDoesntAccept(t *testing.T) {
 	}
 	if err := g.move("hotel", "ground", "", nil); err == nil {
 		t.Error("a loop was allowed")
+	}
+	if err := g.attach(maya(g), "Location", nil); err == nil {
+		t.Error("a player became both an Inventory and a Location")
 	}
 	if err := g.set("coin", "Placed", "in", "lobby", nil); err == nil {
 		t.Error("set wrote Placed")
@@ -249,6 +271,16 @@ func TestLoaderCatchesMistakes(t *testing.T) {
 			`entity { id: "b" component { [lift.elevator.Button] { car: "lobby" } } }`, "lobby needs Elevator"},
 		"contents written by hand": {"world.textproto",
 			`entity { id: "b" component { [std.location.Location] { contents: ["coin"] } } }`, "worked out from Placed"},
+		"placed in a loop": {"world.textproto",
+			`entity { id: "a" component { [std.location.Location] { accepts: [ROOMS] } } component { [std.placed.Placed] { in: "b" } } }
+			 entity { id: "b" component { [std.location.Location] { accepts: [ROOMS] } } component { [std.placed.Placed] { in: "a" } } }
+			 entity { id: "c" component { [std.location.Location] { accepts: [ROOMS] } } component { [std.placed.Placed] { in: "a" } } }`, "inside itself"},
+		"names without a name": {"world.textproto",
+			`entity { id: "b" component { [std.names.Names] { aliases: ["thing"] } } }`, "Names needs a name"},
+		"two holders": {"world.textproto",
+			`entity { id: "b" component { [std.location.Location] {} } component { [std.inventory.Inventory] {} } }`, "not both"},
+		"reserved argument name": {"components/clock/systems.textproto",
+			`system { name: "x" on: "struck" for { from: true } do: [ { raise { signal: "struck" at: "$self" args { name: "by" value: "x" } } } ] }`, "can't be called by"},
 		"placed where it isn't accepted": {"world.textproto",
 			`entity { id: "b" component { [std.placed.Placed] { in: "ground" } } }`, "doesn't accept THINGS"},
 	}

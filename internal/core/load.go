@@ -423,6 +423,12 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 	// Place things in file order, filling each holder's contents.
 	for _, ent := range w.GetEntity() {
 		id := ent.GetId()
+		if g.Has(id, cNames) && g.raw(id, cNames, "name") == "" {
+			fail(id, "Names needs a name: it is what messages call it")
+		}
+		if g.Has(id, cLocation) && g.Has(id, cInventory) {
+			fail(id, "an entity is a Location or an Inventory, not both")
+		}
 		for _, c := range []string{cLocation, cInventory} {
 			if len(strs(g.raw(id, c, "contents"))) > 0 {
 				fail(id, "%s.contents is worked out from Placed: leave it out", c)

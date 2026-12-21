@@ -89,10 +89,12 @@ func (g *Game) canHold(holder, e Entity) error {
 	default:
 		return errors.New("it has no Location or Inventory")
 	}
+	seen := map[Entity]bool{}
 	for at := holder; at != ""; at = g.Holder(at) {
-		if at == e {
+		if at == e || seen[at] {
 			return errors.New("it would be inside itself")
 		}
+		seen[at] = true
 	}
 	return nil
 }
@@ -130,6 +132,9 @@ func (g *Game) attach(e Entity, component string, cause *Signal) error {
 	}
 	if g.Has(e, component) {
 		return nil
+	}
+	if component == cLocation && g.Has(e, cInventory) || component == cInventory && g.Has(e, cLocation) {
+		return fmt.Errorf("attach %s to %s: an entity is a Location or an Inventory, not both", component, e)
 	}
 	m, err := g.newComponent(component)
 	if err != nil {
@@ -189,6 +194,9 @@ func (g *Game) set(e Entity, component, field string, v any, cause *Signal) erro
 		return nil
 	}
 	m.Set(fd, pv)
+	if component == cTimer && field == "every_ms" {
+		g.startTimer(e)
+	}
 	g.raise(cause, "changed", e, map[string]any{"component": component, "field": field})
 	return nil
 }

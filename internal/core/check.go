@@ -148,6 +148,10 @@ func (c *checker) steps(steps []*corepb.Step, scope map[string]bool) {
 			}
 			c.path(x.Raise.GetAt(), scope)
 			for _, a := range x.Raise.GetArgs() {
+				switch a.GetName() {
+				case "self", "from", "by":
+					c.fail("raise: an argument can't be called %s", a.GetName())
+				}
 				c.path(a.GetValue(), scope)
 			}
 		case *corepb.Step_Tell:
