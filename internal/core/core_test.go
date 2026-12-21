@@ -279,6 +279,8 @@ func TestLoaderCatchesMistakes(t *testing.T) {
 			`entity { id: "b" component { [std.names.Names] { aliases: ["thing"] } } }`, "Names needs a name"},
 		"two holders": {"world.textproto",
 			`entity { id: "b" component { [std.location.Location] {} } component { [std.inventory.Inventory] {} } }`, "not both"},
+		"two systems with one name": {"components/clock/systems.textproto",
+			`system { name: "strike" on: "struck" for { from: true } }`, "are called \"strike\""},
 		"reserved argument name": {"components/clock/systems.textproto",
 			`system { name: "x" on: "struck" for { from: true } do: [ { raise { signal: "struck" at: "$self" args { name: "by" value: "x" } } } ] }`, "can't be called by"},
 		"placed where it isn't accepted": {"world.textproto",

@@ -131,6 +131,14 @@ func loadPackages(dirs ...string) (*Registry, []string, error) {
 		}
 	}
 	var errs []error
+	seen := map[string]bool{}
+	for _, s := range all {
+		key := s.pkg + "\x00" + s.GetOn() + "\x00" + s.GetName()
+		if seen[key] {
+			errs = append(errs, fmt.Errorf("%s: two systems on %s are called %q", s.pkg, s.GetOn(), s.GetName()))
+		}
+		seen[key] = true
+	}
 	for _, n := range names {
 		errs = append(errs, reg.addVerbs(n, pkgOf[n])...)
 	}
