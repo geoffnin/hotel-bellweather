@@ -185,6 +185,8 @@ func (g *Game) set(e Entity, component, field string, v any, cause *Signal) erro
 		return errors.New("set: only move changes where things are")
 	case fd.IsList() || fd.IsMap() || fd.Message() != nil:
 		return fmt.Errorf("set: %s.%s isn't a single value", component, field)
+	case component == cNames && field == "name" && text(v) == "":
+		return errors.New("set: Names.name can't be empty: it is what messages call it")
 	}
 	pv, err := toProto(fd, v)
 	if err != nil {

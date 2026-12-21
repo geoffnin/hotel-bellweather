@@ -434,6 +434,9 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		if g.Has(id, cNames) && g.raw(id, cNames, "name") == "" {
 			fail(id, "Names needs a name: it is what messages call it")
 		}
+		if g.Has(id, cPortable) && !g.Has(id, cNames) {
+			fail(id, "Portable things need Names, or nobody could take them or see them carried")
+		}
 		if g.Has(id, cLocation) && g.Has(id, cInventory) {
 			fail(id, "an entity is a Location or an Inventory, not both")
 		}
