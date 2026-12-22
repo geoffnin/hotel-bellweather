@@ -187,10 +187,14 @@ system("poke", { on: Poke, at: Probe }, (self, { by }) => {
 system("spin", { on: Spin, at: Probe }, (self, { by }) => {
   self.moveTo(self)
 })
+system("too-big", { on: Poke, at: Probe }, self => {
+  self.probe.count = 1e20
+})
 `)
 	ann := g.Join("Ann")
 	do(g, ann, "poke probe")
-	expect(t, l.String(), "Probe.count takes whole numbers")
+	expect(t, l.String(), "Probe.count takes whole numbers, not 1.5")
+	expect(t, l.String(), "Probe.count takes whole numbers, not 1e+20")
 	do(g, ann, "spin probe")
 	expect(t, l.String(), "move probe to probe: it has no Location or Inventory")
 }
@@ -215,6 +219,7 @@ func TestScriptLoadErrors(t *testing.T) {
 		"unknown module":       {`import { x } from "fs"; x()`, "no module \"fs\""},
 		"world read at load":   {header + `query(Probe)`, "only inside a system"},
 		"two with one name":    {header + `system("x", { on: Poke, at: Probe }, () => {}); system("x", { on: Poke, at: Probe }, () => {})`, "are called \"x\""},
+		"after as a string":    {header + `system("x", { on: Poke, at: Probe, after: "arrive" as any }, () => {})`, "after: give a list"},
 		"after a missing name": {header + `system("x", { on: Poke, at: Probe, after: ["nope"] }, () => {})`, "no system \"nope\""},
 	}
 	for name, c := range cases {
@@ -286,4 +291,53 @@ system("poke", { on: Poke, at: Probe }, (self, { by }) => {
 		expect(t, out, "Type 'string' is not assignable to type 'number'")
 		expect(t, out, "Property 'nope' does not exist")
 	})
+}
+
+// Each systems.ts has its own top-level scope.
+func TestScriptsHaveTheirOwnScope(t *testing.T) {
+	world := probeWorld(header + `
+const word = "first"
+system("poke", { on: Poke, at: Probe }, (self, { by }) => { tell(by, word) })
+`)
+	world["components/other/schema.proto"] = &fstest.MapFile{Data: []byte(`syntax = "proto3";
+package other;
+import "bellweather/core/v1/options.proto";
+message Other { option (bellweather.core.v1.component) = {}; }
+`)}
+	world["components/other/systems.ts"] = &fstest.MapFile{Data: []byte(header + `
+const word = "second"
+system("poke-too", { on: Poke, at: Probe }, (self, { by }) => { tell(by, word) })
+`)}
+	w, _, err := Compile(os.DirFS(std), world)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := w.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ann := g.Join("Ann")
+	said(g, ann)
+	if got := do(g, ann, "poke probe"); got != "Second\nFirst" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A component key that clashes with an entity member matters only to a
+// world with scripts.
+func TestComponentKeysMatterOnlyWithScripts(t *testing.T) {
+	world := probeWorld("")
+	delete(world, "components/probe/systems.ts")
+	world["components/other/schema.proto"] = &fstest.MapFile{Data: []byte(`syntax = "proto3";
+package other;
+import "bellweather/core/v1/options.proto";
+message Room { option (bellweather.core.v1.component) = {}; }
+`)}
+	if _, _, err := Compile(os.DirFS(std), world); err != nil {
+		t.Errorf("without scripts: %v", err)
+	}
+	world["components/probe/systems.ts"] = &fstest.MapFile{Data: []byte(header)}
+	if _, _, err := Compile(os.DirFS(std), world); err == nil || !strings.Contains(err.Error(), "scripts call it room") {
+		t.Errorf("with scripts: %v", err)
+	}
 }

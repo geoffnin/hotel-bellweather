@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"sync"
 	"time"
 
 	"github.com/dop251/goja"
@@ -76,9 +77,13 @@ func compileScript(d pkgDir, pkg, label string) (*script, error) {
 		}
 		return nil, errors.Join(errs...)
 	}
-	// The source map names systems.ts relative to the compiled file, so
-	// the compiled file sits beside it.
-	prog, err := goja.Compile(path.Join(label, pkg, "systems.js"), string(r.Code), true)
+	// Each script runs in a function of its own, so two packages' top-level
+	// names don't meet. The wrapper adds nothing before the first line's
+	// code but its own text, which the source map doesn't cover. The
+	// source map names systems.ts relative to the compiled file, so the
+	// compiled file sits beside it.
+	code := "(function (module, exports) {" + string(r.Code) + "\n})"
+	prog, err := goja.Compile(path.Join(label, pkg, "systems.js"), code, true)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
@@ -146,9 +151,12 @@ func (rt *scriptRuntime) load() error {
 		module := rt.vm.NewObject()
 		exports := rt.vm.NewObject()
 		_ = module.Set("exports", exports)
-		_ = rt.vm.Set("module", module)
-		_ = rt.vm.Set("exports", exports)
-		if _, err := rt.vm.RunProgram(s.prog); err != nil {
+		wrapper, err := rt.vm.RunProgram(s.prog)
+		if err == nil {
+			f, _ := goja.AssertFunction(wrapper)
+			_, err = f(goja.Undefined(), module, exports)
+		}
+		if err != nil {
 			return fmt.Errorf("%s: %s", s.file, scriptError(err))
 		}
 	}
@@ -194,8 +202,21 @@ func (g *Game) newGameScripts() error {
 // ends the call. A call longer than scriptBudget is interrupted.
 func (rt *scriptRuntime) enter(g *Game, c *scriptCall) func() {
 	rt.g, rt.cur = g, c
-	t := time.AfterFunc(scriptBudget, func() { rt.vm.Interrupt(fmt.Sprintf("took longer than %v", scriptBudget)) })
+	// The timer may fire as the call ends: ended keeps a late interrupt
+	// from landing on the next call.
+	var mu sync.Mutex
+	ended := false
+	t := time.AfterFunc(scriptBudget, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !ended {
+			rt.vm.Interrupt(fmt.Sprintf("took longer than %v", scriptBudget))
+		}
+	})
 	return func() {
+		mu.Lock()
+		ended = true
+		mu.Unlock()
 		t.Stop()
 		rt.vm.ClearInterrupt()
 		rt.cur = nil
@@ -280,8 +301,13 @@ func (rt *scriptRuntime) declared(name string, opts *goja.Object) (*system, goja
 	if s.For.Has == nil {
 		return nil, nil, errors.New("at and for take components from bellweather/components")
 	}
-	s.Before = rt.strings(opts.Get("before"))
-	s.After = rt.strings(opts.Get("after"))
+	var err error
+	if s.Before, err = rt.strings(opts.Get("before")); err != nil {
+		return nil, nil, errors.New("before: give a list of system names")
+	}
+	if s.After, err = rt.strings(opts.Get("after")); err != nil {
+		return nil, nil, errors.New("after: give a list of system names")
+	}
 	var where goja.Callable
 	if w := opts.Get("where"); present(w) {
 		if where, ok = goja.AssertFunction(w); !ok {
@@ -326,11 +352,18 @@ func (rt *scriptRuntime) components(v goja.Value) []string {
 	return out
 }
 
-func (rt *scriptRuntime) strings(v goja.Value) []string {
+// strings reads a list of strings; anything else is an error.
+func (rt *scriptRuntime) strings(v goja.Value) ([]string, error) {
 	if !present(v) {
-		return nil
+		return nil, nil
+	}
+	o, ok := v.(*goja.Object)
+	if !ok || o.ClassName() != "Array" {
+		return nil, errors.New("not a list")
 	}
 	var out []string
-	_ = rt.vm.ExportTo(v, &out)
-	return out
+	if err := rt.vm.ExportTo(v, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

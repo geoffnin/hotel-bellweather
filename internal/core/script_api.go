@@ -329,6 +329,19 @@ func messageMap(m protoreflect.Message) map[string]any {
 	fields := m.Descriptor().Fields()
 	for i := range fields.Len() {
 		fd := fields.Get(i)
+		if fd.IsMap() {
+			entries := map[string]any{}
+			m.Get(fd).Map().Range(func(k protoreflect.MapKey, v protoreflect.Value) bool {
+				item := scalar(fd.MapValue(), v)
+				if sub, ok := item.(protoreflect.Message); ok {
+					item = messageMap(sub)
+				}
+				entries[k.String()] = item
+				return true
+			})
+			out[fd.JSONName()] = entries
+			continue
+		}
 		v := fromProto(fd, m.Get(fd))
 		if sub, ok := v.(protoreflect.Message); ok {
 			v = messageMap(sub)
@@ -360,7 +373,9 @@ func (rt *scriptRuntime) toGo(fd protoreflect.FieldDescriptor, v goja.Value) any
 		case int64, bool, string:
 			return x
 		case float64:
-			if x != math.Trunc(x) || math.IsInf(x, 0) {
+			// -2^63 and 2^63 are exact in a float64; int64 holds the first
+			// and not the second.
+			if x != math.Trunc(x) || x < math.MinInt64 || x >= math.MaxInt64 {
 				rt.throw("%s.%s takes whole numbers, not %v", fd.ContainingMessage().Name(), fd.JSONName(), x)
 			}
 			return int64(x)

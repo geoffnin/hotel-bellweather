@@ -49,9 +49,7 @@ func (r *Registry) typeScript() string {
 		name := string(md.Name())
 		b.WriteString("\n")
 		writeDoc(&b, "  ", md)
-		if r.comps[name] == nil {
-			writeInterface(&b, md, true)
-		}
+		writeInterface(&b, md, true)
 		fmt.Fprintf(&b, "  export const %s: Signal<%s>\n", name, name)
 	}
 	b.WriteString("}\n")

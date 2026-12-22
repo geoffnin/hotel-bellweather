@@ -191,9 +191,6 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 			all = append(all, &system{System: s, pkg: n})
 		}
 	}
-	if err := reg.checkKeys(); err != nil {
-		return nil, nil, err
-	}
 	for _, n := range names {
 		sc, err := compileScript(where[n], n, where[n].label())
 		if err != nil {
@@ -201,6 +198,11 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 		}
 		if sc != nil {
 			reg.scripts = append(reg.scripts, sc)
+		}
+	}
+	if len(reg.scripts) > 0 {
+		if err := reg.checkKeys(); err != nil {
+			return nil, nil, err
 		}
 	}
 	scripted, err := reg.declareScripts()
@@ -304,6 +306,9 @@ func (r *Registry) addMessages(pkg string, msgs protoreflect.MessageDescriptors)
 		md := msgs.Get(i)
 		name := string(md.Name())
 		isComponent, isSignal := messageOption(md, corepb.E_Component), messageOption(md, corepb.E_Signal)
+		if isComponent && isSignal {
+			return fmt.Errorf("%s is marked both a component and a signal: make it one or the other", name)
+		}
 		if isComponent {
 			if old := r.comps[name]; old != nil {
 				return fmt.Errorf("component %s is in both %s and %s", name, old.pkg, pkg)
