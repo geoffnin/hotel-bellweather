@@ -306,8 +306,8 @@ func (rt *scriptRuntime) toJS(fd protoreflect.FieldDescriptor, v any) goja.Value
 				return rt.entity(x)
 			}
 			return rt.vm.ToValue(x)
-		case protoreflect.Message:
-			return rt.vm.ToValue(messageMap(x))
+		case protoreflect.Message, map[string]any:
+			return rt.vm.ToValue(plain(x))
 		}
 		return rt.vm.ToValue(v)
 	}
@@ -329,33 +329,27 @@ func messageMap(m protoreflect.Message) map[string]any {
 	fields := m.Descriptor().Fields()
 	for i := range fields.Len() {
 		fd := fields.Get(i)
-		if fd.IsMap() {
-			entries := map[string]any{}
-			m.Get(fd).Map().Range(func(k protoreflect.MapKey, v protoreflect.Value) bool {
-				item := scalar(fd.MapValue(), v)
-				if sub, ok := item.(protoreflect.Message); ok {
-					item = messageMap(sub)
-				}
-				entries[k.String()] = item
-				return true
-			})
-			out[fd.JSONName()] = entries
-			continue
-		}
-		v := fromProto(fd, m.Get(fd))
-		if sub, ok := v.(protoreflect.Message); ok {
-			v = messageMap(sub)
-		}
-		if l, ok := v.([]any); ok {
-			for j, item := range l {
-				if sub, ok := item.(protoreflect.Message); ok {
-					l[j] = messageMap(sub)
-				}
-			}
-		}
-		out[fd.JSONName()] = v
+		out[fd.JSONName()] = plain(fromProto(fd, m.Get(fd)))
 	}
 	return out
+}
+
+// plain replaces the messages in a value read by fromProto with plain
+// data.
+func plain(v any) any {
+	switch x := v.(type) {
+	case protoreflect.Message:
+		return messageMap(x)
+	case []any:
+		for i, item := range x {
+			x[i] = plain(item)
+		}
+	case map[string]any:
+		for k, item := range x {
+			x[k] = plain(item)
+		}
+	}
+	return v
 }
 
 // toGo turns a script value into one set and raise take: a string,
@@ -373,6 +367,9 @@ func (rt *scriptRuntime) toGo(fd protoreflect.FieldDescriptor, v goja.Value) any
 		case int64, bool, string:
 			return x
 		case float64:
+			if k := fd.Kind(); k == protoreflect.FloatKind || k == protoreflect.DoubleKind {
+				return x
+			}
 			// -2^63 and 2^63 are exact in a float64; int64 holds the first
 			// and not the second.
 			if x != math.Trunc(x) || x < math.MinInt64 || x >= math.MaxInt64 {

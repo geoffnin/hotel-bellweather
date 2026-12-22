@@ -31,7 +31,7 @@ entity {
 entity {
   id: "probe"
   component { [std.names.Names] { name: "the probe" aliases: ["probe"] } }
-  component { [probe.Probe] { note: "humming" } }
+  component { [probe.Probe] { note: "humming" gain: 0.5 levels { key: "bass" value: 0.25 } reading { counts { key: "a" value: 3 } samples: [1.5] } } }
   component { [std.placed.Placed] { in: "hall" } }
 }
 `)},
@@ -44,6 +44,13 @@ message Probe {
   string note = 2;
   string last_poker = 3 [(bellweather.core.v1.entity) = {}];
   repeated string tags = 4;
+  double gain = 5;
+  map<string, double> levels = 6;
+  Reading reading = 7;
+}
+message Reading {
+  map<string, int32> counts = 1;
+  repeated double samples = 2;
 }
 message Poke { option (bellweather.core.v1.signal) = {}; }
 message Spin { option (bellweather.core.v1.signal) = {}; }
@@ -339,5 +346,28 @@ message Room { option (bellweather.core.v1.component) = {}; }
 	world["components/probe/systems.ts"] = &fstest.MapFile{Data: []byte(header)}
 	if _, _, err := Compile(os.DirFS(std), world); err == nil || !strings.Contains(err.Error(), "scripts call it room") {
 		t.Errorf("with scripts: %v", err)
+	}
+}
+
+// Floats, maps and message fields read as plain values, and floats can be
+// set.
+func TestScriptReadsFloatsAndMaps(t *testing.T) {
+	g, l := probeGame(t, header+`
+system("poke", { on: Poke, at: Probe }, (self, { by }) => {
+  const r = self.probe.reading as any
+  tell(by, `+"`${self.probe.gain} ${(self.probe.levels as any).bass} ${r.counts.a} ${r.samples[0]}`"+`)
+  self.probe.gain = 0.75
+})
+`)
+	ann := g.Join("Ann")
+	said(g, ann)
+	if got := do(g, ann, "poke probe"); got != "0.5 0.25 3 1.5" {
+		t.Errorf("got %q", got)
+	}
+	if v := g.Get("probe", "Probe", "gain"); v != 0.75 {
+		t.Errorf("gain = %v", v)
+	}
+	if s := l.String(); s != "" {
+		t.Errorf("logged: %s", s)
 	}
 }

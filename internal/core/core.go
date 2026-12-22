@@ -317,8 +317,17 @@ func (g *Game) follow(e Entity, v any, depth int) any {
 }
 
 // fromProto turns a field's value into a plain Go value: string, int64,
-// bool, an enum's name, or a []any for a repeated field.
+// float64, bool, an enum's name, a []any for a repeated field, or a
+// map[string]any for a map field.
 func fromProto(fd protoreflect.FieldDescriptor, v protoreflect.Value) any {
+	if fd.IsMap() {
+		out := map[string]any{}
+		v.Map().Range(func(k protoreflect.MapKey, item protoreflect.Value) bool {
+			out[k.String()] = scalar(fd.MapValue(), item)
+			return true
+		})
+		return out
+	}
 	if fd.IsList() {
 		l := v.List()
 		out := make([]any, l.Len())
@@ -346,6 +355,8 @@ func scalar(fd protoreflect.FieldDescriptor, v protoreflect.Value) any {
 		return v.Int()
 	case protoreflect.Uint32Kind, protoreflect.Uint64Kind, protoreflect.Fixed32Kind, protoreflect.Fixed64Kind:
 		return int64(v.Uint())
+	case protoreflect.FloatKind, protoreflect.DoubleKind:
+		return v.Float()
 	case protoreflect.MessageKind:
 		return v.Message()
 	}
@@ -379,6 +390,12 @@ func toProto(fd protoreflect.FieldDescriptor, v any) (protoreflect.Value, error)
 	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
 		n, err := strconv.ParseUint(s, 10, 64)
 		return protoreflect.ValueOfUint64(n), err
+	case protoreflect.FloatKind:
+		f, err := strconv.ParseFloat(s, 32)
+		return protoreflect.ValueOfFloat32(float32(f)), err
+	case protoreflect.DoubleKind:
+		f, err := strconv.ParseFloat(s, 64)
+		return protoreflect.ValueOfFloat64(f), err
 	}
 	return protoreflect.Value{}, fmt.Errorf("can't set a %s field", fd.Kind())
 }
@@ -394,6 +411,8 @@ func text(v any) string {
 		return strconv.FormatInt(x, 10)
 	case bool:
 		return strconv.FormatBool(x)
+	case float64:
+		return strconv.FormatFloat(x, 'g', -1, 64)
 	case []any:
 		parts := make([]string, 0, len(x))
 		for _, item := range x {

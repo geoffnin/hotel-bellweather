@@ -81,7 +81,7 @@ func writeInterface(b *strings.Builder, md protoreflect.MessageDescriptor, reado
 // tsType is a field's type in TypeScript.
 func tsType(fd protoreflect.FieldDescriptor) string {
 	if fd.IsMap() {
-		return "unknown"
+		return "Readonly<Record<string, " + tsType(fd.MapValue()) + ">>"
 	}
 	var t string
 	_, isEntity := entityNeeds(fd)
