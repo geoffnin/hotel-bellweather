@@ -324,12 +324,42 @@ func (g *Game) MapPane(player Entity) *protocol.MapPane {
 	}
 	if g.drawsGlyphs() {
 		pane.Glyphs = true
-		for id, n := range pane.Nodes {
+		ids := make([]string, 0, len(pane.Nodes))
+		for id := range pane.Nodes {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		for _, id := range ids {
+			n := pane.Nodes[id]
 			n.Glyphs = g.Stack(id, g.Visited(player, id))
 			pane.Nodes[id] = n
 		}
+		g.mirrorDoorways(player, pane, ids)
 	}
 	return pane
+}
+
+// mirrorDoorways shows a room you haven't been in with the doorways you
+// know lead into it: each doorway or locked door drawn in a room you have
+// been in, on an exit to a room you haven't, opens the facing side of that
+// room too, as the automatic map does.
+func (g *Game) mirrorDoorways(player Entity, pane *protocol.MapPane, ids []string) {
+	facing := map[string]string{"n": "s", "s": "n", "e": "w", "w": "e"}
+	for _, id := range ids {
+		if !g.Visited(player, id) {
+			continue
+		}
+		for _, gl := range pane.Nodes[id].Glyphs {
+			to := text(g.raw(gl.Owner, cExit, "to"))
+			n, ok := pane.Nodes[to]
+			if (gl.Shape != "doorway" && gl.Shape != "locked") || facing[gl.Side] == "" || !ok || g.Visited(player, to) {
+				continue
+			}
+			gl.Side = facing[gl.Side]
+			n.Glyphs = append(n.Glyphs, gl)
+			pane.Nodes[to] = n
+		}
+	}
 }
 
 // linkKind is how a way off the map is marked: up or down when it leads

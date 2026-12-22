@@ -32,8 +32,9 @@ func TestPlaygroundGlyphs(t *testing.T) {
 	if got := shapes(g, ann, "lobby"); !slices.Equal(got, want) {
 		t.Fatalf("lobby: got %v, want %v", got, want)
 	}
-	// A room you haven't been in shows only its outline.
-	if got := shapes(g, ann, "lost-property"); !slices.Equal(got, []string{"glyph-room<lost-property"}) {
+	// A room you haven't been in shows its outline and the doorway you
+	// know leads into it.
+	if got := shapes(g, ann, "lost-property"); !slices.Equal(got, []string{"glyph-room<lost-property", "glyph-door-w<lobby-w"}) {
 		t.Fatalf("lost property, unvisited: %v", got)
 	}
 	g.Command(ann, "west")
@@ -61,6 +62,11 @@ func TestPlaygroundGlyphs(t *testing.T) {
 	g.Command(ann, "south")
 	if got := shapes(g, ann, "landing"); !slices.Contains(got, "glyph-locked-w<landing-w") || !slices.Contains(got, "glyph-locked-e<grille-1") {
 		t.Fatalf("landing, door locked: %v", got)
+	}
+	// Room 101 isn't visited, but the landing's locked door into it shows
+	// on its facing side.
+	if got := g.MapPane(ann).Nodes["room-101"].Glyphs; len(got) != 2 || got[1].Shape != "locked" || got[1].Side != "e" || got[1].Owner != "landing-w" {
+		t.Fatalf("room 101, unvisited: %+v", got)
 	}
 	g.Command(ann, "unlock door")
 	if got := shapes(g, ann, "landing"); !slices.Contains(got, "glyph-door-w<landing-w") {
