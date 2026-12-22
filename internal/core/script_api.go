@@ -329,6 +329,12 @@ func messageMap(m protoreflect.Message) map[string]any {
 	fields := m.Descriptor().Fields()
 	for i := range fields.Len() {
 		fd := fields.Get(i)
+		if fd.Message() != nil && !fd.IsList() && !fd.IsMap() && !m.Has(fd) {
+			// An unset message is null: converting its empty value would
+			// never end for a message that holds its own type.
+			out[fd.JSONName()] = nil
+			continue
+		}
 		out[fd.JSONName()] = plain(fromProto(fd, m.Get(fd)))
 	}
 	return out

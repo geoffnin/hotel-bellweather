@@ -51,6 +51,7 @@ message Probe {
 message Reading {
   map<string, int32> counts = 1;
   repeated double samples = 2;
+  Reading previous = 3;
 }
 message Poke { option (bellweather.core.v1.signal) = {}; }
 message Spin { option (bellweather.core.v1.signal) = {}; }
@@ -349,19 +350,19 @@ message Room { option (bellweather.core.v1.component) = {}; }
 	}
 }
 
-// Floats, maps and message fields read as plain values, and floats can be
-// set.
+// Floats, maps and message fields read as plain values, an unset message
+// (here one that holds its own type) reads as null, and floats can be set.
 func TestScriptReadsFloatsAndMaps(t *testing.T) {
 	g, l := probeGame(t, header+`
 system("poke", { on: Poke, at: Probe }, (self, { by }) => {
   const r = self.probe.reading as any
-  tell(by, `+"`${self.probe.gain} ${(self.probe.levels as any).bass} ${r.counts.a} ${r.samples[0]}`"+`)
+  tell(by, `+"`${self.probe.gain} ${(self.probe.levels as any).bass} ${r.counts.a} ${r.samples[0]} ${r.previous}`"+`)
   self.probe.gain = 0.75
 })
 `)
 	ann := g.Join("Ann")
 	said(g, ann)
-	if got := do(g, ann, "poke probe"); got != "0.5 0.25 3 1.5" {
+	if got := do(g, ann, "poke probe"); got != "0.5 0.25 3 1.5 null" {
 		t.Errorf("got %q", got)
 	}
 	if v := g.Get("probe", "Probe", "gain"); v != 0.75 {
