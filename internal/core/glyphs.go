@@ -1,0 +1,155 @@
+package core
+
+import (
+	"fmt"
+	"strings"
+
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	"hotel-bellweather/internal/protocol"
+)
+
+// A world that defines Glyph entities draws its map from them. Each cell of
+// the map holds a stack of glyphs: the look of the room that owns the cell,
+// then the look of everything drawn in it, in the order they are placed.
+// Nothing here knows what a glyph means; the world's looks pick them from
+// the state of the entities, and the client only paints the stack.
+
+const cGlyph = "Glyph"
+
+// look is one of a Mappable's looks.
+type look struct {
+	on                 string
+	has, lacks, glyphs []string
+}
+
+func (g *Game) looks(e Entity) []look {
+	var out []look
+	for _, v := range list(g.raw(e, cMappable, "looks")) {
+		m, ok := v.(protoreflect.Message)
+		if !ok || !m.IsValid() {
+			continue
+		}
+		out = append(out, look{
+			on:     text(g.rawMsg(m, "on")),
+			has:    strs(g.rawMsg(m, "has")),
+			lacks:  strs(g.rawMsg(m, "lacks")),
+			glyphs: strs(g.rawMsg(m, "glyphs")),
+		})
+	}
+	return out
+}
+
+// checkLooks checks that the components a Mappable's looks test exist.
+// Their paths and glyphs are checked with the other entity fields.
+func (g *Game) checkLooks(e Entity) []error {
+	var errs []error
+	for i, l := range g.looks(e) {
+		for _, c := range append(append([]string{}, l.has...), l.lacks...) {
+			if g.reg.comps[g.reg.componentName(c)] == nil {
+				errs = append(errs, fmt.Errorf("%s: Mappable.looks[%d]: no component %q", e, i, c))
+			}
+		}
+	}
+	return errs
+}
+
+// glyphsOf is the glyphs of an entity's first look whose test passes.
+func (g *Game) glyphsOf(e Entity) []string {
+	for _, l := range g.looks(e) {
+		on := e
+		if l.on != "" {
+			on, _ = g.value(l.on, map[string]any{"self": e}).(string)
+		}
+		ok := on != "" && g.Exists(on)
+		for _, c := range l.has {
+			ok = ok && g.Has(on, g.reg.componentName(c))
+		}
+		for _, c := range l.lacks {
+			ok = ok && !g.Has(on, g.reg.componentName(c))
+		}
+		if ok {
+			return l.glyphs
+		}
+	}
+	return nil
+}
+
+// drawsGlyphs is whether the world has a glyph library.
+func (g *Game) drawsGlyphs() bool { return len(g.With(cGlyph)) > 0 }
+
+// held is whether an entity is drawn in its holder's cell.
+func (g *Game) held(e Entity) bool {
+	b, _ := g.raw(e, cMappable, "held").(bool)
+	return g.Has(e, cMappable) && b
+}
+
+// ownCell is whether an entity has a cell of its own: a room on the map.
+func (g *Game) ownCell(e Entity) bool {
+	_, ok := g.placeOf(e)
+	return ok && !g.held(e)
+}
+
+// Stack is the glyphs drawn in a room's cell. A room the player hasn't
+// been in shows only the outline of its own look; once they have, the
+// stack has the room's whole look and the looks of what is in it, leaving
+// out Hidden entities and anything inside another room.
+func (g *Game) Stack(room Entity, visited bool) []protocol.MapGlyph {
+	var out []protocol.MapGlyph
+	add := func(owner Entity) {
+		for _, id := range g.glyphsOf(owner) {
+			gl := g.glyph(id, owner)
+			if visited || gl.Shape == "box" {
+				out = append(out, gl)
+			}
+		}
+	}
+	add(room)
+	if !visited {
+		return out
+	}
+	var walk func(holder Entity, depth int)
+	walk = func(holder Entity, depth int) {
+		if depth > maxRefDepth {
+			return
+		}
+		for _, e := range g.visible(holder) {
+			if g.ownCell(e) {
+				continue
+			}
+			if g.held(e) {
+				add(e)
+			}
+			walk(e, depth+1)
+		}
+	}
+	walk(room, 0)
+	return out
+}
+
+func (g *Game) glyph(id, owner Entity) protocol.MapGlyph {
+	gl := protocol.MapGlyph{Glyph: id, Owner: owner,
+		Shape:  strings.ToLower(text(g.raw(id, cGlyph, "shape"))),
+		Side:   sideName[text(g.raw(id, cGlyph, "side"))],
+		Symbol: text(g.raw(id, cGlyph, "symbol")),
+		Color:  text(g.raw(id, cGlyph, "color")),
+	}
+	if gl.Shape == "shape_unspecified" {
+		gl.Shape = ""
+	}
+	if gl.Color == "" && gl.Shape == "fill" {
+		gl.Color = text(g.raw(owner, cMappable, "fill"))
+	}
+	return gl
+}
+
+var sideName = map[string]string{"NORTH": "n", "EAST": "e", "SOUTH": "s", "WEST": "w"}
+
+// list is a field's value as a list: a repeated field's items, or a
+// singular field's value alone.
+func list(v any) []any {
+	if l, ok := v.([]any); ok {
+		return l
+	}
+	return []any{v}
+}

@@ -25,6 +25,7 @@ extends Control
 ##            "floors": [{"id": "G", "map": "ground", "name": "GROUND FLOOR", "label": "G",
 ##                        "state": "here|visited|known"}]},
 ##   "moving": bool,
+##   "glyphs": bool,  # each node carries "glyphs": its cell's stack (_glyph_nodes)
 ## }
 ## A map is one floor, cellar, attic or other world; "floor" is its title.
 ## When "map" changes the camera jumps to you on the new map.
@@ -243,6 +244,9 @@ func _draw() -> void:
 	var offset := (size / 2.0 - camera_drawn).round()
 	var view := Rect2(-offset, size).grow(radius * 2)
 	var r := cluster_radius if node_style == "cluster" else radius
+	var from_glyphs: bool = data.get("glyphs", false) and node_style == "cluster"
+	if from_glyphs:
+		nodes = _glyph_nodes(nodes)
 	var locks := []
 	for e in data.get("edges", []):
 		if not (nodes.has(e[0]) and nodes.has(e[1])):
@@ -254,8 +258,9 @@ func _draw() -> void:
 		var locked: bool = e.size() > 2 and e[2] == "locked"
 		var named: bool = e.size() > 2 and e[2] == "named"
 		if node_style == "cluster" and not named and (b - a).abs().is_equal_approx(_step() * (b - a).sign().abs()):
-			# Neighbours share a wall; its doorway is the link.
-			if locked:
+			# Neighbours share a wall; its doorway is the link. With glyphs,
+			# each cell draws its own doorways and locks.
+			if locked and not from_glyphs:
 				var w := (b - a).normalized()
 				locks.append([(a + b) / 2.0 + offset, Vector2(-w.y, w.x), cluster_radius * door])
 			continue
@@ -278,7 +283,12 @@ func _draw() -> void:
 			locks.append([(a + b) / 2.0, Vector2(-dir.y, dir.x), radius * 0.55])
 	var here: Variant = data.get("here")
 	var marks := []
-	var doors := _doors(nodes) if node_style == "cluster" else {}
+	var doors := {}
+	if from_glyphs:
+		for id in nodes:
+			doors[id] = nodes[id].sides
+	elif node_style == "cluster":
+		doors = _doors(nodes)
 	var stairs := _stairs(nodes, doors) if node_style == "cluster" else []
 	for id in nodes:
 		var n: Dictionary = nodes[id]
@@ -291,7 +301,17 @@ func _draw() -> void:
 		var col := REMEMBERED if st == "remembered" else VISITED
 		var fill_r := r - ring * 0.5 - gap
 		var fill: Variant = HERE if id == here else _color(n.get("fill"), SPECIAL, SPECIAL if st == "special" else null)
-		if node_style == "cluster":
+		if from_glyphs:
+			if n.box:
+				_draw_box(p, Vector2(r, r), col, fill, doors.get(id, {}))
+			elif fill != null:
+				var f := r - ring - gap
+				draw_rect(Rect2(p - Vector2(f, f), Vector2(f, f) * 2), fill)
+			for side in n.sides:
+				if n.sides[side] is String:
+					var w: Vector2 = SIDES[side]
+					locks.append([p + w * (r + cluster_gap / 2.0), Vector2(-w.y, w.x), cluster_radius * door])
+		elif node_style == "cluster":
 			_draw_box(p, Vector2(r, r), col, fill, doors.get(id, {}))
 		else:
 			draw_circle(p, r, BG)
@@ -601,6 +621,56 @@ func _draw_lock(mid: Vector2, along: Vector2, half_width: float) -> void:
 	for k in [-1.0, 1.0]:
 		var c: Vector2 = mid + along * half_width * 0.45 * k
 		draw_line(c - across * ring * 1.2, c + across * ring * 1.2, LOCKED, 1.4)
+
+
+const SIDES := {"n": Vector2.UP, "e": Vector2.RIGHT, "s": Vector2.DOWN, "w": Vector2.LEFT}
+
+
+## A world with a glyph library sends each room's stack of glyphs, bottom
+## first ("glyphs": true on the map). The stack says everything the box
+## shows, so this turns it into what the drawing reads, and nothing is
+## worked out from the edges: "box" draws the outline, "doorway" and
+## "locked" open a side (locked adds the bar), "fill" the square (its
+## colour, or blue), "icon" a symbol inside (all of them replace the
+## automatic marks), "stairs_up" and "stairs_down" the dotted way out of a
+## side, "mark" the dot in the corner.
+static func _glyph_nodes(nodes: Dictionary) -> Dictionary:
+	var out := {}
+	for id in nodes:
+		var n: Dictionary = nodes[id].duplicate()
+		for k in ["fill", "icon", "icon_color", "mark"]:
+			n.erase(k)
+		var sides := {}
+		var icons := []
+		var links := []
+		n.box = false
+		for gl in n.get("glyphs", []):
+			var side := str(gl.get("side", ""))
+			var color: Variant = gl.get("color", "")
+			match str(gl.get("shape", "")):
+				"box":
+					n.box = true
+				"doorway":
+					if SIDES.has(side) and not sides.has(side):
+						sides[side] = true
+				"locked":
+					if SIDES.has(side):
+						sides[side] = "locked"
+				"fill":
+					n.fill = color if str(color) != "" else true
+				"icon":
+					icons.append(gl.get("symbol", ""))
+					if str(color) != "" and not n.has("icon_color"):
+						n.icon_color = color
+				"stairs_up", "stairs_down":
+					links.append({"kind": "up" if gl.shape == "stairs_up" else "down", "side": side})
+				"mark":
+					n.mark = color if str(color) != "" else true
+		n.sides = sides
+		n.draw = icons
+		n.links = links
+		out[id] = n
+	return out
 
 
 ## For each node, the sides with a way out, from the edges; a side is true,

@@ -203,3 +203,33 @@ func test_ink_is_measured_per_glyph():
 	assert_lt(a.position.y, 0.0, "a star sits above the baseline")
 	var b := MapView.ink_rect(MapView.ICONS.bed, 16)
 	assert_gt(b.size.x, 4.0, "emoji from the fallback font are measured too")
+
+
+func test_glyph_stack_says_what_a_cell_shows():
+	var nodes := {"hall": {"at": [0, 0], "state": "visited", "fill": "#ffffff", "glyphs": [
+		{"glyph": "box", "owner": "hall", "shape": "box"},
+		{"glyph": "fill", "owner": "hall", "shape": "fill", "color": "#3a2f22"},
+		{"glyph": "door-n", "owner": "hall-n", "shape": "doorway", "side": "n"},
+		{"glyph": "locked-w", "owner": "hall-w", "shape": "locked", "side": "w"},
+		{"glyph": "key", "owner": "key", "shape": "icon", "symbol": "key", "color": "#e0b54a"},
+		{"glyph": "up-e", "owner": "hall-up", "shape": "stairs_up", "side": "e"},
+	]}, "bare": {"at": [1, 1], "state": "remembered", "glyphs": []}}
+	var out := MapView._glyph_nodes(nodes)
+	var hall: Dictionary = out.hall
+	assert_true(hall.box)
+	assert_eq(hall.fill, "#3a2f22", "the fill glyph's colour, not the node's")
+	assert_eq(hall.sides, {"n": true, "w": "locked"})
+	assert_eq(hall.draw, ["key"])
+	assert_eq(hall.icon_color, "#e0b54a")
+	assert_eq(hall.links, [{"kind": "up", "side": "e"}])
+	assert_false(out.bare.box, "no box glyph, no outline")
+	assert_false(out.bare.has("fill"))
+
+
+func test_draws_a_glyph_map():
+	map.set_data({"nodes": {"hall": {"at": [0, 0], "state": "visited", "glyphs": [
+		{"glyph": "box", "owner": "hall", "shape": "box"},
+		{"glyph": "locked-w", "owner": "hall-w", "shape": "locked", "side": "w"}]}},
+		"edges": [], "here": "hall", "glyphs": true})
+	await wait_process_frames(2)
+	assert_eq(map.drawn_nodes, 1)

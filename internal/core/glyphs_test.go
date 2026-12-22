@@ -1,0 +1,103 @@
+package core
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+// shapes lists a cell's glyphs as "glyph<owner" for comparing.
+func shapes(g *Game, player, room Entity) []string {
+	var out []string
+	for _, gl := range g.MapPane(player).Nodes[room].Glyphs {
+		out = append(out, gl.Glyph+"<"+gl.Owner)
+	}
+	return out
+}
+
+// TestPlaygroundGlyphs follows the playground's looks as the world
+// changes: the key shows where it lies until someone carries it, the
+// corridor's mark follows its paint, and the door of Room 101 is barred
+// while it is locked.
+func TestPlaygroundGlyphs(t *testing.T) {
+	g := playground(t)
+	ann := g.Join("Ann")
+	if !g.MapPane(ann).Glyphs {
+		t.Fatal("the playground has a glyph library, but its map isn't drawn from it")
+	}
+	want := []string{"glyph-room<lobby", "glyph-fill<lobby", "glyph-door-e<grille-g", "glyph-door-n<lobby-n", "glyph-door-w<lobby-w"}
+	if got := shapes(g, ann, "lobby"); !slices.Equal(got, want) {
+		t.Fatalf("lobby: got %v, want %v", got, want)
+	}
+	// A room you haven't been in shows only its outline.
+	if got := shapes(g, ann, "lost-property"); !slices.Equal(got, []string{"glyph-room<lost-property"}) {
+		t.Fatalf("lost property, unvisited: %v", got)
+	}
+	g.Command(ann, "west")
+	if got := shapes(g, ann, "lost-property"); !slices.Contains(got, "glyph-key<key-101") {
+		t.Fatalf("the key in the cabinet isn't drawn in its room: %v", got)
+	}
+	g.Command(ann, "take key")
+	g.Command(ann, "east")
+	g.Command(ann, "north")
+	for _, r := range []Entity{"lost-property", "lobby", "corridor"} {
+		if got := shapes(g, ann, r); slices.Contains(got, "glyph-key<key-101") {
+			t.Fatalf("the key Ann carries is drawn in %s: %v", r, got)
+		}
+	}
+	if got := shapes(g, ann, "corridor"); !slices.Contains(got, "glyph-wet<corridor") || !slices.Contains(got, "glyph-up-e<corridor-up") {
+		t.Fatalf("corridor: %v", got)
+	}
+	if err := g.detach("corridor", "WetPaint", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := shapes(g, ann, "corridor"); slices.Contains(got, "glyph-wet<corridor") {
+		t.Fatalf("the paint is dry but the corridor is still marked: %v", got)
+	}
+	g.Command(ann, "up")
+	g.Command(ann, "south")
+	if got := shapes(g, ann, "landing"); !slices.Contains(got, "glyph-locked-w<landing-w") || !slices.Contains(got, "glyph-locked-e<grille-1") {
+		t.Fatalf("landing, door locked: %v", got)
+	}
+	g.Command(ann, "unlock door")
+	if got := shapes(g, ann, "landing"); !slices.Contains(got, "glyph-door-w<landing-w") {
+		t.Fatalf("landing, door unlocked: %v", got)
+	}
+	// The secret stair is Hidden, so it isn't drawn until it's found.
+	for _, gl := range g.Stack("library", true) {
+		if gl.Owner == "library-down" {
+			t.Fatalf("the hidden stair is drawn: %+v", gl)
+		}
+	}
+}
+
+// TestLooksAreChecked: a look that names a missing component or glyph, or
+// a glyph that isn't one, stops the world loading.
+func TestLooksAreChecked(t *testing.T) {
+	for _, c := range []struct{ look, want string }{
+		{`has: ["Lockd"] glyphs: ["g-box"]`, `no component "Lockd"`},
+		{`glyphs: ["g-nothing"]`, `no entity "g-nothing"`},
+		{`glyphs: ["hall"]`, "hall needs Glyph"},
+		{`on: "$self.exit.nope" glyphs: ["g-box"]`, `has no field "nope"`},
+	} {
+		world := `# proto-message: bellweather.core.v1.World
+entity { id: "zone" component { [std.location.Location] { accepts: [ROOMS] } } }
+entity { id: "g-box" component { [std.mappable.Glyph] { shape: BOX } } }
+entity {
+  id: "hall"
+  component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.placed.Placed] { in: "zone" } }
+  component { [std.mappable.Mappable] { looks { ` + c.look + ` } } }
+}
+`
+		w, _, err := Compile(os.DirFS(std), fstest.MapFS{WorldFile: {Data: []byte(world)}})
+		if err == nil {
+			_, err = w.New((&logs{}).logger())
+		}
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("look %s: got %v, want %q", c.look, err, c.want)
+		}
+	}
+}

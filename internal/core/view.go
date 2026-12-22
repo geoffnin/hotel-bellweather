@@ -322,6 +322,13 @@ func (g *Game) MapPane(player Entity) *protocol.MapPane {
 		}
 		pane.Edges = append(pane.Edges, e)
 	}
+	if g.drawsGlyphs() {
+		pane.Glyphs = true
+		for id, n := range pane.Nodes {
+			n.Glyphs = g.Stack(id, g.Visited(player, id))
+			pane.Nodes[id] = n
+		}
+	}
 	return pane
 }
 

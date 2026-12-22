@@ -94,6 +94,10 @@ type MapPane struct {
 	// Edges are [a, b] or [a, b, kind]: "fade" leads to a remembered room,
 	// "named" joins rooms that aren't side by side on the map.
 	Edges [][]string `json:"edges"`
+	// Glyphs is set when the world draws its map from a glyph library:
+	// each node's Glyphs say what to draw in its cell, in place of the
+	// doorways, stairs, fill and icons the client works out itself.
+	Glyphs bool `json:"glyphs,omitempty"`
 }
 type MapZone struct {
 	ID     string     `json:"id"`
@@ -118,6 +122,23 @@ type MapNode struct {
 	Icon      []string  `json:"icon,omitempty"`
 	IconColor string    `json:"icon_color,omitempty"`
 	Links     []MapLink `json:"links,omitempty"`
+	// Glyphs is the stack drawn in the room's cell, bottom first, when
+	// the pane says it is drawn from glyphs.
+	Glyphs []MapGlyph `json:"glyphs,omitempty"`
+}
+
+// MapGlyph is one glyph in a cell: Shape is what the client draws ("box",
+// "doorway", "locked", "fill", "icon", "stairs_up", "stairs_down" or
+// "mark"), Side is "n", "e", "s" or "w" for doorways and stairs, Symbol is
+// an icon's picture and Color its colour. Glyph is the entity in the
+// world's glyph library, Owner the entity whose look chose it.
+type MapGlyph struct {
+	Glyph  string `json:"glyph"`
+	Owner  string `json:"owner"`
+	Shape  string `json:"shape"`
+	Side   string `json:"side,omitempty"`
+	Symbol string `json:"symbol,omitempty"`
+	Color  string `json:"color,omitempty"`
 }
 
 // MapLink is a way off the map from its room: Kind is "up", "down" or
