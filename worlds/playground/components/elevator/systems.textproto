@@ -1,0 +1,88 @@
+# proto-file: ../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "press" aliases: ["push"] signal: "pressed" component: "Button" }
+
+# A press sends the car to the button's floor. The car leaves its floor
+# (moved offstage), takes ms_per_floor for each floor, and arrives.
+system {
+  name: "call"
+  on: "pressed"
+  for { has: "Elevator" compare { a: "$self" equals: "$from.button.car" } }
+  one_at_a_time {
+    per: "$self"
+    when_busy: [ { tell { to { one: "$by" } text: "You press {from}. The car is already on its way somewhere." } } ]
+  }
+  do: [
+    { when {
+      if { compare { a: "$self.placed.in" equals: "$from.button.floor" } }
+      then: [
+        { tell { to { one: "$by" } text: "You press {from}. The car is already here." } },
+        { stop {} }
+      ]
+    } },
+    { tell { to { one: "$by" } text: "You press {from}." } },
+    { tell { to { here: "$by" except: "$by" } text: "{by} presses {from}." } },
+    { let { name: "floors" abs { sub { a: "$self.placed.in.floor.order" b: "$from.button.floor.floor.order" } } } },
+    { tell { to { here: "$self" } text: "The car shudders and begins to move." } },
+    { attach { entity: "$self.elevator.out.exit.door" component: "Locked" } },
+    { move { entity: "$self" to: "" } },
+    { wait { ms { mul { a: "$floors" b: "$self.elevator.ms_per_floor" } } } },
+    { move { entity: "$self" to: "$from.button.floor" } }
+  ]
+}
+
+# Wherever the car isn't, its shaft stands in for it.
+system {
+  name: "shafts"
+  on: "moved"
+  for { from: true has: "Elevator" }
+  do: [
+    { for_each {
+      as: "s"
+      query { has: "Shaft" compare { a: "$s.shaft.car" equals: "$self" } }
+      do: [
+        { when {
+          if { compare { a: "$self.placed.in" equals: "$s.shaft.floor" } }
+          then: [ { move { entity: "$s" to: "" } } ]
+          else: [ { move { entity: "$s" to: "$s.shaft.floor" } } ]
+        } }
+      ]
+    } }
+  ]
+}
+
+# The grille on the car's floor opens onto the car; the others shut on
+# the empty shaft.
+system {
+  name: "grilles"
+  on: "moved"
+  for { from: true has: "Elevator" }
+  do: [
+    { for_each {
+      as: "g"
+      query { has: "Grille" compare { a: "$g.grille.car" equals: "$self" } }
+      do: [
+        { when {
+          if { compare { a: "$self.placed.in" equals: "$g.grille.shaft.shaft.floor" } }
+          then: [
+            { set { field: "$g.exit.to" value: "$self" } },
+            { detach { entity: "$g" component: "Locked" } },
+            { set { field: "$self.elevator.out.exit.to" value: "$g.placed.in" } },
+            { detach { entity: "$self.elevator.out.exit.door" component: "Locked" } },
+            { tell { to { here: "$g" } style: "chime" text: "A bell chimes and the grille rattles open." } },
+            { tell { to { here: "$self" } style: "chime" text: "A bell chimes and the grille rattles open on {g.placed.in.names.name}." } }
+          ]
+          else: [
+            { when {
+              if { not { has { entity: "$g" component: "Locked" } } }
+              then: [ { tell { to { here: "$g" } text: "The grille clatters shut and the car sinks out of sight." } } ]
+            } },
+            { set { field: "$g.exit.to" value: "$g.grille.shaft" } },
+            { attach { entity: "$g" component: "Locked" } }
+          ]
+        } }
+      ]
+    } }
+  ]
+}

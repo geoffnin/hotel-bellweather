@@ -6,6 +6,7 @@ import (
 	"flag"
 	"hotel-bellweather/internal/app"
 	"hotel-bellweather/internal/embed"
+	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/world"
 	"io"
 	"log"
@@ -139,11 +140,20 @@ func sameDir(a, b string) bool {
 // checkWorld reports whether a world loads, for the world editor and CI.
 func checkWorld(dir string) int {
 	result := map[string]any{"ok": true}
-	w, err := world.Load(dir)
+	var err error
+	if game.IsCoreWorld(dir) {
+		var d *game.Definitions
+		if d, _, err = game.CompileCore(dir); err == nil {
+			result["world"] = d.World().Name
+		}
+	} else {
+		var w *world.World
+		if w, err = world.Load(dir); err == nil {
+			result["world"], result["fingerprint"] = w.Name, w.Fingerprint
+		}
+	}
 	if err != nil {
 		result = map[string]any{"ok": false, "error": err.Error()}
-	} else {
-		result["world"], result["fingerprint"] = w.Name, w.Fingerprint
 	}
 	if encodeErr := json.NewEncoder(os.Stdout).Encode(result); encodeErr != nil {
 		log.Printf("writing the check result: %v", encodeErr)

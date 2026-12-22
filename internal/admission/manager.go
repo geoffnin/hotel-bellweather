@@ -192,11 +192,17 @@ func hash(token string) string {
 // New serves the given worlds; the first is the one a game plays when
 // create names none.
 func New(clock game.Clock, worlds ...*world.World) *Manager {
-	m := &Manager{clock: clock, gameWorld: map[string]string{}, games: map[string]*game.Session{}, accounts: map[string]*account{}, connections: map[string]connection{}, online: map[string]Peer{}, shared: map[string]string{}}
-	for _, w := range worlds {
-		m.worlds = append(m.worlds, game.Compile(w))
+	defs := make([]*game.Definitions, len(worlds))
+	for i, w := range worlds {
+		defs[i] = game.Compile(w)
 	}
-	return m
+	return NewFrom(clock, defs...)
+}
+
+// NewFrom is New for worlds already compiled, such as worlds for the new
+// engine core (game.CompileCore).
+func NewFrom(clock game.Clock, worlds ...*game.Definitions) *Manager {
+	return &Manager{clock: clock, worlds: worlds, gameWorld: map[string]string{}, games: map[string]*game.Session{}, accounts: map[string]*account{}, connections: map[string]connection{}, online: map[string]Peer{}, shared: map[string]string{}}
 }
 
 // Worlds lists the worlds a new game can play.

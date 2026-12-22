@@ -136,8 +136,8 @@ func TestTheLift(t *testing.T) {
 		t.Fatal("the ground floor's shaft and grille weren't put back when the car left")
 	}
 	g.Out()
-	expect(t, do(g, bo, "go grille"), "the grille is locked.")
-	expect(t, do(g, bo, "go shaft"), "the grille is locked.")
+	expect(t, do(g, bo, "go grille"), "The grille is locked.")
+	expect(t, do(g, bo, "go shaft"), "The grille is locked.")
 	expect(t, do(g, maya, "press g"), "The car is already moving.")
 
 	g.Advance(g.Now() + 3999)
@@ -234,6 +234,9 @@ func TestSignalsFromOperations(t *testing.T) {
 	if err := g.set("clock", "Clock", "hour", "11", nil); err != nil || len(g.queue) != 0 {
 		t.Errorf("setting the same value raised %d signals (err %v)", len(g.queue), err)
 	}
+	if err := g.set("coin", "Names", "name", "", nil); err == nil {
+		t.Error("set an empty name")
+	}
 	if err := g.set("clock", "Clock", "hour", "3", nil); err != nil || len(g.queue) != 1 || g.queue[0].Name != "changed" {
 		t.Errorf("set raised %v (err %v)", g.queue, err)
 	}
@@ -287,6 +290,8 @@ func TestLoaderCatchesMistakes(t *testing.T) {
 			 entity { id: "c" component { [std.location.Location] { accepts: [ROOMS] } } component { [std.placed.Placed] { in: "a" } } }`, "inside itself"},
 		"names without a name": {"world.textproto",
 			`entity { id: "b" component { [std.names.Names] { aliases: ["thing"] } } }`, "Names needs a name"},
+		"portable without names": {"world.textproto",
+			`entity { id: "b" component { [std.portable.Portable] {} } }`, "Portable things need Names"},
 		"two holders": {"world.textproto",
 			`entity { id: "b" component { [std.location.Location] {} } component { [std.inventory.Inventory] {} } }`, "not both"},
 		"two systems with one name": {"components/clock/systems.textproto",

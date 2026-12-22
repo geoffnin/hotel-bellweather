@@ -1,0 +1,41 @@
+// The lift: a car that travels between floors, the shafts it leaves on
+// each floor, the grilles that open onto it, and the buttons that call it.
+syntax = "proto3";
+
+package playground.elevator;
+
+import "bellweather/core/v1/options.proto";
+
+message Elevator {
+  option (bellweather.core.v1.component) = {};
+  // The car's own way out, pointed at the landing it stops at. Its door
+  // is locked while the car travels.
+  string out = 1 [(bellweather.core.v1.entity) = { needs: ["Exit"] }];
+  // How long the car takes from one floor to the next.
+  int64 ms_per_floor = 2;
+}
+
+message Button {
+  option (bellweather.core.v1.component) = {};
+  string car = 1 [(bellweather.core.v1.entity) = { needs: ["Elevator"] }];
+  string floor = 2 [(bellweather.core.v1.entity) = { needs: ["Floor"] }];
+}
+
+// A shaft stands in for the car on a floor while the car is elsewhere.
+message Shaft {
+  option (bellweather.core.v1.component) = {};
+  string car = 1 [(bellweather.core.v1.entity) = { needs: ["Elevator"] }];
+  string floor = 2 [(bellweather.core.v1.entity) = { needs: ["Floor"] }];
+}
+
+// A grille is the exit from a landing into the car, or into the empty
+// shaft, locked, while the car is away.
+message Grille {
+  option (bellweather.core.v1.component) = {};
+  string car = 1 [(bellweather.core.v1.entity) = { needs: ["Elevator"] }];
+  string shaft = 2 [(bellweather.core.v1.entity) = { needs: ["Shaft"] }];
+}
+
+message Pressed {
+  option (bellweather.core.v1.signal) = {};
+}

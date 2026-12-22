@@ -79,6 +79,8 @@ type State struct {
 	LastTime   int64
 	EmptySince *int64
 	Paused     bool
+	// play, when set, is the core game this state hands its world to.
+	play *corePlay
 }
 
 type Delivery struct {
@@ -87,6 +89,9 @@ type Delivery struct {
 }
 
 func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
+	if d.core != nil {
+		return d.newCore(code, id, name, now)
+	}
 	s := &State{
 		Definitions: d, Code: code, host: playerID(id), LastTime: now,
 		players: map[entity]player{}, locations: maps.Clone(d.spawn),
@@ -136,6 +141,9 @@ func (s *State) Clone() *State {
 		t := *s.EmptySince
 		n.EmptySince = &t
 	}
+	if s.play != nil {
+		n.play = s.play.clone()
+	}
 	return &n
 }
 
@@ -145,6 +153,9 @@ func (s *State) Finished() bool { return s.ending != "" }
 // JoinError says why nobody new can join: the game is over, has started
 // (and the world doesn't let players join late), or is full.
 func (s *State) JoinError() error {
+	if s.play != nil {
+		return s.coreJoinError()
+	}
 	if s.ending != "" {
 		return protocol.Fail("FINISHED", "This game is over.")
 	}
@@ -158,6 +169,9 @@ func (s *State) JoinError() error {
 }
 
 func (s *State) Add(id, name string) error {
+	if s.play != nil {
+		return s.coreAdd(id, name)
+	}
 	if err := s.JoinError(); err != nil {
 		return err
 	}
@@ -190,6 +204,9 @@ func (s *State) SetConnected(id string, connected bool, now int64) bool {
 	}
 	p.connected = connected
 	s.players[e] = p
+	if s.play != nil {
+		s.coreConnected(id, connected)
+	}
 	if connected {
 		s.EmptySince = nil
 		s.Paused = false
@@ -216,8 +233,12 @@ func (s *State) checkEmpty(now int64) {
 // RefreshPresence reconciles the roster with live connections and reports expiry.
 func (s *State) RefreshPresence(online func(string) bool, now int64) bool {
 	for e, p := range s.players {
+		was := p.connected
 		p.connected = online(e.clientID())
 		s.players[e] = p
+		if s.play != nil && was != p.connected {
+			s.coreConnected(e.clientID(), p.connected)
+		}
 	}
 	s.checkEmpty(now)
 	return s.EmptySince != nil && now-*s.EmptySince >= RetentionMS

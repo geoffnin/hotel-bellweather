@@ -223,7 +223,21 @@ func (g *Game) step(r *run, step *corepb.Step) bool {
 		err = g.detach(ent(x.Detach.GetEntity()), x.Detach.GetComponent(), r.sig)
 	case *corepb.Step_Set:
 		e, component, field := g.fieldOf(x.Set.GetField(), r.vars)
-		err = g.set(e, component, field, v(x.Set.GetValue()), r.sig)
+		val := v(x.Set.GetValue())
+		if vals := x.Set.GetValues(); len(vals) > 0 || x.Set.GetValue() == "" && g.isList(e, component, field) {
+			// A value that is a list adds all its items, as a reference
+			// in a list does.
+			list := []any{}
+			for _, s := range vals {
+				if l, ok := v(s).([]any); ok {
+					list = append(list, l...)
+				} else if item := v(s); item != nil {
+					list = append(list, item)
+				}
+			}
+			val = list
+		}
+		err = g.set(e, component, field, val, r.sig)
 	case *corepb.Step_Raise:
 		args := map[string]any{}
 		for _, a := range x.Raise.GetArgs() {

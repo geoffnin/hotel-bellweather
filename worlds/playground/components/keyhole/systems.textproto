@@ -1,0 +1,45 @@
+# proto-file: ../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "unlock" signal: "unlock" }
+verbs { verb: "lock" signal: "lock" }
+
+system {
+  name: "unlock"
+  on: "unlock"
+  for { from: true has: "Keyhole" }
+  do: [
+    { when {
+      if { not { has { entity: "$self.exit.door" component: "Locked" } } }
+      then: [ { tell { to { one: "$by" } text: "{self.exit.door.names.name} isn't locked." } }, { stop {} } ]
+    } },
+    { when {
+      if { not { where { entity: "$self.keyhole.key" in: "$by" } } }
+      then: [ { tell { to { one: "$by" } text: "You have no key that fits {self.exit.door.names.name}." } }, { stop {} } ]
+    } },
+    { detach { entity: "$self.exit.door" component: "Locked" } },
+    { tell { to { one: "$by" } text: "You turn {self.keyhole.key.names.name} in the lock. It clicks open." } },
+    { tell { to { here: "$by" except: "$by" } text: "{by} unlocks {self.exit.door.names.name}." } },
+    { tell { to { here: "$self.exit.to" } text: "A key turns in the lock of {self.exit.door.names.name}." } }
+  ]
+}
+
+system {
+  name: "lock"
+  on: "lock"
+  for { from: true has: "Keyhole" }
+  do: [
+    { when {
+      if { has { entity: "$self.exit.door" component: "Locked" } }
+      then: [ { tell { to { one: "$by" } text: "{self.exit.door.names.name} is already locked." } }, { stop {} } ]
+    } },
+    { when {
+      if { not { where { entity: "$self.keyhole.key" in: "$by" } } }
+      then: [ { tell { to { one: "$by" } text: "You have no key that fits {self.exit.door.names.name}." } }, { stop {} } ]
+    } },
+    { attach { entity: "$self.exit.door" component: "Locked" } },
+    { tell { to { one: "$by" } text: "You turn {self.keyhole.key.names.name} and the bolt shoots home." } },
+    { tell { to { here: "$by" except: "$by" } text: "{by} locks {self.exit.door.names.name}." } },
+    { tell { to { here: "$self.exit.to" } text: "A key turns in the lock of {self.exit.door.names.name}." } }
+  ]
+}

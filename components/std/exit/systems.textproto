@@ -8,6 +8,7 @@ verbs { verb: "east" aliases: ["e"] means: "go east" }
 verbs { verb: "west" aliases: ["w"] means: "go west" }
 verbs { verb: "up" aliases: ["u"] means: "go up" }
 verbs { verb: "down" aliases: ["d"] means: "go down" }
+verbs { verb: "out" aliases: ["exit"] means: "go out" }
 
 system {
   name: "go"
@@ -15,10 +16,14 @@ system {
   for { from: true has: "Exit" }
   do: [
     { when {
-      if { any {
-        has { entity: "$self" component: "Locked" }
-        has { entity: "$self.exit.door" component: "Locked" }
-      } }
+      if { has { entity: "$self.exit.door" component: "Locked" } }
+      then: [
+        { tell { to { one: "$by" } text: "{self.exit.door.names.name} is locked." } },
+        { stop {} }
+      ]
+    } },
+    { when {
+      if { has { entity: "$self" component: "Locked" } }
       then: [
         { tell { to { one: "$by" } text: "{self.names.name} is locked." } },
         { stop {} }
@@ -37,7 +42,7 @@ system {
       if { has { entity: "$thing" component: "Player" } compare { a: "$via" differs: "" } }
       then: [
         { tell { to { here: "$self" except: "$thing" } text: "{thing} arrives." } },
-        { tell { to { one: "$thing" } text: "{self.description.text}" } }
+        { tell { to { one: "$thing" } style: "room" text: "{self.description.text}" } }
       ]
     } }
   ]

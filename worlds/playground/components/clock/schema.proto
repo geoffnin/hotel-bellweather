@@ -1,0 +1,15 @@
+// A clock that strikes the hour on a Timer.
+syntax = "proto3";
+
+package playground.clock;
+
+import "bellweather/core/v1/options.proto";
+
+message Clock {
+  option (bellweather.core.v1.component) = {};
+  int32 hour = 1;
+}
+
+message Struck {
+  option (bellweather.core.v1.signal) = {};
+}

@@ -1,0 +1,648 @@
+# proto-file: ../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+#
+# The Bellweather Annex: a small playground for the new engine core.
+# Each room shows off part of it; see README.md beside this file.
+
+# The world: where players start, and how many can play.
+entity {
+  id: "world"
+  component { [std.names.Names] { name: "The Bellweather Annex" } }
+  component { [std.world.World] { entry: "lobby" max_players: 8 start_text: "You step through a side door into the Annex, the hotel's workshop wing, where the bells, lamps and the little lift are kept in working order." } }
+}
+
+# The building, and its three floors. A floor is a Location that holds rooms;
+# Floor gives its label and order for the map.
+entity {
+  id: "annex"
+  component { [std.names.Names] { name: "the Annex" } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+}
+
+entity {
+  id: "floor-b"
+  component { [std.names.Names] { name: "the basement" } }
+  component { [std.floor.Floor] { label: "B" order: -1 } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.placed.Placed] { in: "annex" } }
+}
+
+entity {
+  id: "floor-g"
+  component { [std.names.Names] { name: "the ground floor" } }
+  component { [std.floor.Floor] { label: "G" order: 0 } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.placed.Placed] { in: "annex" } }
+}
+
+entity {
+  id: "floor-1"
+  component { [std.names.Names] { name: "the first floor" } }
+  component { [std.floor.Floor] { label: "1" order: 1 } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.placed.Placed] { in: "annex" } }
+}
+
+# ---- Ground floor ----
+
+entity {
+  id: "lobby"
+  component { [std.names.Names] { name: "the Lobby" } }
+  component { [std.description.Description] { text: "A narrow lobby of dark panelling and worn brass. A reception desk runs along one wall beneath a rack of pigeonholes, and a framed plan of the Annex hangs beside it. The lift grille stands to the east, the lost-property room opens to the west, and a long corridor leads north." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "floor-g" } }
+  component { [std.mappable.Mappable] { x: 0 y: 0 fill: "#3a2f22" } }
+}
+
+entity {
+  id: "desk"
+  component { [std.names.Names] { name: "the reception desk" aliases: ["desk", "counter"] } }
+  component { [std.description.Description] { text: "A long mahogany counter, polished by a century of elbows." } }
+  component { [std.placed.Placed] { in: "lobby" } }
+}
+
+entity {
+  id: "pigeonholes"
+  component { [std.names.Names] { name: "the pigeonholes" aliases: ["pigeonhole", "rack"] } }
+  component { [std.description.Description] { text: "Rows of little wooden cubbies, one per room, most of them empty." } }
+  component { [std.placed.Placed] { in: "lobby" } }
+}
+
+# The plan puts the first floor on the map of whoever reads it, and only
+# theirs: MapView is each player's own knowledge, and systems write it.
+entity {
+  id: "plan"
+  component { [std.names.Names] { name: "the framed plan" aliases: ["plan", "floor plan"] } }
+  component { [std.description.Description] { text: "A framed plan of the Annex, drawn in brown ink. The first floor is shaded, as if someone meant you to read it." } }
+  component { [playground.plan.FloorPlan] {
+    rooms: ["landing", "gallery", "room-101"]
+    reading: "You trace the first floor with a finger: a landing at the top of the stairs, the Gallery beside it and Room 101 at the far end. You could find your way up there now."
+  } }
+  component { [std.placed.Placed] { in: "lobby" } }
+  component { [std.listed.Listed] {} }
+}
+
+# Bell counts its rings with let and set, and its own look system reads the count.
+entity {
+  id: "bell"
+  component { [std.names.Names] { name: "the desk bell" aliases: ["bell"] } }
+  component { [std.description.Description] { text: "A brass desk bell with a worn button on top." } }
+  component { [playground.bell.Bell] {} }
+  component { [std.placed.Placed] { in: "lobby" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "lost-property"
+  component { [std.names.Names] { name: "the Lost Property Room" } }
+  component { [std.description.Description] { text: "A cramped room lined with shelves of forgotten things. A tall glass-fronted cabinet takes up most of one wall. The lobby lies east." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "floor-g" } }
+  component { [std.mappable.Mappable] { x: -1 y: 0 } }
+}
+
+entity {
+  id: "shelves"
+  component { [std.names.Names] { name: "the shelves" aliases: ["shelf"] } }
+  component { [std.description.Description] { text: "Hat boxes, odd shoes and folded scarves, each tagged with a date." } }
+  component { [std.placed.Placed] { in: "lost-property" } }
+}
+
+# A Location that is seen_inside: what it holds is in reach, so it can be
+# looked at and taken without opening anything.
+entity {
+  id: "cabinet"
+  component { [std.names.Names] { name: "the glass cabinet" aliases: ["cabinet", "case"] } }
+  component { [std.description.Description] { text: "A tall cabinet with a glass front and no lock, full of things guests left behind." } }
+  component { [std.location.Location] { accepts: [THINGS] seen_inside: true } }
+  component { [std.placed.Placed] { in: "lost-property" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "umbrella"
+  component { [std.names.Names] { name: "the black umbrella" aliases: ["umbrella", "brolly"] } }
+  component { [std.description.Description] { text: "A black umbrella with a duck's-head handle." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "cabinet" } }
+}
+
+entity {
+  id: "opera-glasses"
+  component { [std.names.Names] { name: "the opera glasses" aliases: ["glasses"] } }
+  component { [std.description.Description] { text: "A pair of mother-of-pearl opera glasses, one lens cracked." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "cabinet" } }
+}
+
+entity {
+  id: "key-101"
+  component { [std.names.Names] { name: "the brass key" aliases: ["key", "room key"] } }
+  component { [std.description.Description] { text: "A brass key on a leather fob stamped 101." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "cabinet" } }
+}
+
+# WetPaint: the room handles its own entered signal and marks whoever comes in.
+entity {
+  id: "corridor"
+  component { [std.names.Names] { name: "the Long Corridor" } }
+  component { [std.description.Description] { text: "A long corridor that smells of fresh paint. The walls are glossy green and still wet, and a sign on a stand says so. Stairs climb to the first floor, the lobby is south and the library north." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "floor-g" } }
+  component { [std.mappable.Mappable] { x: 0 y: -1 } }
+  component { [playground.paint.WetPaint] {} }
+}
+
+entity {
+  id: "walls"
+  component { [std.names.Names] { name: "the wet walls" aliases: ["walls", "wall", "paint"] } }
+  component { [std.description.Description] { text: "Glossy green paint, still tacky. Several handprints suggest others found out the hard way." } }
+  component { [std.placed.Placed] { in: "corridor" } }
+}
+
+entity {
+  id: "sign"
+  component { [std.names.Names] { name: "the sign" aliases: ["stand"] } }
+  component { [std.description.Description] { text: "A painted board on a stand: WET PAINT." } }
+  component { [std.placed.Placed] { in: "corridor" } }
+}
+
+entity {
+  id: "stairs-g"
+  component { [std.names.Names] { name: "the stairs" aliases: ["staircase", "stair"] } }
+  component { [std.description.Description] { text: "A carpeted stair climbing to the first floor." } }
+  component { [std.placed.Placed] { in: "corridor" } }
+}
+
+entity {
+  id: "library"
+  component { [std.names.Names] { name: "the Library" } }
+  component { [std.description.Description] { text: "A quiet library of tall bookcases and deep leather chairs. A brass candlestick stands on the mantel above a cold fireplace. The corridor lies south." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "floor-g" } }
+  component { [std.mappable.Mappable] { x: 0 y: -2 fill: "#2b3324" } }
+}
+
+entity {
+  id: "bookcases"
+  component { [std.names.Names] { name: "the bookcases" aliases: ["bookcase", "books", "book"] } }
+  component { [std.description.Description] { text: "Shelves of guest-left novels and bound hotel ledgers. One bookcase stands slightly proud of the others." } }
+  component { [std.placed.Placed] { in: "library" } }
+}
+
+entity {
+  id: "chairs"
+  component { [std.names.Names] { name: "the leather chairs" aliases: ["chairs", "chair"] } }
+  component { [std.description.Description] { text: "Deep chairs of cracked oxblood leather." } }
+  component { [std.placed.Placed] { in: "library" } }
+}
+
+entity {
+  id: "fireplace"
+  component { [std.names.Names] { name: "the fireplace" aliases: ["mantel", "mantelpiece", "hearth"] } }
+  component { [std.description.Description] { text: "A cold fireplace under a marble mantel." } }
+  component { [std.placed.Placed] { in: "library" } }
+}
+
+# A Lever: pulling it detaches Hidden from each Secret that names it.
+entity {
+  id: "candlestick"
+  component { [std.names.Names] { name: "the brass candlestick" aliases: ["candlestick"] } }
+  component { [std.description.Description] { text: "A heavy brass candlestick on the mantel." } }
+  component { [playground.secret.Lever] {} }
+  component { [std.placed.Placed] { in: "library" } }
+}
+
+# Lit is a tag: lighting attaches it, snuffing detaches it.
+entity {
+  id: "lamp"
+  component { [std.names.Names] { name: "the oil lamp" aliases: ["lamp", "lantern"] } }
+  component { [std.description.Description] { text: "An oil lamp with a glass chimney." } }
+  component { [playground.lamp.Lamp] { lit_text: "An oil lamp with a glass chimney. A steady flame burns inside." dark_text: "An oil lamp with a glass chimney. The wick is dark." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "library" } }
+}
+
+# The lift. The car is a room that moves between floors; on the floors it
+# isn't on, its shaft stands in its place (see the elevator package).
+entity {
+  id: "car"
+  component { [std.names.Names] { name: "the lift car" aliases: ["car", "cage"] } }
+  component { [std.description.Description] { text: "A brass cage lined with mirrors. A panel holds three buttons marked B, G and 1." } }
+  component { [playground.elevator.Elevator] { out: "car-out" ms_per_floor: 3000 } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "floor-g" } }
+  component { [std.mappable.Mappable] { x: 1 y: 0 fill: "#40351f" } }
+}
+
+entity {
+  id: "car-out"
+  component { [std.names.Names] { name: "out" aliases: ["grille", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "lobby" door: "car-grille" } }
+  component { [std.placed.Placed] { in: "car" } }
+}
+
+# The car's own grille: the call system locks it while the car travels.
+entity {
+  id: "car-grille"
+  component { [std.names.Names] { name: "the car's grille" } }
+  component { [std.description.Description] { text: "The folding grille on the inside of the car." } }
+  component { [std.exit.Door] {} }
+}
+
+entity {
+  id: "mirrors"
+  component { [std.names.Names] { name: "the mirrors" aliases: ["mirror", "panel"] } }
+  component { [std.description.Description] { text: "Speckled mirrors on three sides, and a brass panel of buttons." } }
+  component { [std.placed.Placed] { in: "car" } }
+}
+
+entity {
+  id: "car-b"
+  component { [std.names.Names] { name: "the B button" aliases: ["b", "basement", "button b"] } }
+  component { [std.description.Description] { text: "A round brass button engraved B." } }
+  component { [playground.elevator.Button] { car: "car" floor: "floor-b" } }
+  component { [std.placed.Placed] { in: "car" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "car-g"
+  component { [std.names.Names] { name: "the G button" aliases: ["g", "ground", "button g"] } }
+  component { [std.description.Description] { text: "A round brass button engraved G." } }
+  component { [playground.elevator.Button] { car: "car" floor: "floor-g" } }
+  component { [std.placed.Placed] { in: "car" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "car-1"
+  component { [std.names.Names] { name: "the 1 button" aliases: ["1", "one", "first", "button 1"] } }
+  component { [std.description.Description] { text: "A round brass button engraved 1." } }
+  component { [playground.elevator.Button] { car: "car" floor: "floor-1" } }
+  component { [std.placed.Placed] { in: "car" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "shaft-b"
+  component { [std.names.Names] { name: "the lift shaft" aliases: ["shaft"] } }
+  component { [std.description.Description] { text: "An empty shaft. Greasy cables hang in the dark." } }
+  component { [playground.elevator.Shaft] { car: "car" floor: "floor-b" } }
+  component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.mappable.Mappable] { x: 1 y: 0 } }
+  component { [std.placed.Placed] { in: "floor-b" } }
+}
+
+entity {
+  id: "shaft-g"
+  component { [std.names.Names] { name: "the lift shaft" aliases: ["shaft"] } }
+  component { [std.description.Description] { text: "An empty shaft. Greasy cables hang in the dark." } }
+  component { [playground.elevator.Shaft] { car: "car" floor: "floor-g" } }
+  component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.mappable.Mappable] { x: 1 y: 0 } }
+}
+
+entity {
+  id: "shaft-1"
+  component { [std.names.Names] { name: "the lift shaft" aliases: ["shaft"] } }
+  component { [std.description.Description] { text: "An empty shaft. Greasy cables hang in the dark." } }
+  component { [playground.elevator.Shaft] { car: "car" floor: "floor-1" } }
+  component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.mappable.Mappable] { x: 1 y: 0 } }
+  component { [std.placed.Placed] { in: "floor-1" } }
+}
+
+entity {
+  id: "grille-g"
+  component { [std.names.Names] { name: "the grille" aliases: ["lift grille", "lift", "east", "$self.exit.to.names.name"] } }
+  component { [std.description.Description] { text: "A folding brass grille across the lift shaft." } }
+  component { [std.exit.Exit] { to: "car" } }
+  component { [playground.elevator.Grille] { car: "car" shaft: "shaft-g" } }
+  component { [std.placed.Placed] { in: "lobby" } }
+}
+
+entity {
+  id: "call-g"
+  component { [std.names.Names] { name: "the call button" aliases: ["button"] } }
+  component { [std.description.Description] { text: "A brass button beside the grille." } }
+  component { [playground.elevator.Button] { car: "car" floor: "floor-g" } }
+  component { [std.placed.Placed] { in: "lobby" } }
+  component { [std.listed.Listed] {} }
+}
+
+# ---- First floor ----
+
+entity {
+  id: "gallery"
+  component { [std.names.Names] { name: "the Gallery" } }
+  component { [std.description.Description] { text: "A long gallery hung with portraits of past hotel managers, each of them frowning. A tall grandfather clock ticks at the far end. Stairs lead down, and the landing lies south." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "floor-1" } }
+  component { [std.mappable.Mappable] { x: 0 y: -1 fill: "#33283a" } }
+}
+
+entity {
+  id: "portraits"
+  component { [std.names.Names] { name: "the portraits" aliases: ["portrait", "managers", "paintings"] } }
+  component { [std.description.Description] { text: "Six managers in six frames, frowning in oils." } }
+  component { [std.placed.Placed] { in: "gallery" } }
+}
+
+entity {
+  id: "stairs-1"
+  component { [std.names.Names] { name: "the stairs" aliases: ["staircase", "stair"] } }
+  component { [std.description.Description] { text: "A carpeted stair going down to the ground floor." } }
+  component { [std.placed.Placed] { in: "gallery" } }
+}
+
+# A Timer raises struck every 90 seconds of play; the clock moves on an
+# hour and strikes, heard up to two rooms away.
+entity {
+  id: "clock"
+  component { [std.names.Names] { name: "the grandfather clock" aliases: ["clock"] } }
+  component { [std.description.Description] { text: "A tall grandfather clock in a walnut case." } }
+  component { [playground.clock.Clock] { hour: 11 } }
+  component { [std.timer.Timer] { every_ms: 90000 signal: "struck" } }
+  component { [std.placed.Placed] { in: "gallery" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "landing"
+  component { [std.names.Names] { name: "the First-Floor Landing" } }
+  component { [std.description.Description] { text: "A carpeted landing with a potted palm in one corner. The lift grille is to the east, the door of Room 101 to the west, and the gallery lies north." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "floor-1" } }
+  component { [std.mappable.Mappable] { x: 0 y: 0 } }
+}
+
+entity {
+  id: "palm"
+  component { [std.names.Names] { name: "the potted palm" aliases: ["palm", "pot"] } }
+  component { [std.description.Description] { text: "A dusty palm in a brass pot." } }
+  component { [std.placed.Placed] { in: "landing" } }
+}
+
+entity {
+  id: "grille-1"
+  component { [std.names.Names] { name: "the grille" aliases: ["lift grille", "lift", "east", "$self.exit.to.names.name"] } }
+  component { [std.description.Description] { text: "A folding brass grille across the lift shaft." } }
+  component { [std.exit.Exit] { to: "shaft-1" } }
+  component { [playground.elevator.Grille] { car: "car" shaft: "shaft-1" } }
+  component { [std.tags.Locked] {} }
+  component { [std.placed.Placed] { in: "landing" } }
+}
+
+entity {
+  id: "call-1"
+  component { [std.names.Names] { name: "the call button" aliases: ["button"] } }
+  component { [std.description.Description] { text: "A brass button beside the grille." } }
+  component { [playground.elevator.Button] { car: "car" floor: "floor-1" } }
+  component { [std.placed.Placed] { in: "landing" } }
+  component { [std.listed.Listed] {} }
+}
+
+# One door, shared by the exits on both sides, so locking it locks both.
+entity {
+  id: "door-101"
+  component { [std.names.Names] { name: "the door of Room 101" aliases: ["door"] } }
+  component { [std.description.Description] { text: "A panelled door with a brass keyhole." } }
+  component { [std.exit.Door] {} }
+  component { [std.tags.Locked] {} }
+}
+
+entity {
+  id: "room-101"
+  component { [std.names.Names] { name: "Room 101" } }
+  component { [std.description.Description] { text: "A small guest room with a brass bed and faded rose wallpaper. A window looks out over the kitchen yard. The door to the landing is east." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "floor-1" } }
+  component { [std.mappable.Mappable] { x: -1 y: 0 fill: "#3a2626" } }
+}
+
+entity {
+  id: "bed"
+  component { [std.names.Names] { name: "the brass bed" aliases: ["bed"] } }
+  component { [std.description.Description] { text: "A narrow brass bed, made up tight." } }
+  component { [std.placed.Placed] { in: "room-101" } }
+}
+
+entity {
+  id: "wallpaper"
+  component { [std.names.Names] { name: "the wallpaper" aliases: ["roses"] } }
+  component { [std.description.Description] { text: "Faded pink roses on cream, peeling at one seam." } }
+  component { [std.placed.Placed] { in: "room-101" } }
+}
+
+entity {
+  id: "window"
+  component { [std.names.Names] { name: "the window" aliases: ["yard", "kitchen yard"] } }
+  component { [std.description.Description] { text: "Below, a kitchen boy is plucking a goose by the bins." } }
+  component { [std.placed.Placed] { in: "room-101" } }
+}
+
+# Its tune plays out over several seconds with wait steps; one_at_a_time
+# stops a second winding while it plays.
+entity {
+  id: "music-box"
+  component { [std.names.Names] { name: "the music box" aliases: ["box"] } }
+  component { [std.description.Description] { text: "A walnut music box with a key in its base and two tiny dancers under the lid." } }
+  component { [playground.musicbox.MusicBox] {} }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "room-101" } }
+}
+
+# ---- Basement ----
+
+entity {
+  id: "laundry"
+  component { [std.names.Names] { name: "the Laundry" } }
+  component { [std.description.Description] { text: "A steamy basement laundry. Sheets hang from lines overhead, and a deep stone sink stands under a single cold tap. The lift grille is east, and a low doorway leads north into darkness." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "floor-b" } }
+  component { [std.mappable.Mappable] { x: 0 y: 0 fill: "#26323a" } }
+  component { [playground.paint.Sink] {} }
+}
+
+entity {
+  id: "sheets"
+  component { [std.names.Names] { name: "the sheets" aliases: ["sheet", "lines", "line"] } }
+  component { [std.description.Description] { text: "Hotel sheets drying in rows, each stamped with a little bell." } }
+  component { [std.placed.Placed] { in: "laundry" } }
+}
+
+entity {
+  id: "sink"
+  component { [std.names.Names] { name: "the deep sink" aliases: ["sink", "tap"] } }
+  component { [std.description.Description] { text: "A deep stone sink under a single cold tap." } }
+  component { [std.placed.Placed] { in: "laundry" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "grille-b"
+  component { [std.names.Names] { name: "the grille" aliases: ["lift grille", "lift", "east", "$self.exit.to.names.name"] } }
+  component { [std.description.Description] { text: "A folding brass grille across the lift shaft." } }
+  component { [std.exit.Exit] { to: "shaft-b" } }
+  component { [playground.elevator.Grille] { car: "car" shaft: "shaft-b" } }
+  component { [std.tags.Locked] {} }
+  component { [std.placed.Placed] { in: "laundry" } }
+}
+
+entity {
+  id: "call-b"
+  component { [std.names.Names] { name: "the call button" aliases: ["button"] } }
+  component { [std.description.Description] { text: "A brass button beside the grille." } }
+  component { [playground.elevator.Button] { car: "car" floor: "floor-b" } }
+  component { [std.placed.Placed] { in: "laundry" } }
+  component { [std.listed.Listed] {} }
+}
+
+# Dark: without the lit lamp here, looking and arriving show only darkness.
+entity {
+  id: "cellar"
+  component { [std.names.Names] { name: "the Wine Cellar" } }
+  component { [std.description.Description] { text: "A vaulted wine cellar. Racks of dusty bottles run back into the shadows under a low brick ceiling. The laundry lies south." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "floor-b" } }
+  component { [std.mappable.Mappable] { x: 0 y: -1 } }
+  component { [playground.lamp.Dark] { lamp: "lamp" unlit_text: "It is pitch dark. The air smells of cork and cold stone, and somewhere water drips." } }
+}
+
+entity {
+  id: "racks"
+  component { [std.names.Names] { name: "the wine racks" aliases: ["racks", "rack", "bottles"] } }
+  component { [std.description.Description] { text: "Rack upon rack of bottles, most of them empty." } }
+  component { [std.placed.Placed] { in: "cellar" } }
+}
+
+entity {
+  id: "claret"
+  component { [std.names.Names] { name: "the dusty bottle" aliases: ["bottle", "claret", "wine"] } }
+  component { [std.description.Description] { text: "A bottle of 1899 claret under a thick coat of dust." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "cellar" } }
+}
+
+# ---- Exits: one entity per way out of a room ----
+
+entity {
+  id: "lobby-n"
+  component { [std.names.Names] { name: "north" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "corridor" } }
+  component { [std.placed.Placed] { in: "lobby" } }
+}
+
+entity {
+  id: "lobby-w"
+  component { [std.names.Names] { name: "west" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "lost-property" } }
+  component { [std.placed.Placed] { in: "lobby" } }
+}
+
+entity {
+  id: "lost-e"
+  component { [std.names.Names] { name: "east" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "lobby" } }
+  component { [std.placed.Placed] { in: "lost-property" } }
+}
+
+entity {
+  id: "corridor-s"
+  component { [std.names.Names] { name: "south" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "lobby" } }
+  component { [std.placed.Placed] { in: "corridor" } }
+}
+
+entity {
+  id: "corridor-n"
+  component { [std.names.Names] { name: "north" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "library" } }
+  component { [std.placed.Placed] { in: "corridor" } }
+}
+
+entity {
+  id: "corridor-up"
+  component { [std.names.Names] { name: "up" aliases: ["upstairs", "stairs", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "gallery" } }
+  component { [std.placed.Placed] { in: "corridor" } }
+}
+
+entity {
+  id: "library-s"
+  component { [std.names.Names] { name: "south" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "corridor" } }
+  component { [std.placed.Placed] { in: "library" } }
+}
+
+# The stair behind the bookcase: Hidden until the candlestick is pulled.
+entity {
+  id: "library-down"
+  component { [std.names.Names] { name: "down" aliases: ["stair", "secret stair", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "cellar" } }
+  component { [playground.secret.Secret] { lever: "candlestick" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.placed.Placed] { in: "library" } }
+}
+
+entity {
+  id: "gallery-down"
+  component { [std.names.Names] { name: "down" aliases: ["downstairs", "stairs", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "corridor" } }
+  component { [std.placed.Placed] { in: "gallery" } }
+}
+
+entity {
+  id: "gallery-s"
+  component { [std.names.Names] { name: "south" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "landing" } }
+  component { [std.placed.Placed] { in: "gallery" } }
+}
+
+entity {
+  id: "landing-n"
+  component { [std.names.Names] { name: "north" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "gallery" } }
+  component { [std.placed.Placed] { in: "landing" } }
+}
+
+entity {
+  id: "landing-w"
+  component { [std.names.Names] { name: "west" aliases: ["door", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "room-101" door: "door-101" } }
+  component { [std.placed.Placed] { in: "landing" } }
+  component { [playground.keyhole.Keyhole] { key: "key-101" } }
+}
+
+entity {
+  id: "room-101-e"
+  component { [std.names.Names] { name: "east" aliases: ["door", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "landing" door: "door-101" } }
+  component { [std.placed.Placed] { in: "room-101" } }
+  component { [playground.keyhole.Keyhole] { key: "key-101" } }
+}
+
+entity {
+  id: "laundry-n"
+  component { [std.names.Names] { name: "north" aliases: ["doorway", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "cellar" } }
+  component { [std.placed.Placed] { in: "laundry" } }
+}
+
+entity {
+  id: "cellar-s"
+  component { [std.names.Names] { name: "south" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "laundry" } }
+  component { [std.placed.Placed] { in: "cellar" } }
+}
+
+entity {
+  id: "cellar-up"
+  component { [std.names.Names] { name: "up" aliases: ["stair", "secret stair", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "library" } }
+  component { [playground.secret.Secret] { lever: "candlestick" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.placed.Placed] { in: "cellar" } }
+}

@@ -3,6 +3,7 @@ package game
 import (
 	"cmp"
 	"fmt"
+	"hotel-bellweather/internal/core"
 	"hotel-bellweather/internal/protocol"
 	"hotel-bellweather/internal/world"
 	"iter"
@@ -46,6 +47,9 @@ type speech struct {
 // entity with no spawn location starts offstage: it has no Location until
 // something moves it.
 type Definitions struct {
+	// core, when set, is a world for the new engine core; the rest is
+	// left empty but for world and manifest.MaxPlayers.
+	core     *core.World
 	world    protocol.WorldInfo
 	manifest world.Manifest
 	// Authored references resolve once to the same identity used by each store.

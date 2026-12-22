@@ -111,6 +111,8 @@ message Compare {
     string differs = 3;
     string greater = 4;
     string less = 5;
+    // a is a list that has this item.
+    string contains = 6;
   }
 }
 
@@ -156,10 +158,13 @@ message Detach {
 }
 
 // Set gives a field a value. field is a path ending in a component and
-// one of its fields, such as `$g.exit.to`.
+// one of its fields, such as `$g.exit.to`. A repeated field takes values
+// instead: the new list, in which a value that is itself a list adds all
+// its items, so ["$p.map_view.known", "$room"] adds a room to the list.
 message Set {
   string field = 1;
   string value = 2;
+  repeated string values = 3;
 }
 
 // Raise raises a signal at an entity, with `by` the same as the signal

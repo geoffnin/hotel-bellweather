@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -35,7 +37,9 @@ type Registry struct {
 	// systems lists each signal's systems in the order they run.
 	systems map[string][]*system
 	verbs   map[string]*verbDef
-	types   *protoregistry.Types
+	// verbList is every verb once, in the order packages declare them.
+	verbList []*verbDef
+	types    *protoregistry.Types
 }
 
 type component struct {
@@ -60,26 +64,78 @@ func (r *Registry) componentName(path string) string {
 // it), and the world's entities in world/world.textproto. It checks them
 // all, and returns warnings that don't stop the world loading.
 func Load(std, world string, log *slog.Logger) (*Game, []string, error) {
-	reg, warnings, err := loadPackages(std, filepath.Join(world, "components"))
+	w, warnings, err := Compile(os.DirFS(std), os.DirFS(world))
 	if err != nil {
 		return nil, nil, err
 	}
-	b, err := os.ReadFile(filepath.Join(world, "world.textproto"))
-	if err != nil {
-		return nil, nil, err
-	}
-	g, err := newGame(reg, b, log)
+	g, err := w.New(log)
 	return g, warnings, err
+}
+
+// World is a compiled world: its packages and its entities, checked, ready
+// to start any number of games.
+type World struct {
+	reg *Registry
+	src []byte
+}
+
+// WorldFile is the file in a world's directory that holds its entities.
+const WorldFile = "world.textproto"
+
+// Compile compiles and checks a world: the standard packages in std, the
+// world's own in its components directory, and its entities.
+func Compile(std, world fs.FS) (*World, []string, error) {
+	var own fs.FS
+	if sub, err := fs.Sub(world, "components"); err == nil {
+		own = sub
+	}
+	reg, warnings, err := loadPackages(std, own)
+	if err != nil {
+		return nil, nil, err
+	}
+	b, err := fs.ReadFile(world, WorldFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	w := &World{reg: reg, src: b}
+	if _, err := w.New(slog.New(slog.DiscardHandler)); err != nil {
+		return nil, nil, err
+	}
+	return w, warnings, nil
+}
+
+// New starts a game of the world.
+func (w *World) New(log *slog.Logger) (*Game, error) { return newGame(w.reg, w.src, log) }
+
+// IsWorld reports whether dir holds a world for this kernel: one whose
+// world.textproto says it is a bellweather.core.v1.World.
+func IsWorld(dir string) bool {
+	f, err := os.Open(filepath.Join(dir, WorldFile))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(f, head)
+	for _, line := range strings.Split(string(head[:n]), "\n") {
+		if strings.TrimSpace(line) == "# proto-message: bellweather.core.v1.World" {
+			return true
+		}
+	}
+	return false
 }
 
 // loadPackages compiles every package in the directories; a later
 // directory's package replaces an earlier one with the same name.
-func loadPackages(dirs ...string) (*Registry, []string, error) {
-	where := map[string]string{} // package name -> its directory
+func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
+	where := map[string]pkgDir{} // package name -> its directory
 	rank := map[string]int{}     // later directories' systems run first
 	for i, dir := range dirs {
-		entries, err := os.ReadDir(dir)
-		if errors.Is(err, os.ErrNotExist) && i > 0 {
+		if dir == nil {
+			continue
+		}
+		entries, err := fs.ReadDir(dir, ".")
+		if errors.Is(err, fs.ErrNotExist) && i > 0 {
 			continue
 		}
 		if err != nil {
@@ -87,7 +143,7 @@ func loadPackages(dirs ...string) (*Registry, []string, error) {
 		}
 		for _, e := range entries {
 			if e.IsDir() {
-				where[e.Name()] = filepath.Join(dir, e.Name())
+				where[e.Name()] = pkgDir{dir, e.Name()}
 				rank[e.Name()] = -i
 			}
 		}
@@ -114,8 +170,8 @@ func loadPackages(dirs ...string) (*Registry, []string, error) {
 	var all []*system
 	pkgOf := map[string]*corepb.Package{}
 	for _, n := range names {
-		b, err := os.ReadFile(filepath.Join(where[n], "systems.textproto"))
-		if errors.Is(err, os.ErrNotExist) {
+		b, err := where[n].read("systems.textproto")
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
@@ -152,9 +208,17 @@ func loadPackages(dirs ...string) (*Registry, []string, error) {
 	return reg, warnings, err
 }
 
+// pkgDir is a package's directory in the file system it was found in.
+type pkgDir struct {
+	fsys fs.FS
+	dir  string
+}
+
+func (d pkgDir) read(file string) ([]byte, error) { return fs.ReadFile(d.fsys, path.Join(d.dir, file)) }
+
 // compile compiles every package's schema.proto and records its
 // components and signals.
-func (r *Registry) compile(names []string, where map[string]string) error {
+func (r *Registry) compile(names []string, where map[string]pkgDir) error {
 	options := corepb.File_bellweather_core_v1_options_proto
 	c := protocompile.Compiler{
 		Resolver: protocompile.WithStandardImports(protocompile.CompositeResolver{
@@ -164,12 +228,13 @@ func (r *Registry) compile(names []string, where map[string]string) error {
 				}
 				return protocompile.SearchResult{}, protoregistry.NotFound
 			}),
-			&protocompile.SourceResolver{Accessor: func(path string) (io.ReadCloser, error) {
-				pkg, file, _ := strings.Cut(path, "/")
-				if where[pkg] == "" || file != "schema.proto" {
-					return nil, os.ErrNotExist
+			&protocompile.SourceResolver{Accessor: func(name string) (io.ReadCloser, error) {
+				pkg, file, _ := strings.Cut(name, "/")
+				d, ok := where[pkg]
+				if !ok || file != "schema.proto" {
+					return nil, fs.ErrNotExist
 				}
-				return os.Open(filepath.Join(where[pkg], file))
+				return d.fsys.Open(path.Join(d.dir, file))
 			}},
 		}),
 	}
@@ -255,6 +320,7 @@ func (r *Registry) addVerbs(pkg string, p *corepb.Package) []error {
 	var errs []error
 	for _, v := range p.GetVerbs() {
 		d := &verbDef{Verb: v, component: v.GetComponent()}
+		r.verbList = append(r.verbList, d)
 		fail := func(f string, a ...any) {
 			errs = append(errs, fmt.Errorf("%s: verb %q: %s", pkg, v.GetVerb(), fmt.Sprintf(f, a...)))
 		}
@@ -433,6 +499,9 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		id := ent.GetId()
 		if g.Has(id, cNames) && g.raw(id, cNames, "name") == "" {
 			fail(id, "Names needs a name: it is what messages call it")
+		}
+		if g.Has(id, cPortable) && !g.Has(id, cNames) {
+			fail(id, "Portable things need Names, or nobody could take them or see them carried")
 		}
 		if g.Has(id, cLocation) && g.Has(id, cInventory) {
 			fail(id, "an entity is a Location or an Inventory, not both")

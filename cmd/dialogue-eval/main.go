@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 
+	"hotel-bellweather/internal/core"
 	"hotel-bellweather/internal/dialogueeval"
 	"hotel-bellweather/internal/embed"
 	"hotel-bellweather/internal/world"
@@ -19,6 +20,11 @@ func main() {
 	model := flag.String("model", embed.Locate(), "Embedding model directory (scripts/fetch-model.sh)")
 	summary := flag.String("summary", "", "Also append the report to this file, e.g. $GITHUB_STEP_SUMMARY")
 	flag.Parse()
+	if core.IsWorld(*dir) {
+		// Worlds for the new engine core have no NPC dialogue yet.
+		fmt.Printf("%s is a world for the new engine core: no dialogue to evaluate.\n", *dir)
+		return
+	}
 	if *model == "" {
 		log.Fatal("no embedding model: run scripts/fetch-model.sh or pass -model")
 	}

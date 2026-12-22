@@ -1,0 +1,18 @@
+# proto-file: proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+# A player knows every room they have been in.
+system {
+  name: "remember rooms"
+  on: "entered"
+  for { from: true has: "Location" }
+  do: [
+    { when {
+      if {
+        has { entity: "$thing" component: "MapView" }
+        not { compare { a: "$thing.map_view.known" contains: "$self" } }
+      }
+      then: [ { set { field: "$thing.map_view.known" values: ["$thing.map_view.known", "$self"] } } ]
+    } }
+  ]
+}

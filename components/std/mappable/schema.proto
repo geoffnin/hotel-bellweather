@@ -1,0 +1,20 @@
+// Mappable puts a room on the map: a cell on the floor (or zone) that
+// holds it, and how the cell is drawn once a player has been there.
+syntax = "proto3";
+
+package std.mappable;
+
+import "bellweather/core/v1/options.proto";
+
+message Mappable {
+  option (bellweather.core.v1.component) = {};
+  // The cell, in columns and rows. Rooms side by side are joined by a
+  // short line; others by a dotted one.
+  int32 x = 1;
+  int32 y = 2;
+  // A colour for the cell, such as "#3a2f22".
+  string fill = 3;
+  // Lines of a small picture drawn in the cell, and their colour.
+  repeated string icons = 4;
+  string icon_color = 5;
+}

@@ -1,0 +1,55 @@
+# proto-file: ../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "wash" aliases: ["rinse", "scrub"] signal: "wash" component: "Sink" bare: "$by.placed.in" }
+
+# A room observes who enters it: wet walls mark them.
+system {
+  name: "paint"
+  on: "entered"
+  for { from: true has: "WetPaint" }
+  do: [
+    { when {
+      if { has { entity: "$thing" component: "Player" } not { has { entity: "$thing" component: "Painted" } } }
+      then: [
+        { attach { entity: "$thing" component: "Painted" } },
+        { tell { to { one: "$thing" } text: "The wet wall leaves a green stripe down your sleeve." } },
+        { tell { to { here: "$self" except: "$thing" } text: "{thing} brushes the wet wall and comes away with a green stripe." } }
+      ]
+    } }
+  ]
+}
+
+# Every room shows who arrives striped.
+system {
+  name: "stripe"
+  on: "entered"
+  for { from: true has: "Location" }
+  after: ["arrive"]
+  do: [
+    { when {
+      if { has { entity: "$thing" component: "Painted" } compare { a: "$via" differs: "" } }
+      then: [ { tell { to { here: "$self" except: "$thing" } text: "{thing} has a stripe of green paint down one sleeve." } } ]
+    } }
+  ]
+}
+
+system {
+  name: "wash"
+  on: "wash"
+  for { from: true has: "Sink" }
+  do: [
+    { when {
+      if { has { entity: "$by" component: "Painted" } }
+      then: [
+        { detach { entity: "$by" component: "Painted" } },
+        { tell { to { one: "$by" } text: "The green paint lifts away under the cold tap." } },
+        { tell { to { here: "$by" except: "$by" } text: "{by} scrubs green paint off one sleeve at the sink." } }
+      ]
+      else: [
+        { tell { to { one: "$by" } text: "Cold water runs over your hands." } },
+        { tell { to { here: "$by" except: "$by" } text: "{by} rinses their hands at the sink." } }
+      ]
+    } }
+  ]
+}
