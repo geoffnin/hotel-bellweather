@@ -20,6 +20,8 @@ extends SceneTree
 var main: Control
 var settings: Node
 var out_dir := "user://screenshots"
+## Set when a scenario couldn't play, so the run exits with an error.
+var failed := false
 
 
 func _initialize() -> void:
@@ -57,7 +59,7 @@ func _initialize() -> void:
 				return
 		main.use_source(NetServer.new(url, "Geoff"))
 		await call("live" if scenario == "tour" else scenario)
-		quit()
+		quit(1 if failed else 0)
 		return
 	if scenario == "local":
 		main.local_server = LocalServer.new()
@@ -122,6 +124,7 @@ func create_game(world := "hotel") -> String:
 		if code != "":
 			return code
 	push_error("no game code after create; is the server up?")
+	failed = true
 	return ""
 
 

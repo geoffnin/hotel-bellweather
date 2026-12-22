@@ -131,9 +131,10 @@ type MapNode struct {
 // "doorway", "locked", "fill", "icon", "stairs_up", "stairs_down" or
 // "mark"), Side is "n", "e", "s" or "w" for doorways and stairs, Symbol is
 // an icon's picture and Color its colour. Glyph is the entity in the
-// world's glyph library, Owner the entity whose look chose it.
+// world's glyph library (none for the plain box of a room with no look
+// that passes), Owner the entity whose look chose it.
 type MapGlyph struct {
-	Glyph  string `json:"glyph"`
+	Glyph  string `json:"glyph,omitempty"`
 	Owner  string `json:"owner"`
 	Shape  string `json:"shape"`
 	Side   string `json:"side,omitempty"`

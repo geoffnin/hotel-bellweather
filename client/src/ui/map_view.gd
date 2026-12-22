@@ -397,7 +397,11 @@ static func _groups(n: Dictionary, links: Array, kinds: Dictionary, stairs_outsi
 	var groups := []
 	if n.has("draw"):
 		for i in _list(n.draw):
-			groups.append(["icon", i, "room"])
+			# An icon from a glyph is [symbol, colour].
+			if i is Array:
+				groups.append(["icon", i[0], "room", i[1]])
+			else:
+				groups.append(["icon", i, "room"])
 		return groups
 	for i in _list(n.get("icon")):
 		groups.append(["icon", i, "room"])
@@ -436,7 +440,7 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 		if groups[i] is Array:
 			var tint: Variant = ink
 			if groups[i][2] == "room":
-				tint = _color(n.get("icon_color"), ink, ink)
+				tint = _color(groups[i][3] if groups[i].size() > 3 else n.get("icon_color"), ink, ink)
 			elif groups[i][2] == "locked":
 				tint = LOCKED
 			# On its own the icon may use the whole inside of the box.
@@ -659,9 +663,8 @@ static func _glyph_nodes(nodes: Dictionary) -> Dictionary:
 				"fill":
 					n.fill = color if str(color) != "" else true
 				"icon":
-					icons.append(gl.get("symbol", ""))
-					if str(color) != "" and not n.has("icon_color"):
-						n.icon_color = color
+					# Each icon keeps its own colour: [symbol, colour].
+					icons.append([gl.get("symbol", ""), color])
 				"stairs_up", "stairs_down":
 					links.append({"kind": "up" if gl.shape == "stairs_up" else "down", "side": side})
 				"mark":

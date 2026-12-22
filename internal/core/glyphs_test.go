@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -99,5 +100,58 @@ entity {
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("look %s: got %v, want %q", c.look, err, c.want)
 		}
+	}
+}
+
+// TestStackWalksContents: a room with no look is a plain box, things are
+// found however deep they are packed, and a room inside a room, mapped or
+// not, keeps its contents to itself.
+func TestStackWalksContents(t *testing.T) {
+	world := `# proto-message: bellweather.core.v1.World
+entity { id: "zone" component { [std.location.Location] { accepts: [ROOMS] } } }
+entity { id: "g-box" component { [std.mappable.Glyph] { shape: BOX } } }
+entity { id: "g-gem" component { [std.mappable.Glyph] { shape: ICON symbol: "star" } } }
+entity {
+  id: "hall"
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS, ROOMS] } }
+  component { [std.placed.Placed] { in: "zone" } }
+  component { [std.mappable.Mappable] { } }
+}
+entity {
+  id: "booth"
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "hall" } }
+}
+entity {
+  id: "coin"
+  component { [std.names.Names] { name: "a trinket" } } component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "booth" } }
+  component { [std.mappable.Mappable] { held: true looks { glyphs: ["g-gem"] } } }
+}
+`
+	box := `entity { id: "box%d" component { [std.location.Location] { accepts: [THINGS] } } component { [std.placed.Placed] { in: "%s" } } }
+`
+	in := "hall"
+	for i := range 12 {
+		world += fmt.Sprintf(box, i, in)
+		in = fmt.Sprintf("box%d", i)
+	}
+	world += `entity { id: "gem" component { [std.names.Names] { name: "a trinket" } } component { [std.portable.Portable] {} } component { [std.placed.Placed] { in: "` + in + `" } }
+  component { [std.mappable.Mappable] { held: true looks { glyphs: ["g-gem"] } } } }
+`
+	w, _, err := Compile(os.DirFS(std), fstest.MapFS{WorldFile: {Data: []byte(world)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := w.New((&logs{}).logger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, gl := range g.Stack("hall", true) {
+		got = append(got, gl.Shape+"<"+gl.Owner)
+	}
+	if want := []string{"box<hall", "icon<gem"}; !slices.Equal(got, want) {
+		t.Fatalf("hall: got %v, want %v", got, want)
 	}
 }

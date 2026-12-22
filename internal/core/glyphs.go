@@ -54,8 +54,9 @@ func (g *Game) checkLooks(e Entity) []error {
 	return errs
 }
 
-// glyphsOf is the glyphs of an entity's first look whose test passes.
-func (g *Game) glyphsOf(e Entity) []string {
+// glyphsOf is the glyphs of an entity's first look whose test passes, and
+// whether one did: a look may pass and draw nothing.
+func (g *Game) glyphsOf(e Entity) ([]string, bool) {
 	for _, l := range g.looks(e) {
 		on := e
 		if l.on != "" {
@@ -69,10 +70,10 @@ func (g *Game) glyphsOf(e Entity) []string {
 			ok = ok && !g.Has(on, g.reg.componentName(c))
 		}
 		if ok {
-			return l.glyphs
+			return l.glyphs, true
 		}
 	}
-	return nil
+	return nil, false
 }
 
 // drawsGlyphs is whether the world has a glyph library.
@@ -97,7 +98,13 @@ func (g *Game) ownCell(e Entity) bool {
 func (g *Game) Stack(room Entity, visited bool) []protocol.MapGlyph {
 	var out []protocol.MapGlyph
 	add := func(owner Entity) {
-		for _, id := range g.glyphsOf(owner) {
+		ids, matched := g.glyphsOf(owner)
+		if !matched && owner == room {
+			// A room with no look that passes is a plain box.
+			out = append(out, protocol.MapGlyph{Owner: room, Shape: "box"})
+			return
+		}
+		for _, id := range ids {
 			gl := g.glyph(id, owner)
 			if visited || gl.Shape == "box" {
 				out = append(out, gl)
@@ -108,22 +115,22 @@ func (g *Game) Stack(room Entity, visited bool) []protocol.MapGlyph {
 	if !visited {
 		return out
 	}
-	var walk func(holder Entity, depth int)
-	walk = func(holder Entity, depth int) {
-		if depth > maxRefDepth {
-			return
-		}
+	seen := map[Entity]bool{room: true}
+	var walk func(holder Entity)
+	walk = func(holder Entity) {
 		for _, e := range g.visible(holder) {
-			if g.ownCell(e) {
+			// Another room, mapped or not, draws its own contents.
+			if seen[e] || g.ownCell(e) || g.roomOf(e) == e {
 				continue
 			}
+			seen[e] = true
 			if g.held(e) {
 				add(e)
 			}
-			walk(e, depth+1)
+			walk(e)
 		}
 	}
-	walk(room, 0)
+	walk(room)
 	return out
 }
 
