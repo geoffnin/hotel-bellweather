@@ -440,7 +440,7 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 		if groups[i] is Array:
 			var tint: Variant = ink
 			if groups[i][2] == "room":
-				tint = _color(groups[i][3] if groups[i].size() > 3 else n.get("icon_color"), ink, ink)
+				tint = _icon_tint(groups[i][3] if groups[i].size() > 3 else n.get("icon_color"), ink)
 			elif groups[i][2] == "locked":
 				tint = LOCKED
 			# On its own the icon may use the whole inside of the box.
@@ -466,6 +466,12 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 				var q := s * 0.9
 				draw_colored_polygon(PackedVector2Array([at + Vector2(0, -q), at + Vector2(q, 0), at + Vector2(0, q), at + Vector2(-q, 0)]),
 					LOCKED if kinds.named else ink)
+
+
+## An icon's colour: its own when it has one, else the ink.
+static func _icon_tint(v: Variant, ink: Color) -> Color:
+	var c: Variant = _color(null if str(v) == "" else v, ink, ink)
+	return c if c is Color else ink
 
 
 ## Stairs, ladders and hatches in the box style: a dotted line off a free

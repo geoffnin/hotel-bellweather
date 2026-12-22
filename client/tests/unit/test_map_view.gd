@@ -232,3 +232,13 @@ func test_draws_a_glyph_map():
 		"edges": [], "here": "hall", "glyphs": true})
 	await wait_process_frames(2)
 	assert_eq(map.drawn_nodes, 1)
+
+
+func test_an_uncoloured_icon_uses_the_ink_beside_a_coloured_one():
+	var out := MapView._glyph_nodes({"car": {"at": [0, 0], "state": "visited", "glyphs": [
+		{"glyph": "lift", "owner": "car", "shape": "icon", "symbol": "lift"},
+		{"glyph": "key", "owner": "key", "shape": "icon", "symbol": "key", "color": "#e0b54a"}]}})
+	var ink := Color("#efe8d4")
+	var draw: Array = out.car.draw
+	assert_eq(MapView._icon_tint(draw[0][1], ink), ink)
+	assert_eq(MapView._icon_tint(draw[1][1], ink), Color("#e0b54a"))
