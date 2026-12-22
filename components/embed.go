@@ -18,3 +18,9 @@ func Std() fs.FS {
 	}
 	return sub
 }
+
+// API is the TypeScript declarations of the "bellweather" module that
+// scripts import.
+//
+//go:embed bellweather.d.ts
+var API string

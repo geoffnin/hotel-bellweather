@@ -88,6 +88,9 @@ type Game struct {
 	busy map[string][]pendingRun
 
 	ids int
+
+	// scripts runs the systems from systems.ts files, if there are any.
+	scripts *scriptRuntime
 }
 
 // Signal is something that happened: name, the entity it is about (from),

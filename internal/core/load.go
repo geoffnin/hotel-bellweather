@@ -40,6 +40,11 @@ type Registry struct {
 	// verbList is every verb once, in the order packages declare them.
 	verbList []*verbDef
 	types    *protoregistry.Types
+	// scripts are the packages' systems.ts files, in package order.
+	scripts []*script
+	// keys maps the names entity objects give components in scripts
+	// (wetPaint) to component names.
+	keys map[string]string
 }
 
 type component struct {
@@ -143,7 +148,7 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 		}
 		for _, e := range entries {
 			if e.IsDir() {
-				where[e.Name()] = pkgDir{dir, e.Name()}
+				where[e.Name()] = pkgDir{dir, e.Name(), i}
 				rank[e.Name()] = -i
 			}
 		}
@@ -186,6 +191,33 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 			all = append(all, &system{System: s, pkg: n})
 		}
 	}
+	if err := reg.checkKeys(); err != nil {
+		return nil, nil, err
+	}
+	for _, n := range names {
+		sc, err := compileScript(where[n], n, where[n].label())
+		if err != nil {
+			return nil, nil, err
+		}
+		if sc != nil {
+			reg.scripts = append(reg.scripts, sc)
+		}
+	}
+	scripted, err := reg.declareScripts()
+	if err != nil {
+		return nil, nil, err
+	}
+	// Each package's scripted systems come after its textproto ones.
+	if len(scripted) > 0 {
+		byPkg := map[string][]*system{}
+		for _, s := range append(all, scripted...) {
+			byPkg[s.pkg] = append(byPkg[s.pkg], s)
+		}
+		all = all[:0:0]
+		for _, n := range names {
+			all = append(all, byPkg[n]...)
+		}
+	}
 	var errs []error
 	seen := map[string]bool{}
 	for _, s := range all {
@@ -212,6 +244,17 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 type pkgDir struct {
 	fsys fs.FS
 	dir  string
+	// n is which of the directories it is in: 0 for the standard
+	// packages, 1 for a world's own.
+	n int
+}
+
+// label is how errors name a package's directory.
+func (d pkgDir) label() string {
+	if d.n == 0 {
+		return "std"
+	}
+	return "components"
 }
 
 func (d pkgDir) read(file string) ([]byte, error) { return fs.ReadFile(d.fsys, path.Join(d.dir, file)) }
@@ -221,6 +264,8 @@ func (d pkgDir) read(file string) ([]byte, error) { return fs.ReadFile(d.fsys, p
 func (r *Registry) compile(names []string, where map[string]pkgDir) error {
 	options := corepb.File_bellweather_core_v1_options_proto
 	c := protocompile.Compiler{
+		// Source info keeps the comments, which the TypeScript declarations carry.
+		SourceInfoMode: protocompile.SourceInfoStandard,
 		Resolver: protocompile.WithStandardImports(protocompile.CompositeResolver{
 			protocompile.ResolverFunc(func(path string) (protocompile.SearchResult, error) {
 				if path == options.Path() {
@@ -531,6 +576,9 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	if err := g.newGameScripts(); err != nil {
 		return nil, err
 	}
 	for _, e := range g.With(cTimer) {

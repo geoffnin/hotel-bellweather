@@ -1,0 +1,289 @@
+package core
+
+import (
+	"bytes"
+	"context"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+)
+
+// probeWorld is a one-room world with a "probe" package whose systems.ts
+// is script: a Probe on a table that answers poke, spin and roll.
+func probeWorld(script string) fstest.MapFS {
+	return fstest.MapFS{
+		"world.textproto": {Data: []byte(`# proto-message: bellweather.core.v1.World
+entity {
+  id: "world"
+  component { [std.names.Names] { name: "Probe" } }
+  component { [std.world.World] { entry: "hall" max_players: 4 } }
+}
+entity {
+  id: "hall"
+  component { [std.names.Names] { name: "the hall" } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+}
+entity {
+  id: "probe"
+  component { [std.names.Names] { name: "the probe" aliases: ["probe"] } }
+  component { [probe.Probe] { note: "humming" } }
+  component { [std.placed.Placed] { in: "hall" } }
+}
+`)},
+		"components/probe/schema.proto": {Data: []byte(`syntax = "proto3";
+package probe;
+import "bellweather/core/v1/options.proto";
+message Probe {
+  option (bellweather.core.v1.component) = {};
+  int32 count = 1;
+  string note = 2;
+  string last_poker = 3 [(bellweather.core.v1.entity) = {}];
+  repeated string tags = 4;
+}
+message Poke { option (bellweather.core.v1.signal) = {}; }
+message Spin { option (bellweather.core.v1.signal) = {}; }
+message Echoed {
+  option (bellweather.core.v1.signal) = {};
+  string word = 1;
+  string who = 2 [(bellweather.core.v1.entity) = {}];
+}
+`)},
+		"components/probe/systems.textproto": {Data: []byte(`
+verbs { verb: "poke" signal: "poke" }
+verbs { verb: "spin" signal: "spin" }
+`)},
+		"components/probe/systems.ts": {Data: []byte(script)},
+	}
+}
+
+// logs collects a game's log lines.
+type logs struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *logs) logger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(writerFunc(func(p []byte) (int, error) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.buf.Write(p)
+	}), nil))
+}
+
+func (l *logs) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+func probeGame(t *testing.T, script string) (*Game, *logs) {
+	t.Helper()
+	w, _, err := Compile(os.DirFS(std), probeWorld(script))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &logs{}
+	g, err := w.New(l.logger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g, l
+}
+
+const header = `import { query, raise, stop, system, tell } from "bellweather"
+import { Echoed, Names, Poke, Probe, Spin } from "bellweather/components"
+`
+
+func TestScriptReadsAndWritesComponents(t *testing.T) {
+	g, l := probeGame(t, header+`
+system("poke", { on: Poke, at: Probe }, (self, { by }) => {
+  self.probe.count += 2
+  self.probe.lastPoker = by
+  self.probe.tags = [...self.probe.tags, "poked"]
+  tell(by, `+"`you poke ${self} (${self.probe.note}), count ${self.probe.count}, by ${self.probe.lastPoker}`"+`)
+  raise(Echoed, self, { word: "boing", who: by })
+})
+system("echo", { on: Echoed, at: Probe }, (self, { word, who }) => {
+  tell.here(self, `+"`${word} says the probe to ${who}`"+`)
+})
+`)
+	ann := g.Join("Ann")
+	said(g, ann)
+	got := do(g, ann, "poke probe")
+	expect(t, got, "You poke the probe (humming), count 2, by Ann")
+	expect(t, got, "Boing says the probe to Ann")
+	if n := g.Get("probe", "Probe", "count"); n != int64(2) {
+		t.Errorf("count = %v", n)
+	}
+	if p := g.Get("probe", "Probe", "last_poker"); p != ann {
+		t.Errorf("last_poker = %v", p)
+	}
+	if tags := g.Get("probe", "Probe", "tags"); len(strs(tags)) != 1 {
+		t.Errorf("tags = %v", tags)
+	}
+	if s := l.String(); s != "" {
+		t.Errorf("logged: %s", s)
+	}
+}
+
+func TestScriptStopAndWhere(t *testing.T) {
+	g, _ := probeGame(t, header+`
+system("first", { on: Poke, at: Probe, where: self => self.probe.count == 0 }, (self, { by }) => {
+  self.probe.count = 1
+  tell(by, "first")
+  return stop
+})
+system("second", { on: Poke, at: Probe }, (self, { by }) => { tell(by, "second") })
+system("count", { on: Spin, for: Names }, (self, { by }) => {
+  const named = [...query(Names).filter(e => e.name.startsWith("the"))].map(e => e.name)
+  if (self.id == "world") tell(by, named.join(", "))
+})
+`)
+	ann := g.Join("Ann")
+	said(g, ann)
+	if got := do(g, ann, "poke probe"); got != "First" {
+		t.Errorf("first poke: %q", got)
+	}
+	if got := do(g, ann, "poke probe"); got != "Second" {
+		t.Errorf("second poke: %q", got)
+	}
+	expect(t, do(g, ann, "spin probe"), "The hall, the probe")
+}
+
+// A script's error is logged with its place in the .ts file, and the run
+// ends there.
+func TestScriptErrorsNameTheLine(t *testing.T) {
+	g, l := probeGame(t, header+`
+system("poke", { on: Poke, at: Probe }, (self, { by }) => {
+  tell(by, "before")
+  const nothing: any = undefined
+  tell(by, nothing.field)
+  tell(by, "after")
+})
+`)
+	ann := g.Join("Ann")
+	said(g, ann)
+	if got := do(g, ann, "poke probe"); got != "Before" {
+		t.Errorf("got %q", got)
+	}
+	expect(t, l.String(), "components/probe/systems.ts:7:")
+	expect(t, l.String(), "Cannot read property 'field' of undefined")
+}
+
+func TestScriptWritesAreChecked(t *testing.T) {
+	g, l := probeGame(t, header+`
+system("poke", { on: Poke, at: Probe }, (self, { by }) => {
+  self.probe.count = 1.5
+})
+system("spin", { on: Spin, at: Probe }, (self, { by }) => {
+  self.moveTo(self)
+})
+`)
+	ann := g.Join("Ann")
+	do(g, ann, "poke probe")
+	expect(t, l.String(), "Probe.count takes whole numbers")
+	do(g, ann, "spin probe")
+	expect(t, l.String(), "move probe to probe: it has no Location or Inventory")
+}
+
+func TestScriptsCantHangOrRoll(t *testing.T) {
+	g, l := probeGame(t, header+`
+system("poke", { on: Poke, at: Probe }, () => { for (;;) {} })
+system("spin", { on: Spin, at: Probe }, (self, { by }) => { tell(by, String(Math.random())) })
+`)
+	ann := g.Join("Ann")
+	do(g, ann, "poke probe")
+	expect(t, l.String(), "took longer than")
+	do(g, ann, "spin probe")
+	expect(t, l.String(), "no Math.random")
+}
+
+func TestScriptLoadErrors(t *testing.T) {
+	cases := map[string]struct{ script, want string }{
+		"syntax error":         {header + "system(\"x\", {", "components/probe/systems.ts:3:"},
+		"no signal":            {header + `system("x", { at: Probe }, () => {})`, "say which signal"},
+		"neither at nor for":   {header + `system("x", { on: Poke }, () => {})`, "give at"},
+		"unknown module":       {`import { x } from "fs"; x()`, "no module \"fs\""},
+		"world read at load":   {header + `query(Probe)`, "only inside a system"},
+		"two with one name":    {header + `system("x", { on: Poke, at: Probe }, () => {}); system("x", { on: Poke, at: Probe }, () => {})`, "are called \"x\""},
+		"after a missing name": {header + `system("x", { on: Poke, at: Probe, after: ["nope"] }, () => {})`, "no system \"nope\""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := Compile(os.DirFS(std), probeWorld(c.script))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("got %v, want an error containing %q", err, c.want)
+			}
+		})
+	}
+}
+
+// A clone has its own copy of the world: a script run on the clone
+// changes only the clone.
+func TestScriptsRunOnTheClone(t *testing.T) {
+	g, _ := probeGame(t, header+`
+system("poke", { on: Poke, at: Probe }, self => { self.probe.count++ })
+`)
+	ann := g.Join("Ann")
+	c := g.Clone()
+	c.Command(ann, "poke probe")
+	if n := g.Get("probe", "Probe", "count"); n != int64(0) {
+		t.Errorf("original's count = %v", n)
+	}
+	if n := c.Get("probe", "Probe", "count"); n != int64(1) {
+		t.Errorf("clone's count = %v", n)
+	}
+	g.Command(ann, "poke probe")
+	if n := g.Get("probe", "Probe", "count"); n != int64(1) {
+		t.Errorf("original's count after its own poke = %v", n)
+	}
+}
+
+// TestScriptsTypeCheck runs tsc over every world's scripts, with the
+// declarations generated for that world. It needs tsc (TypeScript 7) on
+// the PATH, as the dev container has; without it, it is skipped.
+func TestScriptsTypeCheck(t *testing.T) {
+	tsc, err := exec.LookPath("tsc")
+	if err != nil {
+		t.Skip("no tsc on the PATH")
+	}
+	worlds, _ := filepath.Glob("../../worlds/*")
+	for _, dir := range worlds {
+		if !IsWorld(dir) {
+			continue
+		}
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			out, err := CheckScripts(context.Background(), tsc, os.DirFS(std), dir)
+			if err != nil {
+				t.Errorf("%v\n%s", err, out)
+			}
+		})
+	}
+	t.Run("a type error", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.CopyFS(dir, probeWorld(header+`
+system("poke", { on: Poke, at: Probe }, (self, { by }) => {
+  self.probe.count = "many"
+  tell(by, self.probe.nope)
+})
+`)); err != nil {
+			t.Fatal(err)
+		}
+		out, err := CheckScripts(context.Background(), tsc, os.DirFS(std), dir)
+		if err == nil {
+			t.Fatal("tsc found nothing wrong")
+		}
+		expect(t, out, "components/probe/systems.ts(5,3)")
+		expect(t, out, "Type 'string' is not assignable to type 'number'")
+		expect(t, out, "Property 'nope' does not exist")
+	})
+}

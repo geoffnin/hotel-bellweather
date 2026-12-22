@@ -15,6 +15,9 @@ import (
 // components and fields.
 func (r *Registry) checkSystem(s *system) []error {
 	c := &checker{reg: r, where: fmt.Sprintf("%s: system %q", s.pkg, s.GetName())}
+	if s.script != nil {
+		c.where = fmt.Sprintf("%s: system %q", s.script.file, s.GetName())
+	}
 	sig := r.signals[s.GetOn()]
 	if sig == nil {
 		c.fail("no signal %q", s.GetOn())
@@ -30,6 +33,9 @@ func (r *Registry) checkSystem(s *system) []error {
 		c.fail("its query needs `from: true` or a component in `has`")
 	}
 	c.query(q, scope)
+	if s.script != nil {
+		return c.errs
+	}
 	if one := s.GetOneAtATime(); one != nil {
 		c.path(one.GetPer(), scope)
 		c.steps(one.GetWhenBusy(), maps.Clone(scope))

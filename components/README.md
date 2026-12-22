@@ -12,6 +12,42 @@ as a package, a directory with
 - `systems.textproto` (optional): the verbs the package's components answer
   and its systems, in the format of
   [`proto/bellweather/core/v1/package.proto`](../proto/bellweather/core/v1/package.proto).
+- `systems.ts` (optional): systems written in TypeScript. A package's verbs
+  stay in `systems.textproto`.
+
+## Systems in TypeScript
+
+A `systems.ts` registers systems with `system(name, options, fn)` from the
+`bellweather` module, declared in [`bellweather.d.ts`](bellweather.d.ts).
+Its components and signals come from `bellweather/components`, which is
+generated from the world's `schema.proto` files:
+
+```typescript
+import { system, tell } from "bellweather"
+import { Bell, Ring } from "bellweather/components"
+
+system("ring", { on: Ring, at: Bell }, (self, { by }) => {
+  self.bell.rings++
+  tell(by, "You strike the bell. Ding.")
+})
+```
+
+`at: Bell` runs it for the signal's own entity if it has a Bell; `for:`
+runs it for every entity with the components. Either way `self` is typed as
+having them. Reading a field follows references; writing one is the `set`
+operation, and `attach`, `detach` and `moveTo` are the others, so every
+change still raises its signal.
+
+When the world loads, the server strips the types with esbuild and runs the
+scripts with [goja](https://github.com/dop251/goja), a JavaScript engine in
+Go. A script that throws, or runs longer than 250 ms, ends that run, and
+the server logs the error with its line and column in the `.ts` file.
+Scripts keep no state of their own (everything lives in components), and
+have no `Date` or `Math.random`. They can't wait yet.
+
+`go test ./internal/core -run TestScriptsTypeCheck` type-checks every
+world's scripts with `tsc` (TypeScript 7, a single native binary that the
+dev container has). `core.CheckScripts` does the same for one world.
 
 The standard packages are in `std/`. A world adds its own in
 `worlds/<name>/components/`, and a world package with the same name as a

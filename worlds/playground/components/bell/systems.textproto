@@ -1,35 +1,5 @@
 # proto-file: ../../../../proto/bellweather/core/v1/package.proto
 # proto-message: bellweather.core.v1.Package
 
+# The systems are in systems.ts.
 verbs { verb: "ring" aliases: ["ding"] signal: "ring" }
-
-system {
-  name: "ring"
-  on: "ring"
-  for { from: true has: "Bell" }
-  do: [
-    { let { name: "n" add { a: "$self.bell.rings" b: "1" } } },
-    { set { field: "$self.bell.rings" value: "$n" } },
-    { tell { to { one: "$by" } style: "chime.near" text: "You strike the bell. Ding." } },
-    { tell { to { heard: "$self" within: 2 except: "$by" } style: "chime" text: "Ding. The desk bell rings in {self.placed.in.names.name}." } }
-  ]
-}
-
-# Looking at the bell says how often it has rung.
-system {
-  name: "look-bell"
-  on: "look"
-  for { from: true has: "Bell" }
-  do: [
-    { when {
-      if { compare { a: "$self.bell.rings" equals: "0" } }
-      then: [ { tell { to { one: "$by" } text: "{self.description.text} Nobody has struck it today." } } ]
-      else: [ { when {
-        if { compare { a: "$self.bell.rings" equals: "1" } }
-        then: [ { tell { to { one: "$by" } text: "{self.description.text} It has been struck once today." } } ]
-        else: [ { tell { to { one: "$by" } text: "{self.description.text} It has been struck {self.bell.rings} times today." } } ]
-      } } ]
-    } },
-    { stop {} }
-  ]
-}
