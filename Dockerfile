@@ -19,6 +19,9 @@ ARG PROTOC_GEN_GO_VERSION=v1.36.12
 # The world editor's UI (editor/) builds with Node; npm versions are locked in
 # editor/package-lock.json.
 ARG NODE_VERSION=24
+# tsc, TypeScript 7's compiler, is a native binary: the tests type-check the
+# worlds' systems.ts files with it (internal/core TestScriptsTypeCheck).
+ARG TYPESCRIPT_VERSION=7.1.2
 
 # The toolchain stages run on the build host's own platform. The build stage
 # cross-compiles, so `docker build --platform linux/amd64` on an arm64 Mac
@@ -31,6 +34,10 @@ COPY --from=golangci-lint /usr/bin/golangci-lint /usr/local/bin/golangci-lint
 COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
 ARG PROTOC_GEN_GO_VERSION
 RUN GOBIN=/usr/local/bin go install google.golang.org/protobuf/cmd/protoc-gen-go@${PROTOC_GEN_GO_VERSION}
+ARG TYPESCRIPT_VERSION
+RUN arch=$(dpkg --print-architecture | sed 's/amd64/x64/') && \
+    curl -fsSL "https://registry.npmjs.org/@typescript/typescript-linux-$arch/-/typescript-linux-$arch-${TYPESCRIPT_VERSION}.tgz" | tar -xz -C /opt && \
+    mv /opt/package /opt/typescript && ln -s /opt/typescript/lib/tsc /usr/local/bin/tsc
 # The bind-mounted checkout belongs to the host user, not root. Without this,
 # Go's VCS stamping refuses to read it.
 RUN git config --system --add safe.directory '*'

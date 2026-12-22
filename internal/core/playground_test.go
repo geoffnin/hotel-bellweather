@@ -1,8 +1,6 @@
 package core
 
 import (
-	"io"
-	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -22,10 +20,18 @@ func playground(t *testing.T) *Game {
 	if len(warnings) > 0 {
 		t.Errorf("warnings: %v", warnings)
 	}
-	g, err := w.New(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	l := &logs{}
+	g, err := w.New(l.logger())
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A script that fails logs an error and carries on, so a test that
+	// only reads the text could miss it.
+	t.Cleanup(func() {
+		if strings.Contains(l.String(), "level=ERROR") {
+			t.Errorf("errors logged:\n%s", l.String())
+		}
+	})
 	return g
 }
 

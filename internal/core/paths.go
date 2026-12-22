@@ -273,18 +273,28 @@ func (g *Game) tell(r *run, t *corepb.Tell) {
 	// A told line is a sentence, so it starts with a capital, even when
 	// it starts with a name such as "the lift car".
 	msg := capitalize(g.render(t.GetText(), r.vars))
+	var told []Entity
 	for _, p := range players {
-		if except[p] {
-			continue
+		if !except[p] {
+			told = append(told, p)
 		}
-		stream := t.GetStream()
-		if stream == "" {
-			stream = "world"
-			if p == r.sig.origin {
-				stream = "command"
+	}
+	g.deliver(r.sig, told, msg, t.GetStream(), t.GetStyle())
+}
+
+// deliver appends a line to each player's stream: stream, or else the
+// command stream of the player whose command started the chain and the
+// world stream of everyone else.
+func (g *Game) deliver(sig *Signal, players []Entity, msg, stream, style string) {
+	for _, p := range players {
+		s := stream
+		if s == "" {
+			s = "world"
+			if p == sig.origin {
+				s = "command"
 			}
 		}
-		g.append(p, stream, msg, t.GetStyle())
+		g.append(p, s, msg, style)
 	}
 }
 

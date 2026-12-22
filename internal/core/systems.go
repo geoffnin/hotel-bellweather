@@ -12,6 +12,9 @@ import (
 type system struct {
 	*corepb.System
 	pkg string
+	// script is set for a system from systems.ts, whose function runs
+	// instead of steps.
+	script *scriptSystem
 }
 
 // run is one system running for one entity. It is a stack of frames, the
@@ -115,7 +118,7 @@ func (g *Game) matches(sys *system, s *Signal) []Entity {
 	}
 	var out []Entity
 	for _, e := range candidates {
-		if g.queryHolds(q, "self", e, signalVars(s, e)) {
+		if g.queryHolds(q, "self", e, signalVars(s, e)) && (sys.script == nil || g.scriptWhere(sys, s, e)) {
 			out = append(out, e)
 		}
 	}
@@ -132,6 +135,10 @@ func signalVars(s *Signal, self Entity) map[string]any {
 
 // start begins a run, unless its one_at_a_time group is busy.
 func (g *Game) start(sys *system, s *Signal, self Entity, stopped map[Entity]bool) {
+	if sys.script != nil {
+		g.runScript(sys, s, self, stopped)
+		return
+	}
 	r := newRun(sys, s, self, stopped, sys.GetDo())
 	if one := sys.GetOneAtATime(); one != nil {
 		r.key = strings.Join([]string{sys.pkg, sys.GetOn(), sys.GetName(), text(g.resolve(one.GetPer(), r.vars, 0))}, "\x00")
