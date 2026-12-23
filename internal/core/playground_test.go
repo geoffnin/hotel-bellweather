@@ -165,6 +165,13 @@ func TestPlaygroundTour(t *testing.T) {
 	if g.RoomOf(ann) != "room-101" {
 		t.Fatalf("Ann is in %q, want Room 101", g.RoomOf(ann))
 	}
+	expect(t, run(ann, "unlock door")[ann], "The door of Room 101 isn't locked.")
+	expect(t, run(ann, "lock door")[ann], "You turn the brass key and the bolt shoots home.")
+	expect(t, run(ann, "lock door")[ann], "The door of Room 101 is already locked.")
+	expect(t, run(ann, "drop key")[ann], "You drop the brass key.")
+	expect(t, run(ann, "unlock door")[ann], "You have no key that fits the door of Room 101.")
+	expect(t, run(ann, "take key")[ann], "You take the brass key.")
+	expect(t, run(ann, "unlock door")[ann], "It clicks open.")
 
 	// The music box plays over several seconds, once at a time.
 	expect(t, run(ann, "wind box")[ann], "You turn the key in the base of the music box.")
@@ -177,6 +184,11 @@ func TestPlaygroundTour(t *testing.T) {
 	// The clock strikes on its Timer, heard two rooms away.
 	g.Advance(90000)
 	expect(t, heard(g)[ann], "The grandfather clock in the Gallery strikes 12.")
+	run(ann, "east")
+	run(ann, "north")
+	expect(t, run(ann, "look clock")[ann], "A tall grandfather clock in a walnut case. Its hands stand at 12 o'clock.")
+	g.Advance(g.Now() + 90000)
+	expect(t, heard(g)[ann], "The grandfather clock in the Gallery strikes 1.")
 }
 
 // A clone is a separate game: what happens in one, the other never sees,

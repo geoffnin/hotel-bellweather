@@ -1,6 +1,7 @@
 # proto-file: proto/bellweather/core/v1/package.proto
 # proto-message: bellweather.core.v1.Package
 
+# The systems are in systems.ts.
 verbs { verb: "go" aliases: ["move", "walk"] signal: "go" component: "Exit" }
 verbs { verb: "north" aliases: ["n"] means: "go north" }
 verbs { verb: "south" aliases: ["s"] means: "go south" }
@@ -9,53 +10,3 @@ verbs { verb: "west" aliases: ["w"] means: "go west" }
 verbs { verb: "up" aliases: ["u"] means: "go up" }
 verbs { verb: "down" aliases: ["d"] means: "go down" }
 verbs { verb: "out" aliases: ["exit"] means: "go out" }
-
-system {
-  name: "go"
-  on: "go"
-  for { from: true has: "Exit" }
-  do: [
-    { when {
-      if { has { entity: "$self.exit.door" component: "Locked" } }
-      then: [
-        { tell { to { one: "$by" } text: "{self.exit.door.names.name} is locked." } },
-        { stop {} }
-      ]
-    } },
-    { when {
-      if { has { entity: "$self" component: "Locked" } }
-      then: [
-        { tell { to { one: "$by" } text: "{self.names.name} is locked." } },
-        { stop {} }
-      ]
-    } },
-    { move { entity: "$by" to: "$self.exit.to" via: "$self" } }
-  ]
-}
-
-system {
-  name: "arrive"
-  on: "entered"
-  for { from: true has: "Location" }
-  do: [
-    { when {
-      if { has { entity: "$thing" component: "Player" } compare { a: "$via" differs: "" } }
-      then: [
-        { tell { to { here: "$self" except: "$thing" } text: "{thing} arrives." } },
-        { tell { to { one: "$thing" } style: "room" text: "{self.description.text}" } }
-      ]
-    } }
-  ]
-}
-
-system {
-  name: "leave"
-  on: "left"
-  for { from: true has: "Location" }
-  do: [
-    { when {
-      if { has { entity: "$thing" component: "Player" } compare { a: "$via" differs: "" } }
-      then: [ { tell { to { here: "$self" except: "$thing" } text: "{thing} leaves {via.names.name}." } } ]
-    } }
-  ]
-}
