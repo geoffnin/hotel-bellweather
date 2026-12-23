@@ -1,5 +1,5 @@
 import { system, tell } from "bellweather"
-import { Entered, Location, Painted, Player, Sink, Wash, WetPaint } from "bellweather/components"
+import { Entered, Painted, Player, Room, Sink, Wash, WetPaint } from "bellweather/components"
 
 // A room observes who enters it: wet walls mark them.
 system("paint", { on: Entered, at: WetPaint }, (self, { thing }) => {
@@ -11,7 +11,7 @@ system("paint", { on: Entered, at: WetPaint }, (self, { thing }) => {
 })
 
 // Every room shows who arrives striped.
-system("stripe", { on: Entered, at: Location, after: ["arrive"] }, (self, { thing, via }) => {
+system("stripe", { on: Entered, at: Room, after: ["arrive"] }, (self, { thing, via }) => {
   if (thing?.has(Painted) && via != null) {
     tell.here(self, `${thing} has a stripe of green paint down one sleeve.`, { except: thing })
   }

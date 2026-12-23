@@ -18,7 +18,7 @@ import (
 
 // entityMembers are the names an entity object answers besides its
 // components. No component's key may be one of them.
-var entityMembers = []string{"id", "name", "holder", "room", "has", "attach", "detach", "moveTo", "isIn", "toString"}
+var entityMembers = []string{"id", "name", "holder", "here", "has", "attach", "detach", "moveTo", "isIn", "toString"}
 
 // install sets up the globals: require for the two modules, and no clock
 // or randomness, so a game depends only on its world and its commands.
@@ -425,7 +425,7 @@ func (e *entityObj) Get(key string) goja.Value {
 		return rt.vm.ToValue(func() string { return rt.game().nameOf(e.id) })
 	case "holder":
 		return rt.entityOrNull(rt.game().Holder(e.id))
-	case "room":
+	case "here":
 		return rt.entityOrNull(rt.game().roomOf(e.id))
 	case "has":
 		return rt.vm.ToValue(func(c goja.Value) bool { return rt.game().Has(e.id, rt.componentName(c)) })
