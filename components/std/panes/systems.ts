@@ -1,10 +1,10 @@
 import { adjacentTo, type Entity, system } from "bellweather"
-import { Entered, Location } from "bellweather/components"
+import { Entered, Room } from "bellweather/components"
 
 // A player has visited every room they have been in, and it is on their
 // map. So are the rooms adjacent to it, unless their Mappable says
 // visible: false.
-system("remember rooms", { on: Entered, at: Location }, (self, { thing }) => {
+system("remember rooms", { on: Entered, at: Room }, (self, { thing }) => {
   const map = thing?.mapView
   if (map == null) {
     return

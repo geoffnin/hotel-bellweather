@@ -9,7 +9,7 @@ import "bellweather/core/v1/options.proto";
 message World {
   option (bellweather.core.v1.component) = {};
   // Where a new player is placed.
-  string entry = 1 [(bellweather.core.v1.entity) = { needs: ["Location"] }];
+  string entry = 1 [(bellweather.core.v1.entity) = { needs: ["Room"] }];
   int32 min_players = 2;
   int32 max_players = 3;
   // What a player reads on joining.

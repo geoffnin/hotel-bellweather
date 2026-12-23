@@ -27,6 +27,7 @@ entity {
   id: "hall"
   component { [std.names.Names] { name: "the hall" } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
 }
 entity {
   id: "probe"
@@ -339,9 +340,9 @@ func TestComponentKeysCantClash(t *testing.T) {
 	world["components/other/schema.proto"] = &fstest.MapFile{Data: []byte(`syntax = "proto3";
 package other;
 import "bellweather/core/v1/options.proto";
-message Room { option (bellweather.core.v1.component) = {}; }
+message Here { option (bellweather.core.v1.component) = {}; }
 `)}
-	if _, _, err := Compile(os.DirFS(std), world); err == nil || !strings.Contains(err.Error(), "scripts call it room") {
+	if _, _, err := Compile(os.DirFS(std), world); err == nil || !strings.Contains(err.Error(), "scripts call it here") {
 		t.Errorf("got %v", err)
 	}
 }
@@ -374,10 +375,10 @@ func TestScriptAdjacentTo(t *testing.T) {
 	g, _ := probeGame(t, `import { adjacentTo, system, tell } from "bellweather"
 import { Poke, Probe } from "bellweather/components"
 system("poke", { on: Poke, at: Probe }, (self, { by }) => {
-  tell(by, "rooms next door: " + adjacentTo(self.room!).length)
+  tell(by, "rooms next door to " + self.here!.id + ": " + adjacentTo(self.here!).length)
 })
 `)
 	ann := g.Join("Ann")
 	said(g, ann)
-	expect(t, do(g, ann, "poke probe"), "Rooms next door: 0")
+	expect(t, do(g, ann, "poke probe"), "Rooms next door to hall: 0")
 }

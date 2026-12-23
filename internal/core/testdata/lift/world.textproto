@@ -30,6 +30,7 @@ entity {
   component { [std.names.Names] { name: "the lobby" } }
   component { [std.description.Description] { text: "A long lobby with a lift at one end." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
   component { [std.placed.Placed] { in: "ground" } }
 }
 
@@ -38,6 +39,7 @@ entity {
   component { [std.names.Names] { name: "the landing" } }
   component { [std.description.Description] { text: "A narrow landing." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
   component { [std.placed.Placed] { in: "first" } }
 }
 
@@ -47,6 +49,7 @@ entity {
   component { [std.names.Names] { name: "the lift car" } }
   component { [std.description.Description] { text: "A brass cage with two buttons." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
   component { [std.placed.Placed] { in: "ground" } }
 }
 
@@ -62,6 +65,7 @@ entity {
   component { [lift.elevator.Shaft] { car: "car" floor: "ground" } }
   component { [std.names.Names] { name: "the shaft" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.room.Room] {} }
 }
 
 entity {
@@ -69,6 +73,7 @@ entity {
   component { [lift.elevator.Shaft] { car: "car" floor: "first" } }
   component { [std.names.Names] { name: "the shaft" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.room.Room] {} }
   component { [std.placed.Placed] { in: "first" } }
 }
 

@@ -9,6 +9,8 @@ system("join", { on: Joined, at: World }, (self, { by }) => {
   const entry = self.world.entry
   by.moveTo(entry)
   tell(by, self.world.startText, { stream: "command" })
-  tell(by, entry?.description?.text ?? "", { stream: "command", style: "room" })
+  // A new player hasn't been anywhere, so they read the entry room's
+  // firstEntry, else its entry, else its Description.
+  tell(by, entry?.room?.firstEntry || entry?.room?.entry || entry?.description?.text || "", { stream: "command", style: "room" })
   tell.here(by, `${by} arrives.`, { except: by })
 })

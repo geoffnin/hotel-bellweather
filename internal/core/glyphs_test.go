@@ -170,6 +170,7 @@ entity { id: "g-box" component { [std.mappable.Glyph] { shape: BOX } } }
 entity {
   id: "hall"
   component { [std.location.Location] { accepts: [PEOPLE, THINGS, ROOMS] } }
+  component { [std.room.Room] {} }
   component { [std.placed.Placed] { in: "zone" } }
   component { [std.mappable.Mappable] { ` + c.look + ` } }
 }
@@ -195,12 +196,14 @@ entity { id: "g-gem" component { [std.mappable.Glyph] { shape: ICON symbol: "sta
 entity {
   id: "hall"
   component { [std.location.Location] { accepts: [PEOPLE, THINGS, ROOMS] } }
+  component { [std.room.Room] {} }
   component { [std.placed.Placed] { in: "zone" } }
   component { [std.mappable.Mappable] { position { x: 0 y: 0 } } }
 }
 entity {
   id: "booth"
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
   component { [std.placed.Placed] { in: "hall" } }
 }
 entity {
@@ -247,6 +250,7 @@ entity { id: "g-crate" component { [std.mappable.Glyph] { shape: ICON symbol: "s
 entity {
   id: "hall"
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
   component { [std.placed.Placed] { in: "zone" } }
   component { [std.mappable.Mappable] { position { x: 0 y: 0 } } }
 }
