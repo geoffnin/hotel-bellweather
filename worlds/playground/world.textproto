@@ -90,6 +90,7 @@ entity {
   component { [playground.bell.Bell] {} }
   component { [std.placed.Placed] { in: "lobby" } }
   component { [std.listed.Listed] {} }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-bell"] } } }
 }
 
 entity {
@@ -581,6 +582,14 @@ entity {
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-e"] } } }
 }
 
+# The doorway onto the stairs: only drawn on the map. No name, so nobody
+# can look at it or go through it; the stairs are the way.
+entity {
+  id: "corridor-up-doorway"
+  component { [std.placed.Placed] { in: "corridor" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-e"] } } }
+}
+
 entity {
   id: "library-s"
   component { [std.names.Names] { name: "south" aliases: ["$self.exit.to.names.name"] } }
@@ -600,12 +609,30 @@ entity {
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-w"] } } }
 }
 
+# The doorway onto the stairs: only drawn on the map. No name, so nobody
+# can look at it or go through it; the stairs are the way.
+entity {
+  id: "library-down-doorway"
+  component { [std.placed.Placed] { in: "library" } }
+  component { [playground.secret.Secret] { lever: "candlestick" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+}
+
 entity {
   id: "gallery-down"
   component { [std.names.Names] { name: "down" aliases: ["downstairs", "stairs", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "corridor" } }
   component { [std.placed.Placed] { in: "gallery" } }
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-e"] } } }
+}
+
+# The doorway onto the stairs: only drawn on the map. No name, so nobody
+# can look at it or go through it; the stairs are the way.
+entity {
+  id: "gallery-down-doorway"
+  component { [std.placed.Placed] { in: "gallery" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-e"] } } }
 }
 
 entity {
@@ -668,6 +695,16 @@ entity {
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-w"] } } }
 }
 
+# The doorway onto the stairs: only drawn on the map. No name, so nobody
+# can look at it or go through it; the stairs are the way.
+entity {
+  id: "cellar-up-doorway"
+  component { [std.placed.Placed] { in: "cellar" } }
+  component { [playground.secret.Secret] { lever: "candlestick" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+}
+
 # ---- The map's glyph library ----
 #
 # Each glyph is a shape the map can draw and where in the cell it goes.
@@ -703,6 +740,13 @@ entity {
 entity {
   id: "glyph-shaft"
   component { [std.mappable.Glyph] { shape: ICON symbol: "lift-away" } }
+}
+
+# The desk bell, pinned to the lobby's top-left corner and nudged out
+# past the wall.
+entity {
+  id: "glyph-bell"
+  component { [std.mappable.Glyph] { shape: ICON symbol: "bell" color: "#e0b54a" anchor: TOP_LEFT offset { x: -30 y: -30 } } }
 }
 
 # The key to Room 101, wherever it lies.

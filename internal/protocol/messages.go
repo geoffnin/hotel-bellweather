@@ -140,6 +140,11 @@ type MapGlyph struct {
 	Side   string `json:"side,omitempty"`
 	Symbol string `json:"symbol,omitempty"`
 	Color  string `json:"color,omitempty"`
+	// Anchor is the point of the cell an icon or mark is drawn on ("c",
+	// "n", "ne", "e", "se", "s", "sw", "w" or "nw"), and Offset moves it
+	// from there in hundredths of a cell, x right and y down.
+	Anchor string  `json:"anchor,omitempty"`
+	Offset *[2]int `json:"offset,omitempty"`
 }
 
 // MapLink is a way off the map from its room: Kind is "up", "down" or

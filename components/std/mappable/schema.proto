@@ -62,6 +62,30 @@ message Glyph {
   string symbol = 3;
   // "#rrggbb". A fill with none uses the owner's Mappable.fill.
   string color = 4;
+  // For an icon or a mark: the point of the cell it is drawn on. Without
+  // one, icons share a row across the middle and a mark sits top right.
+  Anchor anchor = 5;
+  // Moves it from its anchor, in hundredths of a cell: x right, y down.
+  // Nothing stops it leaving the cell.
+  Offset offset = 6;
+}
+
+enum Anchor {
+  ANCHOR_UNSPECIFIED = 0;
+  CENTER = 1;
+  TOP = 2;
+  TOP_RIGHT = 3;
+  RIGHT = 4;
+  BOTTOM_RIGHT = 5;
+  BOTTOM = 6;
+  BOTTOM_LEFT = 7;
+  LEFT = 8;
+  TOP_LEFT = 9;
+}
+
+message Offset {
+  int32 x = 1;
+  int32 y = 2;
 }
 
 enum Shape {

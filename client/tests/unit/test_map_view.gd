@@ -242,3 +242,17 @@ func test_an_uncoloured_icon_uses_the_ink_beside_a_coloured_one():
 	var draw: Array = out.car.draw
 	assert_eq(MapView._icon_tint(draw[0][1], ink), ink)
 	assert_eq(MapView._icon_tint(draw[1][1], ink), Color("#e0b54a"))
+
+
+func test_an_anchored_glyph_is_placed_on_its_own():
+	var out := MapView._glyph_nodes({"hall": {"at": [0, 0], "state": "visited", "glyphs": [
+		{"glyph": "box", "owner": "hall", "shape": "box"},
+		{"glyph": "bell", "owner": "bell", "shape": "icon", "symbol": "bell", "anchor": "sw", "offset": [10, -250]},
+		{"glyph": "dot", "owner": "hall", "shape": "mark", "anchor": "nw"}]}})
+	var hall: Dictionary = out.hall
+	assert_eq(hall.draw, [], "an anchored icon isn't in the row")
+	assert_false(hall.has("mark"), "nor is an anchored mark the corner dot")
+	assert_eq(hall.placed.size(), 2)
+	assert_eq(hall.placed[0].anchor, "sw")
+	assert_eq(hall.placed[0].offset, Vector2(10, -250), "an offset may leave the cell")
+	assert_eq(hall.placed[1].kind, "mark")

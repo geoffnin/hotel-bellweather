@@ -323,7 +323,15 @@ func _draw() -> void:
 			_draw_inside(p, r, col, fill, n, links)
 		var mark: Variant = _color(n.get("mark"), MARK)
 		if mark != null:
-			marks.append([p, mark])
+			marks.append([p + Vector2(r * 0.8, -r * 0.8), mark])
+		for pl in n.get("placed", []):
+			var at: Vector2 = p + pl.offset * _step().x / 100.0
+			if pl.kind == "mark":
+				marks.append([at + ANCHORS.get(pl.anchor, Vector2.ZERO) * r * 0.8, _color(null if str(pl.color) == "" else pl.color, MARK, MARK)])
+			else:
+				var inner := r - ring - gap
+				var ink: Color = BG if fill != null else col
+				_draw_icon(at + ANCHORS.get(pl.anchor, Vector2.ZERO) * inner, pl.symbol, inner * 1.4, _icon_tint(pl.color, ink))
 	for st in stairs:
 		var sp: Vector2 = node_pos(st.id)
 		if not view.has_point(sp):
@@ -333,7 +341,7 @@ func _draw() -> void:
 		_draw_lock(k[0], k[1], k[2])
 	# Marks on top, each dot with a dark edge so it reads against the ring.
 	for m in marks:
-		var d: Vector2 = m[0] + Vector2(r * 0.8, -r * 0.8)
+		var d: Vector2 = m[0]
 		draw_circle(d, maxf(r * 0.45, 3.0) + 1.5, BG, true, -1.0, true)
 		draw_circle(d, maxf(r * 0.45, 3.0), m[1], true, -1.0, true)
 	_draw_floors()
@@ -634,6 +642,10 @@ func _draw_lock(mid: Vector2, along: Vector2, half_width: float) -> void:
 
 
 const SIDES := {"n": Vector2.UP, "e": Vector2.RIGHT, "s": Vector2.DOWN, "w": Vector2.LEFT}
+## The points of a cell a glyph can be anchored to, as fractions of its
+## half-size from the middle.
+const ANCHORS := {"c": Vector2.ZERO, "n": Vector2(0, -1), "ne": Vector2(1, -1), "e": Vector2(1, 0),
+	"se": Vector2(1, 1), "s": Vector2(0, 1), "sw": Vector2(-1, 1), "w": Vector2(-1, 0), "nw": Vector2(-1, -1)}
 
 
 ## A world with a glyph library sends each room's stack of glyphs, bottom
@@ -643,7 +655,9 @@ const SIDES := {"n": Vector2.UP, "e": Vector2.RIGHT, "s": Vector2.DOWN, "w": Vec
 ## "locked" open a side (locked adds the bar), "fill" the square (its
 ## colour, or blue), "icon" a symbol inside (all of them replace the
 ## automatic marks), "stairs_up" and "stairs_down" the dotted way out of a
-## side, "mark" the dot in the corner.
+## side, "mark" the dot in the corner. An icon or mark with an "anchor" or
+## an "offset" is drawn on its own at that point instead ("placed"): the
+## offset is in hundredths of a cell and may leave the cell.
 static func _glyph_nodes(nodes: Dictionary) -> Dictionary:
 	var out := {}
 	for id in nodes:
@@ -653,11 +667,19 @@ static func _glyph_nodes(nodes: Dictionary) -> Dictionary:
 		var sides := {}
 		var icons := []
 		var links := []
+		var placed := []
 		n.box = false
 		for gl in n.get("glyphs", []):
 			var side := str(gl.get("side", ""))
 			var color: Variant = gl.get("color", "")
-			match str(gl.get("shape", "")):
+			var shape := str(gl.get("shape", ""))
+			if shape in ["icon", "mark"] and (gl.has("anchor") or gl.has("offset")):
+				var off: Array = gl.get("offset", [0, 0])
+				placed.append({"kind": shape, "symbol": gl.get("symbol", ""), "color": color,
+					"anchor": str(gl.get("anchor", "c" if shape == "icon" else "ne")),
+					"offset": Vector2(float(off[0]), float(off[1]))})
+				continue
+			match shape:
 				"box":
 					n.box = true
 				"doorway":
@@ -676,6 +698,7 @@ static func _glyph_nodes(nodes: Dictionary) -> Dictionary:
 				"mark":
 					n.mark = color if str(color) != "" else true
 		n.sides = sides
+		n.placed = placed
 		n.draw = icons
 		n.links = links
 		out[id] = n

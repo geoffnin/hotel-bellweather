@@ -28,7 +28,7 @@ func TestPlaygroundGlyphs(t *testing.T) {
 	if !g.MapPane(ann).Glyphs {
 		t.Fatal("the playground has a glyph library, but its map isn't drawn from it")
 	}
-	want := []string{"glyph-room<lobby", "glyph-fill<lobby", "glyph-door-e<grille-g", "glyph-door-n<lobby-n", "glyph-door-w<lobby-w"}
+	want := []string{"glyph-room<lobby", "glyph-fill<lobby", "glyph-bell<bell", "glyph-door-e<grille-g", "glyph-door-n<lobby-n", "glyph-door-w<lobby-w"}
 	if got := shapes(g, ann, "lobby"); !slices.Equal(got, want) {
 		t.Fatalf("lobby: got %v, want %v", got, want)
 	}

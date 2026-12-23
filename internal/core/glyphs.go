@@ -170,6 +170,10 @@ func (g *Game) glyph(id, owner Entity) protocol.MapGlyph {
 	if gl.Shape == "shape_unspecified" {
 		gl.Shape = ""
 	}
+	gl.Anchor = anchorName[text(g.raw(id, cGlyph, "anchor"))]
+	if off, ok := g.raw(id, cGlyph, "offset").(protoreflect.Message); ok && off.IsValid() {
+		gl.Offset = &[2]int{int(num(g.rawMsg(off, "x"))), int(num(g.rawMsg(off, "y")))}
+	}
 	if gl.Color == "" && gl.Shape == "fill" {
 		gl.Color = text(g.raw(owner, cMappable, "fill"))
 	}
@@ -177,6 +181,9 @@ func (g *Game) glyph(id, owner Entity) protocol.MapGlyph {
 }
 
 var sideName = map[string]string{"NORTH": "n", "EAST": "e", "SOUTH": "s", "WEST": "w"}
+
+var anchorName = map[string]string{"CENTER": "c", "TOP": "n", "TOP_RIGHT": "ne", "RIGHT": "e",
+	"BOTTOM_RIGHT": "se", "BOTTOM": "s", "BOTTOM_LEFT": "sw", "LEFT": "w", "TOP_LEFT": "nw"}
 
 // list is a field's value as a list: a repeated field's items, or a
 // singular field's value alone.
