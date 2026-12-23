@@ -332,9 +332,9 @@ system("poke-too", { on: Poke, at: Probe }, (self, { by }) => { tell(by, word) }
 	}
 }
 
-// A component key that clashes with an entity member matters only to a
-// world with scripts.
-func TestComponentKeysMatterOnlyWithScripts(t *testing.T) {
+// A component key can't clash with an entity member, since every world
+// has scripts: the standard packages have some.
+func TestComponentKeysCantClash(t *testing.T) {
 	world := probeWorld("")
 	delete(world, "components/probe/systems.ts")
 	world["components/other/schema.proto"] = &fstest.MapFile{Data: []byte(`syntax = "proto3";
@@ -342,12 +342,8 @@ package other;
 import "bellweather/core/v1/options.proto";
 message Here { option (bellweather.core.v1.component) = {}; }
 `)}
-	if _, _, err := Compile(os.DirFS(std), world); err != nil {
-		t.Errorf("without scripts: %v", err)
-	}
-	world["components/probe/systems.ts"] = &fstest.MapFile{Data: []byte(header)}
 	if _, _, err := Compile(os.DirFS(std), world); err == nil || !strings.Contains(err.Error(), "scripts call it here") {
-		t.Errorf("with scripts: %v", err)
+		t.Errorf("got %v", err)
 	}
 }
 
@@ -372,4 +368,17 @@ system("poke", { on: Poke, at: Probe }, (self, { by }) => {
 	if s := l.String(); s != "" {
 		t.Errorf("logged: %s", s)
 	}
+}
+
+// adjacentTo is there for scripts too: the probe's hall has no exits.
+func TestScriptAdjacentTo(t *testing.T) {
+	g, _ := probeGame(t, `import { adjacentTo, system, tell } from "bellweather"
+import { Poke, Probe } from "bellweather/components"
+system("poke", { on: Poke, at: Probe }, (self, { by }) => {
+  tell(by, "rooms next door: " + adjacentTo(self.room!).length)
+})
+`)
+	ann := g.Join("Ann")
+	said(g, ann)
+	expect(t, do(g, ann, "poke probe"), "Rooms next door: 0")
 }

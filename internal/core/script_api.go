@@ -37,6 +37,13 @@ func (rt *scriptRuntime) install() {
 	_ = api.Set("tell", tell)
 	_ = api.Set("raise", rt.raise)
 	_ = api.Set("query", rt.query)
+	_ = api.Set("adjacentTo", func(room goja.Value) goja.Value {
+		var out []any
+		for _, e := range rt.game().AdjacentTo(rt.entityID(room)) {
+			out = append(out, rt.entity(e))
+		}
+		return rt.vm.NewArray(out...)
+	})
 
 	comps := vm.NewObject()
 	for name := range rt.reg.comps {
@@ -329,9 +336,10 @@ func messageMap(m protoreflect.Message) map[string]any {
 	fields := m.Descriptor().Fields()
 	for i := range fields.Len() {
 		fd := fields.Get(i)
-		if fd.Message() != nil && !fd.IsList() && !fd.IsMap() && !m.Has(fd) {
-			// An unset message is null: converting its empty value would
-			// never end for a message that holds its own type.
+		if fd.HasPresence() && !m.Has(fd) {
+			// An unset message or optional field is null. For a message,
+			// converting its empty value would never end when it holds
+			// its own type.
 			out[fd.JSONName()] = nil
 			continue
 		}

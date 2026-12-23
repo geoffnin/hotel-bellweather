@@ -1220,7 +1220,7 @@ func (x *Detach) GetComponent() string {
 // Set gives a field a value. field is a path ending in a component and
 // one of its fields, such as `$g.exit.to`. A repeated field takes values
 // instead: the new list, in which a value that is itself a list adds all
-// its items, so ["$p.map_view.known", "$room"] adds a room to the list.
+// its items, so ["$p.map_view.revealed", "$room"] adds a room to the list.
 type Set struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Field         string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`

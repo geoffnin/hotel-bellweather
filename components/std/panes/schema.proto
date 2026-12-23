@@ -41,11 +41,16 @@ message RoomView {
   option (bellweather.core.v1.component) = {};
 }
 
-// MapView is the player's own map. It is drawn from the rooms the player
-// knows: those are drawn in full, and rooms one visible exit away are
-// drawn faint and nameless. A system adds a room on entering it; any
-// system may add more, such as a floor plan the player reads.
+// MapView is the player's own map. Revealed rooms are on it; visited
+// rooms are the ones the player has been in. Entering a room visits and
+// reveals it, and reveals the visible rooms its exits lead to, unless the
+// exit is Hidden. Any system may reveal more, such as a floor plan the
+// player reads or a secret door they find. Only rooms whose Mappable is
+// visible are drawn.
 message MapView {
   option (bellweather.core.v1.component) = {};
-  repeated string known = 1 [(bellweather.core.v1.entity) = {needs: "Location"}];
+  reserved 1;
+  reserved "known";
+  repeated string revealed = 2 [(bellweather.core.v1.entity) = {needs: "Location"}];
+  repeated string visited = 3 [(bellweather.core.v1.entity) = {needs: "Location"}];
 }

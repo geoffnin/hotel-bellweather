@@ -86,20 +86,21 @@ func TestPlaygroundTour(t *testing.T) {
 			t.Fatalf("Ann has no %s", c)
 		}
 	}
-	if !g.Visited(ann, "lobby") || g.Visited(ann, "gallery") {
-		t.Fatalf("Ann's map before the plan: %v", g.Get(ann, "MapView", "known"))
+	if !g.Visited(ann, "lobby") || g.Revealed(ann, "gallery") {
+		t.Fatalf("Ann's map before the plan: %v", g.Get(ann, "MapView", "revealed"))
 	}
+	before := len(g.Get(ann, "MapView", "revealed").([]any))
 	h = run(ann, "read plan")
 	expect(t, h[ann], "You trace the first floor")
 	expect(t, h[bo], "Ann studies the framed plan.")
 	for _, r := range []Entity{"landing", "gallery", "room-101"} {
-		if !g.Visited(ann, r) || g.Visited(bo, r) {
-			t.Fatalf("after Ann reads the plan, %s: Ann %v, Bo %v", r, g.Visited(ann, r), g.Visited(bo, r))
+		if !g.Revealed(ann, r) || g.Visited(ann, r) || g.Revealed(bo, r) {
+			t.Fatalf("after Ann reads the plan, %s: Ann %v, Bo %v", r, g.Revealed(ann, r), g.Revealed(bo, r))
 		}
 	}
 	run(ann, "read plan")
-	if known := g.Get(ann, "MapView", "known").([]any); len(known) != 4 {
-		t.Fatalf("reading the plan twice: %v", known)
+	if got := g.Get(ann, "MapView", "revealed").([]any); len(got) != before+3 {
+		t.Fatalf("reading the plan twice: %v", got)
 	}
 	if f := g.MapPane(ann).Zone.Floors; f[0].State != "visited" || g.MapPane(bo).Zone.Floors[0].State != "known" {
 		t.Fatalf("floor list: Ann %+v, Bo %+v", f, g.MapPane(bo).Zone.Floors)
@@ -231,15 +232,15 @@ func TestSetWritesAList(t *testing.T) {
 		t.Helper()
 		g.begin()
 		g.exec(newRun(nil, &Signal{Name: "test", From: ann, By: ann}, ann, map[Entity]bool{},
-			[]*corepb.Step{{Step: &corepb.Step_Set{Set: &corepb.Set{Field: "$self.map_view.known", Values: values}}}}))
+			[]*corepb.Step{{Step: &corepb.Step_Set{Set: &corepb.Set{Field: "$self.map_view.visited", Values: values}}}}))
 		g.drain()
 	}
-	set("$self.map_view.known", "gallery")
-	if got := strs(g.Get(ann, "MapView", "known")); !slices.Equal(got, []string{"lobby", "gallery"}) {
-		t.Fatalf("known = %q", got)
+	set("$self.map_view.visited", "gallery")
+	if got := strs(g.Get(ann, "MapView", "visited")); !slices.Equal(got, []string{"lobby", "gallery"}) {
+		t.Fatalf("visited = %q", got)
 	}
 	set()
-	if got := strs(g.Get(ann, "MapView", "known")); len(got) != 0 {
+	if got := strs(g.Get(ann, "MapView", "visited")); len(got) != 0 {
 		t.Fatalf("set with no values left %q", got)
 	}
 }

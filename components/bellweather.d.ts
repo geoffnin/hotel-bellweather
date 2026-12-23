@@ -119,6 +119,9 @@ declare module "bellweather" {
     heard(at: Entity | null, within: number, text: string, options?: GroupOptions): void
   }
 
+  /** The rooms a room's exits lead to, leaving out Hidden exits. */
+  export function adjacentTo(room: Entity): Entity[]
+
   /** Raises a signal at an entity, caused by the same player as the signal being handled. */
   export function raise<A>(signal: Signal<A>, at: Entity, args?: Partial<A>): void
 

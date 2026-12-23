@@ -582,6 +582,7 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		for _, m := range g.comps[ent.GetId()] {
 			errs = append(errs, g.checkEntityFields(ent.GetId(), m)...)
 		}
+		errs = append(errs, g.checkLooks(ent.GetId())...)
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
@@ -597,11 +598,20 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 
 // checkEntityFields checks that a component's entity fields name entities
 // with the components they need, and that its references are good paths.
-func (g *Game) checkEntityFields(id Entity, m *dynamicpb.Message) []error {
+// Messages inside a component, such as Mappable's looks, are checked too.
+func (g *Game) checkEntityFields(id Entity, m protoreflect.Message) []error {
 	var errs []error
 	fields := m.Descriptor().Fields()
 	for i := range fields.Len() {
 		fd := fields.Get(i)
+		if fd.Kind() == protoreflect.MessageKind && !fd.IsMap() {
+			for _, v := range list(g.rawMsg(m, string(fd.Name()))) {
+				if sub, ok := v.(protoreflect.Message); ok && sub.IsValid() {
+					errs = append(errs, g.checkEntityFields(id, sub)...)
+				}
+			}
+			continue
+		}
 		if fd.Kind() != protoreflect.StringKind {
 			continue
 		}

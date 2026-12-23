@@ -160,7 +160,7 @@ message Detach {
 // Set gives a field a value. field is a path ending in a component and
 // one of its fields, such as `$g.exit.to`. A repeated field takes values
 // instead: the new list, in which a value that is itself a list adds all
-// its items, so ["$p.map_view.known", "$room"] adds a room to the list.
+// its items, so ["$p.map_view.revealed", "$room"] adds a room to the list.
 message Set {
   string field = 1;
   string value = 2;

@@ -199,7 +199,8 @@ func (g *Game) set(e Entity, component, field string, v any, cause *Signal) erro
 	if err != nil {
 		return fmt.Errorf("set %s.%s: %w", component, field, err)
 	}
-	if m.Has(fd) && m.Get(fd).Equal(pv) || !m.Has(fd) && fd.Default().Equal(pv) {
+	// An optional field left out isn't the same as one set to its zero.
+	if m.Has(fd) && m.Get(fd).Equal(pv) || !m.Has(fd) && !fd.HasPresence() && fd.Default().Equal(pv) {
 		return nil
 	}
 	m.Set(fd, pv)

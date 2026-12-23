@@ -1,5 +1,13 @@
-// Mappable puts a room on the map: a cell on the floor (or zone) that
-// holds it, and how the cell is drawn once a player has been there.
+// Mappable puts an entity on the map. A room has a cell of its own on the
+// floor (or zone) that holds it; anything else can be drawn in the cell of
+// whatever holds it: an exit in its room's cell, a key in the cell of the
+// room it lies in.
+//
+// What is drawn is up to the world. Each Mappable lists its looks, and the
+// first one whose test passes says which glyphs to draw. A glyph is an
+// entity with Glyph: one of the shapes the map can draw, and where in the
+// cell it goes. A world with no Glyph entities gets the automatic map
+// drawn from rooms and exits instead.
 syntax = "proto3";
 
 package std.mappable;
@@ -8,13 +16,108 @@ import "bellweather/core/v1/options.proto";
 
 message Mappable {
   option (bellweather.core.v1.component) = {};
-  // The cell, in columns and rows. Rooms side by side are joined by a
-  // short line; others by a dotted one.
-  int32 x = 1;
-  int32 y = 2;
-  // A colour for the cell, such as "#3a2f22".
+  reserved 1, 2, 6;
+  reserved "x", "y", "held";
+  // The entity's own cell on the floor (or zone) that holds it. Without
+  // one, it is drawn in the cell of whatever holds it, looking up through
+  // its holders until one has a cell of its own.
+  Position position = 8;
+  // A colour for the cell, such as "#3a2f22". A FILL glyph with no colour
+  // of its own uses it.
   string fill = 3;
-  // Lines of a small picture drawn in the cell, and their colour.
+  // Lines of a small picture drawn in the cell, and their colour, on the
+  // automatic map.
   repeated string icons = 4;
   string icon_color = 5;
+  // What to draw: the first look whose test passes. With none, a room
+  // shows as a plain box once glyphs are in use.
+  repeated Look looks = 7;
+  // Whether it can be on anyone's map. Left out, it can. A room that
+  // isn't visible stays off every map, even when a player is in it, and
+  // anything else that isn't visible isn't drawn; set it true to let it
+  // appear, such as when a secret is found.
+  optional bool visible = 9;
+}
+
+// Position is a cell, in columns and rows. It needs both x and y.
+message Position {
+  optional int32 x = 1;
+  optional int32 y = 2;
+}
+
+// Look is one choice of what to draw. Its test is on the entity at the
+// path on ($self when empty): it must have every component in has and
+// none in lacks. With visited set, it is only chosen when the player has
+// (or hasn't) been in the room whose cell it is drawn in.
+message Look {
+  optional bool visited = 5;
+  string on = 1;
+  repeated string has = 2;
+  repeated string lacks = 3;
+  // The glyphs to draw, by entity id. None draws nothing.
+  repeated string glyphs = 4 [(bellweather.core.v1.entity) = { needs: ["Glyph"] }];
+}
+
+// Glyph is one entry in a world's glyph library: a shape the map knows
+// how to draw, where in the cell it goes, and its colour.
+message Glyph {
+  option (bellweather.core.v1.component) = {};
+  Shape shape = 1;
+  // For doorways and stairs: the side of the cell.
+  Side side = 2;
+  // For an icon: the symbol, or a name from the client's icon set.
+  string symbol = 3;
+  // "#rrggbb". A fill with none uses the owner's Mappable.fill.
+  string color = 4;
+  // For an icon or a mark: the point of the cell it is drawn on. Without
+  // one, icons share a row across the middle and a mark sits top right.
+  Anchor anchor = 5;
+  // Moves it from its anchor, in hundredths of a cell: x right, y down.
+  // Nothing stops it leaving the cell.
+  Offset offset = 6;
+}
+
+enum Anchor {
+  ANCHOR_UNSPECIFIED = 0;
+  CENTER = 1;
+  TOP = 2;
+  TOP_RIGHT = 3;
+  RIGHT = 4;
+  BOTTOM_RIGHT = 5;
+  BOTTOM = 6;
+  BOTTOM_LEFT = 7;
+  LEFT = 8;
+  TOP_LEFT = 9;
+}
+
+message Offset {
+  int32 x = 1;
+  int32 y = 2;
+}
+
+enum Shape {
+  SHAPE_UNSPECIFIED = 0;
+  // The room's outline: cream once visited, grey when only known.
+  BOX = 1;
+  // An opening in one side of the box.
+  DOORWAY = 2;
+  // An opening with the orange bar across it.
+  LOCKED = 3;
+  // The square in the middle of the box.
+  FILL = 4;
+  // A symbol inside the box.
+  ICON = 5;
+  // A dotted way out of a side to a triangle: stairs, a ladder, a hatch.
+  STAIRS_UP = 6;
+  STAIRS_DOWN = 7;
+  // A dot in the top corner.
+  MARK = 8;
+}
+
+enum Side {
+  SIDE_UNSPECIFIED = 0;
+  NORTH = 1;
+  EAST = 2;
+  SOUTH = 3;
+  WEST = 4;
 }

@@ -33,12 +33,34 @@ func (g *Game) RoomOf(e Entity) Entity { return g.roomOf(e) }
 // Name is what messages call an entity.
 func (g *Game) Name(e Entity) string { return g.nameOf(e) }
 
-// known lists the rooms a player's MapView knows, in the order learnt.
-func (g *Game) known(player Entity) []Entity { return strs(g.raw(player, cMapView, "known")) }
+// revealed lists the rooms on a player's map, in the order revealed.
+func (g *Game) revealed(player Entity) []Entity { return strs(g.raw(player, cMapView, "revealed")) }
 
-// Visited is whether a player knows a room: they have been there, or a
-// system told their MapView about it.
-func (g *Game) Visited(player, room Entity) bool { return slices.Contains(g.known(player), room) }
+// Visited is whether a player has been in a room.
+func (g *Game) Visited(player, room Entity) bool {
+	return slices.Contains(strs(g.raw(player, cMapView, "visited")), room)
+}
+
+// Revealed is whether a room is on a player's map: they have been there or
+// next door, or a system revealed it.
+func (g *Game) Revealed(player, room Entity) bool { return slices.Contains(g.revealed(player), room) }
+
+// mapVisible is whether an entity can be on a map: its Mappable doesn't
+// say visible: false.
+func (g *Game) mapVisible(e Entity) bool { return g.raw(e, cMappable, "visible") != false }
+
+// AdjacentTo lists the rooms a room's exits lead to, leaving out Hidden
+// exits, each room once, in the order of the exits.
+func (g *Game) AdjacentTo(room Entity) []Entity {
+	var out []Entity
+	for _, x := range g.visible(room) {
+		to := text(g.raw(x, cExit, "to"))
+		if g.Has(x, cExit) && to != "" && g.roomOf(to) == to && !slices.Contains(out, to) {
+			out = append(out, to)
+		}
+	}
+	return out
+}
 
 // words are the names a player can call an entity by.
 func (g *Game) words(e Entity) []string {
@@ -190,13 +212,14 @@ type place struct {
 }
 
 func (g *Game) placeOf(room Entity) (place, bool) {
-	if !g.Has(room, cMappable) {
+	pos, ok := g.position(room)
+	if !ok {
 		return place{}, false
 	}
-	p := place{x: int(num(g.raw(room, cMappable, "x"))), y: int(num(g.raw(room, cMappable, "y")))}
+	p := place{x: int(num(g.rawMsg(pos, "x"))), y: int(num(g.rawMsg(pos, "y")))}
 	at := g.Holder(room)
-	if at == "" {
-		return place{}, false
+	if at == "" || !g.holdsRooms(at) {
+		return place{}, false // offstage, or a thing in a room: drawn in its cell
 	}
 	if g.Has(at, cFloor) {
 		p.floor, at = at, g.Holder(at)
@@ -222,9 +245,10 @@ func num(v any) int64 {
 
 var sides = map[string]string{"north": "n", "east": "e", "south": "s", "west": "w"}
 
-// MapPane is what a player knows of the map they are on. Rooms their
-// MapView knows are "visited"; rooms one visible exit away are
-// "remembered" and nameless. Hidden exits, and rooms only they lead to, are left out.
+// MapPane is what a player knows of the map they are on: the visible
+// rooms their MapView has revealed. Rooms they have been in are
+// "visited"; the rest are "remembered" and nameless. Edges and links come
+// from the exits of visited rooms; Hidden exits are left out.
 func (g *Game) MapPane(player Entity) *protocol.MapPane {
 	here := g.roomOf(player)
 	hp, ok := g.placeOf(here)
@@ -250,14 +274,14 @@ func (g *Game) MapPane(player Entity) *protocol.MapPane {
 			state := "known"
 			if f == hp.floor {
 				state = "here"
-			} else if slices.ContainsFunc(g.known(player), func(r Entity) bool { p, ok := g.placeOf(r); return ok && p.floor == f }) {
+			} else if slices.ContainsFunc(g.revealed(player), func(r Entity) bool { p, ok := g.placeOf(r); return ok && p.floor == f && g.mapVisible(r) }) {
 				state = "visited"
 			}
 			pane.Zone.Floors = append(pane.Zone.Floors, protocol.MapFloor{ID: f, Map: f, Name: capitalize(g.nameOf(f)),
 				Label: text(g.raw(f, cFloor, "label")), State: state})
 		}
 	}
-	onMap := func(r Entity) bool { p, ok := g.placeOf(r); return ok && p.mapID() == current }
+	onMap := func(r Entity) bool { p, ok := g.placeOf(r); return ok && p.mapID() == current && g.mapVisible(r) }
 	node := func(r Entity) protocol.MapNode {
 		n, ok := pane.Nodes[r]
 		if !ok {
@@ -273,11 +297,14 @@ func (g *Game) MapPane(player Entity) *protocol.MapPane {
 		return n
 	}
 	edges := map[[2]string]string{}
-	for _, v := range g.known(player) {
+	for _, v := range g.revealed(player) {
 		if !onMap(v) {
 			continue
 		}
 		pane.Nodes[v] = node(v)
+		if !g.Visited(player, v) {
+			continue
+		}
 		for _, x := range g.visible(v) {
 			to := text(g.raw(x, cExit, "to"))
 			if !g.Has(x, cExit) || to == "" || g.roomOf(to) != to {
@@ -289,6 +316,9 @@ func (g *Game) MapPane(player Entity) *protocol.MapPane {
 				n.Links = append(n.Links, protocol.MapLink{Kind: g.linkKind(v, to, g.nameOf(x)), Side: sides[g.nameOf(x)],
 					Seen: g.Visited(player, to), Locked: locked})
 				pane.Nodes[v] = n
+				continue
+			}
+			if !g.Revealed(player, to) || !g.mapVisible(to) {
 				continue
 			}
 			pane.Nodes[to] = node(to)
@@ -322,7 +352,44 @@ func (g *Game) MapPane(player Entity) *protocol.MapPane {
 		}
 		pane.Edges = append(pane.Edges, e)
 	}
+	if g.drawsGlyphs() {
+		pane.Glyphs = true
+		ids := make([]string, 0, len(pane.Nodes))
+		for id := range pane.Nodes {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		for _, id := range ids {
+			n := pane.Nodes[id]
+			n.Glyphs = g.Stack(id, g.Visited(player, id))
+			pane.Nodes[id] = n
+		}
+		g.mirrorDoorways(player, pane, ids)
+	}
 	return pane
+}
+
+// mirrorDoorways shows a room you haven't been in with the doorways you
+// know lead into it: each doorway or locked door drawn in a room you have
+// been in, on an exit to a room you haven't, opens the facing side of that
+// room too, as the automatic map does.
+func (g *Game) mirrorDoorways(player Entity, pane *protocol.MapPane, ids []string) {
+	facing := map[string]string{"n": "s", "s": "n", "e": "w", "w": "e"}
+	for _, id := range ids {
+		if !g.Visited(player, id) {
+			continue
+		}
+		for _, gl := range pane.Nodes[id].Glyphs {
+			to := text(g.raw(gl.Owner, cExit, "to"))
+			n, ok := pane.Nodes[to]
+			if (gl.Shape != "doorway" && gl.Shape != "locked") || facing[gl.Side] == "" || !ok || g.Visited(player, to) {
+				continue
+			}
+			gl.Side = facing[gl.Side]
+			n.Glyphs = append(n.Glyphs, gl)
+			pane.Nodes[to] = n
+		}
+	}
 }
 
 // linkKind is how a way off the map is marked: up or down when it leads
