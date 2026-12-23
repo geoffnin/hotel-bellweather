@@ -190,10 +190,11 @@ type place struct {
 }
 
 func (g *Game) placeOf(room Entity) (place, bool) {
-	if !g.Has(room, cMappable) {
+	pos, ok := g.position(room)
+	if !ok {
 		return place{}, false
 	}
-	p := place{x: int(num(g.raw(room, cMappable, "x"))), y: int(num(g.raw(room, cMappable, "y")))}
+	p := place{x: int(num(g.rawMsg(pos, "x"))), y: int(num(g.rawMsg(pos, "y")))}
 	at := g.Holder(room)
 	if at == "" {
 		return place{}, false

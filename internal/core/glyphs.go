@@ -40,10 +40,18 @@ func (g *Game) looks(e Entity) []look {
 	return out
 }
 
-// checkLooks checks that the components a Mappable's looks test exist.
-// Their paths and glyphs are checked with the other entity fields.
+// checkLooks checks that a Mappable's position has both x and y, and that
+// the components its looks test exist. Their paths and glyphs are checked
+// with the other entity fields.
 func (g *Game) checkLooks(e Entity) []error {
 	var errs []error
+	if pos, ok := g.position(e); ok {
+		for _, f := range []protoreflect.Name{"x", "y"} {
+			if !pos.Has(pos.Descriptor().Fields().ByName(f)) {
+				errs = append(errs, fmt.Errorf("%s: Mappable.position needs %s", e, f))
+			}
+		}
+	}
 	for i, l := range g.looks(e) {
 		for _, c := range append(append([]string{}, l.has...), l.lacks...) {
 			if g.reg.comps[g.reg.componentName(c)] == nil {
@@ -79,16 +87,23 @@ func (g *Game) glyphsOf(e Entity) ([]string, bool) {
 // drawsGlyphs is whether the world has a glyph library.
 func (g *Game) drawsGlyphs() bool { return len(g.With(cGlyph)) > 0 }
 
-// held is whether an entity is drawn in its holder's cell.
+// position is an entity's Mappable.position, when it has one.
+func (g *Game) position(e Entity) (protoreflect.Message, bool) {
+	m, ok := g.raw(e, cMappable, "position").(protoreflect.Message)
+	return m, ok && m.IsValid()
+}
+
+// held is whether an entity is drawn in its holder's cell: it is Mappable
+// with no position of its own.
 func (g *Game) held(e Entity) bool {
-	b, _ := g.raw(e, cMappable, "held").(bool)
-	return g.Has(e, cMappable) && b
+	_, own := g.position(e)
+	return g.Has(e, cMappable) && !own
 }
 
 // ownCell is whether an entity has a cell of its own: a room on the map.
 func (g *Game) ownCell(e Entity) bool {
 	_, ok := g.placeOf(e)
-	return ok && !g.held(e)
+	return ok
 }
 
 // Stack is the glyphs drawn in a room's cell. A room the player hasn't

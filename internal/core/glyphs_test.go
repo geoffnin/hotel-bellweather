@@ -80,14 +80,16 @@ func TestPlaygroundGlyphs(t *testing.T) {
 	}
 }
 
-// TestLooksAreChecked: a look that names a missing component or glyph, or
-// a glyph that isn't one, stops the world loading.
+// TestLooksAreChecked: a look that names a missing component or glyph, a
+// glyph that isn't one, or a position without both x and y stops the
+// world loading.
 func TestLooksAreChecked(t *testing.T) {
 	for _, c := range []struct{ look, want string }{
-		{`has: ["Lockd"] glyphs: ["g-box"]`, `no component "Lockd"`},
-		{`glyphs: ["g-nothing"]`, `no entity "g-nothing"`},
-		{`glyphs: ["hall"]`, "hall needs Glyph"},
-		{`on: "$self.exit.nope" glyphs: ["g-box"]`, `has no field "nope"`},
+		{`looks { has: ["Lockd"] glyphs: ["g-box"] }`, `no component "Lockd"`},
+		{`looks { glyphs: ["g-nothing"] }`, `no entity "g-nothing"`},
+		{`looks { glyphs: ["hall"] }`, "hall needs Glyph"},
+		{`looks { on: "$self.exit.nope" glyphs: ["g-box"] }`, `has no field "nope"`},
+		{`position { x: 2 }`, "Mappable.position needs y"},
 	} {
 		world := `# proto-message: bellweather.core.v1.World
 entity { id: "zone" component { [std.location.Location] { accepts: [ROOMS] } } }
@@ -96,7 +98,7 @@ entity {
   id: "hall"
   component { [std.location.Location] { accepts: [PEOPLE] } }
   component { [std.placed.Placed] { in: "zone" } }
-  component { [std.mappable.Mappable] { looks { ` + c.look + ` } } }
+  component { [std.mappable.Mappable] { ` + c.look + ` } }
 }
 `
 		w, _, err := Compile(os.DirFS(std), fstest.MapFS{WorldFile: {Data: []byte(world)}})
@@ -121,7 +123,7 @@ entity {
   id: "hall"
   component { [std.location.Location] { accepts: [PEOPLE, THINGS, ROOMS] } }
   component { [std.placed.Placed] { in: "zone" } }
-  component { [std.mappable.Mappable] { } }
+  component { [std.mappable.Mappable] { position { x: 0 y: 0 } } }
 }
 entity {
   id: "booth"
@@ -132,7 +134,7 @@ entity {
   id: "coin"
   component { [std.names.Names] { name: "a trinket" } } component { [std.portable.Portable] {} }
   component { [std.placed.Placed] { in: "booth" } }
-  component { [std.mappable.Mappable] { held: true looks { glyphs: ["g-gem"] } } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["g-gem"] } } }
 }
 `
 	box := `entity { id: "box%d" component { [std.location.Location] { accepts: [THINGS] } } component { [std.placed.Placed] { in: "%s" } } }
@@ -143,7 +145,7 @@ entity {
 		in = fmt.Sprintf("box%d", i)
 	}
 	world += `entity { id: "gem" component { [std.names.Names] { name: "a trinket" } } component { [std.portable.Portable] {} } component { [std.placed.Placed] { in: "` + in + `" } }
-  component { [std.mappable.Mappable] { held: true looks { glyphs: ["g-gem"] } } } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["g-gem"] } } } }
 `
 	w, _, err := Compile(os.DirFS(std), fstest.MapFS{WorldFile: {Data: []byte(world)}})
 	if err != nil {

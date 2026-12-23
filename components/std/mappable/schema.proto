@@ -16,9 +16,12 @@ import "bellweather/core/v1/options.proto";
 
 message Mappable {
   option (bellweather.core.v1.component) = {};
-  // The cell, in columns and rows. Ignored when held is set.
-  int32 x = 1;
-  int32 y = 2;
+  reserved 1, 2, 6;
+  reserved "x", "y", "held";
+  // The entity's own cell on the floor (or zone) that holds it. Without
+  // one, it is drawn in the cell of whatever holds it, looking up through
+  // its holders until one has a cell of its own.
+  Position position = 8;
   // A colour for the cell, such as "#3a2f22". A FILL glyph with no colour
   // of its own uses it.
   string fill = 3;
@@ -26,12 +29,15 @@ message Mappable {
   // automatic map.
   repeated string icons = 4;
   string icon_color = 5;
-  // Draw in the cell of whatever holds this entity, looking up through
-  // its holders until one has a cell of its own.
-  bool held = 6;
   // What to draw: the first look whose test passes. With none, a room
   // shows as a plain box once glyphs are in use.
   repeated Look looks = 7;
+}
+
+// Position is a cell, in columns and rows. It needs both x and y.
+message Position {
+  optional int32 x = 1;
+  optional int32 y = 2;
 }
 
 // Look is one choice of what to draw. Its test is on the entity at the
