@@ -70,9 +70,6 @@ message Query {
   repeated Condition all = 5;
   repeated Condition any = 6;
   repeated Condition not = 7;
-  // Only the rooms adjacent to this room: those its exits lead to, unless
-  // the exit is Hidden.
-  string adjacent_to = 8;
 }
 
 // OneAtATime keeps runs of a system with the same `per` value from

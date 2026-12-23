@@ -164,9 +164,6 @@ func (g *Game) queryHolds(q *corepb.Query, as string, e Entity, vars map[string]
 			return false
 		}
 	}
-	if q.GetAdjacentTo() != "" && !slices.Contains(g.AdjacentTo(text(g.value(q.GetAdjacentTo(), vars))), e) {
-		return false
-	}
 	old, had := vars[as]
 	vars[as] = e
 	defer func() {

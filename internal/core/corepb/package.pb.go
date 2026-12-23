@@ -338,17 +338,14 @@ func (x *System) GetDo() []*Step {
 // the conditions. The entity being tried is `$self` in a system's query,
 // or the for_each name in a for_each.
 type Query struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	From    bool                   `protobuf:"varint,1,opt,name=from,proto3" json:"from,omitempty"`
-	Has     []string               `protobuf:"bytes,2,rep,name=has,proto3" json:"has,omitempty"`
-	Compare []*Compare             `protobuf:"bytes,3,rep,name=compare,proto3" json:"compare,omitempty"`
-	Where   []*Where               `protobuf:"bytes,4,rep,name=where,proto3" json:"where,omitempty"`
-	All     []*Condition           `protobuf:"bytes,5,rep,name=all,proto3" json:"all,omitempty"`
-	Any     []*Condition           `protobuf:"bytes,6,rep,name=any,proto3" json:"any,omitempty"`
-	Not     []*Condition           `protobuf:"bytes,7,rep,name=not,proto3" json:"not,omitempty"`
-	// Only the rooms adjacent to this room: those its exits lead to, unless
-	// the exit is Hidden.
-	AdjacentTo    string `protobuf:"bytes,8,opt,name=adjacent_to,json=adjacentTo,proto3" json:"adjacent_to,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	From          bool                   `protobuf:"varint,1,opt,name=from,proto3" json:"from,omitempty"`
+	Has           []string               `protobuf:"bytes,2,rep,name=has,proto3" json:"has,omitempty"`
+	Compare       []*Compare             `protobuf:"bytes,3,rep,name=compare,proto3" json:"compare,omitempty"`
+	Where         []*Where               `protobuf:"bytes,4,rep,name=where,proto3" json:"where,omitempty"`
+	All           []*Condition           `protobuf:"bytes,5,rep,name=all,proto3" json:"all,omitempty"`
+	Any           []*Condition           `protobuf:"bytes,6,rep,name=any,proto3" json:"any,omitempty"`
+	Not           []*Condition           `protobuf:"bytes,7,rep,name=not,proto3" json:"not,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -430,13 +427,6 @@ func (x *Query) GetNot() []*Condition {
 		return x.Not
 	}
 	return nil
-}
-
-func (x *Query) GetAdjacentTo() string {
-	if x != nil {
-		return x.AdjacentTo
-	}
-	return ""
 }
 
 // OneAtATime keeps runs of a system with the same `per` value from
@@ -2209,7 +2199,7 @@ const file_bellweather_core_v1_package_proto_rawDesc = "" +
 	"oneAtATime\x12\x16\n" +
 	"\x06before\x18\x05 \x03(\tR\x06before\x12\x14\n" +
 	"\x05after\x18\x06 \x03(\tR\x05after\x12)\n" +
-	"\x02do\x18\a \x03(\v2\x19.bellweather.core.v1.StepR\x02do\"\xce\x02\n" +
+	"\x02do\x18\a \x03(\v2\x19.bellweather.core.v1.StepR\x02do\"\xad\x02\n" +
 	"\x05Query\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\bR\x04from\x12\x10\n" +
 	"\x03has\x18\x02 \x03(\tR\x03has\x126\n" +
@@ -2217,9 +2207,7 @@ const file_bellweather_core_v1_package_proto_rawDesc = "" +
 	"\x05where\x18\x04 \x03(\v2\x1a.bellweather.core.v1.WhereR\x05where\x120\n" +
 	"\x03all\x18\x05 \x03(\v2\x1e.bellweather.core.v1.ConditionR\x03all\x120\n" +
 	"\x03any\x18\x06 \x03(\v2\x1e.bellweather.core.v1.ConditionR\x03any\x120\n" +
-	"\x03not\x18\a \x03(\v2\x1e.bellweather.core.v1.ConditionR\x03not\x12\x1f\n" +
-	"\vadjacent_to\x18\b \x01(\tR\n" +
-	"adjacentTo\"\x85\x01\n" +
+	"\x03not\x18\a \x03(\v2\x1e.bellweather.core.v1.ConditionR\x03not\"\x85\x01\n" +
 	"\n" +
 	"OneAtATime\x12\x10\n" +
 	"\x03per\x18\x01 \x01(\tR\x03per\x12-\n" +

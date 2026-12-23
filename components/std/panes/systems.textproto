@@ -1,42 +1,4 @@
 # proto-file: proto/bellweather/core/v1/package.proto
 # proto-message: bellweather.core.v1.Package
 
-# A player has visited every room they have been in, and it is on their
-# map. So are the rooms next to it: each one an exit that isn't Hidden
-# leads to, if it is visible.
-system {
-  name: "remember rooms"
-  on: "entered"
-  for { from: true has: "Location" }
-  do: [
-    { when {
-      if {
-        has { entity: "$thing" component: "MapView" }
-        not { compare { a: "$thing.map_view.visited" contains: "$self" } }
-      }
-      then: [ { set { field: "$thing.map_view.visited" values: ["$thing.map_view.visited", "$self"] } } ]
-    } },
-    { when {
-      if {
-        has { entity: "$thing" component: "MapView" }
-        not { compare { a: "$thing.map_view.revealed" contains: "$self" } }
-      }
-      then: [ { set { field: "$thing.map_view.revealed" values: ["$thing.map_view.revealed", "$self"] } } ]
-    } },
-    { when {
-      if { has { entity: "$thing" component: "MapView" } }
-      then: [
-        { for_each {
-          as: "x"
-          query {
-            has: "Location"
-            adjacent_to: "$self"
-            not { compare { a: "$x.mappable.visible" equals: "false" } }
-            not { compare { a: "$thing.map_view.revealed" contains: "$x" } }
-          }
-          do: [ { set { field: "$thing.map_view.revealed" values: ["$thing.map_view.revealed", "$x"] } } ]
-        } }
-      ]
-    } }
-  ]
-}
+# The systems are in systems.ts.
