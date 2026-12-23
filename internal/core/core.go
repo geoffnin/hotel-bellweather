@@ -281,6 +281,10 @@ func (g *Game) rawMsg(m protoreflect.Message, field string) any {
 	if fd == nil {
 		return nil
 	}
+	if fd.HasPresence() && fd.Message() == nil && !m.Has(fd) {
+		// An optional field that was left out has no value, not its zero.
+		return nil
+	}
 	return fromProto(fd, m.Get(fd))
 }
 

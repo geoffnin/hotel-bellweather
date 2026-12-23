@@ -25,6 +25,7 @@ extends Control
 ##            "floors": [{"id": "G", "map": "ground", "name": "GROUND FLOOR", "label": "G",
 ##                        "state": "here|visited|known"}]},
 ##   "moving": bool,
+##   "glyphs": bool,  # each node carries "glyphs": its cell's stack (_glyph_nodes)
 ## }
 ## A map is one floor, cellar, attic or other world; "floor" is its title.
 ## When "map" changes the camera jumps to you on the new map.
@@ -243,6 +244,9 @@ func _draw() -> void:
 	var offset := (size / 2.0 - camera_drawn).round()
 	var view := Rect2(-offset, size).grow(radius * 2)
 	var r := cluster_radius if node_style == "cluster" else radius
+	var from_glyphs: bool = data.get("glyphs", false) and node_style == "cluster"
+	if from_glyphs:
+		nodes = _glyph_nodes(nodes)
 	var locks := []
 	for e in data.get("edges", []):
 		if not (nodes.has(e[0]) and nodes.has(e[1])):
@@ -254,8 +258,9 @@ func _draw() -> void:
 		var locked: bool = e.size() > 2 and e[2] == "locked"
 		var named: bool = e.size() > 2 and e[2] == "named"
 		if node_style == "cluster" and not named and (b - a).abs().is_equal_approx(_step() * (b - a).sign().abs()):
-			# Neighbours share a wall; its doorway is the link.
-			if locked:
+			# Neighbours share a wall; its doorway is the link. With glyphs,
+			# each cell draws its own doorways and locks.
+			if locked and not from_glyphs:
 				var w := (b - a).normalized()
 				locks.append([(a + b) / 2.0 + offset, Vector2(-w.y, w.x), cluster_radius * door])
 			continue
@@ -278,7 +283,12 @@ func _draw() -> void:
 			locks.append([(a + b) / 2.0, Vector2(-dir.y, dir.x), radius * 0.55])
 	var here: Variant = data.get("here")
 	var marks := []
-	var doors := _doors(nodes) if node_style == "cluster" else {}
+	var doors := {}
+	if from_glyphs:
+		for id in nodes:
+			doors[id] = nodes[id].sides
+	elif node_style == "cluster":
+		doors = _doors(nodes)
 	var stairs := _stairs(nodes, doors) if node_style == "cluster" else []
 	for id in nodes:
 		var n: Dictionary = nodes[id]
@@ -291,7 +301,17 @@ func _draw() -> void:
 		var col := REMEMBERED if st == "remembered" else VISITED
 		var fill_r := r - ring * 0.5 - gap
 		var fill: Variant = HERE if id == here else _color(n.get("fill"), SPECIAL, SPECIAL if st == "special" else null)
-		if node_style == "cluster":
+		if from_glyphs:
+			if n.box:
+				_draw_box(p, Vector2(r, r), col, fill, doors.get(id, {}))
+			elif fill != null:
+				var f := r - ring - gap
+				draw_rect(Rect2(p - Vector2(f, f), Vector2(f, f) * 2), fill)
+			for side in n.sides:
+				if n.sides[side] is String:
+					var w: Vector2 = SIDES[side]
+					locks.append([p + w * (r + cluster_gap / 2.0), Vector2(-w.y, w.x), cluster_radius * door])
+		elif node_style == "cluster":
 			_draw_box(p, Vector2(r, r), col, fill, doors.get(id, {}))
 		else:
 			draw_circle(p, r, BG)
@@ -303,7 +323,15 @@ func _draw() -> void:
 			_draw_inside(p, r, col, fill, n, links)
 		var mark: Variant = _color(n.get("mark"), MARK)
 		if mark != null:
-			marks.append([p, mark])
+			marks.append([p + Vector2(r * 0.8, -r * 0.8), mark])
+		for pl in n.get("placed", []):
+			var at: Vector2 = p + pl.offset * _step().x / 100.0
+			if pl.kind == "mark":
+				marks.append([at + ANCHORS.get(pl.anchor, Vector2.ZERO) * r * 0.8, _color(null if str(pl.color) == "" else pl.color, MARK, MARK)])
+			else:
+				var inner := r - ring - gap
+				var ink: Color = BG if fill != null else col
+				_draw_icon(at + ANCHORS.get(pl.anchor, Vector2.ZERO) * inner, pl.symbol, inner * 1.4, _icon_tint(pl.color, ink))
 	for st in stairs:
 		var sp: Vector2 = node_pos(st.id)
 		if not view.has_point(sp):
@@ -313,7 +341,7 @@ func _draw() -> void:
 		_draw_lock(k[0], k[1], k[2])
 	# Marks on top, each dot with a dark edge so it reads against the ring.
 	for m in marks:
-		var d: Vector2 = m[0] + Vector2(r * 0.8, -r * 0.8)
+		var d: Vector2 = m[0]
 		draw_circle(d, maxf(r * 0.45, 3.0) + 1.5, BG, true, -1.0, true)
 		draw_circle(d, maxf(r * 0.45, 3.0), m[1], true, -1.0, true)
 	_draw_floors()
@@ -377,7 +405,11 @@ static func _groups(n: Dictionary, links: Array, kinds: Dictionary, stairs_outsi
 	var groups := []
 	if n.has("draw"):
 		for i in _list(n.draw):
-			groups.append(["icon", i, "room"])
+			# An icon from a glyph is [symbol, colour].
+			if i is Array:
+				groups.append(["icon", i[0], "room", i[1]])
+			else:
+				groups.append(["icon", i, "room"])
 		return groups
 	for i in _list(n.get("icon")):
 		groups.append(["icon", i, "room"])
@@ -416,7 +448,7 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 		if groups[i] is Array:
 			var tint: Variant = ink
 			if groups[i][2] == "room":
-				tint = _color(n.get("icon_color"), ink, ink)
+				tint = _icon_tint(groups[i][3] if groups[i].size() > 3 else n.get("icon_color"), ink)
 			elif groups[i][2] == "locked":
 				tint = LOCKED
 			# On its own the icon may use the whole inside of the box.
@@ -442,6 +474,12 @@ func _draw_inside(p: Vector2, r: float, col: Color, fill: Variant, n: Dictionary
 				var q := s * 0.9
 				draw_colored_polygon(PackedVector2Array([at + Vector2(0, -q), at + Vector2(q, 0), at + Vector2(0, q), at + Vector2(-q, 0)]),
 					LOCKED if kinds.named else ink)
+
+
+## An icon's colour: its own when it has one, else the ink.
+static func _icon_tint(v: Variant, ink: Color) -> Color:
+	var c: Variant = _color(null if str(v) == "" else v, ink, ink)
+	return c if c is Color else ink
 
 
 ## Stairs, ladders and hatches in the box style: a dotted line off a free
@@ -601,6 +639,70 @@ func _draw_lock(mid: Vector2, along: Vector2, half_width: float) -> void:
 	for k in [-1.0, 1.0]:
 		var c: Vector2 = mid + along * half_width * 0.45 * k
 		draw_line(c - across * ring * 1.2, c + across * ring * 1.2, LOCKED, 1.4)
+
+
+const SIDES := {"n": Vector2.UP, "e": Vector2.RIGHT, "s": Vector2.DOWN, "w": Vector2.LEFT}
+## The points of a cell a glyph can be anchored to, as fractions of its
+## half-size from the middle.
+const ANCHORS := {"c": Vector2.ZERO, "n": Vector2(0, -1), "ne": Vector2(1, -1), "e": Vector2(1, 0),
+	"se": Vector2(1, 1), "s": Vector2(0, 1), "sw": Vector2(-1, 1), "w": Vector2(-1, 0), "nw": Vector2(-1, -1)}
+
+
+## A world with a glyph library sends each room's stack of glyphs, bottom
+## first ("glyphs": true on the map). The stack says everything the box
+## shows, so this turns it into what the drawing reads, and nothing is
+## worked out from the edges: "box" draws the outline, "doorway" and
+## "locked" open a side (locked adds the bar), "fill" the square (its
+## colour, or blue), "icon" a symbol inside (all of them replace the
+## automatic marks), "stairs_up" and "stairs_down" the dotted way out of a
+## side, "mark" the dot in the corner. An icon or mark with an "anchor" or
+## an "offset" is drawn on its own at that point instead ("placed"): the
+## offset is in hundredths of a cell and may leave the cell.
+static func _glyph_nodes(nodes: Dictionary) -> Dictionary:
+	var out := {}
+	for id in nodes:
+		var n: Dictionary = nodes[id].duplicate()
+		for k in ["fill", "icon", "icon_color", "mark"]:
+			n.erase(k)
+		var sides := {}
+		var icons := []
+		var links := []
+		var placed := []
+		n.box = false
+		for gl in n.get("glyphs", []):
+			var side := str(gl.get("side", ""))
+			var color: Variant = gl.get("color", "")
+			var shape := str(gl.get("shape", ""))
+			if shape in ["icon", "mark"] and (gl.has("anchor") or gl.has("offset")):
+				var off: Array = gl.get("offset", [0, 0])
+				placed.append({"kind": shape, "symbol": gl.get("symbol", ""), "color": color,
+					"anchor": str(gl.get("anchor", "c" if shape == "icon" else "ne")),
+					"offset": Vector2(float(off[0]), float(off[1]))})
+				continue
+			match shape:
+				"box":
+					n.box = true
+				"doorway":
+					if SIDES.has(side) and not sides.has(side):
+						sides[side] = true
+				"locked":
+					if SIDES.has(side):
+						sides[side] = "locked"
+				"fill":
+					n.fill = color if str(color) != "" else true
+				"icon":
+					# Each icon keeps its own colour: [symbol, colour].
+					icons.append([gl.get("symbol", ""), color])
+				"stairs_up", "stairs_down":
+					links.append({"kind": "up" if gl.shape == "stairs_up" else "down", "side": side})
+				"mark":
+					n.mark = color if str(color) != "" else true
+		n.sides = sides
+		n.placed = placed
+		n.draw = icons
+		n.links = links
+		out[id] = n
+	return out
 
 
 ## For each node, the sides with a way out, from the edges; a side is true,
