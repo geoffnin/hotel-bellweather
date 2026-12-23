@@ -51,7 +51,7 @@ entity {
   component { [std.description.Description] { text: "A narrow lobby of dark panelling and worn brass. A reception desk runs along one wall beneath a rack of pigeonholes, and a framed plan of the Annex hangs beside it. The lift grille stands to the east, the lost-property room opens to the west, and a long corridor leads north." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "floor-g" } }
-  component { [std.mappable.Mappable] { position { x: 0 y: 0 } fill: "#3a2f22" looks { glyphs: ["glyph-room", "glyph-fill"] } } }
+  component { [std.mappable.Mappable] { position { x: 0 y: 0 } fill: "#3a2f22" looks { visited: true glyphs: ["glyph-room", "glyph-fill"] } } }
 }
 
 entity {
@@ -152,7 +152,7 @@ entity {
   component { [std.description.Description] { text: "A long corridor that smells of fresh paint. The walls are glossy green and still wet, and a sign on a stand says so. Stairs climb to the first floor, the lobby is south and the library north." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "floor-g" } }
-  component { [std.mappable.Mappable] { position { x: 0 y: -1 } looks { has: ["WetPaint"] glyphs: ["glyph-room", "glyph-wet"] } looks { glyphs: ["glyph-room"] } } }
+  component { [std.mappable.Mappable] { position { x: 0 y: -1 } looks { visited: true has: ["WetPaint"] glyphs: ["glyph-room", "glyph-wet"] } looks { glyphs: ["glyph-room"] } } }
   component { [playground.paint.WetPaint] {} }
 }
 
@@ -183,7 +183,7 @@ entity {
   component { [std.description.Description] { text: "A quiet library of tall bookcases and deep leather chairs. A brass candlestick stands on the mantel above a cold fireplace. The corridor lies south." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "floor-g" } }
-  component { [std.mappable.Mappable] { position { x: 0 y: -2 } fill: "#2b3324" looks { glyphs: ["glyph-room", "glyph-fill"] } } }
+  component { [std.mappable.Mappable] { position { x: 0 y: -2 } fill: "#2b3324" looks { visited: true glyphs: ["glyph-room", "glyph-fill"] } } }
 }
 
 entity {
@@ -235,7 +235,7 @@ entity {
   component { [playground.elevator.Elevator] { out: "car-out" ms_per_floor: 3000 } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "floor-g" } }
-  component { [std.mappable.Mappable] { position { x: 1 y: 0 } fill: "#40351f" looks { glyphs: ["glyph-room", "glyph-fill", "glyph-lift"] } } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 0 } fill: "#40351f" looks { visited: true glyphs: ["glyph-room", "glyph-fill", "glyph-lift"] } } }
 }
 
 entity {
@@ -294,7 +294,7 @@ entity {
   component { [std.description.Description] { text: "An empty shaft. Greasy cables hang in the dark." } }
   component { [playground.elevator.Shaft] { car: "car" floor: "floor-b" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
-  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { glyphs: ["glyph-room", "glyph-shaft"] } } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { visited: true glyphs: ["glyph-room", "glyph-shaft"] } } }
   component { [std.placed.Placed] { in: "floor-b" } }
 }
 
@@ -304,7 +304,7 @@ entity {
   component { [std.description.Description] { text: "An empty shaft. Greasy cables hang in the dark." } }
   component { [playground.elevator.Shaft] { car: "car" floor: "floor-g" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
-  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { glyphs: ["glyph-room", "glyph-shaft"] } } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { visited: true glyphs: ["glyph-room", "glyph-shaft"] } } }
 }
 
 entity {
@@ -313,7 +313,7 @@ entity {
   component { [std.description.Description] { text: "An empty shaft. Greasy cables hang in the dark." } }
   component { [playground.elevator.Shaft] { car: "car" floor: "floor-1" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
-  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { glyphs: ["glyph-room", "glyph-shaft"] } } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { visited: true glyphs: ["glyph-room", "glyph-shaft"] } } }
   component { [std.placed.Placed] { in: "floor-1" } }
 }
 
@@ -344,7 +344,7 @@ entity {
   component { [std.description.Description] { text: "A long gallery hung with portraits of past hotel managers, each of them frowning. A tall grandfather clock ticks at the far end. Stairs lead down, and the landing lies south." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "floor-1" } }
-  component { [std.mappable.Mappable] { position { x: 0 y: -1 } fill: "#33283a" looks { glyphs: ["glyph-room", "glyph-fill"] } } }
+  component { [std.mappable.Mappable] { position { x: 0 y: -1 } fill: "#33283a" looks { visited: true glyphs: ["glyph-room", "glyph-fill"] } } }
 }
 
 entity {
@@ -424,7 +424,7 @@ entity {
   component { [std.description.Description] { text: "A small guest room with a brass bed and faded rose wallpaper. A window looks out over the kitchen yard. The door to the landing is east." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "floor-1" } }
-  component { [std.mappable.Mappable] { position { x: -1 y: 0 } fill: "#3a2626" looks { glyphs: ["glyph-room", "glyph-fill"] } } }
+  component { [std.mappable.Mappable] { position { x: -1 y: 0 } fill: "#3a2626" looks { visited: true glyphs: ["glyph-room", "glyph-fill"] } } }
 }
 
 entity {
@@ -467,7 +467,7 @@ entity {
   component { [std.description.Description] { text: "A steamy basement laundry. Sheets hang from lines overhead, and a deep stone sink stands under a single cold tap. The lift grille is east, and a low doorway leads north into darkness." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "floor-b" } }
-  component { [std.mappable.Mappable] { position { x: 0 y: 0 } fill: "#26323a" looks { glyphs: ["glyph-room", "glyph-fill"] } } }
+  component { [std.mappable.Mappable] { position { x: 0 y: 0 } fill: "#26323a" looks { visited: true glyphs: ["glyph-room", "glyph-fill"] } } }
   component { [playground.paint.Sink] {} }
 }
 
@@ -603,18 +603,19 @@ entity {
   id: "library-down"
   component { [std.names.Names] { name: "down" aliases: ["stair", "secret stair", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "cellar" } }
-  component { [playground.secret.Secret] { lever: "candlestick" } }
+  component { [playground.secret.Secret] { lever: "candlestick" reveal_room: true } }
   component { [std.tags.Hidden] {} }
   component { [std.placed.Placed] { in: "library" } }
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-w"] } } }
 }
 
-# The doorway onto the secret stairs: only drawn, and only while the
-# stairs aren't Hidden, so revealing the stairs reveals it too.
+# The doorway onto the secret stairs: only drawn, and kept off the map
+# until the candlestick reveals it with the stairs.
 entity {
   id: "library-down-doorway"
   component { [std.placed.Placed] { in: "library" } }
-  component { [std.mappable.Mappable] { looks { on: "library-down" lacks: ["Hidden"] glyphs: ["glyph-door-w"] } } }
+  component { [playground.secret.Secret] { lever: "candlestick" } }
+  component { [std.mappable.Mappable] { visible: false looks { glyphs: ["glyph-door-w"] } } }
 }
 
 entity {
@@ -693,12 +694,13 @@ entity {
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-w"] } } }
 }
 
-# The doorway onto the secret stairs: only drawn, and only while the
-# stairs aren't Hidden, so revealing the stairs reveals it too.
+# The doorway onto the secret stairs: only drawn, and kept off the map
+# until the candlestick reveals it with the stairs.
 entity {
   id: "cellar-up-doorway"
   component { [std.placed.Placed] { in: "cellar" } }
-  component { [std.mappable.Mappable] { looks { on: "cellar-up" lacks: ["Hidden"] glyphs: ["glyph-door-w"] } } }
+  component { [playground.secret.Secret] { lever: "candlestick" } }
+  component { [std.mappable.Mappable] { visible: false looks { glyphs: ["glyph-door-w"] } } }
 }
 
 # ---- The map's glyph library ----

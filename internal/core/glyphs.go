@@ -22,6 +22,8 @@ const cGlyph = "Glyph"
 type look struct {
 	on                 string
 	has, lacks, glyphs []string
+	// visited is nil when the look doesn't care.
+	visited any
 }
 
 func (g *Game) looks(e Entity) []look {
@@ -32,10 +34,11 @@ func (g *Game) looks(e Entity) []look {
 			continue
 		}
 		out = append(out, look{
-			on:     text(g.rawMsg(m, "on")),
-			has:    strs(g.rawMsg(m, "has")),
-			lacks:  strs(g.rawMsg(m, "lacks")),
-			glyphs: strs(g.rawMsg(m, "glyphs")),
+			on:      text(g.rawMsg(m, "on")),
+			has:     strs(g.rawMsg(m, "has")),
+			lacks:   strs(g.rawMsg(m, "lacks")),
+			glyphs:  strs(g.rawMsg(m, "glyphs")),
+			visited: g.rawMsg(m, "visited"),
 		})
 	}
 	return out
@@ -68,8 +71,11 @@ func (g *Game) checkLooks(e Entity) []error {
 
 // glyphsOf is the glyphs of an entity's first look whose test passes, and
 // whether one did: a look may pass and draw nothing.
-func (g *Game) glyphsOf(e Entity) ([]string, bool) {
+func (g *Game) glyphsOf(e Entity, visited bool) ([]string, bool) {
 	for _, l := range g.looks(e) {
+		if l.visited != nil && l.visited != visited {
+			continue
+		}
 		on := e
 		if l.on != "" {
 			on, _ = g.value(l.on, map[string]any{"self": e}).(string)
@@ -117,24 +123,22 @@ func (g *Game) ownCell(e Entity) bool {
 	return ok
 }
 
-// Stack is the glyphs drawn in a room's cell. A room the player hasn't
-// been in shows only the outline of its own look; once they have, the
-// stack has the room's whole look and the looks of what is in it, leaving
-// out Hidden entities and anything inside another room.
+// Stack is the glyphs drawn in a room's cell. Looks are chosen knowing
+// whether the player has been in the room. A room they haven't been in
+// shows only its own look; once they have, the stack adds the looks of
+// what is in it, leaving out Hidden entities, Mappables that aren't
+// visible and anything inside another room.
 func (g *Game) Stack(room Entity, visited bool) []protocol.MapGlyph {
 	var out []protocol.MapGlyph
 	add := func(owner Entity) {
-		ids, matched := g.glyphsOf(owner)
+		ids, matched := g.glyphsOf(owner, visited)
 		if !matched && owner == room {
 			// A room with no look that passes is a plain box.
 			out = append(out, protocol.MapGlyph{Owner: room, Shape: "box"})
 			return
 		}
 		for _, id := range ids {
-			gl := g.glyph(id, owner)
-			if visited || gl.Shape == "box" {
-				out = append(out, gl)
-			}
+			out = append(out, g.glyph(id, owner))
 		}
 	}
 	add(room)
@@ -150,7 +154,7 @@ func (g *Game) Stack(room Entity, visited bool) []protocol.MapGlyph {
 				continue
 			}
 			seen[e] = true
-			if g.held(e) {
+			if g.held(e) && g.mapVisible(e) {
 				add(e)
 			}
 			walk(e)

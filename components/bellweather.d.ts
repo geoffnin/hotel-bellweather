@@ -119,6 +119,12 @@ declare module "bellweather" {
     heard(at: Entity | null, within: number, text: string, options?: GroupOptions): void
   }
 
+  /**
+   * Whether the player has been in a room that an exit joins to room,
+   * either way, Hidden or not.
+   */
+  export function nextToVisited(player: Entity, room: Entity): boolean
+
   /** Raises a signal at an entity, caused by the same player as the signal being handled. */
   export function raise<A>(signal: Signal<A>, at: Entity, args?: Partial<A>): void
 

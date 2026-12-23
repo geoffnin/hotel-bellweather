@@ -32,6 +32,11 @@ message Mappable {
   // What to draw: the first look whose test passes. With none, a room
   // shows as a plain box once glyphs are in use.
   repeated Look looks = 7;
+  // Whether it can be on anyone's map. Left out, it can. A room that
+  // isn't visible stays off every map, even when a player is in it, and
+  // anything else that isn't visible isn't drawn; set it true to let it
+  // appear, such as when a secret is found.
+  optional bool visible = 9;
 }
 
 // Position is a cell, in columns and rows. It needs both x and y.
@@ -42,8 +47,10 @@ message Position {
 
 // Look is one choice of what to draw. Its test is on the entity at the
 // path on ($self when empty): it must have every component in has and
-// none in lacks.
+// none in lacks. With visited set, it is only chosen when the player has
+// (or hasn't) been in the room whose cell it is drawn in.
 message Look {
+  optional bool visited = 5;
   string on = 1;
   repeated string has = 2;
   repeated string lacks = 3;

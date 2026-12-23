@@ -281,6 +281,16 @@ func glyphs() -> void:
 	await type_line("unlock door")
 	await wait(0.6)
 	await shot("glyphs-unlocked")
+	await type_line("north")
+	await wait(0.4)
+	await type_line("down")
+	await wait(0.4)
+	await type_line("north")
+	await wait(0.6)
+	await shot("glyphs-secret")
+	await type_line("tilt candlestick")
+	await wait(0.6)
+	await shot("glyphs-secret-found")
 
 
 ## Against a server offering several worlds: Start Game asks which, then

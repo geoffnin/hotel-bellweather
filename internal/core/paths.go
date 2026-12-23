@@ -70,7 +70,7 @@ func (g *Game) holds(c *corepb.Condition, vars map[string]any) bool {
 	if c == nil {
 		return true
 	}
-	for _, ok := range g.parts(c.GetHas(), c.GetCompare(), c.GetWhere(), c.GetAll(), c.GetAny(), c.GetNot(), vars) {
+	for _, ok := range g.parts(c.GetHas(), c.GetCompare(), c.GetWhere(), c.GetAll(), c.GetAny(), c.GetNot(), c.GetNextToVisited(), vars) {
 		if !ok() {
 			return false
 		}
@@ -80,7 +80,7 @@ func (g *Game) holds(c *corepb.Condition, vars map[string]any) bool {
 
 // anyHolds is true when one part of the condition holds.
 func (g *Game) anyHolds(c *corepb.Condition, vars map[string]any) bool {
-	for _, ok := range g.parts(c.GetHas(), c.GetCompare(), c.GetWhere(), c.GetAll(), c.GetAny(), c.GetNot(), vars) {
+	for _, ok := range g.parts(c.GetHas(), c.GetCompare(), c.GetWhere(), c.GetAll(), c.GetAny(), c.GetNot(), c.GetNextToVisited(), vars) {
 		if ok() {
 			return true
 		}
@@ -89,9 +89,14 @@ func (g *Game) anyHolds(c *corepb.Condition, vars map[string]any) bool {
 }
 
 func (g *Game) parts(has []*corepb.Has, compare []*corepb.Compare, where []*corepb.Where,
-	all, anyOf, not []*corepb.Condition, vars map[string]any,
+	all, anyOf, not []*corepb.Condition, next []*corepb.NextToVisited, vars map[string]any,
 ) []func() bool {
 	var out []func() bool
+	for _, n := range next {
+		out = append(out, func() bool {
+			return g.NextToVisited(text(g.value(n.GetPlayer(), vars)), text(g.value(n.GetRoom(), vars)))
+		})
+	}
 	for _, h := range has {
 		out = append(out, func() bool { return g.Has(text(g.value(h.GetEntity(), vars)), h.GetComponent()) })
 	}
@@ -173,7 +178,7 @@ func (g *Game) queryHolds(q *corepb.Query, as string, e Entity, vars map[string]
 			delete(vars, as)
 		}
 	}()
-	for _, ok := range g.parts(nil, q.GetCompare(), q.GetWhere(), q.GetAll(), q.GetAny(), q.GetNot(), vars) {
+	for _, ok := range g.parts(nil, q.GetCompare(), q.GetWhere(), q.GetAll(), q.GetAny(), q.GetNot(), nil, vars) {
 		if !ok() {
 			return false
 		}

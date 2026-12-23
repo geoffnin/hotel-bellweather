@@ -372,3 +372,17 @@ system("poke", { on: Poke, at: Probe }, (self, { by }) => {
 		t.Errorf("logged: %s", s)
 	}
 }
+
+// nextToVisited is there for scripts too. The probe's hall has no room
+// next to it, so nobody has been next to it.
+func TestScriptNextToVisited(t *testing.T) {
+	g, _ := probeGame(t, `import { nextToVisited, system, tell } from "bellweather"
+import { Poke, Probe } from "bellweather/components"
+system("poke", { on: Poke, at: Probe }, (self, { by }) => {
+  tell(by, "next to it: " + nextToVisited(by!, self.room!))
+})
+`)
+	ann := g.Join("Ann")
+	said(g, ann)
+	expect(t, do(g, ann, "poke probe"), "Next to it: false")
+}

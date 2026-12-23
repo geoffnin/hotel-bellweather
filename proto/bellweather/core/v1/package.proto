@@ -95,6 +95,15 @@ message Condition {
   repeated Condition all = 4;
   repeated Condition any = 5;
   repeated Condition not = 6;
+  repeated NextToVisited next_to_visited = 7;
+}
+
+// NextToVisited is true when the player has been in a room that an exit
+// joins to room, either way, Hidden or not: a way to reveal a secret
+// room only to players who have been next to it.
+message NextToVisited {
+  string player = 1;
+  string room = 2;
 }
 
 message Has {
@@ -160,7 +169,7 @@ message Detach {
 // Set gives a field a value. field is a path ending in a component and
 // one of its fields, such as `$g.exit.to`. A repeated field takes values
 // instead: the new list, in which a value that is itself a list adds all
-// its items, so ["$p.map_view.known", "$room"] adds a room to the list.
+// its items, so ["$p.map_view.revealed", "$room"] adds a room to the list.
 message Set {
   string field = 1;
   string value = 2;

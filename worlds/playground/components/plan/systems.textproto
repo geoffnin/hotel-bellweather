@@ -3,7 +3,7 @@
 
 verbs { verb: "read" aliases: ["study"] signal: "read" }
 
-# Each room on the plan joins the reader's MapView, unless they know it
+# Each room on the plan is revealed on the reader's MapView, unless it is
 # already. Nobody else's map changes.
 system {
   name: "read-plan"
@@ -19,9 +19,9 @@ system {
         { when {
           if {
             has { entity: "$by" component: "MapView" }
-            not { compare { a: "$by.map_view.known" contains: "$r" } }
+            not { compare { a: "$by.map_view.revealed" contains: "$r" } }
           }
-          then: [ { set { field: "$by.map_view.known" values: ["$by.map_view.known", "$r"] } } ]
+          then: [ { set { field: "$by.map_view.revealed" values: ["$by.map_view.revealed", "$r"] } } ]
         } }
       ]
     } }
