@@ -609,14 +609,12 @@ entity {
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-w"] } } }
 }
 
-# The doorway onto the stairs: only drawn on the map. No name, so nobody
-# can look at it or go through it; the stairs are the way.
+# The doorway onto the secret stairs: only drawn, and only while the
+# stairs aren't Hidden, so revealing the stairs reveals it too.
 entity {
   id: "library-down-doorway"
   component { [std.placed.Placed] { in: "library" } }
-  component { [playground.secret.Secret] { lever: "candlestick" } }
-  component { [std.tags.Hidden] {} }
-  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+  component { [std.mappable.Mappable] { looks { on: "library-down" lacks: ["Hidden"] glyphs: ["glyph-door-w"] } } }
 }
 
 entity {
@@ -695,14 +693,12 @@ entity {
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-w"] } } }
 }
 
-# The doorway onto the stairs: only drawn on the map. No name, so nobody
-# can look at it or go through it; the stairs are the way.
+# The doorway onto the secret stairs: only drawn, and only while the
+# stairs aren't Hidden, so revealing the stairs reveals it too.
 entity {
   id: "cellar-up-doorway"
   component { [std.placed.Placed] { in: "cellar" } }
-  component { [playground.secret.Secret] { lever: "candlestick" } }
-  component { [std.tags.Hidden] {} }
-  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+  component { [std.mappable.Mappable] { looks { on: "cellar-up" lacks: ["Hidden"] glyphs: ["glyph-door-w"] } } }
 }
 
 # ---- The map's glyph library ----

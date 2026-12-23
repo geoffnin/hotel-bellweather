@@ -77,6 +77,21 @@ func TestPlaygroundGlyphs(t *testing.T) {
 		if gl.Owner == "library-down" {
 			t.Fatalf("the hidden stair is drawn: %+v", gl)
 		}
+		if gl.Owner == "library-down-doorway" {
+			t.Fatalf("the hidden stair's doorway is drawn: %+v", gl)
+		}
+	}
+	// Its doorway's look follows the stair's Hidden, so revealing the
+	// stair opens the wall too.
+	if err := g.detach("library-down", cHidden, nil); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, gl := range g.Stack("library", true) {
+		found = found || gl.Owner == "library-down-doorway" && gl.Glyph == "glyph-door-w"
+	}
+	if !found {
+		t.Fatalf("library, stair found: no doorway: %+v", g.Stack("library", true))
 	}
 }
 
