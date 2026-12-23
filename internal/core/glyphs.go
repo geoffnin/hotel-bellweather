@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -46,6 +47,9 @@ func (g *Game) looks(e Entity) []look {
 func (g *Game) checkLooks(e Entity) []error {
 	var errs []error
 	if pos, ok := g.position(e); ok {
+		if in := g.Holder(e); in != "" && !g.holdsRooms(in) {
+			errs = append(errs, fmt.Errorf("%s: Mappable.position: it is inside %s, which doesn't hold rooms, so it is drawn in %s's cell; leave the position out", e, in, g.roomOf(in)))
+		}
 		for _, f := range []protoreflect.Name{"x", "y"} {
 			if !pos.Has(pos.Descriptor().Fields().ByName(f)) {
 				errs = append(errs, fmt.Errorf("%s: Mappable.position needs %s", e, f))
@@ -91,6 +95,12 @@ func (g *Game) drawsGlyphs() bool { return len(g.With(cGlyph)) > 0 }
 func (g *Game) position(e Entity) (protoreflect.Message, bool) {
 	m, ok := g.raw(e, cMappable, "position").(protoreflect.Message)
 	return m, ok && m.IsValid()
+}
+
+// holdsRooms is whether an entity is a place for rooms, such as a floor or
+// a zone: what a cell is on.
+func (g *Game) holdsRooms(e Entity) bool {
+	return slices.Contains(strs(g.raw(e, cLocation, "accepts")), "ROOMS")
 }
 
 // held is whether an entity is drawn in its holder's cell: it is Mappable

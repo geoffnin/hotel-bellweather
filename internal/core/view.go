@@ -196,8 +196,8 @@ func (g *Game) placeOf(room Entity) (place, bool) {
 	}
 	p := place{x: int(num(g.rawMsg(pos, "x"))), y: int(num(g.rawMsg(pos, "y")))}
 	at := g.Holder(room)
-	if at == "" {
-		return place{}, false
+	if at == "" || !g.holdsRooms(at) {
+		return place{}, false // offstage, or a thing in a room: drawn in its cell
 	}
 	if g.Has(at, cFloor) {
 		p.floor, at = at, g.Holder(at)

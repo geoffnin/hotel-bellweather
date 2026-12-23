@@ -84,23 +84,27 @@ func TestPlaygroundGlyphs(t *testing.T) {
 // glyph that isn't one, or a position without both x and y stops the
 // world loading.
 func TestLooksAreChecked(t *testing.T) {
-	for _, c := range []struct{ look, want string }{
-		{`looks { has: ["Lockd"] glyphs: ["g-box"] }`, `no component "Lockd"`},
-		{`looks { glyphs: ["g-nothing"] }`, `no entity "g-nothing"`},
-		{`looks { glyphs: ["hall"] }`, "hall needs Glyph"},
-		{`looks { on: "$self.exit.nope" glyphs: ["g-box"] }`, `has no field "nope"`},
-		{`position { x: 2 }`, "Mappable.position needs y"},
+	for _, c := range []struct{ look, want, extra string }{
+		{`looks { has: ["Lockd"] glyphs: ["g-box"] }`, `no component "Lockd"`, ""},
+		{`looks { glyphs: ["g-nothing"] }`, `no entity "g-nothing"`, ""},
+		{`looks { glyphs: ["hall"] }`, "hall needs Glyph", ""},
+		{`looks { on: "$self.exit.nope" glyphs: ["g-box"] }`, `has no field "nope"`, ""},
+		{`position { x: 2 }`, "Mappable.position needs y", ""},
+		// A thing in a room is drawn in the room's cell.
+		{`position { x: 0 y: 0 }`, "vase: Mappable.position: it is inside hall, which doesn't hold rooms", `entity { id: "vase" component { [std.placed.Placed] { in: "hall" } }
+  component { [std.mappable.Mappable] { position { x: 3 y: 3 } } } }
+`},
 	} {
 		world := `# proto-message: bellweather.core.v1.World
 entity { id: "zone" component { [std.location.Location] { accepts: [ROOMS] } } }
 entity { id: "g-box" component { [std.mappable.Glyph] { shape: BOX } } }
 entity {
   id: "hall"
-  component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "zone" } }
   component { [std.mappable.Mappable] { ` + c.look + ` } }
 }
-`
+` + c.extra
 		w, _, err := Compile(os.DirFS(std), fstest.MapFS{WorldFile: {Data: []byte(world)}})
 		if err == nil {
 			_, err = w.New((&logs{}).logger())
