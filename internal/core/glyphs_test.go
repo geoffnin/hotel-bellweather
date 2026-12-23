@@ -90,7 +90,8 @@ func TestLooksAreChecked(t *testing.T) {
 		{`looks { glyphs: ["hall"] }`, "hall needs Glyph", ""},
 		{`looks { on: "$self.exit.nope" glyphs: ["g-box"] }`, `has no field "nope"`, ""},
 		{`position { x: 2 }`, "Mappable.position needs y", ""},
-		// A thing in a room is drawn in the room's cell.
+		// A thing in a room is drawn in the room's cell, also in a room that
+		// takes rooms.
 		{`position { x: 0 y: 0 }`, "vase: Mappable.position: it is inside hall, which doesn't hold rooms", `entity { id: "vase" component { [std.placed.Placed] { in: "hall" } }
   component { [std.mappable.Mappable] { position { x: 3 y: 3 } } } }
 `},
@@ -100,7 +101,7 @@ entity { id: "zone" component { [std.location.Location] { accepts: [ROOMS] } } }
 entity { id: "g-box" component { [std.mappable.Glyph] { shape: BOX } } }
 entity {
   id: "hall"
-  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS, ROOMS] } }
   component { [std.placed.Placed] { in: "zone" } }
   component { [std.mappable.Mappable] { ` + c.look + ` } }
 }
@@ -164,6 +165,46 @@ entity {
 		got = append(got, gl.Shape+"<"+gl.Owner)
 	}
 	if want := []string{"box<hall", "icon<gem"}; !slices.Equal(got, want) {
+		t.Fatalf("hall: got %v, want %v", got, want)
+	}
+}
+
+// TestMovedIntoARoomUsesItsCell: a positioned thing that a move puts in a
+// room is drawn in the room's cell, with its own looks.
+func TestMovedIntoARoomUsesItsCell(t *testing.T) {
+	world := `# proto-message: bellweather.core.v1.World
+entity { id: "zone" component { [std.location.Location] { accepts: [ROOMS] } } }
+entity { id: "g-box" component { [std.mappable.Glyph] { shape: BOX } } }
+entity { id: "g-crate" component { [std.mappable.Glyph] { shape: ICON symbol: "star" } } }
+entity {
+  id: "hall"
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "zone" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: 0 } } }
+}
+entity {
+  id: "crate"
+  component { [std.names.Names] { name: "a crate" } }
+  component { [std.portable.Portable] {} }
+  component { [std.mappable.Mappable] { position { x: 5 y: 5 } looks { glyphs: ["g-crate"] } } }
+}
+`
+	w, _, err := Compile(os.DirFS(std), fstest.MapFS{WorldFile: {Data: []byte(world)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := w.New((&logs{}).logger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.move("crate", "hall", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, gl := range g.Stack("hall", true) {
+		got = append(got, gl.Shape+"<"+gl.Owner)
+	}
+	if want := []string{"box<hall", "icon<crate"}; !slices.Equal(got, want) {
 		t.Fatalf("hall: got %v, want %v", got, want)
 	}
 }

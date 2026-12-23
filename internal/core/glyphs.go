@@ -98,16 +98,17 @@ func (g *Game) position(e Entity) (protoreflect.Message, bool) {
 }
 
 // holdsRooms is whether an entity is a place for rooms, such as a floor or
-// a zone: what a cell is on.
+// a zone: what a cell is on. A room people stand in isn't one, even if
+// rooms can be placed inside it.
 func (g *Game) holdsRooms(e Entity) bool {
-	return slices.Contains(strs(g.raw(e, cLocation, "accepts")), "ROOMS")
+	accepts := strs(g.raw(e, cLocation, "accepts"))
+	return slices.Contains(accepts, "ROOMS") && !slices.Contains(accepts, "PEOPLE") && !slices.Contains(accepts, "THINGS")
 }
 
 // held is whether an entity is drawn in its holder's cell: it is Mappable
-// with no position of its own.
+// with no cell of its own.
 func (g *Game) held(e Entity) bool {
-	_, own := g.position(e)
-	return g.Has(e, cMappable) && !own
+	return g.Has(e, cMappable) && !g.ownCell(e)
 }
 
 // ownCell is whether an entity has a cell of its own: a room on the map.
