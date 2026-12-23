@@ -100,10 +100,13 @@ func TestSecretsOnTheMap(t *testing.T) {
 	if g.RoomOf(ann) != "library" || drawn("library-down-doorway") || g.Revealed(ann, "cellar") {
 		t.Fatalf("before: Ann in %s, doorway %v, cellar %v", g.RoomOf(ann), drawn("library-down-doorway"), g.Revealed(ann, "cellar"))
 	}
-	if !g.NextToVisited(ann, "cellar") || g.NextToVisited(bo, "cellar") {
-		t.Fatal("next to visited: Ann has been in the library, Bo hasn't")
+	if got := g.AdjacentTo("cellar"); !slices.Equal(got, []Entity{"laundry"}) {
+		t.Fatalf("adjacent to the cellar, the stair up still Hidden: %v", got)
 	}
 	g.Command(ann, "tilt candlestick")
+	if got := g.AdjacentTo("cellar"); !slices.Contains(got, "library") {
+		t.Fatalf("adjacent to the cellar, the stair found: %v", got)
+	}
 	if !drawn("library-down-doorway") {
 		t.Fatalf("the doorway isn't drawn once found: %+v", g.Stack("library", true))
 	}

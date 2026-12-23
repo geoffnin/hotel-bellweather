@@ -37,8 +37,12 @@ func (rt *scriptRuntime) install() {
 	_ = api.Set("tell", tell)
 	_ = api.Set("raise", rt.raise)
 	_ = api.Set("query", rt.query)
-	_ = api.Set("nextToVisited", func(player, room goja.Value) bool {
-		return rt.game().NextToVisited(rt.entityID(player), rt.entityID(room))
+	_ = api.Set("adjacentTo", func(room goja.Value) goja.Value {
+		var out []any
+		for _, e := range rt.game().AdjacentTo(rt.entityID(room)) {
+			out = append(out, rt.entity(e))
+		}
+		return rt.vm.NewArray(out...)
 	})
 
 	comps := vm.NewObject()

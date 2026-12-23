@@ -72,6 +72,7 @@ func (c *checker) query(q *corepb.Query, scope map[string]bool) {
 	for _, h := range q.GetHas() {
 		c.component(h)
 	}
+	c.path(q.GetAdjacentTo(), scope)
 	c.cond(&corepb.Condition{Compare: q.GetCompare(), Where: q.GetWhere(), All: q.GetAll(), Any: q.GetAny(), Not: q.GetNot()}, scope)
 }
 
@@ -100,10 +101,6 @@ func (c *checker) cond(x *corepb.Condition, scope map[string]bool) {
 	for _, w := range x.GetWhere() {
 		c.path(w.GetEntity(), scope)
 		c.path(w.GetIn(), scope)
-	}
-	for _, n := range x.GetNextToVisited() {
-		c.path(n.GetPlayer(), scope)
-		c.path(n.GetRoom(), scope)
 	}
 	for _, list := range [][]*corepb.Condition{x.GetAll(), x.GetAny(), x.GetNot()} {
 		for _, sub := range list {

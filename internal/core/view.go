@@ -49,25 +49,17 @@ func (g *Game) Revealed(player, room Entity) bool { return slices.Contains(g.rev
 // say visible: false.
 func (g *Game) mapVisible(e Entity) bool { return g.raw(e, cMappable, "visible") != false }
 
-// NextToVisited is whether a player has been in a room that an exit joins
-// to room, either way, Hidden or not.
-func (g *Game) NextToVisited(player, room Entity) bool {
-	for _, v := range strs(g.raw(player, cMapView, "visited")) {
-		if v != room && (g.joins(v, room) || g.joins(room, v)) {
-			return true
+// AdjacentTo lists the rooms a room's exits lead to, leaving out Hidden
+// exits, each room once, in the order of the exits.
+func (g *Game) AdjacentTo(room Entity) []Entity {
+	var out []Entity
+	for _, x := range g.visible(room) {
+		to := text(g.raw(x, cExit, "to"))
+		if g.Has(x, cExit) && to != "" && g.roomOf(to) == to && !slices.Contains(out, to) {
+			out = append(out, to)
 		}
 	}
-	return false
-}
-
-// joins is whether an exit in room a leads to room b.
-func (g *Game) joins(a, b Entity) bool {
-	for _, x := range g.Contents(a) {
-		if g.Has(x, cExit) && text(g.raw(x, cExit, "to")) == b {
-			return true
-		}
-	}
-	return false
+	return out
 }
 
 // words are the names a player can call an entity by.

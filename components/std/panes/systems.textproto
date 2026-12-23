@@ -29,13 +29,12 @@ system {
         { for_each {
           as: "x"
           query {
-            has: "Exit"
-            where { entity: "$x" in: "$self" }
-            not { has { entity: "$x" component: "Hidden" } }
-            not { compare { a: "$x.exit.to.mappable.visible" equals: "false" } }
-            not { compare { a: "$thing.map_view.revealed" contains: "$x.exit.to" } }
+            has: "Location"
+            adjacent_to: "$self"
+            not { compare { a: "$x.mappable.visible" equals: "false" } }
+            not { compare { a: "$thing.map_view.revealed" contains: "$x" } }
           }
-          do: [ { set { field: "$thing.map_view.revealed" values: ["$thing.map_view.revealed", "$x.exit.to"] } } ]
+          do: [ { set { field: "$thing.map_view.revealed" values: ["$thing.map_view.revealed", "$x"] } } ]
         } }
       ]
     } }

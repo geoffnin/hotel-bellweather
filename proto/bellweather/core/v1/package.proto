@@ -70,6 +70,9 @@ message Query {
   repeated Condition all = 5;
   repeated Condition any = 6;
   repeated Condition not = 7;
+  // Only the rooms adjacent to this room: those its exits lead to, unless
+  // the exit is Hidden.
+  string adjacent_to = 8;
 }
 
 // OneAtATime keeps runs of a system with the same `per` value from
@@ -95,15 +98,6 @@ message Condition {
   repeated Condition all = 4;
   repeated Condition any = 5;
   repeated Condition not = 6;
-  repeated NextToVisited next_to_visited = 7;
-}
-
-// NextToVisited is true when the player has been in a room that an exit
-// joins to room, either way, Hidden or not: a way to reveal a secret
-// room only to players who have been next to it.
-message NextToVisited {
-  string player = 1;
-  string room = 2;
 }
 
 message Has {

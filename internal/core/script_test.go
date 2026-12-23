@@ -373,16 +373,15 @@ system("poke", { on: Poke, at: Probe }, (self, { by }) => {
 	}
 }
 
-// nextToVisited is there for scripts too. The probe's hall has no room
-// next to it, so nobody has been next to it.
-func TestScriptNextToVisited(t *testing.T) {
-	g, _ := probeGame(t, `import { nextToVisited, system, tell } from "bellweather"
+// adjacentTo is there for scripts too: the probe's hall has no exits.
+func TestScriptAdjacentTo(t *testing.T) {
+	g, _ := probeGame(t, `import { adjacentTo, system, tell } from "bellweather"
 import { Poke, Probe } from "bellweather/components"
 system("poke", { on: Poke, at: Probe }, (self, { by }) => {
-  tell(by, "next to it: " + nextToVisited(by!, self.room!))
+  tell(by, "rooms next door: " + adjacentTo(self.room!).length)
 })
 `)
 	ann := g.Join("Ann")
 	said(g, ann)
-	expect(t, do(g, ann, "poke probe"), "Next to it: false")
+	expect(t, do(g, ann, "poke probe"), "Rooms next door: 0")
 }
