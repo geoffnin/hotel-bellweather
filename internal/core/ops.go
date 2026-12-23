@@ -99,19 +99,14 @@ func (g *Game) canHold(holder, e Entity) error {
 	return nil
 }
 
-// kind is what a Location's accepts compares: PEOPLE have an Inventory;
-// ROOMS are places, Locations that take people or rooms and aren't
-// Portable; and everything else is THINGS, a cabinet that only holds
-// things included.
+// kind is what a Location's accepts compares: PEOPLE have an Inventory,
+// ROOMS have a Room, and everything else is THINGS.
 func (g *Game) kind(e Entity) string {
 	switch {
 	case g.Has(e, cInventory):
 		return "PEOPLE"
-	case g.Has(e, cLocation) && !g.Has(e, cPortable):
-		accepts := strs(g.raw(e, cLocation, "accepts"))
-		if slices.Contains(accepts, "PEOPLE") || slices.Contains(accepts, "ROOMS") {
-			return "ROOMS"
-		}
+	case g.Has(e, cRoom):
+		return "ROOMS"
 	}
 	return "THINGS"
 }
@@ -140,6 +135,9 @@ func (g *Game) attach(e Entity, component string, cause *Signal) error {
 	if component == cLocation && g.Has(e, cInventory) || component == cInventory && g.Has(e, cLocation) {
 		return fmt.Errorf("attach %s to %s: an entity is a Location or an Inventory, not both", component, e)
 	}
+	if component == cRoom && !g.Has(e, cLocation) {
+		return fmt.Errorf("attach Room to %s: a Room needs a Location", e)
+	}
 	m, err := g.newComponent(component)
 	if err != nil {
 		return err
@@ -163,6 +161,9 @@ func (g *Game) detach(e Entity, component string, cause *Signal) error {
 	case cPlaced:
 		return errors.New("detach: move things offstage instead")
 	case cLocation, cInventory:
+		if component == cLocation && g.Has(e, cRoom) {
+			return fmt.Errorf("detach Location from %s: detach its Room first", e)
+		}
 		if len(g.Contents(e)) > 0 {
 			return fmt.Errorf("detach %s from %s: it still holds things", component, e)
 		}

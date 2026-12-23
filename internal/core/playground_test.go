@@ -55,12 +55,20 @@ func TestPlaygroundTour(t *testing.T) {
 	ann := g.Join("Ann")
 	bo := g.Join("Bo")
 	h := heard(g)
-	expect(t, h[ann], "A narrow lobby")
+	expect(t, h[ann], "Worn brass glints")
 	expect(t, h[ann], "Bo arrives.")
 	run := func(p Entity, line string) map[Entity]string {
 		t.Helper()
 		g.Command(p, line)
 		return heard(g)
+	}
+
+	// A Room's entering line is what a player reads on walking in; look
+	// shows its Description.
+	h = run(ann, "look")
+	expect(t, h[ann], "A narrow lobby")
+	if strings.Contains(h[ann], "Worn brass glints") {
+		t.Errorf("look shows the entering line: %q", h[ann])
 	}
 
 	// The bell counts its rings and is heard a room or two away.
@@ -105,6 +113,7 @@ func TestPlaygroundTour(t *testing.T) {
 	// The corridor marks whoever enters, and everyone sees the stripe.
 	run(ann, "east")
 	h = run(ann, "north")
+	expect(t, h[ann], "The smell of fresh paint fills the Long Corridor.")
 	expect(t, h[ann], "The wet wall leaves a green stripe down your sleeve.")
 	expect(t, h[bo], "Ann leaves north.")
 	h = run(bo, "north")
@@ -129,6 +138,8 @@ func TestPlaygroundTour(t *testing.T) {
 	run(ann, "light lamp")
 	expect(t, run(ann, "look")[ann], "A vaulted wine cellar.")
 	expect(t, run(ann, "look lamp")[ann], "A steady flame burns inside.")
+	run(ann, "south")
+	expect(t, run(ann, "north")[ann], "Lamplight runs along racks of dusty bottles")
 
 	// The sink washes the paint off.
 	run(ann, "south")

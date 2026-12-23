@@ -1,0 +1,17 @@
+// Room makes a Location a room: a place players stand in, hear what
+// happens and walk between. Only rooms are ROOMS to a Location's accepts,
+// and the map draws them.
+syntax = "proto3";
+
+package std.room;
+
+import "bellweather/core/v1/options.proto";
+
+message Room {
+  option (bellweather.core.v1.component) = {};
+  // What a player is told on walking in. Looking at the room shows its
+  // Description instead, so the two can differ: this one can be a short
+  // first impression, the Description the full picture. A room without
+  // it shows its Description on entering too.
+  string entering = 1;
+}

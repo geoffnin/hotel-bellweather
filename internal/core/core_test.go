@@ -53,9 +53,34 @@ func TestJoinPlacesThePlayerAtTheEntry(t *testing.T) {
 	if g.Holder(maya) != "lobby" {
 		t.Fatalf("Maya is in %q, want lobby", g.Holder(maya))
 	}
-	expect(t, said(g, maya), "You arrive at the hotel.")
+	h := said(g, maya)
+	expect(t, h, "You arrive at the hotel.")
+	// The lobby's Room has no entering line, so joining shows its Description.
+	expect(t, h, "A long lobby with a lift at one end.")
 	if !slices.Contains(g.Contents("lobby"), maya) {
 		t.Fatal("the lobby's contents don't list Maya")
+	}
+}
+
+// Only an entity with a Room is a room: a Location that takes people is
+// not one without it, and a Room needs a Location.
+func TestRoomMakesARoom(t *testing.T) {
+	g := load(t)
+	if g.kind("lobby") != "ROOMS" || g.kind("chest") != "THINGS" || g.kind("ground") != "THINGS" {
+		t.Fatalf("kinds: lobby %s, chest %s, ground %s", g.kind("lobby"), g.kind("chest"), g.kind("ground"))
+	}
+	if err := g.attach("coin", "Room", nil); err == nil || !strings.Contains(err.Error(), "needs a Location") {
+		t.Fatalf("attach Room to the coin: %v", err)
+	}
+	if err := g.detach("lobby", "Location", nil); err == nil || !strings.Contains(err.Error(), "detach its Room first") {
+		t.Fatalf("detach the lobby's Location: %v", err)
+	}
+	maya := g.Join("Maya")
+	if err := g.detach("lobby", "Room", nil); err != nil {
+		t.Fatal(err)
+	}
+	if g.RoomOf(maya) != "" {
+		t.Fatalf("Maya is in room %q after the lobby stops being one", g.RoomOf(maya))
 	}
 }
 
@@ -284,10 +309,12 @@ func TestLoaderCatchesMistakes(t *testing.T) {
 			`entity { id: "b" component { [lift.elevator.Button] { car: "lobby" } } }`, "lobby needs Elevator"},
 		"contents written by hand": {"world.textproto",
 			`entity { id: "b" component { [std.location.Location] { contents: ["coin"] } } }`, "worked out from Placed"},
+		"room without a location": {"world.textproto",
+			`entity { id: "a" component { [std.room.Room] {} } }`, "a Room needs a Location"},
 		"placed in a loop": {"world.textproto",
-			`entity { id: "a" component { [std.location.Location] { accepts: [ROOMS] } } component { [std.placed.Placed] { in: "b" } } }
-			 entity { id: "b" component { [std.location.Location] { accepts: [ROOMS] } } component { [std.placed.Placed] { in: "a" } } }
-			 entity { id: "c" component { [std.location.Location] { accepts: [ROOMS] } } component { [std.placed.Placed] { in: "a" } } }`, "inside itself"},
+			`entity { id: "a" component { [std.location.Location] { accepts: [THINGS] } } component { [std.placed.Placed] { in: "b" } } }
+			 entity { id: "b" component { [std.location.Location] { accepts: [THINGS] } } component { [std.placed.Placed] { in: "a" } } }
+			 entity { id: "c" component { [std.location.Location] { accepts: [THINGS] } } component { [std.placed.Placed] { in: "a" } } }`, "inside itself"},
 		"names without a name": {"world.textproto",
 			`entity { id: "b" component { [std.names.Names] { aliases: ["thing"] } } }`, "Names needs a name"},
 		"portable without names": {"world.textproto",

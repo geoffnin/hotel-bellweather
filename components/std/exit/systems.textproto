@@ -32,30 +32,3 @@ system {
     { move { entity: "$by" to: "$self.exit.to" via: "$self" } }
   ]
 }
-
-system {
-  name: "arrive"
-  on: "entered"
-  for { from: true has: "Location" }
-  do: [
-    { when {
-      if { has { entity: "$thing" component: "Player" } compare { a: "$via" differs: "" } }
-      then: [
-        { tell { to { here: "$self" except: "$thing" } text: "{thing} arrives." } },
-        { tell { to { one: "$thing" } style: "room" text: "{self.description.text}" } }
-      ]
-    } }
-  ]
-}
-
-system {
-  name: "leave"
-  on: "left"
-  for { from: true has: "Location" }
-  do: [
-    { when {
-      if { has { entity: "$thing" component: "Player" } compare { a: "$via" differs: "" } }
-      then: [ { tell { to { here: "$self" except: "$thing" } text: "{thing} leaves {via.names.name}." } } ]
-    } }
-  ]
-}

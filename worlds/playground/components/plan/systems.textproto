@@ -14,7 +14,7 @@ system {
     { tell { to { here: "$by" except: "$by" } text: "{by} studies {self}." } },
     { for_each {
       as: "r"
-      query { has: "Location" compare { a: "$self.floor_plan.rooms" contains: "$r" } }
+      query { has: "Room" compare { a: "$self.floor_plan.rooms" contains: "$r" } }
       do: [
         { when {
           if {

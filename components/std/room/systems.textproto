@@ -1,0 +1,35 @@
+# proto-file: proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+# A player who walks into a room is told its entering text, or its
+# Description when it has none, and the others there see them arrive.
+system {
+  name: "arrive"
+  on: "entered"
+  for { from: true has: "Room" }
+  do: [
+    { when {
+      if { has { entity: "$thing" component: "Player" } compare { a: "$via" differs: "" } }
+      then: [
+        { tell { to { here: "$self" except: "$thing" } text: "{thing} arrives." } },
+        { when {
+          if { compare { a: "$self.room.entering" differs: "" } }
+          then: [ { tell { to { one: "$thing" } style: "room" text: "{self.room.entering}" } } ]
+          else: [ { tell { to { one: "$thing" } style: "room" text: "{self.description.text}" } } ]
+        } }
+      ]
+    } }
+  ]
+}
+
+system {
+  name: "leave"
+  on: "left"
+  for { from: true has: "Room" }
+  do: [
+    { when {
+      if { has { entity: "$thing" component: "Player" } compare { a: "$via" differs: "" } }
+      then: [ { tell { to { here: "$self" except: "$thing" } text: "{thing} leaves {via.names.name}." } } ]
+    } }
+  ]
+}

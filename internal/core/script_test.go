@@ -27,6 +27,7 @@ entity {
   id: "hall"
   component { [std.names.Names] { name: "the hall" } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
 }
 entity {
   id: "probe"
@@ -339,13 +340,13 @@ func TestComponentKeysMatterOnlyWithScripts(t *testing.T) {
 	world["components/other/schema.proto"] = &fstest.MapFile{Data: []byte(`syntax = "proto3";
 package other;
 import "bellweather/core/v1/options.proto";
-message Room { option (bellweather.core.v1.component) = {}; }
+message Here { option (bellweather.core.v1.component) = {}; }
 `)}
 	if _, _, err := Compile(os.DirFS(std), world); err != nil {
 		t.Errorf("without scripts: %v", err)
 	}
 	world["components/probe/systems.ts"] = &fstest.MapFile{Data: []byte(header)}
-	if _, _, err := Compile(os.DirFS(std), world); err == nil || !strings.Contains(err.Error(), "scripts call it room") {
+	if _, _, err := Compile(os.DirFS(std), world); err == nil || !strings.Contains(err.Error(), "scripts call it here") {
 		t.Errorf("with scripts: %v", err)
 	}
 }

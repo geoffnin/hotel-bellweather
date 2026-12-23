@@ -15,6 +15,7 @@ entity {
   component { [std.names.Names] { name: "the Parlour" } }
   component { [std.description.Description] { text: "A small parlour with a blindfold on the table." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
 }
 
 entity {

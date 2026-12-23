@@ -41,8 +41,8 @@ declare module "bellweather" {
     readonly name: string
     /** What it is placed in, or null when offstage. */
     readonly holder: Entity | null
-    /** The room it is in: itself if it is a room, or the nearest holder that is. */
-    readonly room: Entity | null
+    /** The room it is in: itself if it has a Room, or the nearest holder that does. */
+    readonly here: Entity | null
     has(c: Component): boolean
     /** Attaches a component with its default values. */
     attach(c: Component): void

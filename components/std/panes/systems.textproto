@@ -5,7 +5,7 @@
 system {
   name: "remember rooms"
   on: "entered"
-  for { from: true has: "Location" }
+  for { from: true has: "Room" }
   do: [
     { when {
       if {

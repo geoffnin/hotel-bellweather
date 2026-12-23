@@ -68,7 +68,7 @@ What a player sees is four components on their entity, from
 - `CommandStream` and `WorldStream` gather the lines `tell` sends them. The
   server sends each new line once and empties the stream.
 - `RoomView` and `MapView` are drawn by the kernel from the room components
-  (Location, Placed, Exit, Names, Listed, Hidden, Mappable, Floor) and
+  (Room, Location, Placed, Exit, Names, Listed, Hidden, Mappable, Floor) and
   sent again when the drawing changes. `MapView.known` is the rooms that
   player knows: the standard `remember rooms` system adds a room on
   entering it, and any system may add more.

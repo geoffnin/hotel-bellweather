@@ -12,11 +12,12 @@ entity {
 }
 
 # The building, and its three floors. A floor is a Location that holds rooms;
-# Floor gives its label and order for the map.
+# Floor gives its label and order for the map. Floors aren't rooms
+# themselves, so the building holds them as THINGS.
 entity {
   id: "annex"
   component { [std.names.Names] { name: "the Annex" } }
-  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.location.Location] { accepts: [THINGS] } }
 }
 
 entity {
@@ -45,11 +46,15 @@ entity {
 
 # ---- Ground floor ----
 
+# A Room is a Location players stand in. Its entering line is what a player
+# reads on walking in; look shows the Description.
+
 entity {
   id: "lobby"
   component { [std.names.Names] { name: "the Lobby" } }
   component { [std.description.Description] { text: "A narrow lobby of dark panelling and worn brass. A reception desk runs along one wall beneath a rack of pigeonholes, and a framed plan of the Annex hangs beside it. The lift grille stands to the east, the lost-property room opens to the west, and a long corridor leads north." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] { entering: "Worn brass glints against the dark panelling of the Lobby. Behind the reception desk, a rack of pigeonholes waits for post." } }
   component { [std.placed.Placed] { in: "floor-g" } }
   component { [std.mappable.Mappable] { x: 0 y: 0 fill: "#3a2f22" } }
 }
@@ -97,6 +102,7 @@ entity {
   component { [std.names.Names] { name: "the Lost Property Room" } }
   component { [std.description.Description] { text: "A cramped room lined with shelves of forgotten things. A tall glass-fronted cabinet takes up most of one wall. The lobby lies east." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] { entering: "Shelves of forgotten things crowd the Lost Property Room, and a tall glass cabinet fills one wall." } }
   component { [std.placed.Placed] { in: "floor-g" } }
   component { [std.mappable.Mappable] { x: -1 y: 0 } }
 }
@@ -149,6 +155,7 @@ entity {
   component { [std.names.Names] { name: "the Long Corridor" } }
   component { [std.description.Description] { text: "A long corridor that smells of fresh paint. The walls are glossy green and still wet, and a sign on a stand says so. Stairs climb to the first floor, the lobby is south and the library north." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] { entering: "The smell of fresh paint fills the Long Corridor. The green walls shine wet, and a sign on a stand warns about them." } }
   component { [std.placed.Placed] { in: "floor-g" } }
   component { [std.mappable.Mappable] { x: 0 y: -1 } }
   component { [playground.paint.WetPaint] {} }
@@ -180,6 +187,7 @@ entity {
   component { [std.names.Names] { name: "the Library" } }
   component { [std.description.Description] { text: "A quiet library of tall bookcases and deep leather chairs. A brass candlestick stands on the mantel above a cold fireplace. The corridor lies south." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] { entering: "The Library is hushed. Tall bookcases rise around deep leather chairs, and a brass candlestick stands on the mantel." } }
   component { [std.placed.Placed] { in: "floor-g" } }
   component { [std.mappable.Mappable] { x: 0 y: -2 fill: "#2b3324" } }
 }
@@ -232,6 +240,7 @@ entity {
   component { [std.description.Description] { text: "A brass cage lined with mirrors. A panel holds three buttons marked B, G and 1." } }
   component { [playground.elevator.Elevator] { out: "car-out" ms_per_floor: 3000 } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] { entering: "The lift car sways underfoot. Mirrors on three sides repeat you into the distance." } }
   component { [std.placed.Placed] { in: "floor-g" } }
   component { [std.mappable.Mappable] { x: 1 y: 0 fill: "#40351f" } }
 }
@@ -291,6 +300,7 @@ entity {
   component { [std.description.Description] { text: "An empty shaft. Greasy cables hang in the dark." } }
   component { [playground.elevator.Shaft] { car: "car" floor: "floor-b" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.room.Room] {} }
   component { [std.mappable.Mappable] { x: 1 y: 0 } }
   component { [std.placed.Placed] { in: "floor-b" } }
 }
@@ -301,6 +311,7 @@ entity {
   component { [std.description.Description] { text: "An empty shaft. Greasy cables hang in the dark." } }
   component { [playground.elevator.Shaft] { car: "car" floor: "floor-g" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.room.Room] {} }
   component { [std.mappable.Mappable] { x: 1 y: 0 } }
 }
 
@@ -310,6 +321,7 @@ entity {
   component { [std.description.Description] { text: "An empty shaft. Greasy cables hang in the dark." } }
   component { [playground.elevator.Shaft] { car: "car" floor: "floor-1" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.room.Room] {} }
   component { [std.mappable.Mappable] { x: 1 y: 0 } }
   component { [std.placed.Placed] { in: "floor-1" } }
 }
@@ -339,6 +351,7 @@ entity {
   component { [std.names.Names] { name: "the Gallery" } }
   component { [std.description.Description] { text: "A long gallery hung with portraits of past hotel managers, each of them frowning. A tall grandfather clock ticks at the far end. Stairs lead down, and the landing lies south." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] { entering: "Portraits of past hotel managers frown down the length of the Gallery. At the far end, a grandfather clock ticks." } }
   component { [std.placed.Placed] { in: "floor-1" } }
   component { [std.mappable.Mappable] { x: 0 y: -1 fill: "#33283a" } }
 }
@@ -374,6 +387,7 @@ entity {
   component { [std.names.Names] { name: "the First-Floor Landing" } }
   component { [std.description.Description] { text: "A carpeted landing with a potted palm in one corner. The lift grille is to the east, the door of Room 101 to the west, and the gallery lies north." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] { entering: "Soft carpet muffles every step on the First-Floor Landing. A potted palm fills one corner." } }
   component { [std.placed.Placed] { in: "floor-1" } }
   component { [std.mappable.Mappable] { x: 0 y: 0 } }
 }
@@ -418,6 +432,7 @@ entity {
   component { [std.names.Names] { name: "Room 101" } }
   component { [std.description.Description] { text: "A small guest room with a brass bed and faded rose wallpaper. A window looks out over the kitchen yard. The door to the landing is east." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] { entering: "Faded rose wallpaper surrounds a brass bed in this small guest room. A window looks out over the kitchen yard." } }
   component { [std.placed.Placed] { in: "floor-1" } }
   component { [std.mappable.Mappable] { x: -1 y: 0 fill: "#3a2626" } }
 }
@@ -461,6 +476,7 @@ entity {
   component { [std.names.Names] { name: "the Laundry" } }
   component { [std.description.Description] { text: "A steamy basement laundry. Sheets hang from lines overhead, and a deep stone sink stands under a single cold tap. The lift grille is east, and a low doorway leads north into darkness." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] { entering: "Steam drifts between the sheets hanging over the Laundry, and the cold tap drips into a deep stone sink." } }
   component { [std.placed.Placed] { in: "floor-b" } }
   component { [std.mappable.Mappable] { x: 0 y: 0 fill: "#26323a" } }
   component { [playground.paint.Sink] {} }
@@ -506,6 +522,7 @@ entity {
   component { [std.names.Names] { name: "the Wine Cellar" } }
   component { [std.description.Description] { text: "A vaulted wine cellar. Racks of dusty bottles run back into the shadows under a low brick ceiling. The laundry lies south." } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] { entering: "Lamplight runs along racks of dusty bottles under the low brick ceiling of the Wine Cellar." } }
   component { [std.placed.Placed] { in: "floor-b" } }
   component { [std.mappable.Mappable] { x: 0 y: -1 } }
   component { [playground.lamp.Dark] { lamp: "lamp" unlit_text: "It is pitch dark. The air smells of cork and cold stone, and somewhere water drips." } }
