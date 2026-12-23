@@ -11,9 +11,9 @@ import (
 // The views a player's client shows besides the streams: the room they are
 // in (RoomView), the map they know (MapView) and the words they can use.
 // The kernel draws them for players with those components, from the
-// standard room components (Room, Location, Placed, Exit, Names, Mappable,
-// Floor, Hidden, Listed) and the rooms the player's MapView knows, which
-// systems write. No system writes a drawn view.
+// standard room components (Location, Placed, Exit, Names, Mappable, Floor,
+// Hidden, Listed) and the rooms the player's MapView knows, which systems
+// write. No system writes a drawn view.
 
 const (
 	cMappable = "Mappable"

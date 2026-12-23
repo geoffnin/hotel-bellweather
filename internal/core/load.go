@@ -556,9 +556,6 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		if g.Has(id, cLocation) && g.Has(id, cInventory) {
 			fail(id, "an entity is a Location or an Inventory, not both")
 		}
-		if g.Has(id, cRoom) && !g.Has(id, cLocation) {
-			fail(id, "a Room needs a Location to hold who is in it")
-		}
 		for _, c := range []string{cLocation, cInventory} {
 			if len(strs(g.raw(id, c, "contents"))) > 0 {
 				fail(id, "%s.contents is worked out from Placed: leave it out", c)

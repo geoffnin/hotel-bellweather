@@ -8,7 +8,7 @@ entity {
 
 entity {
   id: "hotel"
-  component { [std.location.Location] { accepts: [THINGS] } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
 }
 
 entity {

@@ -29,7 +29,6 @@ type Entity = string
 // The components the kernel itself reads.
 const (
 	cLocation  = "Location"
-	cRoom      = "Room"
 	cPlaced    = "Placed"
 	cInventory = "Inventory"
 	cPortable  = "Portable"

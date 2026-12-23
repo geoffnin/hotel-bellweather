@@ -12,12 +12,11 @@ entity {
 }
 
 # The building, and its three floors. A floor is a Location that holds rooms;
-# Floor gives its label and order for the map. Floors aren't rooms
-# themselves, so the building holds them as THINGS.
+# Floor gives its label and order for the map.
 entity {
   id: "annex"
   component { [std.names.Names] { name: "the Annex" } }
-  component { [std.location.Location] { accepts: [THINGS] } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
 }
 
 entity {

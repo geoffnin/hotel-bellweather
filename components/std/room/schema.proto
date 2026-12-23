@@ -1,6 +1,6 @@
-// Room makes a Location a room: a place players stand in, hear what
-// happens and walk between. Only rooms are ROOMS to a Location's accepts,
-// and the map draws them.
+// Room holds what the standard systems tell a player who walks into a
+// place. The engine itself doesn't read it: the arrive, leave and
+// remember rooms systems run for entities that have it.
 syntax = "proto3";
 
 package std.room;
