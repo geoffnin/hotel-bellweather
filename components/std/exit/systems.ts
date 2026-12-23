@@ -13,7 +13,12 @@ system("go", { on: Go, at: Exit }, (self, { by }) => {
     tell(by, `${self} is locked.`)
     return stop
   }
-  by.moveTo(self.exit.to, self)
+  const to = self.exit.to
+  if (to == null) {
+    tell(by, `${self} leads nowhere.`)
+    return stop
+  }
+  by.moveTo(to, self)
 })
 
 // A player who walks in through an exit is seen arriving, and reads the

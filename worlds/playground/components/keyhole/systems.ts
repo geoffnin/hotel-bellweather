@@ -5,7 +5,11 @@ import { Keyhole, Lock, Locked, Unlock } from "bellweather/components"
 // exit back, so both sides change at once.
 system("unlock", { on: Unlock, at: Keyhole }, (self, { by }) => {
   const door = self.exit?.door ?? null
-  if (!door?.has(Locked)) {
+  if (door == null) {
+    tell(by, `${self} has no door to lock.`)
+    return stop
+  }
+  if (!door.has(Locked)) {
     tell(by, `${door} isn't locked.`)
     return stop
   }
@@ -21,7 +25,11 @@ system("unlock", { on: Unlock, at: Keyhole }, (self, { by }) => {
 
 system("lock", { on: Lock, at: Keyhole }, (self, { by }) => {
   const door = self.exit?.door ?? null
-  if (door?.has(Locked)) {
+  if (door == null) {
+    tell(by, `${self} has no door to lock.`)
+    return stop
+  }
+  if (door.has(Locked)) {
     tell(by, `${door} is already locked.`)
     return stop
   }
@@ -29,7 +37,7 @@ system("lock", { on: Lock, at: Keyhole }, (self, { by }) => {
     tell(by, `You have no key that fits ${door}.`)
     return stop
   }
-  door?.attach(Locked)
+  door.attach(Locked)
   tell(by, `You turn ${self.keyhole.key} and the bolt shoots home.`)
   tell.here(by, `${by} locks ${door}.`, { except: by })
   tell.here(self.exit?.to ?? null, `A key turns in the lock of ${door}.`)
