@@ -13,7 +13,7 @@ and the server only copies them to the client.
 
 | Where | What it shows | Try |
 |---|---|---|
-| Every room | `Room`: an `entering` line a player reads on walking in, separate from the `Description` that `look` shows | walk in, then `look` |
+| Every room | `Room`: a `first_entry` line for a player's first visit (by their own `MapView.visited`), a shorter `entry` after that, and the `Description` for `look` | walk in, leave, walk in again, `look` |
 | Lobby | `bell`: a number kept with `let` and `set`, a `look` system that replaces the standard one with `stop`, and a sound heard two rooms away | `ring bell`, `look bell` |
 | Lobby | `plan`: a floor plan that reveals the first floor on its reader's `MapView`, unvisited, with a `for_each` over the rooms it lists; other players' maps don't change | `read plan`, then go upstairs |
 | Lost Property Room | a Location that is `seen_inside`: a glass cabinet whose contents are in reach | `look cabinet`, `take key` |

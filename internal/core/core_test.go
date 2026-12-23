@@ -55,7 +55,7 @@ func TestJoinPlacesThePlayerAtTheEntry(t *testing.T) {
 	}
 	h := said(g, maya)
 	expect(t, h, "You arrive at the hotel.")
-	// The lobby's Room has no entering line, so joining shows its Description.
+	// The lobby's Room has no entry lines, so joining shows its Description.
 	expect(t, h, "A long lobby with a lift at one end.")
 	if !slices.Contains(g.Contents("lobby"), maya) {
 		t.Fatal("the lobby's contents don't list Maya")
@@ -81,6 +81,24 @@ func TestRoomMakesARoom(t *testing.T) {
 	}
 	if g.RoomOf(maya) != "" {
 		t.Fatalf("Maya is in room %q after the lobby stops being one", g.RoomOf(maya))
+	}
+}
+
+// A Room's first_entry shows on a player's first visit, by their MapView;
+// with no entry, later visits show the Description.
+func TestFirstEntryThenDescription(t *testing.T) {
+	g := load(t)
+	if err := g.set("car", "Room", "first_entry", "The cage rocks as you step in.", nil); err != nil {
+		t.Fatal(err)
+	}
+	maya := g.Join("Maya")
+	g.Out()
+	expect(t, do(g, maya, "go grille"), "The cage rocks as you step in.")
+	do(g, maya, "out")
+	h := do(g, maya, "go grille")
+	expect(t, h, "A brass cage with two buttons.")
+	if strings.Contains(h, "The cage rocks") {
+		t.Errorf("second visit: %q", h)
 	}
 }
 

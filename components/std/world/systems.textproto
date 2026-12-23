@@ -12,10 +12,16 @@ system {
   do: [
     { move { entity: "$by" to: "$self.world.entry" } },
     { tell { to { one: "$by" } stream: "command" text: "{self.world.start_text}" } },
+    # A new player hasn't been anywhere, so they read the entry room's
+    # first_entry, else its entry, else its Description.
     { when {
-      if { compare { a: "$self.world.entry.room.entering" differs: "" } }
-      then: [ { tell { to { one: "$by" } stream: "command" style: "room" text: "{self.world.entry.room.entering}" } } ]
-      else: [ { tell { to { one: "$by" } stream: "command" style: "room" text: "{self.world.entry.description.text}" } } ]
+      if { compare { a: "$self.world.entry.room.first_entry" differs: "" } }
+      then: [ { tell { to { one: "$by" } stream: "command" style: "room" text: "{self.world.entry.room.first_entry}" } } ]
+      else: [ { when {
+        if { compare { a: "$self.world.entry.room.entry" differs: "" } }
+        then: [ { tell { to { one: "$by" } stream: "command" style: "room" text: "{self.world.entry.room.entry}" } } ]
+        else: [ { tell { to { one: "$by" } stream: "command" style: "room" text: "{self.world.entry.description.text}" } } ]
+      } } ]
     } },
     { tell { to { here: "$by" except: "$by" } text: "{by} arrives." } }
   ]

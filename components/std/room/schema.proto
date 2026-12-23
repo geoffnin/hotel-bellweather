@@ -9,9 +9,11 @@ import "bellweather/core/v1/options.proto";
 
 message Room {
   option (bellweather.core.v1.component) = {};
-  // What a player is told on walking in. Looking at the room shows its
-  // Description instead, so the two can differ: this one can be a short
-  // first impression, the Description the full picture. A room without
-  // it shows its Description on entering too.
-  string entering = 1;
+  // What a player is told on walking in for the first time: the room is
+  // not yet among their MapView's visited rooms. Left out, entry is used.
+  string first_entry = 1;
+  // What a player is told on walking in again. Left out, the Description
+  // is used. Looking at the room always shows the Description, so these
+  // can be shorter than it.
+  string entry = 2;
 }
