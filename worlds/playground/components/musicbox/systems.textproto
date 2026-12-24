@@ -1,26 +1,5 @@
 # proto-file: ../../../../proto/bellweather/core/v1/package.proto
 # proto-message: bellweather.core.v1.Package
 
+# The systems are in systems.ts.
 verbs { verb: "wind" aliases: ["play"] signal: "wind" }
-
-# The tune plays out over several seconds; winding it again while it
-# plays does nothing.
-system {
-  name: "wind"
-  on: "wind"
-  for { from: true has: "MusicBox" }
-  one_at_a_time {
-    per: "$self"
-    when_busy: [ { tell { to { one: "$by" } text: "{self} is still playing." } } ]
-  }
-  do: [
-    { tell { to { one: "$by" } text: "You turn the key in the base of {self.names.name}." } },
-    { tell { to { here: "$by" except: "$by" } text: "{by} winds {self}." } },
-    { wait { ms { value: "1500" } } },
-    { tell { to { here: "$self" } style: "chime" text: "The music box picks out the opening bars of a waltz." } },
-    { wait { ms { value: "3000" } } },
-    { tell { to { here: "$self" } style: "chime" text: "Tiny dancers turn under the lid as the waltz climbs." } },
-    { wait { ms { value: "3000" } } },
-    { tell { to { here: "$self" } style: "chime.distant" text: "The tune slows, catches on a note, and stops." } }
-  ]
-}

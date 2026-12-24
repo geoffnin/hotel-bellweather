@@ -28,7 +28,7 @@ func (g *Game) move(e, to, via Entity, cause *Signal) error {
 		return nil
 	}
 	if from != "" {
-		m := g.holderMsg(from)
+		m := g.holderToChange(from)
 		fd := m.Descriptor().Fields().ByName("contents")
 		l := m.Mutable(fd).List()
 		for i := 0; i < l.Len(); i++ {
@@ -45,7 +45,7 @@ func (g *Game) move(e, to, via Entity, cause *Signal) error {
 	if to == "" {
 		g.remove(e, cPlaced)
 	} else {
-		m := g.holderMsg(to)
+		m := g.holderToChange(to)
 		l := m.Mutable(m.Descriptor().Fields().ByName("contents")).List()
 		l.Append(protoreflect.ValueOfString(e))
 		p := g.comps[e][cPlaced]
@@ -56,6 +56,7 @@ func (g *Game) move(e, to, via Entity, cause *Signal) error {
 			}
 			g.put(e, p)
 		}
+		g.touch(e, cPlaced)
 		p.Set(p.Descriptor().Fields().ByName("in"), protoreflect.ValueOfString(to))
 	}
 	g.raise(cause, "moved", e, map[string]any{"was": from, "to": to, "via": via})
@@ -202,22 +203,13 @@ func (g *Game) set(e Entity, component, field string, v any, cause *Signal) erro
 	if m.Has(fd) && m.Get(fd).Equal(pv) || !m.Has(fd) && !fd.HasPresence() && fd.Default().Equal(pv) {
 		return nil
 	}
+	g.touch(e, component)
 	m.Set(fd, pv)
 	if component == cTimer && field == "every_ms" {
 		g.startTimer(e)
 	}
 	g.raise(cause, "changed", e, map[string]any{"component": component, "field": field})
 	return nil
-}
-
-// isList is whether a component's field is a repeated one.
-func (g *Game) isList(e Entity, component, field string) bool {
-	m := g.comps[e][component]
-	if m == nil {
-		return false
-	}
-	fd := m.Descriptor().Fields().ByName(protoreflect.Name(field))
-	return fd != nil && fd.IsList()
 }
 
 // setList gives a repeated field a new list, and raises changed only if
@@ -247,6 +239,7 @@ func (g *Game) setList(e Entity, m protoreflect.Message, fd protoreflect.FieldDe
 	}() {
 		return nil
 	}
+	g.touch(e, string(m.Descriptor().Name()))
 	m.Set(fd, protoreflect.ValueOfList(l))
 	g.raise(cause, "changed", e, map[string]any{"component": string(m.Descriptor().Name()), "field": string(fd.Name())})
 	return nil
@@ -323,6 +316,7 @@ func (g *Game) setQuietly(e Entity, component, field string, v any) {
 		return
 	}
 	if pv, err := toProto(fd, v); err == nil {
+		g.touch(e, component)
 		m.Set(fd, pv)
 	}
 }

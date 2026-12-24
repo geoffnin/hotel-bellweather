@@ -241,24 +241,85 @@ func TestScriptLoadErrors(t *testing.T) {
 	}
 }
 
-// A clone has its own copy of the world: a script run on the clone
-// changes only the clone.
-func TestScriptsRunOnTheClone(t *testing.T) {
-	g, _ := probeGame(t, header+`
-system("poke", { on: Poke, at: Probe }, self => { self.probe.count++ })
+// A script that waits no time over and over can't hold up the game: one
+// Advance handles so many timers and leaves the rest for the next.
+func TestScriptsCantSpinOnWaits(t *testing.T) {
+	g, l := probeGame(t, `import { system, wait } from "bellweather"
+import { Poke, Probe } from "bellweather/components"
+system("poke", { on: Poke, at: Probe }, async (self) => {
+  for (;;) {
+    self.probe.count++
+    await wait(0)
+  }
+})
 `)
 	ann := g.Join("Ann")
-	c := g.Clone()
-	c.Command(ann, "poke probe")
-	if n := g.Get("probe", "Probe", "count"); n != int64(0) {
-		t.Errorf("original's count = %v", n)
+	do(g, ann, "poke probe")
+	g.Advance(10)
+	expect(t, l.String(), "too many timers fell due at once")
+	if n := g.Get("probe", "Probe", "count"); n != int64(maxTimers+1) {
+		t.Fatalf("count = %v", n)
 	}
-	if n := c.Get("probe", "Probe", "count"); n != int64(1) {
-		t.Errorf("clone's count = %v", n)
+	if g.Now() != 0 {
+		t.Fatalf("the clock moved on to %d past the timers left waiting", g.Now())
 	}
-	g.Command(ann, "poke probe")
+	g.Advance(10)
+	if n := g.Get("probe", "Probe", "count"); n != int64(2*maxTimers+1) {
+		t.Fatalf("count = %v after the second Advance", n)
+	}
+}
+
+// An async system waits on the game's clock, and the command that
+// started it finishes meanwhile.
+func TestScriptsWait(t *testing.T) {
+	g, l := probeGame(t, `import { system, tell, wait } from "bellweather"
+import { Poke, Probe, Spin } from "bellweather/components"
+system("poke", { on: Poke, at: Probe }, async (self, { by }) => {
+  tell(by, "Tick.")
+  self.probe.count++
+  await wait(1000)
+  tell(by, "Tock.")
+  self.probe.count++
+  await wait(500)
+  throw new Error("late failure")
+})
+`)
+	ann := g.Join("Ann")
+	g.Out()
+	expect(t, do(g, ann, "poke probe"), "Tick.")
 	if n := g.Get("probe", "Probe", "count"); n != int64(1) {
-		t.Errorf("original's count after its own poke = %v", n)
+		t.Fatalf("count = %v before the wait", n)
+	}
+	g.Advance(999)
+	if s := said(g, ann); s != "" {
+		t.Fatalf("told %q before the wait was up", s)
+	}
+	g.Advance(1000)
+	expect(t, said(g, ann), "Tock.")
+	if n := g.Get("probe", "Probe", "count"); n != int64(2) {
+		t.Fatalf("count = %v after the wait", n)
+	}
+	g.Advance(1500)
+	expect(t, l.String(), "late failure")
+	expect(t, l.String(), "systems.ts:10")
+
+	// A wait from a rolled-back command never resumes.
+	g.Begin()
+	do(g, ann, "poke probe")
+	g.Rollback()
+	g.Advance(5000)
+	if n := g.Get("probe", "Probe", "count"); n != int64(2) || said(g, ann) != "" {
+		t.Fatalf("the rolled-back wait resumed: count %v", n)
+	}
+
+	// Nor does one whose entity lost the system's component.
+	do(g, ann, "poke probe")
+	if err := g.detach("probe", "Probe", nil); err != nil {
+		t.Fatal(err)
+	}
+	g.Advance(7000)
+	if s := said(g, ann); strings.Contains(s, "Tock.") {
+		t.Fatalf("resumed without its Probe: %q", s)
 	}
 }
 
@@ -271,7 +332,7 @@ func TestScriptsTypeCheck(t *testing.T) {
 		t.Skip("no tsc on the PATH")
 	}
 	worlds, _ := filepath.Glob("../../worlds/*")
-	for _, dir := range worlds {
+	for _, dir := range append(worlds, "testdata/lift") {
 		if !IsWorld(dir) {
 			continue
 		}

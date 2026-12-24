@@ -14,10 +14,8 @@ as a package, a directory with
   [`proto/bellweather/core/v1/package.proto`](../proto/bellweather/core/v1/package.proto).
 - `systems.ts` (optional): the package's systems, in TypeScript.
 
-Behaviour is TypeScript; schemas and entity data are protobuf. The older
-step systems in `systems.textproto` still load, but only the systems that
-wait (the playground's elevator and music box, and the `lift` test world)
-use them, until scripts can wait.
+Behaviour is TypeScript; schemas and entity data are protobuf. A
+`systems.textproto` that still holds `system { ... }` steps doesn't load.
 
 ## Systems in TypeScript
 
@@ -47,7 +45,34 @@ scripts with [goja](https://github.com/dop251/goja), a JavaScript engine in
 Go. A script that throws, or runs longer than 250 ms, ends that run, and
 the server logs the error with its line and column in the `.ts` file.
 Scripts keep no state of their own (everything lives in components), and
-have no `Date` or `Math.random`. They can't wait yet.
+have no `Date` or `Math.random`.
+
+A system can be `async` and wait on the game's clock:
+
+```typescript
+system("wind", { on: Wind, at: MusicBox }, async (self, { by }) => {
+  if (self.musicBox.playing) {
+    tell(by, `${self} is still playing.`)
+    return
+  }
+  self.musicBox.playing = true
+  await wait(1500)
+  tell.here(self, "The music box picks out the opening bars of a waltz.")
+  self.musicBox.playing = false
+})
+```
+
+`wait` puts a timer on the game's clock and returns. The command that
+started the system finishes, and the game goes on taking commands; when
+the timer falls due, the function carries on from the `await`, if `self`
+still has the system's components. A paused game's clock stands still, and
+so do its waits. An async system can't return `stop`, and anything that
+must not overlap, such as a lift already on its way, is a field on a
+component (`playing` above), not a lock in the script.
+
+The server tries each command on the live game with a journal of what it
+changes (`Game.Begin`, `Commit`, `Rollback`), and undoes it if the command
+fails. A rolled-back command's waits are dropped with it.
 
 `go test ./internal/core -run TestScriptsTypeCheck` type-checks every
 world's scripts with `tsc` (TypeScript 7, a single native binary that the

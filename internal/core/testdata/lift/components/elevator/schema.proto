@@ -9,6 +9,8 @@ message Elevator {
   option (bellweather.core.v1.component) = {};
   // The car's own way out, pointed at the landing it stops at.
   string out = 1 [(bellweather.core.v1.entity) = { needs: ["Exit"] }];
+  // Whether it is on its way between floors.
+  bool moving = 2;
 }
 
 message Button {

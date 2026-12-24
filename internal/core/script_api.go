@@ -37,6 +37,7 @@ func (rt *scriptRuntime) install() {
 	_ = api.Set("tell", tell)
 	_ = api.Set("raise", rt.raise)
 	_ = api.Set("query", rt.query)
+	_ = api.Set("wait", rt.wait)
 	_ = api.Set("adjacentTo", func(room goja.Value) goja.Value {
 		var out []any
 		for _, e := range rt.game().AdjacentTo(rt.entityID(room)) {
@@ -65,6 +66,16 @@ func (rt *scriptRuntime) install() {
 			return m
 		}
 		panic(vm.NewGoError(fmt.Errorf("no module %q: scripts can import bellweather and bellweather/components", name)))
+	})
+
+	// A system that throws after a wait rejects the promise its async
+	// function returned, which nothing handles: log it as the failure it is.
+	vm.SetPromiseRejectionTracker(func(p *goja.Promise, op goja.PromiseRejectionOperation) {
+		if op != goja.PromiseRejectionReject || rt.g == nil || rt.cur == nil {
+			return
+		}
+		c := rt.cur
+		rt.g.log.Error("system failed, run ended", "system", c.sys.name, "signal", c.sig.Name, "self", c.self, "err", rejection(p.Result()))
 	})
 
 	_ = vm.GlobalObject().Delete("Date")
@@ -176,6 +187,30 @@ func (rt *scriptRuntime) deliver(players []Entity, text string, options goja.Val
 		}
 	}
 	rt.game().deliver(rt.cur.sig, to, capitalize(text), stream, style)
+}
+
+// wait(ms) pauses an async system: it gives a promise that resolves when
+// the game's clock has moved on ms.
+func (rt *scriptRuntime) wait(call goja.FunctionCall) goja.Value {
+	g := rt.game()
+	ms := call.Argument(0).ToInteger()
+	p, resolve, _ := rt.vm.NewPromise()
+	g.later(&timer{at: g.now + max(ms, 0), wait: &waiting{resolve: resolve, call: *rt.cur}})
+	return rt.vm.ToValue(p)
+}
+
+// rejection is what a rejected promise holds, with its stack if it is an
+// error.
+func rejection(v goja.Value) string {
+	if o, ok := v.(*goja.Object); ok {
+		if st := o.Get("stack"); present(st) {
+			return st.String()
+		}
+	}
+	if v == nil {
+		return "undefined"
+	}
+	return v.String()
 }
 
 // raise(signal, at, args) raises a signal at an entity.

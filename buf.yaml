@@ -13,3 +13,8 @@ breaking:
     - FIELD_NO_DELETE_UNLESS_NAME_RESERVED
   except:
     - FIELD_NO_DELETE
+  # The step language that systems.textproto once held is gone: systems
+  # are TypeScript now, and that file holds only verbs. A package's files
+  # ship with the world they belong to, so nothing old needs converting.
+  ignore:
+    - proto/bellweather/core/v1/package.proto

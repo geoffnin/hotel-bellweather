@@ -51,7 +51,9 @@ func NewSession(initial *State, clock Clock, publish func([]Delivery)) *Session 
 				candidate := state.Clone()
 				now := clock.Now().UnixMilli()
 				out, _ := candidate.Advance(now)
+				candidate.begin()
 				value, events, err := j.op(candidate, now)
+				candidate.settle(err == nil)
 				if err == nil {
 					state = candidate
 					publish(append(append(out, events...), state.Refresh()...))
