@@ -1,8 +1,13 @@
 import { component, type Entity, entity, system, tell } from "bellweather"
-import { Description, Look, type std_description_Test } from "bellweather/components"
+import { Description, Look, Room, type std_description_Test } from "bellweather/components"
 
 // Looking shows the description, and each addition whose tests hold.
+// A room's name heads it.
 system("look", { on: Look, at: Description }, (self, { by }) => {
+  if (self.has(Room)) {
+    tell(by, [{ text: self.name, style: "room.title" }, { text: "\n" + described(self) }])
+    return
+  }
   tell(by, described(self))
 })
 

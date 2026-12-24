@@ -190,7 +190,14 @@ func (s *State) coreApply(id, input string) ([]Delivery, error) {
 	}
 	switch {
 	case verb == "help":
-		return []Delivery{s.Event([]string{id}, "command", "help", g.Help(), nil)}, nil
+		runs := g.Help()
+		var b strings.Builder
+		for _, r := range runs {
+			b.WriteString(r.Text)
+		}
+		d := s.Event([]string{id}, "command", "help", b.String(), nil)
+		d.Message.Runs = runs
+		return []Delivery{d}, nil
 	case verb == "start":
 		// The host starts a game that waits in its lobby; the world's
 		// systems on started play out its opening.

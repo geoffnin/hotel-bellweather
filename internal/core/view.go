@@ -160,8 +160,9 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 		style := "verb"
 		if v.GetText() {
 			style = "verb.social"
+		}
+		if v.GetSpeech() {
 			pane.Speech = append(pane.Speech, v.GetVerb())
-			pane.Speech = append(pane.Speech, v.GetAliases()...)
 		}
 		for _, w := range append([]string{v.GetVerb()}, v.GetAliases()...) {
 			pane.Verbs[w] = style
@@ -186,22 +187,23 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 	return pane
 }
 
-// Help lists the verbs, each with its other words.
-func (g *Game) Help() string {
-	lines := []string{"You can type:"}
+// Help lists the verbs, each with its other words: a heading, then each
+// verb styled as one.
+func (g *Game) Help() []protocol.Run {
+	runs := []protocol.Run{{Text: "You can type:", Style: "panel.heading"}}
 	for _, v := range g.reg.verbList {
-		line := "  " + v.GetVerb()
+		rest := ""
 		if v.GetText() {
-			line += " <words>"
+			rest = " <words>"
 		} else if v.GetMeans() == "" && v.GetBare() == "" {
-			line += " <something>"
+			rest = " <something>"
 		}
 		if len(v.GetAliases()) > 0 {
-			line += " (also " + strings.Join(v.GetAliases(), ", ") + ")"
+			rest += " (also " + strings.Join(v.GetAliases(), ", ") + ")"
 		}
-		lines = append(lines, line)
+		runs = append(runs, protocol.Run{Text: "\n  "}, protocol.Run{Text: v.GetVerb(), Style: "verb"}, protocol.Run{Text: rest})
 	}
-	return strings.Join(lines, "\n")
+	return runs
 }
 
 // place is where a room is drawn: on its floor, which is in a zone, or

@@ -85,6 +85,7 @@ func test_looking_titles_the_room():
 		pending("set BELLWEATHER_SERVER to run this")
 		return
 	send("look")
-	await until(func(): return command_messages().any(func(m): return m.get("kind") == "examine" or m.get("kind") == "room"), "the room")
-	var room: Dictionary = command_messages().filter(func(m): return m.get("kind") in ["examine", "room"])[-1]
+	var titled := func(m): return m.get("runs") is Array and not m.runs.is_empty() and m.runs[0].get("style") == "room.title"
+	await until(func(): return command_messages().any(titled), "the room")
+	var room: Dictionary = command_messages().filter(titled)[-1]
 	assert_eq(room.runs[0], {"text": "The car", "style": "room.title"})

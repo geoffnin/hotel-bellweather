@@ -37,4 +37,7 @@ message Verb {
   // What the player reads when the phrase names nothing within reach,
   // instead of "You don't see that here.": "You can't go that way."
   string missing = 8;
+  // With text: the words are spoken, and the client shows them as speech
+  // (say, shout). Asking someone something isn't.
+  bool speech = 9;
 }

@@ -2,5 +2,5 @@
 # proto-message: bellweather.core.v1.Package
 
 # The systems are in systems.ts.
-verbs { verb: "say" signal: "say" text: true }
-verbs { verb: "shout" aliases: ["yell"] signal: "shout" text: true }
+verbs { verb: "say" signal: "say" text: true speech: true }
+verbs { verb: "shout" aliases: ["yell"] signal: "shout" text: true speech: true }

@@ -92,7 +92,10 @@ type Verb struct {
 	Text bool `protobuf:"varint,7,opt,name=text,proto3" json:"text,omitempty"`
 	// What the player reads when the phrase names nothing within reach,
 	// instead of "You don't see that here.": "You can't go that way."
-	Missing       string `protobuf:"bytes,8,opt,name=missing,proto3" json:"missing,omitempty"`
+	Missing string `protobuf:"bytes,8,opt,name=missing,proto3" json:"missing,omitempty"`
+	// With text: the words are spoken, and the client shows them as speech
+	// (say, shout). Asking someone something isn't.
+	Speech        bool `protobuf:"varint,9,opt,name=speech,proto3" json:"speech,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -183,13 +186,20 @@ func (x *Verb) GetMissing() string {
 	return ""
 }
 
+func (x *Verb) GetSpeech() bool {
+	if x != nil {
+		return x.Speech
+	}
+	return false
+}
+
 var File_bellweather_core_v1_package_proto protoreflect.FileDescriptor
 
 const file_bellweather_core_v1_package_proto_rawDesc = "" +
 	"\n" +
 	"!bellweather/core/v1/package.proto\x12\x13bellweather.core.v1\"H\n" +
 	"\aPackage\x12/\n" +
-	"\x05verbs\x18\x01 \x03(\v2\x19.bellweather.core.v1.VerbR\x05verbsJ\x04\b\x02\x10\x03R\x06system\"\xc2\x01\n" +
+	"\x05verbs\x18\x01 \x03(\v2\x19.bellweather.core.v1.VerbR\x05verbsJ\x04\b\x02\x10\x03R\x06system\"\xda\x01\n" +
 	"\x04Verb\x12\x12\n" +
 	"\x04verb\x18\x01 \x01(\tR\x04verb\x12\x18\n" +
 	"\aaliases\x18\x02 \x03(\tR\aaliases\x12\x16\n" +
@@ -198,7 +208,8 @@ const file_bellweather_core_v1_package_proto_rawDesc = "" +
 	"\x04bare\x18\x05 \x01(\tR\x04bare\x12\x14\n" +
 	"\x05means\x18\x06 \x01(\tR\x05means\x12\x12\n" +
 	"\x04text\x18\a \x01(\bR\x04text\x12\x18\n" +
-	"\amissing\x18\b \x01(\tR\amissingB(Z&hotel-bellweather/internal/core/corepbb\x06proto3"
+	"\amissing\x18\b \x01(\tR\amissing\x12\x16\n" +
+	"\x06speech\x18\t \x01(\bR\x06speechB(Z&hotel-bellweather/internal/core/corepbb\x06proto3"
 
 var (
 	file_bellweather_core_v1_package_proto_rawDescOnce sync.Once
