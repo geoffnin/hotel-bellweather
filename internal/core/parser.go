@@ -82,10 +82,17 @@ func (g *Game) command(player Entity, line string, depth int) {
 		say("What do you want to " + word + "?")
 		return
 	}
+	// A phrase that is no whole name can be the end of one: "edric" for
+	// Lord Edric, "corridor" for the long corridor.
+	in := g.reach(player)
+	match := g.named
+	if !slices.ContainsFunc(in, func(e Entity) bool { return g.named(e, phrase) }) {
+		match = g.namedEnd
+	}
 	var named, answer []Entity
 	var verb []*verbDef
-	for _, e := range g.reach(player) {
-		if !g.named(e, phrase) {
+	for _, e := range in {
+		if !match(e, phrase) {
 			continue
 		}
 		named = append(named, e)
@@ -100,7 +107,14 @@ func (g *Game) command(player Entity, line string, depth int) {
 	case len(answer) == 0 && textVerb != nil:
 		raiseText()
 	case len(named) == 0:
-		say("You don't see that here.")
+		missing := "You don't see that here."
+		for _, v := range objects {
+			if v.GetMissing() != "" {
+				missing = v.GetMissing()
+				break
+			}
+		}
+		say(missing)
 	case len(answer) == 0:
 		say("You can't " + word + " that.")
 	case len(answer) > 1:
@@ -157,6 +171,18 @@ func (g *Game) named(e Entity, phrase string) bool {
 	return slices.ContainsFunc(names, func(n any) bool {
 		s := strings.ToLower(text(n))
 		return s != "" && (s == phrase || object(s) == phrase)
+	})
+}
+
+// namedEnd reports whether a phrase ends one of an entity's names, at a
+// word: "edric" for "Lord Edric".
+func (g *Game) namedEnd(e Entity, phrase string) bool {
+	names := []any{g.readField(e, cNames, "name", 0)}
+	if l, ok := g.readField(e, cNames, "aliases", 0).([]any); ok {
+		names = append(names, l...)
+	}
+	return slices.ContainsFunc(names, func(n any) bool {
+		return strings.HasSuffix(strings.ToLower(text(n)), " "+phrase)
 	})
 }
 

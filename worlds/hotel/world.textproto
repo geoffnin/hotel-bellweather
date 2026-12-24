@@ -314,6 +314,7 @@ entity {
     lines { topic: "manager" text: "We don't speak of him after dark. Ask me in the morning, if there is one." when { rapport_at_least: 2 } }
     lines { topic: "key" text: "That's the one. Mind you put it back where you found it." when { tones: SHOW } }
   } }
+  component { [std.inventory.Inventory] {} }
   component { [std.placed.Placed] { in: "foyer" } }
   component { [std.listed.Listed] {} }
 }

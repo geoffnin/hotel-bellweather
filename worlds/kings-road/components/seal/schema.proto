@@ -1,0 +1,26 @@
+// A proclamation waiting for the king's seal. Sealing one ends the game,
+// won or lost.
+syntax = "proto3";
+
+package kingsroad.seal;
+
+import "bellweather/core/v1/options.proto";
+
+message Proclamation {
+  option (bellweather.core.v1.component) = {};
+  // The signet, which the player must carry.
+  string seal = 1 [(bellweather.core.v1.entity) = { needs: ["Portable"] }];
+  // What the player who seals it reads.
+  string text = 2;
+  // What the others in the room see after the player's name, and how the
+  // game's ending reads in the final report.
+  string seen = 3;
+  // What a player without the signet reads.
+  string blocked = 4;
+  // Whether sealing it wins the game.
+  bool wins = 5;
+}
+
+message SealIt {
+  option (bellweather.core.v1.signal) = {};
+}

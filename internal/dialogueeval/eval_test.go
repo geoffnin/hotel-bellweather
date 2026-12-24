@@ -19,11 +19,11 @@ func TestShippingWorldRegressions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w, err := world.LoadWith("../../worlds/kings-road", m)
+	w, err := world.LoadWith("../../tests/worlds/kings-road-v2", m)
 	if err != nil {
 		t.Fatal(err)
 	}
-	results, err := Run(w, "../../worlds/kings-road")
+	results, err := Run(w, "../../tests/worlds/kings-road-v2")
 	if err != nil {
 		t.Fatal(err)
 	}

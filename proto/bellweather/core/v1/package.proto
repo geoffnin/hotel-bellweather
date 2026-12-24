@@ -34,4 +34,7 @@ message Verb {
   // Takes the rest of the line as text instead of naming an entity, and
   // raises the signal at the player with the argument `text`.
   bool text = 7;
+  // What the player reads when the phrase names nothing within reach,
+  // instead of "You don't see that here.": "You can't go that way."
+  string missing = 8;
 }

@@ -58,7 +58,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	if phase(g) != "LOBBY" {
 		t.Fatalf("phase %q, want LOBBY", phase(g))
 	}
-	expect(t, run(ann, "out")[ann], "You don't see that here.") // Hidden until the start
+	expect(t, run(ann, "out")[ann], "You can't go that way.") // Hidden until the start
 	expect(t, run(ann, "open glove compartment")[ann], "Inside: the registration")
 	expect(t, run(bo, "look glove box")[bo], "It hangs open.")
 	expect(t, run(bo, "use radio")[ann], "Bo switches the radio on.")

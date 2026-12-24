@@ -390,7 +390,8 @@ func glyphs() -> void:
 
 
 ## Against a server offering several worlds: Start Game asks which, then
-## The King's Road's lobby opens onto the castle at the start.
+## The King's Road's lobby opens onto the castle at the start, and sealing
+## the pardon with the signet ring ends it in the final report.
 ## wait_for_worlds: wait for the server's world list rather than a fixed time.
 func worlds(wait_for_worlds := false) -> void:
 	settings.effects_enabled = true
@@ -435,6 +436,25 @@ func worlds(wait_for_worlds := false) -> void:
 	await type_line("look")
 	await wait(0.6)
 	await shot("worlds-castle")
+	# Under the kitchen flagstone to the ring, and back up to seal the pardon.
+	await type_line("west")
+	await wait(0.6)
+	await type_line("open flagstone")
+	await wait(0.6)
+	await type_line("down")
+	await wait(0.6)
+	await type_line("west")
+	await wait(0.6)
+	await type_line("take ring")
+	await wait(0.6)
+	await type_line("up")
+	await wait(0.6)
+	await type_line("east")
+	await wait(0.6)
+	await type_line("seal pardon")
+	await wait(0.6)
+	await wait(1.0)
+	await shot("worlds-report")
 
 
 func grid() -> void:

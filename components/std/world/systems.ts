@@ -57,9 +57,13 @@ system("start", { on: Started, at: [World, Opening] }, async (self, { by }) => {
   if (self.opening.paceMs > 0 && self.opening.lines.length > 0) {
     await wait(self.opening.paceMs)
   }
+  // An opening without a to leaves everyone where they are.
   const to = self.opening.to
+  if (to == null) {
+    return
+  }
   for (const p of query(Player)) {
-    if (to != null && p.holder != to) {
+    if (p.holder != to) {
       p.moveTo(to)
     }
     tell(p, roomText(p.here), { stream: "world", style: "room" })

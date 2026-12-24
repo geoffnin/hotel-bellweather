@@ -1,621 +1,564 @@
-# proto-message: bellweather.world.v2.Collection
+# proto-file: ../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+#
+# The King's Road. The party waits at a campfire on the plains until the
+# host types start; then the road north opens to Castle Harrow, where
+# nobody is moved. The steward says the king is resting in the tower. The
+# king is the prisoner in the dungeon, and sealing the pardon with his
+# signet ring wins; sealing the warrant loses.
+#
+# The world's own package is in components/: seal. The rest is the
+# standard packages in ../../components/std.
 
-entities: {
+# ---- The world ----
+
+entity {
   id: "world"
-  name: {
-    value: "The King's Road"
-  }
-  world: {}
-  intro: {
-    lines: {
-      value: "Grey light spreads over the grass. A rider in the king's blue comes up the road at a gallop."
-    }
-    lines: {
-      value: "\"The castle gates are open to you,\" he calls, wheeling his horse. \"The king asks for you by name. Ride.\""
-    }
-    lines: {
-      value: "The horses stamp, eager. The road north is open."
-    }
-    pace_ms: 3000
-    waiting: {
-      value: "The fire pops and sends a spray of sparks up into the dark."
-    }
-    waiting: {
-      value: "Somewhere out on the plain, a fox barks twice and falls silent."
-    }
-    waiting: {
-      value: "One of the horses blows and shifts its weight."
-    }
-    waiting: {
-      value: "The wind turns, and for a moment you smell rain."
-    }
-    waiting: {
-      value: "Far to the north, a single light burns in the castle's tower."
-    }
-    waiting: {
-      value: "A log settles in the fire. The embers glow brighter, then dim."
-    }
-    waiting_ms: 25000
-  }
-  spawn: {
-    start: "campfire"
+  component { [std.names.Names] { name: "The King's Road" } }
+  component { [std.world.World] {
+    entry: "campfire"
     max_players: 5
-  }
+    phase: LOBBY
+    start_text: "The game begins."
+    join_text: "joins the game."
+    player_description: "{name} is dusty from the road, a travelling cloak pinned at the shoulder."
+  } }
+  component { [std.world.Opening] {
+    lines: "Grey light spreads over the grass. A rider in the king's blue comes up the road at a gallop."
+    lines: "\"The castle gates are open to you,\" he calls, wheeling his horse. \"The king asks for you by name. Ride.\""
+    lines: "The horses stamp, eager. The road north is open."
+    pace_ms: 3000
+    reveals: ["gate-north"]
+    waiting: "The fire pops and sends a spray of sparks up into the dark."
+    waiting: "Somewhere out on the plain, a fox barks twice and falls silent."
+    waiting: "One of the horses blows and shifts its weight."
+    waiting: "The wind turns, and for a moment you smell rain."
+    waiting: "Far to the north, a single light burns in the castle's tower."
+    waiting: "A log settles in the fire. The embers glow brighter, then dim."
+  } }
+  # A waiting line every 25 seconds while the party is at the fire.
+  component { [std.timer.Timer] { every_ms: 25000 signal: "waiting" } }
 }
-entities: {
-  id: "traveller"
-  name: {
-    value: "Traveller"
-  }
-  description: {
-    text: {
-      value: "{name} is dusty from the road, a travelling cloak pinned at the shoulder."
-    }
-  }
-  player: {}
-}
-entities: {
+
+# ---- The plains: the lobby ----
+
+entity {
   id: "plains"
-  name: {
-    value: "The plains"
-  }
-  zone: {}
+  component { [std.names.Names] { name: "the plains" } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
 }
-entities: {
+
+entity {
   id: "campfire"
-  name: {
-    value: "Campfire"
-  }
-  room: {}
-  location: {
-    in: "plains"
-  }
-  description: {
-    text: {
-      value: "A low fire in a ring of stones, sheltered by a single bent thorn tree. Bedrolls lie around it. To the east the horses are tethered for the night."
-    }
-    summary: {
-      value: "The fire burns low in its ring of stones."
-    }
-    details: {
-      names: "thorn tree"
-      names: "tree"
-      text: {
-        value: "Bent almost double by the wind. Someone has carved a crown into the bark, and scratched a line through it."
-      }
-    }
-    details: {
-      names: "bedrolls"
-      names: "bedroll"
-      text: {
-        value: "Rough wool, damp with dew."
-      }
-    }
-  }
-  plot: {}
+  component { [std.names.Names] { name: "the Campfire" } }
+  component { [std.description.Description] {
+    text: "A low fire in a ring of stones, sheltered by a single bent thorn tree. Bedrolls lie around it. To the east the horses are tethered for the night."
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The fire burns low in its ring of stones." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "plains" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: 0 } looks { glyphs: ["glyph-room"] } } }
 }
-entities: {
+entity {
+  id: "thorn-tree"
+  component { [std.names.Names] { name: "the thorn tree" aliases: ["tree"] } }
+  component { [std.description.Description] { text: "Bent almost double by the wind. Someone has carved a crown into the bark, and scratched a line through it." } }
+  component { [std.placed.Placed] { in: "campfire" } }
+}
+entity {
+  id: "bedrolls"
+  component { [std.names.Names] { name: "the bedrolls" aliases: ["bedroll"] } }
+  component { [std.description.Description] { text: "Rough wool, damp with dew." } }
+  component { [std.placed.Placed] { in: "campfire" } }
+}
+entity {
   id: "horse-line"
-  name: {
-    value: "Horse line"
-  }
-  room: {}
-  location: {
-    in: "plains"
-  }
-  description: {
-    text: {
-      value: "Your horses stand tethered to a rope between two stakes, saddles stacked beside them. Beyond them, the road runs north toward the castle."
-    }
-    additions: {
-      when: "started"
-      text: {
-        value: "The horses are saddled and ready, ears turned toward the road north."
-      }
-    }
-    summary: {
-      value: "The horses wait on their tether."
-    }
-    details: {
-      names: "horses"
-      names: "horse"
-      text: {
-        value: "Five steady road horses, ears turned toward the north."
-      }
-    }
-    details: {
-      names: "road"
-      text: {
-        value: "A pale track worn into the grass, straight as a spear toward the castle."
-      }
-    }
-  }
-  plot: {
-    x: 1
-  }
+  component { [std.names.Names] { name: "the Horse line" } }
+  component { [std.description.Description] {
+    text: "Your horses stand tethered to a rope between two stakes, saddles stacked beside them. Beyond them, the road runs north toward the castle."
+    additions { text: "The horses are saddled and ready, ears turned toward the road north." when { on: "gate-north" lacks: ["Hidden"] } }
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The horses wait on their tether." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "plains" } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { glyphs: ["glyph-room"] } } }
 }
-entities: {
+entity {
+  id: "horses"
+  component { [std.names.Names] { name: "the horses" aliases: ["horse"] } }
+  component { [std.description.Description] { text: "Five steady road horses, ears turned toward the north." } }
+  component { [std.placed.Placed] { in: "horse-line" } }
+}
+entity {
+  id: "road"
+  component { [std.names.Names] { name: "the road" } }
+  component { [std.description.Description] { text: "A pale track worn into the grass, straight as a spear toward the castle." } }
+  component { [std.placed.Placed] { in: "horse-line" } }
+}
+entity {
   id: "saddlebag"
-  name: {
-    value: "saddlebag"
-  }
-  location: {
-    in: "horse-line"
-  }
-  description: {
-    text: {
-      value: "A worn leather saddlebag. Inside: a heel of bread, a flint and a folded map of the realm."
-    }
-  }
-  portable: {}
+  component { [std.names.Names] { name: "the saddlebag" } }
+  component { [std.description.Description] { text: "A worn leather saddlebag. Inside: a heel of bread, a flint and a folded map of the realm." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "horse-line" } }
 }
-entities: {
-  id: "campfire-east"
-  exit: {
-    from: "campfire"
-    direction: "east"
-    to: "horse-line"
-    back: "west"
-    sound: true
-  }
-}
-entities: {
+
+# ---- Castle Harrow ----
+
+entity {
   id: "castle"
-  name: {
-    value: "Castle Harrow"
-  }
-  zone: {}
+  component { [std.names.Names] { name: "Castle Harrow" aliases: ["castle", "harrow", "this place", "place"] } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
 }
-entities: {
+
+entity {
   id: "tower"
-  name: {
-    value: "The tower"
-  }
-  floor: {
-    label: "T"
-  }
-  location: {
-    in: "castle"
-  }
+  component { [std.names.Names] { name: "the tower" } }
+  component { [std.floor.Floor] { label: "T" order: 1 } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.placed.Placed] { in: "castle" } }
 }
-entities: {
+
+entity {
   id: "ground"
-  name: {
-    value: "Ground floor"
-  }
-  floor: {
-    label: "G"
-    order: 1
-  }
-  location: {
-    in: "castle"
-  }
+  component { [std.names.Names] { name: "the ground floor" } }
+  component { [std.floor.Floor] { label: "G" order: 0 } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.placed.Placed] { in: "castle" } }
 }
-entities: {
+
+entity {
   id: "dungeon"
-  name: {
-    value: "The dungeon"
-  }
-  floor: {
-    label: "D"
-    order: 2
-  }
-  location: {
-    in: "castle"
-  }
+  component { [std.names.Names] { name: "the dungeon" } }
+  component { [std.floor.Floor] { label: "D" order: -1 } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.placed.Placed] { in: "castle" } }
 }
-entities: {
+
+# ---- Ground floor ----
+
+entity {
   id: "gatehouse"
-  name: {
-    value: "Gatehouse"
-  }
-  room: {}
-  location: {
-    in: "ground"
-  }
-  description: {
-    text: {
-      value: "A vaulted passage through the castle wall, the portcullis drawn up above you. Grooms wait to take your horses. The great hall lies north."
-    }
-    summary: {
-      value: "The portcullis hangs above the passage."
-    }
-    details: {
-      names: "portcullis"
-      text: {
-        value: "Black iron, the points of its teeth worn bright. A fresh chain holds it up; the old one lies rusting in a corner."
-      }
-    }
-  }
-  plot: {}
+  component { [std.names.Names] { name: "the Gatehouse" } }
+  component { [std.description.Description] {
+    text: "A vaulted passage through the castle wall, the portcullis drawn up above you. Grooms wait to take your horses. The great hall lies north."
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The portcullis hangs above the passage." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: 0 } looks { glyphs: ["glyph-room"] } } }
 }
-entities: {
+entity {
+  id: "portcullis"
+  component { [std.names.Names] { name: "the portcullis" } }
+  component { [std.description.Description] { text: "Black iron, the points of its teeth worn bright. A fresh chain holds it up; the old one lies rusting in a corner." } }
+  component { [std.placed.Placed] { in: "gatehouse" } }
+}
+entity {
   id: "great-hall"
-  name: {
-    value: "Great hall"
-  }
-  room: {}
-  location: {
-    in: "ground"
-  }
-  description: {
-    text: {
-      value: "Long tables run the length of the hall under smoke-darkened banners. A stair climbs to the tower, another winds down into the dark. Doors lead east to the throne room and west to the kitchens."
-    }
-    summary: {
-      value: "Banners hang over the empty tables."
-    }
-    details: {
-      names: "banners"
-      names: "banner"
-      text: {
-        value: "The king's blue, and beside it a newer green banner bearing a stag. The green one hangs a little higher."
-      }
-    }
-    details: {
-      names: "tables"
-      text: {
-        value: "Set for a feast nobody has eaten."
-      }
-    }
-  }
-  plot: {
-    y: -1
-  }
+  component { [std.names.Names] { name: "the Great hall" } }
+  component { [std.description.Description] {
+    text: "Long tables run the length of the hall under smoke-darkened banners. A stair climbs to the tower, another winds down into the dark. Doors lead east to the throne room and west to the kitchens."
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "Banners hang over the empty tables." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: -1 } looks { glyphs: ["glyph-room"] } } }
 }
-entities: {
+entity {
+  id: "banners"
+  component { [std.names.Names] { name: "the banners" aliases: ["banner"] } }
+  component { [std.description.Description] { text: "The king's blue, and beside it a newer green banner bearing a stag. The green one hangs a little higher." } }
+  component { [std.placed.Placed] { in: "great-hall" } }
+}
+entity {
+  id: "tables"
+  component { [std.names.Names] { name: "the tables" aliases: ["table"] } }
+  component { [std.description.Description] { text: "Set for a feast nobody has eaten." } }
+  component { [std.placed.Placed] { in: "great-hall" } }
+}
+entity {
   id: "throne-room"
-  name: {
-    value: "Throne room"
-  }
-  room: {}
-  location: {
-    in: "ground"
-  }
-  description: {
-    text: {
-      value: "A tall, cold room. The throne stands empty on its dais, a crown resting on the cushion as if its owner stepped out a moment ago. Two proclamations wait for a seal: a pardon to free the prisoner, and a warrant to condemn him. Whichever is sealed settles the matter for good."
-    }
-    summary: {
-      value: "The throne stands empty."
-    }
-    details: {
-      names: "throne"
-      text: {
-        value: "Old oak, carved with stags and towers. The cushion still holds the shape of whoever sat there last."
-      }
-    }
-    details: {
-      names: "crown"
-      text: {
-        value: "Gold and blue enamel. Too valuable to leave lying about, and yet here it is."
-      }
-    }
-  }
-  plot: {
-    x: 1
-    y: -1
-  }
+  component { [std.names.Names] { name: "the Throne room" } }
+  component { [std.description.Description] {
+    text: "A tall, cold room. The throne stands empty on its dais, a crown resting on the cushion as if its owner stepped out a moment ago. Two proclamations wait for a seal: a pardon to free the prisoner, and a warrant to condemn him. Whichever is sealed settles the matter for good."
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The throne stands empty." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: 1 y: -1 } looks { glyphs: ["glyph-room"] } } }
 }
-entities: {
-  id: "kitchens"
-  name: {
-    value: "Kitchens"
-  }
-  room: {}
-  location: {
-    in: "ground"
-  }
-  description: {
-    text: {
-      value: "Copper pots hang over a hearth gone cold. Flour dusts every surface. One flagstone by the hearth sits a finger's width higher than the rest."
-    }
-    summary: {
-      value: "The hearth is cold."
-    }
-    details: {
-      names: "pots"
-      names: "copper pots"
-      text: {
-        value: "Scoured clean and hung in order of size."
-      }
-    }
-  }
-  plot: {
-    x: -1
-    y: -1
-  }
+entity {
+  id: "throne"
+  component { [std.names.Names] { name: "the throne" aliases: ["dais", "cushion"] } }
+  component { [std.description.Description] { text: "Old oak, carved with stags and towers. The cushion still holds the shape of whoever sat there last." } }
+  component { [std.placed.Placed] { in: "throne-room" } }
 }
-entities: {
-  id: "flagstone"
-  name: {
-    value: "loose flagstone"
-  }
-  location: {
-    in: "kitchens"
-  }
-  description: {
-    text: {
-      value: "It rocks when you step on it. There is a gap along one edge, big enough for fingers."
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_OPEN
-      result: {
-        value: "You lever the flagstone up. Cold air breathes out of a narrow shaft with iron rungs leading down."
-      }
-      observation: {
-        value: "heaves up a flagstone by the hearth."
-      }
-      flag: "shaft-open"
-      repeat: {
-        value: "The flagstone is already lifted. The shaft waits below."
-      }
-    }
-  }
-  scenery: {}
-  aliases: {
-    words: "flagstone"
-    words: "stone"
-  }
+entity {
+  id: "crown"
+  component { [std.names.Names] { name: "the crown" } }
+  component { [std.description.Description] { text: "Gold and blue enamel. Too valuable to leave lying about, and yet here it is." } }
+  component { [std.placed.Placed] { in: "throne-room" } }
 }
-entities: {
-  id: "letter"
-  name: {
-    value: "sealed letter"
-  }
-  location: {
-    in: "kitchens"
-  }
-  description: {
-    text: {
-      value: "Tucked behind a flour sack: a letter sealed in green wax with a stag. \"When the king walks in the tower at midnight, the stair will be unguarded. The crown will pass at dawn.\""
-    }
-  }
-  portable: {}
-  aliases: {
-    words: "letter"
-  }
-}
-entities: {
-  id: "solar"
-  name: {
-    value: "King's solar"
-  }
-  room: {}
-  location: {
-    in: "tower"
-  }
-  description: {
-    text: {
-      value: "A warm, cluttered room high in the tower: maps pinned to every wall, a chessboard mid-game by the window."
-    }
-    summary: {
-      value: "Maps cover the walls."
-    }
-    details: {
-      names: "chessboard"
-      names: "chess"
-      text: {
-        value: "White's king is hemmed in by his own knights."
-      }
-    }
-    details: {
-      names: "maps"
-      text: {
-        value: "The realm, its rivers and roads. Pins mark the estates of the lords; one pin, in green, sits on the castle itself."
-      }
-    }
-  }
-  plot: {}
-}
-entities: {
-  id: "cells"
-  name: {
-    value: "Cells"
-  }
-  room: {}
-  location: {
-    in: "dungeon"
-  }
-  description: {
-    text: {
-      value: "Damp cells line the passage, their doors hanging open. The last has a cot and a bowl, as if someone was moved out in a hurry."
-    }
-    summary: {
-      value: "Water drips in the empty cells."
-    }
-    details: {
-      names: "cot"
-      text: {
-        value: "Straw ticking on a plank frame, still dented where someone lay."
-      }
-    }
-    details: {
-      names: "bowl"
-      text: {
-        value: "A wooden bowl with a crust of bread left in it, as if the meal was interrupted."
-      }
-    }
-  }
-  plot: {}
-}
-entities: {
-  id: "cistern"
-  name: {
-    value: "Cistern"
-  }
-  room: {}
-  location: {
-    in: "dungeon"
-  }
-  description: {
-    text: {
-      value: "Black water fills a vaulted chamber. Iron rungs climb the wall to a square of light far above."
-    }
-    summary: {
-      value: "Black water, and rungs up to the light."
-    }
-  }
-  plot: {
-    x: 1
-  }
-}
-entities: {
-  id: "ring"
-  name: {
-    value: "signet ring"
-  }
-  location: {
-    in: "cells"
-  }
-  description: {
-    text: {
-      value: "Heavy gold, a tower engraved on its face: the king's own seal. Whoever was held here was no common prisoner."
-    }
-  }
-  portable: {}
-  aliases: {
-    words: "ring"
-    words: "signet"
-  }
-}
-entities: {
-  id: "steward"
-  name: {
-    value: "a steward"
-  }
-  location: {
-    in: "great-hall"
-  }
-  description: {
-    text: {
-      value: "A tall man in a green doublet, a ring of keys at his belt. He smiles easily and often, and watches your hands."
-    }
-  }
-  speech: {
-    dialogue: "dialogue/steward.textproto"
-  }
-  aliases: {
-    words: "steward"
-  }
-  introduction: {
-    name: {
-      value: "Lord Edric"
-    }
-    when: "steward-introduced"
-  }
-}
-entities: {
-  id: "gate-north"
-  exit: {
-    from: "horse-line"
-    direction: "north"
-    to: "gatehouse"
-    back: "south"
-  }
-}
-entities: {
-  id: "gatehouse-north"
-  exit: {
-    from: "gatehouse"
-    direction: "north"
-    to: "great-hall"
-    back: "south"
-    sound: true
-  }
-}
-entities: {
-  id: "hall-east"
-  exit: {
-    from: "great-hall"
-    direction: "east"
-    to: "throne-room"
-    back: "west"
-    sound: true
-  }
-}
-entities: {
-  id: "hall-west"
-  exit: {
-    from: "great-hall"
-    direction: "west"
-    to: "kitchens"
-    back: "east"
-    sound: true
-  }
-}
-entities: {
-  id: "hall-up"
-  exit: {
-    from: "great-hall"
-    direction: "up"
-    to: "solar"
-    back: "down"
-  }
-}
-entities: {
-  id: "hall-down"
-  exit: {
-    from: "great-hall"
-    direction: "down"
-    to: "cells"
-    back: "up"
-  }
-}
-entities: {
-  id: "cells-east"
-  exit: {
-    from: "cells"
-    direction: "east"
-    to: "cistern"
-    back: "west"
-  }
-}
-entities: {
-  id: "shaft"
-  exit: {
-    from: "kitchens"
-    direction: "down"
-    to: "cistern"
-    back: "up"
-    requires: "shaft-open"
-  }
-}
-entities: {
+entity {
   id: "pardon"
-  name: { value: "pardon" }
-  location: { in: "throne-room" }
-  description: { text: { value: "A circle of warm wax awaits the royal signet." } }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      requires_item: "ring"
-      blocked: { value: "You need the king's signet ring to seal this order." }
-      result: { value: "The king returns to his throne." }
-      observation: { value: "seals the pardon. The guards free the king before the conspirators can take the throne." }
-      flag: "game-won"
-      repeat: { value: "The order is sealed." }
-    }
-  }
-  scenery: {}
+  component { [std.names.Names] { name: "the pardon" aliases: ["proclamation"] } }
+  component { [std.description.Description] { text: "A circle of warm wax awaits the royal signet." } }
+  component { [kingsroad.seal.Proclamation] {
+    seal: "ring"
+    text: "The king returns to his throne."
+    seen: "seals the pardon. The guards free the king before the conspirators can take the throne."
+    blocked: "You need the king's signet ring to seal this order."
+    wins: true
+  } }
+  component { [std.placed.Placed] { in: "throne-room" } }
 }
-entities: {
+entity {
   id: "warrant"
-  name: { value: "warrant" }
-  location: { in: "throne-room" }
-  description: { text: { value: "A circle of warm wax awaits the royal signet." } }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      requires_item: "ring"
-      blocked: { value: "You need the king's signet ring to seal this order." }
-      result: { value: "The guards march the king away." }
-      observation: { value: "seals the warrant. The prisoner was the king. By dawn, the conspirators hold the crown." }
-      flag: "game-lost"
-      repeat: { value: "The order is sealed." }
-    }
-  }
-  scenery: {}
+  component { [std.names.Names] { name: "the warrant" aliases: ["proclamation"] } }
+  component { [std.description.Description] { text: "A circle of warm wax awaits the royal signet." } }
+  component { [kingsroad.seal.Proclamation] {
+    seal: "ring"
+    text: "The guards march the king away."
+    seen: "seals the warrant. The prisoner was the king. By dawn, the conspirators hold the crown."
+    blocked: "You need the king's signet ring to seal this order."
+    wins: false
+  } }
+  component { [std.placed.Placed] { in: "throne-room" } }
+}
+entity {
+  id: "kitchens"
+  component { [std.names.Names] { name: "the Kitchens" } }
+  component { [std.description.Description] {
+    text: "Copper pots hang over a hearth gone cold. Flour dusts every surface. One flagstone by the hearth sits a finger's width higher than the rest."
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The hearth is cold." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: -1 y: -1 } looks { glyphs: ["glyph-room"] } } }
+}
+entity {
+  id: "pots"
+  component { [std.names.Names] { name: "the copper pots" aliases: ["pots"] } }
+  component { [std.description.Description] { text: "Scoured clean and hung in order of size." } }
+  component { [std.placed.Placed] { in: "kitchens" } }
+}
+entity {
+  id: "hearth"
+  component { [std.names.Names] { name: "the hearth" } }
+  component { [std.description.Description] { text: "Cold ashes, swept into a neat heap. Nobody has cooked here for days." } }
+  component { [std.placed.Placed] { in: "kitchens" } }
+}
+# Opening the flagstone shows the shaft down to the cistern.
+entity {
+  id: "flagstone"
+  component { [std.names.Names] { name: "the loose flagstone" aliases: ["flagstone", "stone"] } }
+  component { [std.description.Description] {
+    text: "It rocks when you step on it. There is a gap along one edge, big enough for fingers."
+    additions { text: "It lies tipped back against the hearth. Iron rungs lead down a narrow shaft." when { has: ["Open"] } }
+  } }
+  component { [std.fixtures.Openable] {
+    opened: "You lever the flagstone up. Cold air breathes out of a narrow shaft with iron rungs leading down."
+    seen: "heaves up a flagstone by the hearth."
+    already: "The flagstone is already lifted. The shaft waits below."
+    reveals: ["kitchens-down"]
+  } }
+  component { [std.placed.Placed] { in: "kitchens" } }
+}
+
+entity {
+  id: "letter"
+  component { [std.names.Names] { name: "the sealed letter" aliases: ["letter"] } }
+  component { [std.description.Description] { text: "Tucked behind a flour sack: a letter sealed in green wax with a stag. \"When the king walks in the tower at midnight, the stair will be unguarded. The crown will pass at dawn.\"" } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "kitchens" } }
+}
+
+# The steward answers by topic. Asked his name, he becomes Lord Edric.
+entity {
+  id: "steward"
+  component { [std.names.Names] { name: "a steward" aliases: ["steward"] revealed: "Lord Edric" } }
+  component { [std.description.Description] { text: "A tall man in a green doublet, a ring of keys at his belt. He smiles easily and often, and watches your hands." } }
+  component { [std.talk.Speaker] {
+    lines { on: GREETING text: "Welcome, welcome. You've ridden far. Ask what you like; I keep this house while His Majesty rests." }
+    lines { on: ANYTHING text: "I'm sure I couldn't say. Ask me about the {king}, or about {castle}." }
+    lines { topic: "steward" text: "Edric. Lord Edric, steward of Harrow, at your service. My family has kept these keys for three generations." introduces: true }
+    lines { topic: "king" text: "Resting in the tower. He's been unwell. I wouldn't trouble him, if I were you." }
+    lines { topic: "king" text: "The tower, as I said. Why are your boots wet?" when { holds { on: "kitchens-down" lacks: ["Hidden"] } } }
+    lines { topic: "castle" text: "Harrow has stood four hundred years. The kitchens are west, the throne room east. The dungeon is closed; nothing down there but damp." }
+  } }
+  component { [std.inventory.Inventory] {} }
+  component { [std.placed.Placed] { in: "great-hall" } }
+  component { [std.listed.Listed] {} }
+}
+
+# A topic the steward talks about. The players meet the king without
+# knowing it: he is the prisoner whose ring lies in the cells.
+entity {
+  id: "king"
+  component { [std.names.Names] { name: "the king" aliases: ["king", "his majesty", "majesty"] } }
+}
+
+# ---- The tower ----
+
+entity {
+  id: "solar"
+  component { [std.names.Names] { name: "the King's solar" } }
+  component { [std.description.Description] {
+    text: "A warm, cluttered room high in the tower: maps pinned to every wall, a chessboard mid-game by the window."
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "Maps cover the walls." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "tower" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: -1 } looks { glyphs: ["glyph-room"] } } }
+}
+entity {
+  id: "chessboard"
+  component { [std.names.Names] { name: "the chessboard" aliases: ["chess"] } }
+  component { [std.description.Description] { text: "White's king is hemmed in by his own knights." } }
+  component { [std.placed.Placed] { in: "solar" } }
+}
+entity {
+  id: "maps"
+  component { [std.names.Names] { name: "the maps" aliases: ["map"] } }
+  component { [std.description.Description] { text: "The realm, its rivers and roads. Pins mark the estates of the lords; one pin, in green, sits on the castle itself." } }
+  component { [std.placed.Placed] { in: "solar" } }
+}
+# ---- The dungeon ----
+
+entity {
+  id: "cells"
+  component { [std.names.Names] { name: "the Cells" } }
+  component { [std.description.Description] {
+    text: "Damp cells line the passage, their doors hanging open. The last has a cot and a bowl, as if someone was moved out in a hurry."
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "Water drips in the empty cells." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "dungeon" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: -1 } looks { glyphs: ["glyph-room"] } } }
+}
+entity {
+  id: "cot"
+  component { [std.names.Names] { name: "the cot" } }
+  component { [std.description.Description] { text: "Straw ticking on a plank frame, still dented where someone lay." } }
+  component { [std.placed.Placed] { in: "cells" } }
+}
+entity {
+  id: "bowl"
+  component { [std.names.Names] { name: "the bowl" } }
+  component { [std.description.Description] { text: "A wooden bowl with a crust of bread left in it, as if the meal was interrupted." } }
+  component { [std.placed.Placed] { in: "cells" } }
+}
+entity {
+  id: "ring"
+  component { [std.names.Names] { name: "the signet ring" aliases: ["ring", "signet"] } }
+  component { [std.description.Description] { text: "Heavy gold, a tower engraved on its face: the king's own seal. Whoever was held here was no common prisoner." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "cells" } }
+}
+
+entity {
+  id: "cistern"
+  component { [std.names.Names] { name: "the Cistern" } }
+  component { [std.description.Description] {
+    text: "Black water fills a vaulted chamber. Iron rungs climb the wall to a square of light far above."
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "Black water, and rungs up to the light." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "dungeon" } }
+  component { [std.mappable.Mappable] { position { x: 1 y: -1 } looks { glyphs: ["glyph-room"] } } }
+}
+entity {
+  id: "rungs"
+  component { [std.names.Names] { name: "the iron rungs" aliases: ["rungs"] } }
+  component { [std.description.Description] { text: "Cold and slick, set into the stone at a climber's stride." } }
+  component { [std.placed.Placed] { in: "cistern" } }
+}
+# ---- Exits ----
+#
+# Every exit is one way: each pair is written as two.
+
+entity {
+  id: "campfire-east"
+  component { [std.names.Names] { name: "east" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "horse-line" } }
+  component { [std.placed.Placed] { in: "campfire" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-e"] } } }
+}
+
+entity {
+  id: "horse-line-west"
+  component { [std.names.Names] { name: "west" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "campfire" } }
+  component { [std.placed.Placed] { in: "horse-line" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+}
+
+entity {
+  id: "gate-north"
+  component { [std.names.Names] { name: "north" aliases: ["road", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "gatehouse" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.placed.Placed] { in: "horse-line" } }
+}
+
+entity {
+  id: "gatehouse-south"
+  component { [std.names.Names] { name: "south" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "horse-line" } }
+  component { [std.placed.Placed] { in: "gatehouse" } }
+}
+
+entity {
+  id: "gatehouse-north"
+  component { [std.names.Names] { name: "north" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "great-hall" } }
+  component { [std.placed.Placed] { in: "gatehouse" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-n"] } } }
+}
+
+entity {
+  id: "hall-south"
+  component { [std.names.Names] { name: "south" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "gatehouse" } }
+  component { [std.placed.Placed] { in: "great-hall" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-s"] } } }
+}
+
+entity {
+  id: "hall-east"
+  component { [std.names.Names] { name: "east" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "throne-room" } }
+  component { [std.placed.Placed] { in: "great-hall" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-e"] } } }
+}
+
+entity {
+  id: "throne-room-west"
+  component { [std.names.Names] { name: "west" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "great-hall" } }
+  component { [std.placed.Placed] { in: "throne-room" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+}
+
+entity {
+  id: "hall-west"
+  component { [std.names.Names] { name: "west" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "kitchens" } }
+  component { [std.placed.Placed] { in: "great-hall" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+}
+
+entity {
+  id: "kitchens-east"
+  component { [std.names.Names] { name: "east" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "great-hall" } }
+  component { [std.placed.Placed] { in: "kitchens" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-e"] } } }
+}
+
+entity {
+  id: "hall-up"
+  component { [std.names.Names] { name: "up" aliases: ["stairs", "stair", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "solar" } }
+  component { [std.placed.Placed] { in: "great-hall" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-n"] } } }
+}
+
+entity {
+  id: "solar-down"
+  component { [std.names.Names] { name: "down" aliases: ["stairs", "stair", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "great-hall" } }
+  component { [std.placed.Placed] { in: "solar" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-n"] } } }
+}
+
+entity {
+  id: "hall-down"
+  component { [std.names.Names] { name: "down" aliases: ["stairs", "stair", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "cells" } }
+  component { [std.placed.Placed] { in: "great-hall" } }
+}
+
+entity {
+  id: "cells-up"
+  component { [std.names.Names] { name: "up" aliases: ["stairs", "stair", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "great-hall" } }
+  component { [std.placed.Placed] { in: "cells" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-n"] } } }
+}
+
+entity {
+  id: "cells-east"
+  component { [std.names.Names] { name: "east" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "cistern" } }
+  component { [std.placed.Placed] { in: "cells" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-e"] } } }
+}
+
+entity {
+  id: "cistern-west"
+  component { [std.names.Names] { name: "west" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "cells" } }
+  component { [std.placed.Placed] { in: "cistern" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+}
+
+entity {
+  id: "kitchens-down"
+  component { [std.names.Names] { name: "down" aliases: ["shaft", "rungs", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "cistern" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.placed.Placed] { in: "kitchens" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-w"] } } }
+}
+
+entity {
+  id: "cistern-up"
+  component { [std.names.Names] { name: "up" aliases: ["shaft", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "kitchens" } }
+  component { [std.placed.Placed] { in: "cistern" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-n"] } } }
+}
+
+# ---- The map's glyph library ----
+
+entity {
+  id: "glyph-room"
+  component { [std.mappable.Glyph] { shape: BOX } }
+}
+
+entity {
+  id: "glyph-door-n"
+  component { [std.mappable.Glyph] { shape: DOORWAY side: NORTH } }
+}
+
+entity {
+  id: "glyph-up-n"
+  component { [std.mappable.Glyph] { shape: STAIRS_UP side: NORTH } }
+}
+
+entity {
+  id: "glyph-down-n"
+  component { [std.mappable.Glyph] { shape: STAIRS_DOWN side: NORTH } }
+}
+
+entity {
+  id: "glyph-door-e"
+  component { [std.mappable.Glyph] { shape: DOORWAY side: EAST } }
+}
+
+entity {
+  id: "glyph-door-s"
+  component { [std.mappable.Glyph] { shape: DOORWAY side: SOUTH } }
+}
+
+entity {
+  id: "glyph-door-w"
+  component { [std.mappable.Glyph] { shape: DOORWAY side: WEST } }
+}
+
+entity {
+  id: "glyph-down-w"
+  component { [std.mappable.Glyph] { shape: STAIRS_DOWN side: WEST } }
 }

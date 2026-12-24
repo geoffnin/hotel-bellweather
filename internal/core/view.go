@@ -131,7 +131,7 @@ func (g *Game) RoomPane(player Entity) *protocol.RoomPane {
 				x.To = capitalize(g.nameOf(to))
 			}
 			pane.Exits = append(pane.Exits, x)
-		case g.Has(e, cPlayer):
+		case g.kind(e) == "PEOPLE":
 			if e != player {
 				pane.People = append(pane.People, protocol.RoomThing{Name: g.nameOf(e)})
 			}
