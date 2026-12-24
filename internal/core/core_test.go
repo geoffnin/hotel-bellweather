@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -126,7 +127,7 @@ func TestOthersSeeWhatYouDo(t *testing.T) {
 		{Player: maya, Stream: "command", Text: "You take a brass coin."},
 		{Player: bo, Stream: "world", Text: "Maya takes a brass coin."},
 	}
-	if got := g.Out(); !slices.Equal(got, want) {
+	if got := g.Out(); !reflect.DeepEqual(got, want) {
 		t.Errorf("take told %+v, want %+v", got, want)
 	}
 	g.Command(maya, `say hello there`)

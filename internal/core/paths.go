@@ -63,7 +63,7 @@ func (g *Game) value(s string, vars map[string]any) any {
 // deliver appends a line to each player's stream: stream, or else the
 // command stream of the player whose command started the chain and the
 // world stream of everyone else.
-func (g *Game) deliver(sig *Signal, players []Entity, msg, stream, style string) {
+func (g *Game) deliver(sig *Signal, players []Entity, msg, stream, style string, runs []Run) {
 	for _, p := range players {
 		s := stream
 		if s == "" {
@@ -72,7 +72,7 @@ func (g *Game) deliver(sig *Signal, players []Entity, msg, stream, style string)
 				s = "command"
 			}
 		}
-		g.append(p, s, msg, style)
+		g.append(p, s, msg, style, runs)
 	}
 }
 

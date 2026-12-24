@@ -24,7 +24,7 @@ import (
 func hotel(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	src := filepath.Join("..", "..", "worlds", "hotel")
+	src := filepath.Join("..", "..", "tests", "worlds", "hotel-v2")
 	err := filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err

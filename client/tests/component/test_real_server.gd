@@ -57,7 +57,7 @@ func test_the_panes_come_from_the_server():
 	assert_false(main.map_view.data.is_empty(), "the hotel's rooms are plotted")
 	assert_eq(main.vocab.verb_style("ask"), "verb.social")
 	assert_eq(main.vocab.verb_style("look"), "verb")
-	assert_eq(main.vocab.speech, ["say", "shout"])
+	assert_eq(main.vocab.speech, ["say", "shout", "yell"])
 
 
 func test_the_server_says_who_starts():
@@ -85,6 +85,7 @@ func test_looking_titles_the_room():
 		pending("set BELLWEATHER_SERVER to run this")
 		return
 	send("look")
-	await until(func(): return command_messages().any(func(m): return m.get("kind") == "examine" or m.get("kind") == "room"), "the room")
-	var room: Dictionary = command_messages().filter(func(m): return m.get("kind") in ["examine", "room"])[-1]
+	var titled := func(m): return m.get("runs") is Array and not m.runs.is_empty() and m.runs[0].get("style") == "room.title"
+	await until(func(): return command_messages().any(titled), "the room")
+	var room: Dictionary = command_messages().filter(titled)[-1]
 	assert_eq(room.runs[0], {"text": "The car", "style": "room.title"})

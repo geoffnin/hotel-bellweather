@@ -15,7 +15,7 @@ func TestIndependentWorldDirectories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hotel, err := Load("../../worlds/hotel")
+	hotel, err := Load("../../tests/worlds/hotel-v2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestIndependentWorldDirectories(t *testing.T) {
 }
 
 func TestHotelContentSurvivesConversion(t *testing.T) {
-	w, err := Load("../../worlds/hotel")
+	w, err := Load("../../tests/worlds/hotel-v2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestLinesAreChecked(t *testing.T) {
 		{`rapport_at_least: 2`, `flags: "no-such-flag"`, `unknown flag "no-such-flag"`},
 	}
 	for _, tc := range cases {
-		dir := copyWorld(t, "../../worlds/hotel", "dialogue/clerk.textproto", func(s string) string { return strings.Replace(s, tc.from, tc.to, 1) })
+		dir := copyWorld(t, "../../tests/worlds/hotel-v2", "dialogue/clerk.textproto", func(s string) string { return strings.Replace(s, tc.from, tc.to, 1) })
 		if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s -> %s: %v", tc.from, tc.to, err)
 		}
@@ -86,7 +86,7 @@ func TestLinesAreChecked(t *testing.T) {
 func questionHotel(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	if err := os.CopyFS(root, os.DirFS("../../worlds/hotel")); err != nil {
+	if err := os.CopyFS(root, os.DirFS("../../tests/worlds/hotel-v2")); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile("testdata/clerk-questions.textproto")
@@ -375,7 +375,7 @@ func TestComponentRulesCoverTheSchema(t *testing.T) {
 }
 
 func TestOneExitEntityServesBothRooms(t *testing.T) {
-	w, err := Load("../../worlds/hotel")
+	w, err := Load("../../tests/worlds/hotel-v2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -586,7 +586,7 @@ func TestRideInTextIsFine(t *testing.T) {
 }
 
 func TestDocksAndMovingRooms(t *testing.T) {
-	const hotel = "../../worlds/hotel"
+	const hotel = "../../tests/worlds/hotel-v2"
 	w, err := Load(hotel)
 	if err != nil {
 		t.Fatal(err)
@@ -615,7 +615,7 @@ func TestDocksAndMovingRooms(t *testing.T) {
 // An effect is text shown in a room, so its target must be a room: a named
 // thing or zone is rejected, for immediate and delayed effects alike.
 func TestEffectsTargetRooms(t *testing.T) {
-	const hotel = "../../worlds/hotel"
+	const hotel = "../../tests/worlds/hotel-v2"
 	const effect = "effect: {\n        room: \"hallway\""
 	later := func(room string) string {
 		return "later: {\n        after_ms: 10\n        effect: {\n          room: \"" + room + "\"\n          text: {\n            value: \"Something stirs.\"\n          }\n        }\n      }\n      " + effect

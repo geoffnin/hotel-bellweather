@@ -5,12 +5,8 @@ import { Exit, Go, Locked } from "bellweather/components"
 // the exit itself, is Locked.
 system("go", { on: Go, at: Exit }, (self, { by }) => {
   const door = self.exit.door
-  if (door?.has(Locked)) {
-    tell(by, `${door} is locked.`)
-    return stop
-  }
-  if (self.has(Locked)) {
-    tell(by, `${self} is locked.`)
+  if (door?.has(Locked) || self.has(Locked)) {
+    tell(by, self.exit.blocked || `${door?.has(Locked) ? door : self} is locked.`)
     return stop
   }
   const to = self.exit.to
@@ -20,4 +16,3 @@ system("go", { on: Go, at: Exit }, (self, { by }) => {
   }
   by.moveTo(to, self)
 })
-

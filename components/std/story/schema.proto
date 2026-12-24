@@ -1,0 +1,88 @@
+// Story beats: the author's plan of how a game unfolds, kept beside the
+// world for the people writing it. No system reads them.
+syntax = "proto3";
+
+package std.story;
+
+import "bellweather/core/v1/options.proto";
+import "description/schema.proto";
+
+// Beat is one step of the story, on an entity of its own with a Names
+// for its title.
+message Beat {
+  option (bellweather.core.v1.component) = {};
+  // Where the beat comes in the story, from 1. Zero puts it on the side:
+  // something players can do at any time. Beats that share an order are
+  // variants of one beat; outcomes of the beat before pick between them.
+  int32 order = 1;
+  // What happens, told as story.
+  string story = 2;
+  // Threads players can follow in any order before the beat is done, such
+  // as finding three things.
+  repeated Strand strands = 3;
+  // What happens once the strands are done.
+  string then = 4;
+  // Minutes into the game the beat should be reached by, and when it
+  // counts as late. Zero means no target.
+  int32 target_minutes = 5;
+  int32 late_minutes = 6;
+  // Beats that must be reached first.
+  repeated string needs = 7 [(bellweather.core.v1.entity) = { needs: ["Beat"] }];
+  // What reaches the beat.
+  Reached reached = 8;
+  // Conditionals: what goes differently, when players are late, and what
+  // this beat changes in a later one.
+  repeated Turn turns = 9;
+  // Reaching the beat ends the game.
+  bool ending = 10;
+  // What pushes players on while the beat is open, told as story.
+  string pressure = 11;
+  // How the beat can turn out, best first, and where each leads.
+  repeated Outcome outcomes = 12;
+}
+
+message Outcome {
+  // A short name, such as "In time" or "Too late".
+  string name = 1;
+  // How players get it, such as "If the call is through by 32:00".
+  string when = 2;
+  // What it means for what comes next.
+  string then = 3;
+  string next = 4 [(bellweather.core.v1.entity) = { needs: ["Beat"] }];
+}
+
+message Strand {
+  string title = 1;
+  string story = 2;
+}
+
+// Reached says what reaches a beat.
+message Reached {
+  // The game starts.
+  bool start = 1;
+  // Players are in the lobby, waiting for the game to start.
+  bool lobby = 2;
+  // A player walks into this room.
+  string enters = 3 [(bellweather.core.v1.entity) = {}];
+  // Every test holds, such as a state a system attaches.
+  repeated std.description.Test when = 4;
+}
+
+message Turn {
+  TurnKind kind = 1;
+  // The condition, such as "If nobody has rung it by 9:00".
+  string when = 2;
+  // What happens then.
+  string then = 3;
+  // For a carry: the later beat it changes.
+  string to = 4 [(bellweather.core.v1.entity) = { needs: ["Beat"] }];
+}
+
+enum TurnKind {
+  // Something goes differently in this beat.
+  TURN_KIND_UNSPECIFIED = 0;
+  // What helps players who are late.
+  LATE = 1;
+  // A choice here that changes a later beat.
+  CARRY = 2;
+}

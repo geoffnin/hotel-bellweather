@@ -12,6 +12,9 @@ message Exit {
   string to = 1 [(bellweather.core.v1.entity) = { needs: ["Location"] }];
   // A door both sides share, so locking it locks both.
   string door = 2 [(bellweather.core.v1.entity) = { needs: ["Door"] }];
+  // What a player reads on trying it while it, or its door, is Locked.
+  // Empty says it is locked.
+  string blocked = 3;
 }
 
 // Door is the state two exits share, such as Locked.

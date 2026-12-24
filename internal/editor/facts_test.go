@@ -9,7 +9,7 @@ import (
 )
 
 func TestFactsIndexTheHotel(t *testing.T) {
-	w, err := Open("../../worlds/hotel", "test")
+	w, err := Open("../../tests/worlds/hotel-v2", "test")
 	if err != nil {
 		t.Fatal(err)
 	}

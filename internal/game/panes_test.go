@@ -11,7 +11,7 @@ import (
 
 func hotel(t *testing.T) *world.World {
 	t.Helper()
-	w, err := world.Load("../../worlds/hotel")
+	w, err := world.Load("../../tests/worlds/hotel-v2")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,7 @@ import (
 )
 
 func TestPartyReport(t *testing.T) {
-	w, err := world.Load("../../worlds/kings-road")
+	w, err := world.Load("../../tests/worlds/kings-road-v2")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,7 @@
 // World is where the session meets the game. The server raises joined,
-// started and quit at the entity that has it.
+// started and quit at the entity that has it, and reads its phase. The
+// host types start to raise started in a game with a lobby; the server
+// raises it as it makes any other game.
 syntax = "proto3";
 
 package std.world;
@@ -12,6 +14,61 @@ message World {
   string entry = 1 [(bellweather.core.v1.entity) = { needs: ["Room"] }];
   int32 min_players = 2;
   int32 max_players = 3;
-  // What a player reads on joining.
+  // What a player reads on joining, or, in a world with a lobby, on
+  // starting the game.
   string start_text = 4;
+  // Where the game is. The server shows it to the client, lets only the
+  // host start a game in its lobby, and after the end takes only commands
+  // that change nothing.
+  Phase phase = 5;
+  // What others in the room see after a new player's name: "takes a
+  // seat." Empty is "arrives."
+  string join_text = 6;
+  // A player's description, given to each player as they join. {name} is
+  // their name.
+  string player_description = 7;
+  // How the game ended, for the final report: who did what, such as "Maya
+  // answers the call." Set with phase FINISHED.
+  string ending = 8;
+  bool won = 9;
+  // The game's clock when it started, so the report counts the time
+  // played and not the time in the lobby.
+  int64 started_ms = 10;
+  // Nobody new can join. The start system sets it in a world with a
+  // lobby, unless its Opening lets players join late.
+  bool closed = 11;
+}
+
+enum Phase {
+  // Playing, from the moment the game is made unless it has a lobby.
+  PLAYING = 0;
+  // The party gathers at the entry until the host types start.
+  LOBBY = 1;
+  // The game is over.
+  FINISHED = 2;
+}
+
+// Opening is a world's lobby and its start: while the party waits, a
+// waiting line every waiting_ms (on a Timer at the world whose signal is
+// "waiting"); once started, the lines one by one, pace_ms apart, then
+// everyone moves to `to`.
+message Opening {
+  option (bellweather.core.v1.component) = {};
+  repeated string lines = 1;
+  int64 pace_ms = 2;
+  // Where the party goes after the last line. Empty keeps them where they
+  // are.
+  string to = 3 [(bellweather.core.v1.entity) = { needs: ["Location"] }];
+  // Things, usually exits, that are Hidden until the game starts.
+  repeated string reveals = 4 [(bellweather.core.v1.entity) = {}];
+  repeated string waiting = 5;
+  // The next waiting line, counted from 0.
+  int32 next_waiting = 6;
+  // Whether players can still join once the game has started.
+  bool late_join = 7;
+}
+
+// The waiting Timer's signal.
+message Waiting {
+  option (bellweather.core.v1.signal) = {};
 }

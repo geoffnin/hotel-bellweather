@@ -61,6 +61,16 @@ type Line struct {
 	Stream string
 	Text   string
 	Style  string
+	// Runs, when there are any, are the text in parts with styles of
+	// their own, such as a topic in a line of dialogue. Text is them
+	// joined.
+	Runs []Run
+}
+
+// Run is a part of a line with a style of its own.
+type Run struct {
+	Text  string `json:"text"`
+	Style string `json:"style,omitempty"`
 }
 
 // Game is a running world.
@@ -125,8 +135,17 @@ func (g *Game) Lines(player Entity) []Line {
 		l := m.Mutable(fd).List()
 		for i := range l.Len() {
 			line := l.Get(i).Message()
-			out = append(out, Line{Player: player, Stream: s.stream, Text: line.Get(line.Descriptor().Fields().ByName("text")).String(),
-				Style: line.Get(line.Descriptor().Fields().ByName("style")).String()})
+			fs := line.Descriptor().Fields()
+			l := Line{Player: player, Stream: s.stream, Text: line.Get(fs.ByName("text")).String(), Style: line.Get(fs.ByName("style")).String()}
+			if rfd := fs.ByName("runs"); rfd != nil {
+				runs := line.Get(rfd).List()
+				for j := range runs.Len() {
+					r := runs.Get(j).Message()
+					rf := r.Descriptor().Fields()
+					l.Runs = append(l.Runs, Run{Text: r.Get(rf.ByName("text")).String(), Style: r.Get(rf.ByName("style")).String()})
+				}
+			}
+			out = append(out, l)
 		}
 		l.Truncate(0)
 	}
@@ -144,7 +163,7 @@ func (g *Game) Out() []Line {
 
 // append adds a line to one of a player's streams. A player without that
 // stream doesn't get it.
-func (g *Game) append(player Entity, stream, msg, style string) {
+func (g *Game) append(player Entity, stream, msg, style string, runs []Run) {
 	c := map[string]string{"command": cCommandStream, "world": cWorldStream}[stream]
 	m := g.comps[player][c]
 	if m == nil {
@@ -157,6 +176,18 @@ func (g *Game) append(player Entity, stream, msg, style string) {
 	line.Message().Set(fs.ByName("text"), protoreflect.ValueOfString(msg))
 	if style != "" {
 		line.Message().Set(fs.ByName("style"), protoreflect.ValueOfString(style))
+	}
+	if rfd := fs.ByName("runs"); rfd != nil && len(runs) > 0 {
+		rl := line.Message().Mutable(rfd).List()
+		for _, r := range runs {
+			e := rl.NewElement()
+			rf := e.Message().Descriptor().Fields()
+			e.Message().Set(rf.ByName("text"), protoreflect.ValueOfString(r.Text))
+			if r.Style != "" {
+				e.Message().Set(rf.ByName("style"), protoreflect.ValueOfString(r.Style))
+			}
+			rl.Append(e)
+		}
 	}
 	l.Append(line)
 }

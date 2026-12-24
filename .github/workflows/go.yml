@@ -205,11 +205,12 @@ jobs:
       - name: Build the editor image
         run: docker compose build editor
 
-      # The editor must load the shipping world cleanly and serve its UI.
+      # The editor must load the v2 hotel cleanly and serve its UI (the
+      # editor doesn't know core worlds yet; it goes with the old engine).
       - name: Smoke test the editor
         run: |
           world=$(mktemp -d)
-          cp -r worlds/hotel/. "$world"
+          cp -r tests/worlds/hotel-v2/. "$world"
           chmod -R a+rwX "$world"
           WORLD_DIR="$world" docker compose run -d --rm --service-ports --name editor editor
           for i in $(seq 1 30); do

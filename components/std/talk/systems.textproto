@@ -1,0 +1,10 @@
+# proto-file: ../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+# Each takes the rest of the line: the person first, then what is said.
+# "press" also presses buttons; a thing in reach that answers it wins.
+verbs { verb: "talk" aliases: ["greet"] signal: "talk" component: "Player" text: true }
+verbs { verb: "ask" signal: "ask" component: "Player" text: true }
+verbs { verb: "charm" signal: "charm" component: "Player" text: true }
+verbs { verb: "press" signal: "press" component: "Player" text: true }
+verbs { verb: "show" signal: "show" component: "Player" text: true }

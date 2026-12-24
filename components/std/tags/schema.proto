@@ -17,6 +17,16 @@ message Lit {
   option (bellweather.core.v1.component) = {};
 }
 
+// Open is something opened: a box, a hatch, a glove compartment.
+message Open {
+  option (bellweather.core.v1.component) = {};
+}
+
+// On is something switched on.
+message On {
+  option (bellweather.core.v1.component) = {};
+}
+
 // Hidden keeps an exit or thing out of reach, lists and the map until it
 // is detached.
 message Hidden {

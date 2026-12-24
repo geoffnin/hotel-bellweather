@@ -260,11 +260,11 @@ func TestPickAWorld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hotel, err := world.Load("../../worlds/hotel")
+	hotel, _, err := game.CompileCore("../../worlds/hotel")
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := New(&clock{}, observatory, hotel)
+	m := NewFrom(&clock{}, game.Compile(observatory), hotel)
 	t.Cleanup(m.Close)
 	a, b := &testPeer{id: "a"}, &testPeer{id: "b"}
 	v := handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
@@ -282,7 +282,7 @@ func TestPickAWorld(t *testing.T) {
 }
 
 func TestLeaveAFinishedGame(t *testing.T) {
-	w, err := world.Load("../../worlds/kings-road")
+	w, err := world.Load("../../tests/worlds/kings-road-v2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -482,7 +482,7 @@ func (p *testPeer) since(n int) []protocol.Message {
 // returns the manager, its clock, both peers and the game's code.
 func finishKingsRoad(t *testing.T) (*Manager, *clock, *testPeer, *testPeer, string) {
 	t.Helper()
-	w, err := world.Load("../../worlds/kings-road")
+	w, err := world.Load("../../tests/worlds/kings-road-v2")
 	if err != nil {
 		t.Fatal(err)
 	}

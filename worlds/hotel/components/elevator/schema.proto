@@ -1,0 +1,62 @@
+// The service elevator: a car that rides between floors, the shafts that
+// stand in for it on the floors it isn't on, the grilles that open onto
+// it, and the buttons that call it.
+syntax = "proto3";
+
+package hotel.elevator;
+
+import "bellweather/core/v1/options.proto";
+
+message Elevator {
+  option (bellweather.core.v1.component) = {};
+  // The car's own way out, pointed at the landing it stops at. Its door
+  // is locked while the car rides.
+  string out = 1 [(bellweather.core.v1.entity) = { needs: ["Exit"] }];
+  // How long the car takes from one floor to the next.
+  int64 ms_per_floor = 2;
+  // Whether it is riding between floors. A press meanwhile does nothing.
+  bool moving = 3;
+  // What riders read as it leaves, when someone in the car pressed, and
+  // when someone on a landing called it.
+  string leaving = 4;
+  string called = 5;
+  // What riders read on arriving.
+  string arriving = 6;
+  // What a button reads when the car is already there or can't go.
+  string nothing = 7;
+}
+
+message Button {
+  option (bellweather.core.v1.component) = {};
+  string car = 1 [(bellweather.core.v1.entity) = { needs: ["Elevator"] }];
+  string floor = 2 [(bellweather.core.v1.entity) = { needs: ["Floor"] }];
+  // A keyhole that must be Powered for the button to work.
+  string needs = 3 [(bellweather.core.v1.entity) = {}];
+}
+
+// A shaft stands in for the car on a floor while the car is elsewhere.
+message Shaft {
+  option (bellweather.core.v1.component) = {};
+  string car = 1 [(bellweather.core.v1.entity) = { needs: ["Elevator"] }];
+  string floor = 2 [(bellweather.core.v1.entity) = { needs: ["Floor"] }];
+}
+
+// A grille is the exit from a landing into the car, or into the empty
+// shaft, locked, while the car is away.
+message Grille {
+  option (bellweather.core.v1.component) = {};
+  string car = 1 [(bellweather.core.v1.entity) = { needs: ["Elevator"] }];
+  string shaft = 2 [(bellweather.core.v1.entity) = { needs: ["Shaft"] }];
+  // The way out of the car onto this landing: "east" or "west".
+  string back = 3;
+  // What the landing hears as the grille opens and shuts.
+  string opening = 4;
+  string shutting = 5;
+  // What a player on the landing hears when the car is called from
+  // elsewhere.
+  string chains = 6;
+}
+
+message Pressed {
+  option (bellweather.core.v1.signal) = {};
+}

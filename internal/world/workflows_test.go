@@ -8,7 +8,7 @@ import (
 // The hotel elevator is a workflow that listens to its buttons, and the
 // loader checks every button and every write against the workflow.
 func TestWorkflowsAreChecked(t *testing.T) {
-	const hotel = "../../worlds/hotel"
+	const hotel = "../../tests/worlds/hotel-v2"
 	w, err := Load(hotel)
 	if err != nil {
 		t.Fatal(err)

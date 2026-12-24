@@ -1,0 +1,26 @@
+// The laundry's registration press: it takes a luggage tag and puts its
+// guest back on the register.
+syntax = "proto3";
+
+package hotel.press;
+
+import "bellweather/core/v1/options.proto";
+
+message RegisterPress {
+  option (bellweather.core.v1.component) = {};
+  // The tag it takes, which the player must carry.
+  string tag = 1 [(bellweather.core.v1.entity) = { needs: ["Portable"] }];
+  string text = 2;
+  string seen = 3;
+  // Where the slip arrives, and what players there see.
+  string effect_room = 4 [(bellweather.core.v1.entity) = { needs: ["Location"] }];
+  string effect = 5;
+  string again = 6;
+  // What a player without the tag reads.
+  string blocked = 7;
+}
+
+// Registered: the press holds a guest's tag.
+message Registered {
+  option (bellweather.core.v1.component) = {};
+}

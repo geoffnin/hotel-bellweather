@@ -90,7 +90,7 @@ lines: { on: LINE_ON_ANYTHING text: { value: "The wolf bares its teeth." } }
 func porterDir(t *testing.T, edit func(string) string) string {
 	t.Helper()
 	root := t.TempDir()
-	if err := os.CopyFS(root, os.DirFS("../../worlds/hotel")); err != nil {
+	if err := os.CopyFS(root, os.DirFS("../../tests/worlds/hotel-v2")); err != nil {
 		t.Fatal(err)
 	}
 	file := filepath.Join(root, "world.textproto")

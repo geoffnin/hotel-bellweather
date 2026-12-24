@@ -1,0 +1,30 @@
+// The wall telephone in the unnumbered room: answering it once the call
+// is through wins the game.
+syntax = "proto3";
+
+package hotel.phone;
+
+import "bellweather/core/v1/options.proto";
+
+message Phone {
+  option (bellweather.core.v1.component) = {};
+  // The switchboard that must be Live.
+  string board = 1 [(bellweather.core.v1.entity) = { needs: ["Switchboard"] }];
+  string text = 2;
+  // What the others in the room see after the player's name, and how the
+  // game's ending reads in the final report.
+  string seen = 3;
+  string again = 4;
+  string blocked = 5;
+  string effect_room = 6 [(bellweather.core.v1.entity) = { needs: ["Location"] }];
+  string effect = 7;
+}
+
+// Answered: someone took the call.
+message Answered {
+  option (bellweather.core.v1.component) = {};
+}
+
+message Answer {
+  option (bellweather.core.v1.signal) = {};
+}

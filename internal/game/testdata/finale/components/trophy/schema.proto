@@ -1,0 +1,10 @@
+// Taking the trophy wins the game.
+syntax = "proto3";
+
+package testdata.trophy;
+
+import "bellweather/core/v1/options.proto";
+
+message Trophy {
+  option (bellweather.core.v1.component) = {};
+}

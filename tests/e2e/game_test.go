@@ -450,7 +450,7 @@ func TestDrainGivesUpAfterTimeout(t *testing.T) {
 }
 
 func TestShippingHotelContent(t *testing.T) {
-	s := harness.New(t, filepath.Join(harness.WorldDirectory(), "../../../worlds/hotel"))
+	s := harness.New(t, filepath.Join(harness.WorldDirectory(), "../../../tests/worlds/hotel-v2"))
 	a, _ := party(t, s, "hotel", 2)
 	b, _ := party(t, s, "other-hotel", 1)
 	command(t, s, a[0], "examine glove compartment")
