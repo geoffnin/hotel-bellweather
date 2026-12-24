@@ -57,7 +57,7 @@ func test_the_panes_come_from_the_server():
 	assert_false(main.map_view.data.is_empty(), "the hotel's rooms are plotted")
 	assert_eq(main.vocab.verb_style("ask"), "verb.social")
 	assert_eq(main.vocab.verb_style("look"), "verb")
-	assert_eq(main.vocab.speech, ["say", "shout"])
+	assert_eq(main.vocab.speech, ["say", "shout", "yell"])
 
 
 func test_the_server_says_who_starts():

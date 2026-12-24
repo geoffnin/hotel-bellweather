@@ -63,16 +63,21 @@ func (g *Game) command(player Entity, line string, depth int) {
 	// nothing.
 	phrase := object(strings.TrimPrefix(object(rest)+" ", "at "))
 	if phrase == "" {
+		// The first bare verb whose target has its component answers.
+		bare := false
 		for _, v := range objects {
 			if v.GetBare() == "" {
 				continue
 			}
+			bare = true
 			from := text(g.resolve(v.GetBare(), map[string]any{"by": player}, 0))
-			if !g.Has(from, v.component) {
-				say("You can't " + word + " here.")
+			if g.Has(from, v.component) {
+				g.queue = append(g.queue, &Signal{Name: v.GetSignal(), By: player, origin: player, From: from})
 				return
 			}
-			g.queue = append(g.queue, &Signal{Name: v.GetSignal(), By: player, origin: player, From: from})
+		}
+		if bare {
+			say("You can't " + word + " here.")
 			return
 		}
 		if textVerb != nil {

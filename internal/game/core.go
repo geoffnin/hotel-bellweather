@@ -231,7 +231,8 @@ var afterEnd = map[string]bool{"look": true, "examine": true, "x": true, "l": tr
 
 func (s *State) coreAdvance(now int64) ([]Delivery, bool) {
 	now = max(now, s.LastTime)
-	if !s.Paused {
+	// A finished game's clock stops, so the report's time stays put.
+	if !s.Paused && corePhase(s.play.game) != "finished" {
 		end := now
 		if s.EmptySince != nil {
 			// An empty game stops counting at the grace deadline, as the

@@ -56,11 +56,17 @@ func TestKingsRoadWalkthrough(t *testing.T) {
 	if p := g.RoomPane(ann); len(p.People) != 1 || p.People[0].Name != "Lord Edric" {
 		t.Errorf("the steward is one of the people in the hall: %+v", p.People)
 	}
+	// The shaft is closed from below too, until the flagstone is lifted.
+	run(ann, "down")
+	run(ann, "east")
+	expect(t, run(ann, "up")[ann], "You can't go that way.")
+	run(ann, "west")
+	run(ann, "up")
 	run(ann, "west")
 	expect(t, run(ann, "down")[ann], "You can't go that way.") // under the flagstone
 	expect(t, run(ann, "open stone")[ann], "You lever the flagstone up.")
 	expect(t, run(ann, "look flagstone")[ann], "Iron rungs lead down a narrow shaft.")
-	expect(t, run(ann, "down")[ann], "Black water fills a vaulted chamber.")
+	expect(t, run(ann, "down")[ann], "Black water, and rungs up to the light.")
 	run(ann, "west")
 	expect(t, run(ann, "take ring")[ann], "You take the signet ring.")
 	run(ann, "up")

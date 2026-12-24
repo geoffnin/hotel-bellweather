@@ -633,7 +633,10 @@ entity {
 entity {
   id: "luggage-tag"
   component { [std.names.Names] { name: "the luggage tag" aliases: ["tag", "kit's tag"] } }
-  component { [std.description.Description] { text: "A brown card tag on a loop of string, torn from a trunk. In careful ink: ROOM 12. ARRIVED IN THE RAIN. Below, in red: TO BE REGISTERED AT THE LAUNDRY." } }
+  component { [std.description.Description] {
+    text: "A brown card tag on a loop of string, torn from a trunk. In careful ink: ROOM 12. ARRIVED IN THE RAIN. Below, in red: TO BE REGISTERED AT THE LAUNDRY."
+    additions { text: "It sits clamped in the press's jaws." when { lacks: ["Portable"] } }
+  } }
   component { [std.portable.Portable] {} }
   component { [std.placed.Placed] { in: "cellar" } }
 }

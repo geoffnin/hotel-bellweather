@@ -1,7 +1,8 @@
 import { stop, system, tell } from "bellweather"
-import { Registered, RegisterPress, Use } from "bellweather/components"
+import { Portable, Registered, RegisterPress, Use } from "bellweather/components"
 
-// The tag goes into the press's jaws, and stays there.
+// The tag goes into the press's jaws, and stays there: it is no longer
+// Portable, and sits in the press's room for anyone to look at.
 system("register", { on: Use, at: RegisterPress }, (self, { by }) => {
   const p = self.registerPress
   if (self.has(Registered)) {
@@ -12,7 +13,8 @@ system("register", { on: Use, at: RegisterPress }, (self, { by }) => {
     tell(by, p.blocked)
     return stop
   }
-  p.tag.moveTo(null)
+  p.tag.moveTo(self.holder)
+  p.tag.detach(Portable)
   self.attach(Registered)
   tell(by, p.text)
   tell.here(by, `${by} ${p.seen}`, { except: by })

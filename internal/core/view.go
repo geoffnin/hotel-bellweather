@@ -163,6 +163,7 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 		}
 		if v.GetSpeech() {
 			pane.Speech = append(pane.Speech, v.GetVerb())
+			pane.Speech = append(pane.Speech, v.GetAliases()...)
 		}
 		for _, w := range append([]string{v.GetVerb()}, v.GetAliases()...) {
 			pane.Verbs[w] = style

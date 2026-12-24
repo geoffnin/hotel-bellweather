@@ -135,6 +135,8 @@ func TestHotelWalkthrough(t *testing.T) {
 	run(ann, "west")
 	h = run(ann, "use press")
 	expect(t, h[ann], "KIT / 12 / REGISTERED")
+	expect(t, run(ann, "look tag")[ann], "It sits clamped in the press's jaws.")
+	expect(t, run(ann, "take tag")[ann], "You can't take that.")
 	run(ann, "east")
 	run(ann, "east")
 	run(ann, "east")

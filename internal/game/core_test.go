@@ -377,8 +377,15 @@ func TestCorePhases(t *testing.T) {
 	if _, err := s.Apply("ann", "drop trophy", 6000, nil); !isCode(err, "FINISHED") {
 		t.Errorf("a finished game took drop: %v", err)
 	}
-	if _, err := s.Apply("ann", "look", 6000, nil); err != nil {
+	if _, err := s.Apply("ann", "look", 9000, nil); err != nil {
 		t.Errorf("look after the end: %v", err)
+	}
+	for _, d := range s.Refresh() {
+		if d.Message.Type == "report" && d.Recipients[0] == "bo" {
+			if p, _ := d.Message.Pane.(map[string]any); p["elapsed_ms"] != report["elapsed_ms"] {
+				t.Errorf("the report's time moved after the end: %v, then %v", report["elapsed_ms"], p["elapsed_ms"])
+			}
+		}
 	}
 }
 

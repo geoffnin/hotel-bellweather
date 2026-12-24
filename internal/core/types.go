@@ -71,8 +71,12 @@ func nestedMessages(r *Registry) []protoreflect.MessageDescriptor {
 	walk = func(md protoreflect.MessageDescriptor) {
 		fields := md.Fields()
 		for i := range fields.Len() {
-			m := fields.Get(i).Message()
-			if m == nil || fields.Get(i).IsMap() {
+			fd := fields.Get(i)
+			m := fd.Message()
+			if fd.IsMap() {
+				m = fd.MapValue().Message()
+			}
+			if m == nil {
 				continue
 			}
 			if _, ok := seen[m.FullName()]; ok {

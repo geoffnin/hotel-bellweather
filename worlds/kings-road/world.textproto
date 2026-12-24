@@ -261,7 +261,7 @@ entity {
     opened: "You lever the flagstone up. Cold air breathes out of a narrow shaft with iron rungs leading down."
     seen: "heaves up a flagstone by the hearth."
     already: "The flagstone is already lifted. The shaft waits below."
-    reveals: ["kitchens-down"]
+    reveals: ["kitchens-down", "cistern-up"]
   } }
   component { [std.placed.Placed] { in: "kitchens" } }
 }
@@ -517,6 +517,7 @@ entity {
   id: "cistern-up"
   component { [std.names.Names] { name: "up" aliases: ["shaft", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "kitchens" } }
+  component { [std.tags.Hidden] {} }
   component { [std.placed.Placed] { in: "cistern" } }
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-n"] } } }
 }

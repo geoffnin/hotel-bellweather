@@ -9,7 +9,7 @@ system("join", { on: Joined, at: World }, (self, { by }) => {
   const w = self.world
   if (w.playerDescription != "") {
     by.attach(Description)
-    by.description!.text = w.playerDescription.replaceAll("{name}", by.name)
+    by.description!.text = w.playerDescription.replaceAll("{name}", () => by.name)
   }
   // Once a game with a lobby has started, a latecomer joins the party
   // where the opening took it.
@@ -33,6 +33,8 @@ system("start", { on: Started, at: [World, Opening] }, async (self, { by }) => {
     return
   }
   w.phase = "PLAYING"
+  // The game can end while the opening waits; then it stops.
+  const ended = () => self.world.phase == "FINISHED"
   w.startedMs = now()
   w.closed = !self.opening.lateJoin
   if (self.has(Timer)) {
@@ -49,6 +51,9 @@ system("start", { on: Started, at: [World, Opening] }, async (self, { by }) => {
   for (const [i, line] of self.opening.lines.entries()) {
     if (i > 0) {
       await wait(self.opening.paceMs)
+      if (ended()) {
+        return
+      }
     }
     for (const p of query(Player)) {
       tell(p, line, { stream: "world", style: "scenery" })
@@ -56,17 +61,21 @@ system("start", { on: Started, at: [World, Opening] }, async (self, { by }) => {
   }
   if (self.opening.paceMs > 0 && self.opening.lines.length > 0) {
     await wait(self.opening.paceMs)
+    if (ended()) {
+      return
+    }
   }
   // An opening without a to leaves everyone where they are.
   const to = self.opening.to
   if (to == null) {
     return
   }
+  // Whoever walked there early read the room on arriving.
   for (const p of query(Player)) {
     if (p.holder != to) {
       p.moveTo(to)
+      tell(p, roomText(p.here), { stream: "world", style: "room" })
     }
-    tell(p, roomText(p.here), { stream: "world", style: "room" })
   }
 })
 
