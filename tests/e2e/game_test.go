@@ -75,6 +75,11 @@ func heard(c *client.Client, stream, contains string) int {
 	return n
 }
 
+// anywhere counts the lines in either stream that contain text.
+func anywhere(c *client.Client, contains string) int {
+	return heard(c, "command", contains) + heard(c, "world", contains)
+}
+
 // says runs a command and checks that the player reads text in reply.
 func says(t *testing.T, s *harness.Suite, c *client.Client, text, contains string) {
 	t.Helper()
@@ -486,8 +491,11 @@ func TestShippingHotelContent(t *testing.T) {
 	says(t, s, a[0], "ask clerk what does the bell do?", "It calls me to the desk.")
 	says(t, s, a[0], "ask clerk do you sell pizza", "Couldn't say.")
 	flush(t, s, a...)
-	if heard(a[1], "command", "Go ahead and ask.")+heard(a[1], "world", "Go ahead and ask.") != 0 {
-		t.Fatal("the clerk replied to another player in the foyer")
+	// The clerk's replies are the asker's alone.
+	for _, reply := range []string{"Go ahead and ask.", "beside the cold tea", "as I said", "It calls me to the desk.", "Couldn't say."} {
+		if anywhere(a[1], reply) != 0 {
+			t.Fatalf("the clerk's %q reached another player in the foyer", reply)
+		}
 	}
 	command(t, s, a[1], "north")
 	command(t, s, a[0], "ring bell")
@@ -504,10 +512,14 @@ func TestShippingHotelContent(t *testing.T) {
 		}
 	}
 	flush(t, s, a[0], a[1], b[0])
+	// Each party's clerk answers from his own party's hotel, to the asker
+	// alone: Alice heard "It calls me" once, before the bell.
 	if heard(a[1], "world", "door appears") != 1 ||
 		heard(a[0], "command", "Something answered from the") != 1 ||
+		anywhere(a[0], "It calls me to the desk.") != 1 ||
+		anywhere(a[1], "Something answered from the")+anywhere(a[1], "It calls me to the desk.") != 0 ||
 		heard(b[0], "command", "It calls me to the desk.") != 1 ||
-		heard(b[0], "world", "door appears") != 0 {
+		anywhere(b[0], "Something answered from the")+anywhere(b[0], "door appears") != 0 {
 		t.Fatal("hotel event or dialogue crossed party boundaries")
 	}
 	command(t, s, a[1], "east")
