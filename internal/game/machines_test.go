@@ -247,3 +247,52 @@ func TestStateMachinesAreChecked(t *testing.T) {
 		})
 	}
 }
+
+// A value used as a place must come from every machine a handler hears,
+// and a machine's value may be called works, which only pressed reserves.
+func TestMachineValuesAsPlaces(t *testing.T) {
+	replace := func(s string, pairs ...string) string {
+		for i := 0; i < len(pairs); i += 2 {
+			if !strings.Contains(s, pairs[i]) {
+				t.Fatalf("no %q", pairs[i])
+			}
+			s = strings.Replace(s, pairs[i], pairs[i+1], 1)
+		}
+		return s
+	}
+	works := porterDir(t, func(s string) string {
+		return replace(s,
+			`name: "mood" value: "calm"`, `name: "works" value: "foyer"`,
+			`name: "mood" value: "hungry"`, `name: "works" value: "lounge"`,
+			`steps: { speak: {} }`, `steps: { move: { to: "$works" } }`)
+	})
+	if _, err := world.Load(works); err != nil {
+		t.Fatalf("a machine's value called works names a place: %v", err)
+	}
+	partial := porterDir(t, func(s string) string {
+		return replace(s,
+			`name: "mood" value: "calm"`, `name: "dest" value: "foyer"`,
+			`name: "mood" value: "hungry"`, `name: "dest" value: "lounge"`,
+			`from: { entity: "porter" }`, `from: { query: { query: "machines" } }`,
+			`conditions: { value: "$howl" equals: "yes" }
+      run: { say: { text: { value: "The lamp flickers." } } }`, `run: { move: { to: "$dest" } }
+    }
+    queries: { name: "machines" with: "state_machine"`) + `
+entities: {
+  id: "clock"
+  name: { value: "clock" }
+  location: { in: "foyer" }
+  description: { text: { value: "A tall clock." } }
+  scenery: {}
+  state_machine: {
+    states: { id: "tick" }
+    states: { id: "tock" }
+    transitions: { name: "swing" to: "tock" }
+  }
+}
+`
+	})
+	if _, err := world.Load(partial); err == nil || !strings.Contains(err.Error(), "every source must always give it") {
+		t.Fatalf("a place only one machine gives was accepted: %v", err)
+	}
+}

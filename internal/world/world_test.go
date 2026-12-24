@@ -298,6 +298,9 @@ func TestEntityTableRules(t *testing.T) {
 		{"old ride field", manifestFile, func(s string) string {
 			return strings.Replace(s, "  intro: {\n", "  intro: {\n    ride: { value: \"Bump.\" }\n", 1)
 		}, "the intro field ride is now waiting"},
+		{"old workflow field", manifestFile, func(s string) string {
+			return strings.Replace(s, "  portable: {}\n", "  portable: {}\n  workflow: { handlers: { event: \"poke\" } }\n", 1)
+		}, "the entity field workflow is now behaviour"},
 		{"introduction with an unknown flag", manifestFile, func(s string) string {
 			return strings.Replace(s, "  portable: {}\n", "  portable: {}\n  introduction: { name: { value: \"Lucky coin\" } when: \"nope\" }\n", 1)
 		}, "an introduction needs a name and a known flag"},

@@ -441,15 +441,16 @@ func decodeWorldFile(file string, data []byte, into proto.Message) error {
 // skips reserved names without a word, so a file still using one would load
 // with its text or settings missing.
 var renamed = map[string]string{
-	"ride":    "the intro field ride is now waiting",
-	"ride_ms": "the intro field ride_ms is now waiting_ms",
-	"seats":   "the world field seats is gone: players have no seats; set spawn max_players for the player limit",
+	"ride":     "the intro field ride is now waiting",
+	"ride_ms":  "the intro field ride_ms is now waiting_ms",
+	"seats":    "the world field seats is gone: players have no seats; set spawn max_players for the player limit",
+	"workflow": "the entity field workflow is now behaviour",
 }
 
 // renamedField finds a renamed field name as a whole token, before a colon
 // or an opening brace (a message field's colon is optional), whatever comes
 // before it.
-var renamedField = regexp.MustCompile(`(?:^|[^\w.])(ride|ride_ms|seats)\s*[:{<]`)
+var renamedField = regexp.MustCompile(`(?:^|[^\w.])(ride|ride_ms|seats|workflow)\s*[:{<]`)
 
 // quotedOrComment matches a string literal or a comment in text format.
 var quotedOrComment = regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|#[^\n]*`)

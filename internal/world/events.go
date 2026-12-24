@@ -30,18 +30,17 @@ type EventType struct {
 	// Open is set when the sources add arguments of their own, such as a
 	// state's values.
 	Open bool
+	// NotPlaces are its arguments that never name an entity.
+	NotPlaces []string
 }
 
 // Engine is every event the engine raises, by name.
 var Engine = map[string]EventType{
 	DockedEvent:   {Name: DockedEvent, Args: []string{"dock"}, Own: true},
 	UndockedEvent: {Name: UndockedEvent, Args: []string{"dock"}, Own: true},
-	PressedEvent:  {Name: PressedEvent, Args: []string{"button", "value", WorksArg}, Source: "button"},
-	ChangedEvent:  {Name: ChangedEvent, Args: changedArgs, Source: "state_machine", Own: true, OwnNeeds: "state_machine", Open: true},
+	PressedEvent:  {Name: PressedEvent, Args: []string{"button", "value", WorksArg}, Source: "button", NotPlaces: []string{WorksArg}},
+	ChangedEvent:  {Name: ChangedEvent, Args: changedArgs, Source: "state_machine", Own: true, OwnNeeds: "state_machine", Open: true, NotPlaces: []string{StateArg, FromArg, TransitionArg}},
 }
-
-// notPlaces are engine arguments that never name an entity.
-var notPlaces = []string{WorksArg, StateArg, FromArg, TransitionArg}
 
 // has reports whether entity id has a component.
 func (w *World) has(id, component string) bool {
@@ -112,11 +111,14 @@ func (w *World) checkEngineHandler(owner string, h Handler, c *stepCheck, t Even
 			}
 		}
 	}
-	// Each value an argument can hold, with the source that gives it.
+	// Each value an argument can hold, with the source that gives it. A
+	// name some sources give only sometimes, or never, is partial.
 	type given struct{ source, value string }
 	values, partial := map[string][]given{}, map[string]bool{}
-	for _, s := range sources {
+	gives := make([]map[string][]string, len(sources))
+	for i, s := range sources {
 		v, p := w.argValues(t, s)
+		gives[i] = v
 		for name, list := range v {
 			for _, value := range list {
 				values[name] = append(values[name], given{s, value})
@@ -124,6 +126,13 @@ func (w *World) checkEngineHandler(owner string, h Handler, c *stepCheck, t Even
 		}
 		for name := range p {
 			partial[name] = true
+		}
+	}
+	for _, v := range gives {
+		for name := range values {
+			if _, ok := v[name]; !ok {
+				partial[name] = true
+			}
 		}
 	}
 	for _, name := range Keys(c.free) {
@@ -140,7 +149,7 @@ func (w *World) checkEngineHandler(owner string, h Handler, c *stepCheck, t Even
 			continue
 		}
 		switch {
-		case slices.Contains(notPlaces, name):
+		case slices.Contains(t.NotPlaces, name):
 			return fmt.Errorf("$%s never names a place", name)
 		case partial[name]:
 			return fmt.Errorf("$%s is used as a place, so every source must always give it", name)
