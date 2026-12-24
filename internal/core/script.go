@@ -10,18 +10,20 @@ import (
 
 	"github.com/dop251/goja"
 	"github.com/evanw/esbuild/pkg/api"
-
-	"hotel-bellweather/internal/core/corepb"
 )
 
-// Systems can also be written in TypeScript, in a package's systems.ts.
-// The engine strips the types with esbuild when the world loads and runs
-// the result with goja, a JavaScript engine written in Go; tsc checks the
+// Systems are written in TypeScript, in a package's systems.ts. The
+// engine strips the types with esbuild when the world loads and runs the
+// result with goja, a JavaScript engine written in Go; tsc checks the
 // types separately (see CheckScripts). A script registers its systems by
 // calling system() from the "bellweather" module, the API declared in
-// components/bellweather.d.ts. A registered system is an ordinary system
-// whose steps are a function, so it is ordered, matched and stopped like
-// the ones in systems.textproto.
+// components/bellweather.d.ts.
+//
+// A system may be async and `await wait(ms)`. wait gives the function a
+// promise and puts a timer on the game's clock; when it falls due,
+// Advance resolves the promise and the function carries on from there,
+// inside that call. Nothing blocks meanwhile: the command that started it
+// has finished, and the game takes other commands.
 
 // ScriptFile is the name of a package's TypeScript systems.
 const ScriptFile = "systems.ts"
@@ -37,15 +39,6 @@ type script struct {
 	// "components/bell/systems.ts".
 	file string
 	prog *goja.Program
-}
-
-// scriptSystem is what system() declared: the parts of a system that
-// aren't its function.
-type scriptSystem struct {
-	pkg  string
-	file string
-	// where is whether it has a where filter.
-	where bool
 }
 
 // compileScript strips the types from a package's systems.ts and compiles
@@ -107,8 +100,7 @@ func (r *Registry) declareScripts() ([]*system, error) {
 	return out, nil
 }
 
-// scriptRuntime is one game's JavaScript engine. A game and its clones
-// share it, one at a time: g is the game the current call is for.
+// scriptRuntime is one game's JavaScript engine.
 type scriptRuntime struct {
 	reg *Registry
 	vm  *goja.Runtime
@@ -129,9 +121,19 @@ type scriptRuntime struct {
 
 type scriptFns struct{ fn, where goja.Callable }
 
+// scriptCall is a system's function running for one entity: the call
+// itself, or its carrying on after a wait.
 type scriptCall struct {
+	sys  *system
 	sig  *Signal
 	self Entity
+}
+
+// waiting is a script paused in `await wait()`: the promise to resolve
+// when its timer falls due, and the call to carry on.
+type waiting struct {
+	resolve func(any) error
+	call    scriptCall
 }
 
 func newScriptRuntime(reg *Registry, register func(s *system, fn, where goja.Callable) error) *scriptRuntime {
@@ -173,16 +175,14 @@ func (g *Game) newGameScripts() error {
 	byKey := map[string]*system{}
 	for _, list := range g.reg.systems {
 		for _, s := range list {
-			if s.script != nil {
-				byKey[s.pkg+"\x00"+s.GetOn()+"\x00"+s.GetName()] = s
-			}
+			byKey[s.pkg+"\x00"+s.on+"\x00"+s.name] = s
 		}
 	}
 	var rt *scriptRuntime
 	rt = newScriptRuntime(g.reg, func(s *system, fn, where goja.Callable) error {
-		reg := byKey[s.pkg+"\x00"+s.GetOn()+"\x00"+s.GetName()]
+		reg := byKey[s.pkg+"\x00"+s.on+"\x00"+s.name]
 		if reg == nil {
-			return fmt.Errorf("system %q on %s wasn't there when the world loaded: register systems the same way every time", s.GetName(), s.GetOn())
+			return fmt.Errorf("system %q on %s wasn't there when the world loaded: register systems the same way every time", s.name, s.on)
 		}
 		rt.fns[reg] = scriptFns{fn, where}
 		return nil
@@ -223,41 +223,53 @@ func (rt *scriptRuntime) enter(g *Game, c *scriptCall) func() {
 	}
 }
 
-// runScript runs a script system's function for one entity.
-func (g *Game) runScript(sys *system, s *Signal, self Entity, stopped map[Entity]bool) {
+// runScript runs a system's function for one entity, and reports
+// whether it returned stop. An async function returns a promise instead,
+// so it can't stop the signal.
+func (g *Game) runScript(sys *system, s *Signal, self Entity) bool {
 	rt := g.scripts
-	fns := rt.fns[sys]
-	done := rt.enter(g, &scriptCall{sig: s, self: self})
+	done := rt.enter(g, &scriptCall{sys: sys, sig: s, self: self})
 	defer done()
-	res, err := fns.fn(goja.Undefined(), rt.entity(self), rt.event(s))
+	res, err := rt.fns[sys].fn(goja.Undefined(), rt.entity(self), rt.event(s))
 	if err != nil {
-		g.log.Error("system failed, run ended", "system", sys.GetName(), "signal", s.Name, "self", self, "err", scriptError(err))
-		return
+		g.log.Error("system failed, run ended", "system", sys.name, "signal", s.Name, "self", self, "err", scriptError(err))
+		return false
 	}
-	if res == rt.stopValue {
-		stopped[self] = true
-		return
-	}
-	if o, ok := res.(*goja.Object); ok && o.ClassName() == "Promise" {
-		g.log.Error("system returned a promise: systems can't wait yet", "system", sys.GetName(), "file", sys.script.file)
-	}
+	return res == rt.stopValue
 }
 
-// scriptWhere runs a script system's where filter for one entity.
+// scriptWhere runs a system's where filter for one entity.
 func (g *Game) scriptWhere(sys *system, s *Signal, self Entity) bool {
 	rt := g.scripts
 	fns := rt.fns[sys]
 	if fns.where == nil {
 		return true
 	}
-	done := rt.enter(g, &scriptCall{sig: s, self: self})
+	done := rt.enter(g, &scriptCall{sys: sys, sig: s, self: self})
 	defer done()
 	res, err := fns.where(goja.Undefined(), rt.entity(self), rt.event(s))
 	if err != nil {
-		g.log.Error("where failed, system skipped", "system", sys.GetName(), "signal", s.Name, "self", self, "err", scriptError(err))
+		g.log.Error("where failed, system skipped", "system", sys.name, "signal", s.Name, "self", self, "err", scriptError(err))
 		return false
 	}
 	return res.ToBoolean()
+}
+
+// resume carries on a script after its wait, if its entity still has the
+// system's components. If not, the function is left where it paused and
+// never finishes.
+func (g *Game) resume(w *waiting) {
+	c := w.call
+	if !g.hasAll(c.self, c.sys.has) {
+		g.log.Info("system ended after a wait: its entity no longer matches", "system", c.sys.name, "self", c.self)
+		return
+	}
+	rt := g.scripts
+	done := rt.enter(g, &c)
+	defer done()
+	if err := w.resolve(nil); err != nil {
+		g.log.Error("system failed after a wait, run ended", "system", c.sys.name, "signal", c.sig.Name, "self", c.self, "err", scriptError(err))
+	}
 }
 
 // scriptError is an error from a script with its stack, whose positions
@@ -276,7 +288,7 @@ func scriptError(err error) string {
 
 // declared turns a system() call's options into a system.
 func (rt *scriptRuntime) declared(name string, opts *goja.Object) (*system, goja.Callable, error) {
-	s := &corepb.System{Name: name, For: &corepb.Query{}}
+	s := &system{name: name, pkg: rt.loading.pkg, file: rt.loading.file}
 	sig := opts.Get("on")
 	if sig == nil || goja.IsUndefined(sig) {
 		return nil, nil, errors.New("say which signal it is on")
@@ -285,27 +297,27 @@ func (rt *scriptRuntime) declared(name string, opts *goja.Object) (*system, goja
 	if !ok {
 		return nil, nil, errors.New("on: give a signal from bellweather/components")
 	}
-	s.On = sigName
+	s.on = sigName
 	at, all := opts.Get("at"), opts.Get("for")
 	switch {
 	case present(at) && present(all):
 		return nil, nil, errors.New("give at or for, not both")
 	case present(at):
-		s.For.From = true
-		s.For.Has = rt.components(at)
+		s.at = true
+		s.has = rt.components(at)
 	case present(all):
-		s.For.Has = rt.components(all)
+		s.has = rt.components(all)
 	default:
 		return nil, nil, errors.New("give at (the signal's own entity) or for (every entity with the components)")
 	}
-	if s.For.Has == nil {
+	if s.has == nil {
 		return nil, nil, errors.New("at and for take components from bellweather/components")
 	}
 	var err error
-	if s.Before, err = rt.strings(opts.Get("before")); err != nil {
+	if s.before, err = rt.strings(opts.Get("before")); err != nil {
 		return nil, nil, errors.New("before: give a list of system names")
 	}
-	if s.After, err = rt.strings(opts.Get("after")); err != nil {
+	if s.after, err = rt.strings(opts.Get("after")); err != nil {
 		return nil, nil, errors.New("after: give a list of system names")
 	}
 	var where goja.Callable
@@ -314,8 +326,8 @@ func (rt *scriptRuntime) declared(name string, opts *goja.Object) (*system, goja
 			return nil, nil, errors.New("where must be a function")
 		}
 	}
-	sys := &system{System: s, pkg: rt.loading.pkg, script: &scriptSystem{pkg: rt.loading.pkg, file: rt.loading.file, where: where != nil}}
-	return sys, where, nil
+	s.where = where != nil
+	return s, where, nil
 }
 
 func present(v goja.Value) bool { return v != nil && !goja.IsUndefined(v) && !goja.IsNull(v) }

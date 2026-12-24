@@ -3,23 +3,3 @@
 
 verbs { verb: "wear" signal: "wear" }
 verbs { verb: "unwear" signal: "unwear" }
-
-system {
-  name: "wear"
-  on: "wear"
-  for { from: true has: "Blindfold" }
-  do: [
-    { detach { entity: "$by" component: "RoomView" } },
-    { tell { to { one: "$by" } text: "Everything goes dark." } }
-  ]
-}
-
-system {
-  name: "unwear"
-  on: "unwear"
-  for { from: true has: "Blindfold" }
-  do: [
-    { attach { entity: "$by" component: "RoomView" } },
-    { tell { to { one: "$by" } text: "You can see again." } }
-  ]
-}

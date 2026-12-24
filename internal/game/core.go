@@ -25,8 +25,10 @@ import (
 // the pane components on each player's entity: the streams' new lines,
 // and the room, map and vocab views the kernel draws.
 
-// corePlay is a running core game. A State's clone gets its own copy, so
-// a failed operation leaves nothing behind in the game.
+// corePlay is a running core game. A State's clones share the game
+// itself: a script paused in a wait can't be copied. Instead the session
+// journals each operation (begin, then settle), and a failed one's
+// changes are undone.
 type corePlay struct {
 	game *core.Game
 	// entity maps a client's id to their player entity, and client back.
@@ -35,7 +37,26 @@ type corePlay struct {
 }
 
 func (p *corePlay) clone() *corePlay {
-	return &corePlay{game: p.game.Clone(), entity: maps.Clone(p.entity), client: maps.Clone(p.client)}
+	return &corePlay{game: p.game, entity: maps.Clone(p.entity), client: maps.Clone(p.client)}
+}
+
+// begin starts journaling an operation's changes to a core game.
+func (s *State) begin() {
+	if s.play != nil {
+		s.play.game.Begin()
+	}
+}
+
+// settle keeps an operation's changes to a core game, or undoes them.
+func (s *State) settle(ok bool) {
+	if s.play == nil {
+		return
+	}
+	if ok {
+		s.play.game.Commit()
+	} else {
+		s.play.game.Rollback()
+	}
 }
 
 // IsCoreWorld reports whether dir holds a world for the new engine core.
@@ -139,8 +160,9 @@ func (s *State) coreApply(id, input string) ([]Delivery, error) {
 
 // coreAdvance runs the game's due timers. What they tell stays in the
 // players' streams until Refresh, which the session calls only once an
-// operation has succeeded. A failed operation's copy of the game is
-// thrown away, timers and all, so the next Advance runs them again.
+// operation has succeeded. The session advances before it begins an
+// operation's journal, so the timers' changes stay even if the operation
+// fails, and their lines go out with the next one that succeeds.
 func (s *State) coreAdvance(now int64) ([]Delivery, bool) {
 	now = max(now, s.LastTime)
 	if !s.Paused {

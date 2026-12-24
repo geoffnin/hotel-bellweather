@@ -4,9 +4,10 @@
 // doc for the design.
 //
 // Entities are ids. Components are typed data, defined in component
-// packages (a directory with a schema.proto and a systems.textproto) that
-// are compiled when a world loads. All behaviour is in systems. The only
-// writes are move, attach, detach and set, and each raises a signal.
+// packages (a directory with a schema.proto, a systems.ts and a
+// systems.textproto for its verbs) that are compiled when a world loads.
+// All behaviour is in systems, written in TypeScript. The only writes are
+// move, attach, detach and set, and each raises a signal.
 //
 // A Game is not safe for concurrent use: the server runs it on one
 // goroutine.
@@ -83,9 +84,8 @@ type Game struct {
 	// detached Timer stops.
 	timerGen map[Entity]int
 	now      int64
-	// busy holds the one_at_a_time groups with a run under way, and the
-	// signals queued for each.
-	busy map[string][]pendingRun
+	// journal records what the changes since Begin replaced.
+	journal *journal
 
 	ids int
 
@@ -118,6 +118,7 @@ func (g *Game) Lines(player Entity) []Line {
 		if m == nil {
 			continue
 		}
+		g.touch(player, s.component)
 		fd := m.Descriptor().Fields().ByName("lines")
 		l := m.Mutable(fd).List()
 		for i := range l.Len() {
@@ -147,6 +148,7 @@ func (g *Game) append(player Entity, stream, msg, style string) {
 	if m == nil {
 		return
 	}
+	g.touch(player, c)
 	l := m.Mutable(m.Descriptor().Fields().ByName("lines")).List()
 	line := l.NewElement()
 	fs := line.Message().Descriptor().Fields()
@@ -231,6 +233,9 @@ func (g *Game) sortBySeq(es []Entity) {
 // newEntity makes an empty entity.
 func (g *Game) newEntity(id Entity) {
 	g.comps[id] = map[string]*dynamicpb.Message{}
+	if g.journal != nil {
+		g.journal.made[id] = true
+	}
 	g.seq[id] = g.next
 	g.next++
 }
@@ -238,6 +243,7 @@ func (g *Game) newEntity(id Entity) {
 // put stores a component without raising a signal: for loading.
 func (g *Game) put(e Entity, m *dynamicpb.Message) {
 	name := string(m.Descriptor().Name())
+	g.touch(e, name)
 	g.comps[e][name] = m
 	if g.byComp[name] == nil {
 		g.byComp[name] = map[Entity]struct{}{}
@@ -246,6 +252,7 @@ func (g *Game) put(e Entity, m *dynamicpb.Message) {
 }
 
 func (g *Game) remove(e Entity, name string) {
+	g.touch(e, name)
 	delete(g.comps[e], name)
 	delete(g.byComp[name], e)
 }
@@ -265,6 +272,15 @@ func (g *Game) holderMsg(e Entity) *dynamicpb.Message {
 		return m
 	}
 	return g.comps[e][cInventory]
+}
+
+// holderToChange is e's Location or Inventory, journaled before a change.
+func (g *Game) holderToChange(e Entity) *dynamicpb.Message {
+	m := g.holderMsg(e)
+	if m != nil {
+		g.touch(e, string(m.Descriptor().Name()))
+	}
+	return m
 }
 
 // raw reads a field without following references.

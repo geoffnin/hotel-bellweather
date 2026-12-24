@@ -184,23 +184,6 @@ func TestTheLift(t *testing.T) {
 	}
 }
 
-func TestQueuedPressesRunInTurn(t *testing.T) {
-	g := load(t)
-	g.reg.systems["pressed"][0].GetOneAtATime().Busy = 1 // BUSY_QUEUE
-	maya := g.Join("Maya")
-	g.Command(maya, "go lift car")
-	g.Command(maya, "press 1")
-	g.Command(maya, "press g")
-	g.Advance(g.Now() + 4000)
-	if g.Holder("car") != "" {
-		t.Fatalf("the queued press didn't start when the first ended: car in %q", g.Holder("car"))
-	}
-	g.Advance(g.Now() + 4000)
-	if g.Holder("car") != "ground" {
-		t.Fatalf("car in %q, want ground", g.Holder("car"))
-	}
-}
-
 func TestTimerRepeatsUntilDetached(t *testing.T) {
 	g := load(t)
 	maya := g.Join("Maya")
@@ -291,16 +274,6 @@ func TestMoveRefusesWhatAHolderDoesntAccept(t *testing.T) {
 
 func TestLoaderCatchesMistakes(t *testing.T) {
 	cases := map[string]struct{ file, text, want string }{
-		"unknown component in a path": {"components/clock/systems.textproto",
-			`system { name: "x" on: "struck" for { from: true } do: [ { tell { to { one: "$self.clok.hour" } } } ] }`, `no component "clok"`},
-		"unknown variable": {"components/clock/systems.textproto",
-			`system { name: "x" on: "struck" for { from: true } do: [ { tell { to { one: "$who" } } } ] }`, "no variable $who"},
-		"unknown signal": {"components/clock/systems.textproto",
-			`system { name: "x" on: "rung" for { from: true } }`, `no signal "rung"`},
-		"query with nothing to start from": {"components/clock/systems.textproto",
-			`system { name: "x" on: "struck" }`, "needs `from: true`"},
-		"path through a field that isn't an entity": {"components/clock/systems.textproto",
-			`system { name: "x" on: "struck" for { from: true } do: [ { tell { text: "{self.clock.hour.names.name}" } } ] }`, "doesn't name an entity"},
 		"entity field naming the wrong kind of entity": {"world.textproto",
 			`entity { id: "b" component { [lift.elevator.Button] { car: "lobby" } } }`, "lobby needs Elevator"},
 		"contents written by hand": {"world.textproto",
@@ -315,10 +288,8 @@ func TestLoaderCatchesMistakes(t *testing.T) {
 			`entity { id: "b" component { [std.portable.Portable] {} } }`, "Portable things need Names"},
 		"two holders": {"world.textproto",
 			`entity { id: "b" component { [std.location.Location] {} } component { [std.inventory.Inventory] {} } }`, "not both"},
-		"two systems with one name": {"components/clock/systems.textproto",
-			`system { name: "strike" on: "struck" for { from: true } }`, "are called \"strike\""},
-		"reserved argument name": {"components/clock/systems.textproto",
-			`system { name: "x" on: "struck" for { from: true } do: [ { raise { signal: "struck" at: "$self" args { name: "by" value: "x" } } } ] }`, "can't be called by"},
+		"a system written as steps": {"components/elevator/systems.textproto",
+			`system { name: "x" on: "pressed" }`, "write them in systems.ts"},
 		"placed where it isn't accepted": {"world.textproto",
 			`entity { id: "b" component { [std.placed.Placed] { in: "ground" } } }`, "doesn't accept THINGS"},
 	}

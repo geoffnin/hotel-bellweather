@@ -10,7 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -172,7 +172,6 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 	if err := reg.compile(names, where); err != nil {
 		return nil, nil, err
 	}
-	var all []*system
 	pkgOf := map[string]*corepb.Package{}
 	for _, n := range names {
 		b, err := where[n].read("systems.textproto")
@@ -182,14 +181,16 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 		if err != nil {
 			return nil, nil, err
 		}
+		// The parser skips the reserved field quietly, which would drop
+		// an old package's systems without a word.
+		if oldSystem.Match(b) {
+			return nil, nil, fmt.Errorf("%s/systems.textproto: systems aren't steps any more: write them in systems.ts", n)
+		}
 		p := &corepb.Package{}
 		if err := prototext.Unmarshal(b, p); err != nil {
 			return nil, nil, fmt.Errorf("%s/systems.textproto: %w", n, err)
 		}
 		pkgOf[n] = p
-		for _, s := range p.GetSystem() {
-			all = append(all, &system{System: s, pkg: n})
-		}
 	}
 	for _, n := range names {
 		sc, err := compileScript(where[n], n, where[n].label())
@@ -205,42 +206,31 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 			return nil, nil, err
 		}
 	}
-	scripted, err := reg.declareScripts()
+	// The scripts run in package order, so their systems come out in it.
+	all, err := reg.declareScripts()
 	if err != nil {
 		return nil, nil, err
-	}
-	// Each package's scripted systems come after its textproto ones.
-	if len(scripted) > 0 {
-		byPkg := map[string][]*system{}
-		for _, s := range append(all, scripted...) {
-			byPkg[s.pkg] = append(byPkg[s.pkg], s)
-		}
-		all = all[:0:0]
-		for _, n := range names {
-			all = append(all, byPkg[n]...)
-		}
 	}
 	var errs []error
 	seen := map[string]bool{}
 	for _, s := range all {
-		key := s.pkg + "\x00" + s.GetOn() + "\x00" + s.GetName()
+		key := s.pkg + "\x00" + s.on + "\x00" + s.name
 		if seen[key] {
-			errs = append(errs, fmt.Errorf("%s: two systems on %s are called %q", s.pkg, s.GetOn(), s.GetName()))
+			errs = append(errs, fmt.Errorf("%s: two systems on %s are called %q", s.pkg, s.on, s.name))
 		}
 		seen[key] = true
 	}
 	for _, n := range names {
 		errs = append(errs, reg.addVerbs(n, pkgOf[n])...)
 	}
-	for _, s := range all {
-		errs = append(errs, reg.checkSystem(s)...)
-	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, nil, err
 	}
-	warnings, err := reg.order(all)
-	return reg, warnings, err
+	return reg, nil, reg.order(all)
 }
+
+// oldSystem finds a system written as steps in a systems.textproto.
+var oldSystem = regexp.MustCompile(`(?m)^\s*system\s*[:{]`)
 
 // pkgDir is a package's directory in the file system it was found in.
 type pkgDir struct {
@@ -406,32 +396,31 @@ func (r *Registry) addVerbs(pkg string, p *corepb.Package) []error {
 
 // order sorts each signal's systems: world packages first, then the
 // standard ones, each in file order, then moved to honour before and
-// after. It warns when two systems on one signal set the same field.
-func (r *Registry) order(all []*system) ([]string, error) {
-	var warnings []string
+// after.
+func (r *Registry) order(all []*system) error {
 	bySignal := map[string][]*system{}
 	for _, s := range all {
-		bySignal[s.GetOn()] = append(bySignal[s.GetOn()], s)
+		bySignal[s.on] = append(bySignal[s.on], s)
 	}
 	for sig, list := range bySignal {
 		named := map[string]*system{}
 		for _, s := range list {
-			named[s.GetName()] = s
+			named[s.name] = s
 		}
 		after := map[*system][]*system{} // s must run after these
 		for _, s := range list {
-			for _, n := range s.GetBefore() {
+			for _, n := range s.before {
 				if o := named[n]; o != nil {
 					after[o] = append(after[o], s)
 				} else {
-					return nil, fmt.Errorf("system %s: no system %q on %s to run before", s.GetName(), n, sig)
+					return fmt.Errorf("system %s: no system %q on %s to run before", s.name, n, sig)
 				}
 			}
-			for _, n := range s.GetAfter() {
+			for _, n := range s.after {
 				if o := named[n]; o != nil {
 					after[s] = append(after[s], o)
 				} else {
-					return nil, fmt.Errorf("system %s: no system %q on %s to run after", s.GetName(), n, sig)
+					return fmt.Errorf("system %s: no system %q on %s to run after", s.name, n, sig)
 				}
 			}
 		}
@@ -441,7 +430,7 @@ func (r *Registry) order(all []*system) ([]string, error) {
 		visit = func(s *system) error {
 			switch state[s] {
 			case 1:
-				return fmt.Errorf("systems on %s: before and after form a loop at %s", sig, s.GetName())
+				return fmt.Errorf("systems on %s: before and after form a loop at %s", sig, s.name)
 			case 2:
 				return nil
 			}
@@ -457,47 +446,12 @@ func (r *Registry) order(all []*system) ([]string, error) {
 		}
 		for _, s := range list {
 			if err := visit(s); err != nil {
-				return nil, err
+				return err
 			}
 		}
 		r.systems[sig] = sorted
-
-		writers := map[string][]string{}
-		for _, s := range sorted {
-			for _, f := range setFields(s.GetDo()) {
-				if !slices.Contains(writers[f], s.GetName()) {
-					writers[f] = append(writers[f], s.GetName())
-				}
-			}
-		}
-		for f, ws := range writers {
-			if len(ws) > 1 {
-				warnings = append(warnings, fmt.Sprintf("systems %s all set %s on %s: their order decides the result", strings.Join(ws, ", "), f, sig))
-			}
-		}
 	}
-	sort.Strings(warnings)
-	return warnings, nil
-}
-
-// setFields lists the component.field names a list of steps sets.
-func setFields(steps []*corepb.Step) []string {
-	var out []string
-	for _, st := range steps {
-		switch x := st.GetStep().(type) {
-		case *corepb.Step_Set:
-			parts := strings.Split(x.Set.GetField(), ".")
-			if n := len(parts); n >= 3 {
-				out = append(out, parts[n-2]+"."+parts[n-1])
-			}
-		case *corepb.Step_When:
-			out = append(out, setFields(x.When.GetThen())...)
-			out = append(out, setFields(x.When.GetElse())...)
-		case *corepb.Step_ForEach:
-			out = append(out, setFields(x.ForEach.GetDo())...)
-		}
-	}
-	return out
+	return nil
 }
 
 // newGame makes a game from a world's entities.
@@ -511,7 +465,7 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 	}
 	g := &Game{
 		reg: reg, log: log, comps: map[Entity]map[string]*dynamicpb.Message{}, seq: map[Entity]int{},
-		byComp: map[string]map[Entity]struct{}{}, timerGen: map[Entity]int{}, busy: map[string][]pendingRun{},
+		byComp: map[string]map[Entity]struct{}{}, timerGen: map[Entity]int{},
 	}
 	var errs []error
 	fail := func(e string, f string, a ...any) { errs = append(errs, fmt.Errorf("%s: %s", e, fmt.Sprintf(f, a...))) }

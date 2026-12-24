@@ -81,8 +81,9 @@ func TestCoreWorldPlaysThroughTheSession(t *testing.T) {
 	}
 }
 
-// A failed operation's candidate state is thrown away; what the world's
-// timers told meanwhile must still reach the players.
+// A failed operation's candidate state is thrown away, but the core game
+// it shares has run its timers: what they told must still reach the
+// players.
 func TestFailedOperationKeepsTimerOutput(t *testing.T) {
 	d, _, err := CompileCore("../../worlds/playground")
 	if err != nil {
@@ -269,5 +270,47 @@ func TestDetachedViewIsCleared(t *testing.T) {
 	}
 	if got := room("unwear blindfold"); len(got) != 1 || !strings.Contains(got[0], "The Parlour") {
 		t.Fatalf("after attaching RoomView again: %q", got)
+	}
+}
+
+// A system that waits carries on in a later operation: the session's
+// journal keeps the live game, so the paused script is still there.
+func TestSessionResumesAWait(t *testing.T) {
+	d, _, err := CompileCore("../../worlds/playground")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := d.New("GAME", "ann", "Ann", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var published []string
+	var mu sync.Mutex
+	clock := &stepClock{}
+	session := NewSession(s, clock, func(out []Delivery) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, d := range out {
+			published = append(published, d.Message.Text)
+		}
+	})
+	defer session.Stop()
+	ctx := context.Background()
+	for _, line := range []string{"east", "press 1"} {
+		if _, err := session.Do(ctx, func(s *State, now int64) (any, []Delivery, error) {
+			out, err := s.Apply("ann", line, now, nil)
+			return nil, out, err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clock.ms.Store(3000)
+	if _, err := session.Do(ctx, func(*State, int64) (any, []Delivery, error) { return nil, nil, nil }); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.ContainsFunc(published, func(t string) bool { return strings.Contains(t, "rattles open on the First-Floor Landing") }) {
+		t.Fatalf("the car never arrived: %q", published)
 	}
 }

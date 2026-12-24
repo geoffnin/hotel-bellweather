@@ -13,6 +13,9 @@ message Elevator {
   string out = 1 [(bellweather.core.v1.entity) = { needs: ["Exit"] }];
   // How long the car takes from one floor to the next.
   int64 ms_per_floor = 2;
+  // Whether it is on its way between floors. A press meanwhile does
+  // nothing.
+  bool moving = 3;
 }
 
 message Button {

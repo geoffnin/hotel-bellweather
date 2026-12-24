@@ -12,8 +12,9 @@
 //   })
 //
 // Scripts keep no state of their own: everything a game remembers is in
-// components, which is what the editor shows and what a game's copy
-// carries. There is no Date and no Math.random.
+// components, which is what the editor shows. There is no Date and no
+// Math.random. A system may be async and `await wait(ms)` on the game's
+// clock.
 
 declare module "bellweather" {
   /** Every component the world's packages define, by its key on an entity. */
@@ -87,13 +88,29 @@ declare module "bellweather" {
   export function system<A, K extends Key>(
     name: string,
     options: Common<A, K> & { at: Components1<K> },
-    fn: (self: With<K>, e: Event<A>) => void | Stop,
+    fn: SystemFn<A, K>,
   ): void
   export function system<A, K extends Key>(
     name: string,
     options: Common<A, K> & { for: Components1<K> },
-    fn: (self: With<K>, e: Event<A>) => void | Stop,
+    fn: SystemFn<A, K>,
   ): void
+
+  /**
+   * A system's function. An async one can await wait(), but can't return
+   * stop: by the time it returns, the signal has moved on.
+   */
+  export type SystemFn<A, K extends Key> =
+    | ((self: With<K>, e: Event<A>) => void | Stop)
+    | ((self: With<K>, e: Event<A>) => Promise<void>)
+
+  /**
+   * Pauses an async system for ms of game time: `await wait(3000)`. The
+   * command that started it finishes meanwhile, and the game takes other
+   * commands. It carries on only if self still has the system's
+   * components; a paused game's clock, and so its waits, stand still.
+   */
+  export function wait(ms: number): Promise<void>
 
   export interface TellOptions {
     /** A style name the client draws, such as "chime" or "room". */

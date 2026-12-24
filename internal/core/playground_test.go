@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"hotel-bellweather/internal/core/corepb"
 )
 
 // playground loads worlds/playground, which runs on the standard packages
@@ -209,57 +207,69 @@ func TestPlaygroundTour(t *testing.T) {
 	expect(t, heard(g)[ann], "The grandfather clock in the Gallery strikes 1.")
 }
 
-// A clone is a separate game: what happens in one, the other never sees,
-// timers and parked waits included.
-func TestCloneIsASeparateGame(t *testing.T) {
+// Rollback undoes an operation whole: what it changed, who it moved,
+// what it told, the players it added and the waits it started.
+func TestRollbackUndoesAnOperation(t *testing.T) {
 	g := playground(t)
 	ann := g.Join("Ann")
 	g.Out()
-	c := g.Clone()
-	c.Command(ann, "ring bell")
-	c.Command(ann, "north")
-	heard(c)
-	if g.Get("bell", "Bell", "rings") != int64(0) || g.RoomOf(ann) != "lobby" || c.RoomOf(ann) != "corridor" {
-		t.Fatalf("after the clone's commands: rings %v, Ann in %s here and %s in the clone",
-			g.Get("bell", "Bell", "rings"), g.RoomOf(ann), c.RoomOf(ann))
+	g.Begin()
+	g.Command(ann, "ring bell")
+	g.Command(ann, "north")
+	bo := g.Join("Bo")
+	g.Rollback()
+	if g.Get("bell", "Bell", "rings") != int64(0) || g.RoomOf(ann) != "lobby" || g.Exists(bo) {
+		t.Fatalf("after the rollback: rings %v, Ann in %s, Bo exists %v", g.Get("bell", "Bell", "rings"), g.RoomOf(ann), g.Exists(bo))
+	}
+	if !slices.Contains(g.Contents("lobby"), ann) || slices.Contains(g.Contents("corridor"), ann) {
+		t.Fatalf("lobby %v, corridor %v", g.Contents("lobby"), g.Contents("corridor"))
 	}
 	if h := heard(g); h[ann] != "" {
-		t.Fatalf("the original heard the clone: %q", h[ann])
+		t.Fatalf("Ann still has the rolled-back lines: %q", h[ann])
+	}
+	if len(g.With("Player")) != 1 || len(g.With("Inventory")) != 1 {
+		t.Fatalf("players after the rollback: %v", g.With("Player"))
+	}
+	g.Begin()
+	g.Command(ann, "ring bell")
+	g.Commit()
+	if g.Get("bell", "Bell", "rings") != int64(1) {
+		t.Fatal("the committed ring didn't count")
 	}
 
-	// The clock strikes 90 s into play, heard in the gallery.
-	g.Command(ann, "north")
-	g.Command(ann, "up")
-	heard(g)
-	c = g.Clone()
-	c.Advance(90001)
-	if h := heard(c); !strings.Contains(h[ann], "strikes") {
-		t.Fatalf("the clone's clock didn't strike: %q", h[ann])
+	// The lift's call waits; rolled back, it never arrives.
+	g.Command(ann, "east")
+	was := g.Holder("car")
+	g.Out()
+	g.Begin()
+	expect(t, do(g, ann, "press 1"), "The car shudders and begins to move.")
+	if g.Holder("car") != "" {
+		t.Fatal("the car didn't leave")
 	}
-	g.Advance(90001)
-	if h := heard(g); !strings.Contains(h[ann], "strikes") {
-		t.Fatalf("the clone used up the original's timer: %q", h[ann])
+	g.Rollback()
+	if g.Holder("car") != was || g.Get("car", "Elevator", "moving") != false {
+		t.Fatalf("after the rollback: car in %q, moving %v", g.Holder("car"), g.Get("car", "Elevator", "moving"))
+	}
+	g.Advance(g.Now() + 60000)
+	if h := heard(g); strings.Contains(h[ann], "chimes") || g.Holder("car") != was {
+		t.Fatalf("the rolled-back call arrived: %q", h[ann])
 	}
 }
 
-// set writes a list from values, adding a list's items; with no values it
-// empties the list.
+// set writes a list from a list of values; an empty list empties it.
 func TestSetWritesAList(t *testing.T) {
 	g := playground(t)
 	ann := g.Join("Ann")
-	set := func(values ...string) {
-		t.Helper()
-		g.begin()
-		g.exec(newRun(nil, &Signal{Name: "test", From: ann, By: ann}, ann, map[Entity]bool{},
-			[]*corepb.Step{{Step: &corepb.Step_Set{Set: &corepb.Set{Field: "$self.map_view.visited", Values: values}}}}))
-		g.drain()
+	if err := g.set(ann, "MapView", "visited", []any{"lobby", "gallery"}, nil); err != nil {
+		t.Fatal(err)
 	}
-	set("$self.map_view.visited", "gallery")
 	if got := strs(g.Get(ann, "MapView", "visited")); !slices.Equal(got, []string{"lobby", "gallery"}) {
 		t.Fatalf("visited = %q", got)
 	}
-	set()
+	if err := g.set(ann, "MapView", "visited", []any{}, nil); err != nil {
+		t.Fatal(err)
+	}
 	if got := strs(g.Get(ann, "MapView", "visited")); len(got) != 0 {
-		t.Fatalf("set with no values left %q", got)
+		t.Fatalf("an empty list left %q", got)
 	}
 }
