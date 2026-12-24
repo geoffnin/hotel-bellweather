@@ -73,8 +73,9 @@ system("start", { on: Started, at: [World, Opening] }, async (self, { by }) => {
   // Whoever walked there early read the room on arriving.
   for (const p of query(Player)) {
     if (p.holder != to) {
+      const been = p.mapView?.visited.some(r => r.id == to.id) ?? false
       p.moveTo(to)
-      tell(p, roomText(p.here), { stream: "world", style: "room" })
+      tell(p, roomText(p.here, been), { stream: "world", style: "room" })
     }
   }
 })
@@ -92,6 +93,8 @@ system("waiting", { on: Waiting, at: [World, Opening] }, (self) => {
   }
 })
 
-function roomText(room: Entity | null): string {
-  return room?.room?.firstEntry || room?.room?.entry || room?.description?.text || ""
+// A room's firstEntry, unless the player has been there, else its entry,
+// else its Description.
+function roomText(room: Entity | null, been = false): string {
+  return (!been && room?.room?.firstEntry) || room?.room?.entry || room?.description?.text || ""
 }

@@ -72,11 +72,19 @@ func TestHotelWalkthrough(t *testing.T) {
 	if phase(g) != "PLAYING" {
 		t.Fatalf("phase %q, want PLAYING", phase(g))
 	}
+	// Ann slips into the foyer early and back; the opening takes her there
+	// again with its short entry.
+	run(ann, "out")
+	run(ann, "out")
 	tick(3000)
 	tick(3000)
 	tick(3000)
 	h = tick(3000)
 	expect(t, h[bo], "A grandfather clock stands beside a worn reception desk.")
+	expect(t, h[ann], "The clock ticks beside the reception desk.")
+	if strings.Contains(h[ann], "A grandfather clock stands") {
+		t.Errorf("Ann had been in the foyer, but read its first entry again: %q", h[ann])
+	}
 	if g.RoomOf(ann) != "foyer" || g.RoomOf(bo) != "foyer" {
 		t.Fatalf("after the opening Ann is in %q and Bo in %q", g.RoomOf(ann), g.RoomOf(bo))
 	}
