@@ -10,6 +10,29 @@ message Description {
   string text = 1;
   // A short line for lists.
   string summary = 2;
+  // Lines added after text while their tests hold, such as "It hangs
+  // open." for a glove compartment that is Open.
+  repeated Addition additions = 3;
+}
+
+message Addition {
+  string text = 1;
+  // All must hold. None always holds.
+  repeated Test when = 2;
+}
+
+// Test is a question about an entity: every part that is set must hold.
+message Test {
+  // The entity asked about; empty is the one described.
+  string on = 1 [(bellweather.core.v1.entity) = {}];
+  // Components it has, and ones it lacks, by name: "Open", "Locked".
+  repeated string has = 2;
+  repeated string lacks = 3;
+  // It is placed directly in this holder, or not.
+  string in = 4 [(bellweather.core.v1.entity) = {}];
+  string not_in = 5 [(bellweather.core.v1.entity) = {}];
+  // It is offstage, placed nowhere, such as a lift car between floors.
+  bool nowhere = 6;
 }
 
 message Look {

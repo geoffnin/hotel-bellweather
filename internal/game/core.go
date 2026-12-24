@@ -95,7 +95,10 @@ func (d *Definitions) newCore(code, id, name string, now int64) (*State, error) 
 		players: map[entity]player{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{},
 		play: &corePlay{game: g, entity: map[string]core.Entity{}, client: map[core.Entity]string{}},
 	}
-	g.Start()
+	// A world with a lobby waits for its host to type start.
+	if corePhase(g) != "lobby" {
+		g.Start("")
+	}
 	g.Out()
 	if err := s.Add(id, name); err != nil {
 		return nil, err
@@ -103,7 +106,34 @@ func (d *Definitions) newCore(code, id, name string, now int64) (*State, error) 
 	return s, nil
 }
 
+// corePhase is the World's phase as the client names it: lobby, playing
+// or finished.
+func corePhase(g *core.Game) string {
+	p, _ := g.Get(g.WorldEntity(), "World", "phase").(string)
+	if p == "" {
+		return "playing"
+	}
+	return strings.ToLower(p)
+}
+
+// coreElapsed is how long the game has been played: none in the lobby.
+func (s *State) coreElapsed() int64 {
+	g := s.play.game
+	if corePhase(g) == "lobby" {
+		return 0
+	}
+	started, _ := g.Get(g.WorldEntity(), "World", "started_ms").(int64)
+	return max(0, s.ElapsedMS-started)
+}
+
 func (s *State) coreJoinError() error {
+	g := s.play.game
+	if corePhase(g) == "finished" {
+		return protocol.Fail("FINISHED", "This game is over.")
+	}
+	if g.Get(g.WorldEntity(), "World", "closed") == true {
+		return protocol.Fail("STARTED", "This game has already started. Only its players can rejoin.")
+	}
 	if s.manifest.MaxPlayers > 0 && len(s.party) >= s.manifest.MaxPlayers {
 		return protocol.Fail("FULL", "This game is full.")
 	}
@@ -138,7 +168,11 @@ func (s *State) flush() []Delivery {
 			if style == "" {
 				style = map[string]string{"command": "result", "world": "observe"}[l.Stream]
 			}
-			out = append(out, Delivery{[]string{id}, protocol.Message{Type: "event", Game: s.Code, Stream: l.Stream, Kind: "core", Text: l.Text, Style: style}})
+			m := protocol.Message{Type: "event", Game: s.Code, Stream: l.Stream, Kind: "core", Text: l.Text, Style: style}
+			for _, r := range l.Runs {
+				m.Runs = append(m.Runs, protocol.Run{Text: r.Text, Style: r.Style})
+			}
+			out = append(out, Delivery{[]string{id}, m})
 		}
 	}
 	return out
@@ -149,8 +183,29 @@ func (s *State) coreApply(id, input string) ([]Delivery, error) {
 	if !ok {
 		return nil, protocol.Fail("NOT_IN_GAME", "Join a game first.")
 	}
-	if strings.EqualFold(strings.TrimSpace(input), "help") {
-		return []Delivery{s.Event([]string{id}, "command", "help", s.play.game.Help(), nil)}, nil
+	g := s.play.game
+	verb := strings.ToLower(strings.Join(strings.Fields(input), " "))
+	if first, _, _ := strings.Cut(verb, " "); first != "" {
+		verb = first
+	}
+	switch {
+	case verb == "help":
+		return []Delivery{s.Event([]string{id}, "command", "help", g.Help(), nil)}, nil
+	case verb == "start":
+		// The host starts a game that waits in its lobby; the world's
+		// systems on started play out its opening.
+		if corePhase(g) != "lobby" {
+			return nil, protocol.Fail("ALREADY_STARTED", "The game has already started.")
+		}
+		if playerID(id) != s.host {
+			return nil, protocol.Fail("HOST_ONLY", "Only the host can start the game.")
+		}
+		g.Start(p)
+		return nil, nil
+	case corePhase(g) == "finished" && !afterEnd[verb]:
+		// After the end the party can still look around and talk it
+		// over, but nothing in the world changes.
+		return nil, protocol.Fail("FINISHED", "This game is over. Type leave to go back to the lobby.")
 	}
 	// What the command told stays in the game until Refresh, which the
 	// session calls only once the whole operation has succeeded.
@@ -163,6 +218,10 @@ func (s *State) coreApply(id, input string) ([]Delivery, error) {
 // operation has succeeded. The session advances before it begins an
 // operation's journal, so the timers' changes stay even if the operation
 // fails, and their lines go out with the next one that succeeds.
+// afterEnd are the commands a finished game still takes: they change
+// nothing.
+var afterEnd = map[string]bool{"look": true, "examine": true, "x": true, "l": true, "inventory": true, "i": true, "inv": true, "say": true, "shout": true, "yell": true}
+
 func (s *State) coreAdvance(now int64) ([]Delivery, bool) {
 	now = max(now, s.LastTime)
 	if !s.Paused {
@@ -202,8 +261,8 @@ func (s *State) coreView(id string) *protocol.GameView {
 	room := g.RoomOf(p)
 	desc, _ := g.Get(room, "Description", "text").(string)
 	v := &protocol.GameView{
-		World: s.world, AcceptingPlayers: s.coreJoinError() == nil, Code: s.Code, Phase: "playing",
-		Host: s.host.clientID(), ElapsedMS: s.ElapsedMS, Paused: s.Paused,
+		World: s.world, AcceptingPlayers: s.coreJoinError() == nil, Code: s.Code, Phase: corePhase(g),
+		Host: s.host.clientID(), ElapsedMS: s.coreElapsed(), Paused: s.Paused,
 		Room:  protocol.RoomView{ID: room, Description: desc},
 		Items: []protocol.ItemView{}, Inventory: []protocol.ItemView{},
 	}
@@ -230,8 +289,21 @@ func (s *State) coreView(id string) *protocol.GameView {
 	return v
 }
 
-func (s *State) coreNotice(created, sharing bool) string {
+func (s *State) coreNotice(id string, created, sharing bool) string {
 	world := s.world.Name
+	if corePhase(s.play.game) == "lobby" {
+		who := "The host types start to begin."
+		if playerID(id) == s.host {
+			who = "Type start when everyone's in."
+		}
+		switch {
+		case created && sharing:
+			return fmt.Sprintf("You're waiting to begin %s. Type share to get a code friends can join with over the internet, before you start: nobody new can join once the game is under way. %s", world, who)
+		case created:
+			return fmt.Sprintf("You're waiting to begin %s. Game code %s: share it so friends can join. %s", world, s.Code, who)
+		}
+		return fmt.Sprintf("You joined %s. %s", world, who)
+	}
 	switch {
 	case created && sharing:
 		return fmt.Sprintf("You're playing %s. Type share to get a code friends can join with over the internet, any time. Type help for what you can do.", world)
@@ -269,13 +341,26 @@ func (s *State) coreRefresh() []Delivery {
 		if pane := g.VocabPane(p); pane != nil {
 			panes["vocab"] = pane
 		}
-		for _, kind := range []string{"map", "room", "vocab"} {
+		if corePhase(g) == "finished" {
+			world := g.WorldEntity()
+			ending, _ := g.Get(world, "World", "ending").(string)
+			visited, _ := g.Get(p, "MapView", "visited").([]any)
+			panes["report"] = map[string]any{
+				"type": "report", "world": s.world.Name, "won": g.Get(world, "World", "won") == true,
+				"summary": ending, "elapsed_ms": s.coreElapsed(), "party_size": len(s.party),
+				"rooms": len(visited), "carried": len(g.Contents(p)),
+			}
+		}
+		for _, kind := range []string{"map", "room", "vocab", "report"} {
 			pane, ok := panes[kind]
 			if !ok {
 				// A view that was sent and is gone now, such as when a
 				// system detaches RoomView, is cleared on the client.
 				if s.sent[e][kind] != "" {
 					delete(s.sent[e], kind)
+					if clearPane[kind] == nil {
+						continue
+					}
 					out = append(out, Delivery{[]string{e.clientID()}, protocol.Message{Type: kind, Game: s.Code, Pane: clearPane[kind]}})
 				}
 				continue

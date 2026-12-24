@@ -1,0 +1,45 @@
+// Fixtures: things players open or switch. Each says what the player
+// reads and what the others in the room see after the player's name.
+syntax = "proto3";
+
+package std.fixtures;
+
+import "bellweather/core/v1/options.proto";
+
+// Openable opens once, and stays Open.
+message Openable {
+  option (bellweather.core.v1.component) = {};
+  // What the player who opens it reads.
+  string opened = 1;
+  // What the others in the room see after the player's name.
+  string seen = 2;
+  // What a player reads on opening it again.
+  string already = 3;
+  // Hidden things, usually exits, that opening it shows: a shaft under a
+  // flagstone.
+  repeated string reveals = 4 [(bellweather.core.v1.entity) = {}];
+}
+
+// Switch turns On when used, and Off again when it has off text.
+message Switch {
+  option (bellweather.core.v1.component) = {};
+  string on_text = 1;
+  string on_seen = 2;
+  // Empty means it stays on, and using it again says already.
+  string off_text = 3;
+  string off_seen = 4;
+  string already = 5;
+  // What a player reads while it is Locked.
+  string blocked = 6;
+}
+
+// Raised by open at an Openable.
+message OpenIt {
+  option (bellweather.core.v1.signal) = {};
+}
+
+// Raised by use, at whatever answers it: a Switch here, and a world's
+// own components.
+message Use {
+  option (bellweather.core.v1.signal) = {};
+}

@@ -1,0 +1,27 @@
+// The reception bell: ringing it the first time opens a door somewhere
+// else in the hotel.
+syntax = "proto3";
+
+package hotel.bell;
+
+import "bellweather/core/v1/options.proto";
+
+message Bell {
+  option (bellweather.core.v1.component) = {};
+  // Hidden exits the first ring shows.
+  repeated string reveals = 1 [(bellweather.core.v1.entity) = { needs: ["Exit"] }];
+  // What the ringer reads, and the others in the room see after the
+  // ringer's name.
+  string rung = 2;
+  string seen = 3;
+  // What players in effect_room see as the door appears.
+  string effect = 4;
+  string effect_room = 7 [(bellweather.core.v1.entity) = { needs: ["Location"] }];
+  // What every later ring sounds like.
+  string again = 5;
+  bool rung_once = 6;
+}
+
+message Ring {
+  option (bellweather.core.v1.signal) = {};
+}

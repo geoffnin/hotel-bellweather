@@ -1,0 +1,32 @@
+// The basement exchange: a switchboard that puts a call through when the
+// press shows a guest registered and only that guest's lines are lit.
+syntax = "proto3";
+
+package hotel.exchange;
+
+import "bellweather/core/v1/options.proto";
+
+message Switchboard {
+  option (bellweather.core.v1.component) = {};
+  // The press that must show the guest Registered.
+  string press = 1 [(bellweather.core.v1.entity) = { needs: ["RegisterPress"] }];
+  // The switches that must be On, and the ones that must not.
+  repeated string lit = 2 [(bellweather.core.v1.entity) = { needs: ["Switch"] }];
+  repeated string dark = 3 [(bellweather.core.v1.entity) = { needs: ["Switch"] }];
+  string text = 4;
+  string seen = 5;
+  string again = 6;
+  string blocked = 7;
+  // Where the call rings, and what players there hear.
+  string effect_room = 8 [(bellweather.core.v1.entity) = { needs: ["Location"] }];
+  string effect = 9;
+}
+
+// Live: the call is through. The switches lock with it.
+message Live {
+  option (bellweather.core.v1.component) = {};
+}
+
+message Connect {
+  option (bellweather.core.v1.signal) = {};
+}

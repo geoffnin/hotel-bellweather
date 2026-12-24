@@ -29,6 +29,7 @@ func (rt *scriptRuntime) install() {
 	rt.stopValue = stop
 
 	api := vm.NewObject()
+	comps := vm.NewObject()
 	_ = api.Set("stop", stop)
 	_ = api.Set("system", rt.system)
 	tell := vm.ToValue(rt.tellOne).(*goja.Object)
@@ -38,6 +39,29 @@ func (rt *scriptRuntime) install() {
 	_ = api.Set("raise", rt.raise)
 	_ = api.Set("query", rt.query)
 	_ = api.Set("wait", rt.wait)
+	_ = api.Set("component", func(name string) goja.Value {
+		if rt.reg.comps[name] == nil {
+			return goja.Null()
+		}
+		return comps.Get(name)
+	})
+	_ = api.Set("entity", func(id string) goja.Value {
+		if id == "" || !rt.game().Exists(id) {
+			return goja.Null()
+		}
+		return rt.entity(id)
+	})
+	_ = api.Set("now", func() int64 { return rt.game().now })
+	_ = api.Set("reach", func(player goja.Value) goja.Value {
+		var out []any
+		for _, e := range rt.game().reach(rt.entityID(player)) {
+			out = append(out, rt.entity(e))
+		}
+		return rt.vm.NewArray(out...)
+	})
+	_ = api.Set("named", func(e goja.Value, phrase string) bool {
+		return rt.game().named(rt.entityID(e), object(phrase))
+	})
 	_ = api.Set("adjacentTo", func(room goja.Value) goja.Value {
 		var out []any
 		for _, e := range rt.game().AdjacentTo(rt.entityID(room)) {
@@ -46,7 +70,6 @@ func (rt *scriptRuntime) install() {
 		return rt.vm.NewArray(out...)
 	})
 
-	comps := vm.NewObject()
 	for name := range rt.reg.comps {
 		h := vm.NewObject()
 		_ = h.Set("kind", "component")
@@ -140,7 +163,7 @@ func (rt *scriptRuntime) tellOne(call goja.FunctionCall) goja.Value {
 	if e := rt.entityID(call.Argument(0)); g.Has(e, cPlayer) {
 		players = []Entity{e}
 	}
-	rt.deliver(players, call.Argument(1).String(), call.Argument(2))
+	rt.deliver(players, call.Argument(1), call.Argument(2))
 	return goja.Undefined()
 }
 
@@ -148,7 +171,7 @@ func (rt *scriptRuntime) tellOne(call goja.FunctionCall) goja.Value {
 func (rt *scriptRuntime) tellHere(call goja.FunctionCall) goja.Value {
 	g := rt.game()
 	players := g.playersIn(map[Entity]bool{g.roomOf(rt.entityID(call.Argument(0))): true})
-	rt.deliver(players, call.Argument(1).String(), call.Argument(2))
+	rt.deliver(players, call.Argument(1), call.Argument(2))
 	return goja.Undefined()
 }
 
@@ -157,11 +180,33 @@ func (rt *scriptRuntime) tellHere(call goja.FunctionCall) goja.Value {
 func (rt *scriptRuntime) tellHeard(call goja.FunctionCall) goja.Value {
 	g := rt.game()
 	players := g.playersIn(g.within(g.roomOf(rt.entityID(call.Argument(0))), int(call.Argument(1).ToInteger())))
-	rt.deliver(players, call.Argument(2).String(), call.Argument(3))
+	rt.deliver(players, call.Argument(2), call.Argument(3))
 	return goja.Undefined()
 }
 
-func (rt *scriptRuntime) deliver(players []Entity, text string, options goja.Value) {
+func (rt *scriptRuntime) deliver(players []Entity, what goja.Value, options goja.Value) {
+	// The text is a string, or runs: [{text, style}], joined for the text.
+	text := what.String()
+	var runs []Run
+	if o, ok := what.(*goja.Object); ok && o.ClassName() == "Array" {
+		var b strings.Builder
+		for _, k := range o.Keys() {
+			r, ok := o.Get(k).(*goja.Object)
+			if !ok {
+				rt.throw("tell: a run is {text, style}")
+			}
+			run := Run{Text: r.Get("text").String()}
+			if v := r.Get("style"); present(v) {
+				run.Style = v.String()
+			}
+			if b.Len() == 0 && run.Text != "" {
+				run.Text = capitalize(run.Text)
+			}
+			b.WriteString(run.Text)
+			runs = append(runs, run)
+		}
+		text = b.String()
+	}
 	var stream, style string
 	except := map[Entity]bool{}
 	if o, ok := options.(*goja.Object); ok {
@@ -186,7 +231,7 @@ func (rt *scriptRuntime) deliver(players []Entity, text string, options goja.Val
 			to = append(to, p)
 		}
 	}
-	rt.game().deliver(rt.cur.sig, to, capitalize(text), stream, style)
+	rt.game().deliver(rt.cur.sig, to, capitalize(text), stream, style, runs)
 }
 
 // wait(ms) pauses an async system: it gives a promise that resolves when

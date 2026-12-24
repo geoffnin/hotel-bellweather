@@ -127,14 +127,42 @@ declare module "bellweather" {
     except?: Entity | null | readonly (Entity | null)[]
   }
 
+  /** A part of a line with a style of its own, such as a topic in dialogue. */
+  export interface Run {
+    text: string
+    style?: string
+  }
+
+  /** A line: plain text, or runs joined into one line. */
+  export type Text = string | readonly Run[]
+
   /** Tells one player a line, if `to` is a player. Lines start with a capital. */
   export const tell: {
-    (to: Entity | null, text: string, options?: TellOptions): void
+    (to: Entity | null, text: Text, options?: TellOptions): void
     /** Tells the players in the same room as `at`. */
-    here(at: Entity | null, text: string, options?: GroupOptions): void
+    here(at: Entity | null, text: Text, options?: GroupOptions): void
     /** Tells the players up to `within` rooms from `at`, through exits that aren't Hidden. */
-    heard(at: Entity | null, within: number, text: string, options?: GroupOptions): void
+    heard(at: Entity | null, within: number, text: Text, options?: GroupOptions): void
   }
+
+  /** The component with this name, such as "Locked", or null: for component names kept in data. */
+  export function component(name: string): Component | null
+
+  /** The entity with this id, or null. Entities in a field's message, such as a line's topic, are ids. */
+  export function entity(id: string): Entity | null
+
+  /** The game's clock: milliseconds of play, which stands still while it is paused. */
+  export function now(): number
+
+  /**
+   * What a player's command can name: their room, what is placed in it,
+   * what is inside holders there that can be seen into, and what they
+   * carry, leaving out Hidden entities.
+   */
+  export function reach(player: Entity): Entity[]
+
+  /** Whether a phrase is one of an entity's names: its name or an alias, with or without a leading article. */
+  export function named(e: Entity, phrase: string): boolean
 
   /** The rooms a room's exits lead to, leaving out Hidden exits. */
   export function adjacentTo(room: Entity): Entity[]

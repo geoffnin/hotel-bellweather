@@ -21,59 +21,84 @@ func (g *Game) command(player Entity, line string, depth int) {
 	if len(words) == 0 {
 		return
 	}
-	say := func(s string) { g.append(player, "command", s, "") }
+	say := func(s string) { g.append(player, "command", s, "", nil) }
 	word := strings.ToLower(words[0])
-	v := g.reg.verbs[word]
-	if v == nil {
+	defs := g.reg.verbs[word]
+	if len(defs) == 0 {
 		say("You can't " + word + " here.")
 		return
 	}
 	rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), words[0]))
-	if v.GetMeans() != "" {
+	if v := defs[0]; v.GetMeans() != "" {
 		if depth > 2 {
 			return
 		}
 		g.command(player, strings.TrimSpace(v.GetMeans()+" "+rest), depth+1)
 		return
 	}
-	sig := &Signal{Name: v.GetSignal(), By: player, origin: player}
-	if v.GetText() {
+	// A word can be several verbs: one per component that answers it, and
+	// one that takes the rest of the line as text. A thing in reach that
+	// answers wins, and the text verb takes what no thing answers.
+	var textVerb *verbDef
+	var objects []*verbDef
+	for _, v := range defs {
+		if v.GetText() {
+			textVerb = v
+		} else {
+			objects = append(objects, v)
+		}
+	}
+	raiseText := func() {
 		if rest == "" {
 			say(capitalize(word) + " what?")
 			return
 		}
-		if !g.Has(player, v.component) {
+		if !g.Has(player, textVerb.component) {
 			say("You can't " + word + ".")
 			return
 		}
-		sig.From, sig.Args = player, map[string]any{"text": rest}
-		g.queue = append(g.queue, sig)
-		return
+		g.queue = append(g.queue, &Signal{Name: textVerb.GetSignal(), By: player, origin: player, From: player, Args: map[string]any{"text": rest}})
 	}
-	phrase := object(rest)
+	// "look at the clock", "knock at the door": a leading "at" names
+	// nothing.
+	phrase := object(strings.TrimPrefix(object(rest)+" ", "at "))
 	if phrase == "" {
-		if v.GetBare() == "" {
-			say("What do you want to " + word + "?")
+		for _, v := range objects {
+			if v.GetBare() == "" {
+				continue
+			}
+			from := text(g.resolve(v.GetBare(), map[string]any{"by": player}, 0))
+			if !g.Has(from, v.component) {
+				say("You can't " + word + " here.")
+				return
+			}
+			g.queue = append(g.queue, &Signal{Name: v.GetSignal(), By: player, origin: player, From: from})
 			return
 		}
-		sig.From = text(g.resolve(v.GetBare(), map[string]any{"by": player}, 0))
-		if !g.Has(sig.From, v.component) {
-			say("You can't " + word + " here.")
+		if textVerb != nil {
+			raiseText()
 			return
 		}
-		g.queue = append(g.queue, sig)
+		say("What do you want to " + word + "?")
 		return
 	}
 	var named, answer []Entity
+	var verb []*verbDef
 	for _, e := range g.reach(player) {
-		if g.named(e, phrase) {
-			named = append(named, e)
+		if !g.named(e, phrase) {
+			continue
+		}
+		named = append(named, e)
+		for _, v := range objects {
 			if g.Has(e, v.component) {
-				answer = append(answer, e)
+				answer, verb = append(answer, e), append(verb, v)
+				break
 			}
 		}
 	}
 	switch {
+	case len(answer) == 0 && textVerb != nil:
+		raiseText()
 	case len(named) == 0:
 		say("You don't see that here.")
 	case len(answer) == 0:
@@ -85,8 +110,7 @@ func (g *Game) command(player Entity, line string, depth int) {
 		}
 		say("Which do you mean: " + strings.Replace(text(names), " and ", " or ", 1) + "?")
 	default:
-		sig.From = answer[0]
-		g.queue = append(g.queue, sig)
+		g.queue = append(g.queue, &Signal{Name: verb[0].GetSignal(), By: player, origin: player, From: answer[0]})
 	}
 }
 

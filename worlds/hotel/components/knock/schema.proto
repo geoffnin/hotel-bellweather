@@ -1,0 +1,27 @@
+// Knocking: two knocks on box 12 open the way to the matinee.
+syntax = "proto3";
+
+package hotel.knock;
+
+import "bellweather/core/v1/options.proto";
+
+message Knocker {
+  option (bellweather.core.v1.component) = {};
+  string text = 1;
+  string seen = 2;
+  string again = 3;
+  // Hidden exits the first knock shows.
+  repeated string reveals = 4 [(bellweather.core.v1.entity) = { needs: ["Exit"] }];
+  // Entities that get Matinee with this one, so their descriptions change
+  // together.
+  repeated string with = 5 [(bellweather.core.v1.entity) = {}];
+}
+
+// Matinee: the picture show is open.
+message Matinee {
+  option (bellweather.core.v1.component) = {};
+}
+
+message Knock {
+  option (bellweather.core.v1.signal) = {};
+}

@@ -1,0 +1,47 @@
+# proto-file: ../../../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+#
+# A world for the server's tests of a game's phases: a lobby that the host
+# starts, a short opening, and a trophy whose taking wins.
+
+entity {
+  id: "world"
+  component { [std.names.Names] { name: "The Finale Test" } }
+  component { [std.world.World] { entry: "hall" max_players: 4 phase: LOBBY start_text: "Off we go." } }
+  component { [std.world.Opening] { lines: "The doors swing open." pace_ms: 1000 to: "stage" } }
+}
+
+entity {
+  id: "theatre"
+  component { [std.names.Names] { name: "the theatre" } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+}
+
+entity {
+  id: "hall"
+  component { [std.names.Names] { name: "the Hall" } }
+  component { [std.description.Description] { text: "A waiting hall." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [std.placed.Placed] { in: "theatre" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: 0 } } }
+}
+
+entity {
+  id: "stage"
+  component { [std.names.Names] { name: "the Stage" } }
+  component { [std.description.Description] { text: "A bare stage with a trophy on a plinth." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [std.placed.Placed] { in: "theatre" } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 0 } } }
+}
+
+entity {
+  id: "trophy"
+  component { [std.names.Names] { name: "the trophy" aliases: ["trophy"] } }
+  component { [std.description.Description] { text: "A gilt cup." } }
+  component { [testdata.trophy.Trophy] {} }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "stage" } }
+}

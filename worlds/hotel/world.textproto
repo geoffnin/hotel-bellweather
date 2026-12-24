@@ -1,2775 +1,1488 @@
-# proto-message: bellweather.world.v2.Collection
+# proto-file: ../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+#
+# Hotel Bellweather. The party waits in the car until the host types
+# start, the opening plays out, and everyone steps into the foyer. To win,
+# someone wakes Kit by putting her call through at the basement exchange
+# and answering the telephone in the room the reception bell finds.
+#
+# The hotel's own packages are in components/: bell, press, keyswitch,
+# elevator, exchange, phone, knock and clock. The rest is the standard
+# packages in ../../components/std.
 
-entities: {
+# ---- The world ----
+
+entity {
   id: "world"
-  name: {
-    value: "Hotel Bellweather"
-  }
-  world: {
-    start_text: {
-      value: "You take the last exit."
-    }
-    join_text: {
-      value: "takes a seat."
-    }
-    shout_hops: 1
-  }
-  intro: {
-    lines: {
-      value: "Rain thickens against the windshield. Pine trees slip past in the dark."
-    }
-    lines: {
-      value: "LAST EXIT: LODGING, FOOD, GAS. You leave the highway for a winding road."
-    }
-    lines: {
-      value: "Beyond the next bend, the HOTEL BELLWEATHER sign glows through the rain."
-    }
-    lines: {
-      value: "The car stops beneath the awning. You step inside together."
-    }
+  component { [std.names.Names] { name: "Hotel Bellweather" } }
+  component { [std.world.World] {
+    entry: "car"
+    max_players: 4
+    phase: LOBBY
+    start_text: "You take the last exit."
+    join_text: "takes a seat."
+    player_description: "{name} looks tired from the long drive, coat still damp from the rain."
+  } }
+  component { [std.world.Opening] {
+    lines: "Rain thickens against the windshield. Pine trees slip past in the dark."
+    lines: "LAST EXIT: LODGING, FOOD, GAS. You leave the highway for a winding road."
+    lines: "Beyond the next bend, the HOTEL BELLWEATHER sign glows through the rain."
+    lines: "The car stops beneath the awning. You step inside together."
     pace_ms: 3000
-    waiting: {
-      value: "The wipers thump back and forth, steady as a metronome."
-    }
-    waiting: {
-      value: "Headlights pick out a mile marker, then lose it again."
-    }
-    waiting: {
-      value: "A truck passes the other way. Its spray drums across the windshield."
-    }
-    waiting: {
-      value: "The tires hum over a stretch of grooved concrete."
-    }
-    waiting: {
-      value: "A reflector post blinks by. Then another. Then a long gap."
-    }
-    waiting: {
-      value: "Somewhere off to the left, a single porch light shows through the trees."
-    }
-    waiting: {
-      value: "The rain eases for a moment, then comes back harder."
-    }
-    waiting: {
-      value: "A deer's eyes catch the headlights at the edge of the road, and it's gone."
-    }
-    waiting: {
-      value: "The heater ticks. Warm air smells faintly of dust."
-    }
-    waiting: {
-      value: "A gas station sign glows ahead, closed, its pumps wrapped in plastic."
-    }
-    waiting: {
-      value: "The road dips and the car floats for half a second."
-    }
-    waiting: {
-      value: "Pine branches lean in over the shoulder, heavy with water."
-    }
-    waiting: {
-      value: "A green sign drifts past: BELLWEATHER 12."
-    }
-    waiting: {
-      value: "The wipers squeak once on a dry patch of glass."
-    }
-    waiting_ms: 25000
-  }
-  spawn: {
-    start: "car"
-    entry: "foyer"
-  }
-}
-entities: {
-  id: "traveller"
-  name: {
-    value: "Traveller"
-  }
-  description: {
-    text: {
-      value: "{name} looks tired from the long drive, coat still damp from the rain."
-    }
-  }
-  player: {}
-}
-entities: {
-  id: "car-zone"
-  name: {
-    value: "Car"
-  }
-  zone: {}
-}
-entities: {
-  id: "car"
-  name: {
-    value: "The car"
-  }
-  room: {}
-  location: {
-    in: "car-zone"
-  }
-  description: {
-    text: {
-      value: "Rain beads on the windshield and the wipers sweep it away. The glove compartment rattles beneath an old radio. A corner of paper sticks out from the sun visor. The driver can start the journey when everyone is ready."
-    }
-    additions: {
-      when: "started"
-      text: {
-        value: "The car is parked beneath the hotel's awning, engine ticking as it cools. The hotel's front doors are a few steps away."
-      }
-    }
-    summary: {
-      value: "The car, rain ticking on the roof."
-    }
-    details: {
-      names: "windshield wipers"
-      names: "wipers"
-      text: {
-        value: "Two black blades, one streaking a little. They thump at the end of every sweep."
-      }
-    }
-    details: {
-      names: "windshield"
-      text: {
-        value: "Rain runs across it in crooked lines. The headlights make a bright cone of falling water ahead."
-      }
-    }
-    details: {
-      names: "seats"
-      names: "seat"
-      text: {
-        value: "Cloth seats, worn shiny where hands have pushed off them for years."
-      }
-    }
-    details: {
-      names: "registration"
-      text: {
-        value: "The car's registration in a cloudy plastic sleeve. It runs out next spring."
-      }
-    }
-    details: {
-      names: "first aid kit"
-      names: "kit"
-      text: {
-        value: "A small red kit: bandages, a roll of tape, aspirin two years out of date."
-      }
-    }
-    details: {
-      names: "receipts"
-      text: {
-        value: "Gas receipts from towns you passed hours ago, the ink already fading."
-      }
-    }
-  }
-  plot: {}
-}
-entities: {
-  id: "glove-compartment"
-  name: {
-    value: "glove compartment"
-  }
-  location: {
-    in: "car"
-  }
-  description: {
-    text: {
-      value: "A plastic latch, a little loose. Something inside shifts on every curve."
-    }
-    additions: {
-      text: {
-        value: "It hangs open."
-      }
-      conditions: {
-        entity: "glove-compartment"
-        state: "open"
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_OPEN
-      result: {
-        value: "You open the glove compartment. Inside: the registration in a plastic sleeve, a pile of gas receipts, a folded road map and a small first aid kit."
-      }
-      observation: {
-        value: "opens the glove compartment."
-      }
-      repeat: {
-        value: "The glove compartment is already open."
-      }
-      state: "open"
-    }
-  }
-}
-entities: {
-  id: "radio"
-  name: {
-    value: "radio"
-  }
-  location: {
-    in: "car"
-  }
-  description: {
-    text: {
-      value: "An old dashboard radio with a green-lit dial, worn smooth around the local stations."
-    }
-    additions: {
-      text: {
-        value: "It is on, playing low."
-      }
-      conditions: {
-        entity: "radio"
-        state: "on"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is off."
-      }
-      conditions: {
-        entity: "radio"
-        state: "on"
-        unset: true
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "You switch the radio on. A late-night voice murmurs about the weather, then fades into a slow song."
-      }
-      observation: {
-        value: "switches the radio on. A slow song comes up under the rain."
-      }
-      undo: {
-        value: "You switch the radio off. Just the rain and the wipers again."
-      }
-      undo_observation: {
-        value: "switches the radio off."
-      }
-      state: "on"
-    }
-  }
-}
-entities: {
-  id: "visor"
-  name: {
-    value: "sun visor"
-  }
-  location: {
-    in: "car"
-  }
-  description: {
-    text: {
-      value: "An old parking receipt is tucked behind the visor."
-    }
-    additions: {
-      text: {
-        value: "It is flipped down."
-      }
-      conditions: {
-        entity: "visor"
-        state: "open"
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_OPEN
-      result: {
-        value: "You flip down the visor. The receipt is too faded to read."
-      }
-      observation: {
-        value: "flips down the sun visor."
-      }
-      repeat: {
-        value: "The visor is already down."
-      }
-      state: "open"
-    }
-  }
-}
-entities: {
-  id: "hotel"
-  name: {
-    value: "Hotel"
-  }
-  zone: {}
-}
-entities: {
-  id: "first-floor"
-  name: {
-    value: "First floor"
-  }
-  floor: {
-    label: "1"
-  }
-  location: {
-    in: "hotel"
-  }
-}
-entities: {
-  id: "ground"
-  name: {
-    value: "Ground floor"
-  }
-  floor: {
-    label: "G"
-    order: 1
-  }
-  location: {
-    in: "hotel"
-  }
-}
-entities: {
-  id: "cellar-floor"
-  name: {
-    value: "Cellar"
-  }
-  floor: {
-    label: "B"
-    order: 2
-  }
-  location: {
-    in: "hotel"
-  }
-}
-entities: {
-  id: "foyer"
-  name: {
-    value: "Foyer"
-  }
-  room: {}
-  location: {
-    in: "ground"
-  }
-  description: {
-    text: {
-      value: "A grandfather clock stands beside a worn reception desk. A brass bell waits within reach. Through the front doors, the car sits under the awning in the rain."
-    }
-    additions: {
-      text: {
-        value: "The clerk slides a scrap of paper across the desk. “If you’d like to see how it ends, look at the lining of box 12 in the vault.”"
-      }
-      conditions: {
-        entity: "phone"
-        state: "answered"
-      }
-    }
-    additions: {
-      text: {
-        value: "Across the guest book a hand has scrawled: PLEASE WAKE MY SISTER IN ROOM 12. She’s been asleep since the flood. The clerk wrote down what to do in the margin. — Nell"
-      }
-      conditions: {
-        entity: "phone"
-        state: "answered"
-        unset: true
-      }
-    }
-    additions: {
-      text: {
-        value: "A wet footprint crosses the guest book. Under it, in fresh ink, someone has finally signed out of Room 12."
-      }
-      conditions: {
-        entity: "phone"
-        state: "answered"
-      }
-    }
-    summary: {
-      value: "The clock ticks beside the reception desk."
-    }
-    details: {
-      names: "ink"
-      names: "writing"
-      names: "footprint"
-      text: {
-        value: "The ink smells of pond water. A little crescent of duckweed sticks to your thumb."
-      }
-    }
-    details: {
-      names: "front doors"
-      names: "doors"
-      text: {
-        value: "Glass doors with brass push-plates. Through them, the car waits under the awning in the rain."
-      }
-    }
-    details: {
-      names: "awning"
-      text: {
-        value: "Green canvas, sagging with water. HOTEL BELLWEATHER is stitched along its edge in faded gold."
-      }
-    }
-    details: {
-      names: "reception desk"
-      names: "desk"
-      names: "guest book"
-      text: {
-        value: "Dark wood scarred by decades of room keys. The night clerk’s instructions fill the margin of the guest book. Register the sleeper’s tag in the basement laundry via the kitchen. Take the staff key from the lounge to the elevator west of the hallway. Route the wake-up call downstairs. Use the bell here to find the answering room off the hall."
-      }
-    }
-  }
-  plot: {}
-}
-entities: {
-  id: "hallway"
-  name: {
-    value: "Hallway"
-  }
-  room: {}
-  location: {
-    in: "ground"
-  }
-  description: {
-    text: {
-      value: "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare. At the west end, a brass grille closes off an elevator shaft, with a porcelain call button beside it."
-    }
-    additions: {
-      text: {
-        value: "The elevator car waits behind the west grille."
-      }
-      conditions: {
-        entity: "elevator"
-        in: "shaft-g"
-      }
-    }
-    additions: {
-      when: "door-revealed"
-      text: {
-        value: "An unnumbered door now stands in the east wall."
-      }
-    }
-    summary: {
-      value: "Faded roses on the walls, doors on either side."
-    }
-    details: {
-      names: "bare stretch"
-      names: "bare wall"
-      names: "wall"
-      text: {
-        value: "A rectangle of brighter wallpaper, as if a door-sized picture once hung here. The seams don't quite meet."
-      }
-    }
-    details: {
-      names: "wallpaper"
-      text: {
-        value: "A pattern of climbing roses, faded to the color of weak tea. It lifts slightly at the seams."
-      }
-    }
-    details: {
-      names: "numbered doors"
-      names: "doors"
-      text: {
-        value: "Brass numbers on every door, each one locked. Behind a few, a radio plays very quietly."
-      }
-    }
-  }
-  plot: {
-    y: -1
-  }
-}
-entities: {
-  id: "lounge"
-  name: {
-    value: "Lounge"
-  }
-  room: {}
-  location: {
-    in: "ground"
-  }
-  description: {
-    text: {
-      value: "Cold tea sits beside a fireplace. Rain taps the windows. A staircase climbs north to the first floor."
-    }
-    summary: {
-      value: "The fire smoulders; rain taps the glass."
-    }
-    details: {
-      names: "armchairs"
-      names: "armchair"
-      text: {
-        value: "Deep leather armchairs, cracked at the arms. One is still warm."
-      }
-    }
-    details: {
-      names: "cold tea"
-      names: "tea"
-      names: "cup"
-      text: {
-        value: "A cup of tea on a saucer, long gone cold. Someone took one sip."
-      }
-    }
-    details: {
-      names: "fireplace"
-      text: {
-        value: "Embers still glow under the ash, though nobody has fed the fire for hours."
-      }
-    }
-    details: {
-      names: "windows"
-      names: "window"
-      text: {
-        value: "Tall windows streaming with rain. Beyond them, only dark trees."
-      }
-    }
-  }
-  plot: {
-    y: -2
-  }
-}
-entities: {
-  id: "vault"
-  name: {
-    value: "Vault"
-  }
-  room: {}
-  location: {
-    in: "ground"
-  }
-  description: {
-    text: {
-      value: "The heavy vault door shuts out every voice from reception. Rows of deposit boxes line the walls. Box 12 hangs open."
-    }
-    additions: {
-      text: {
-        value: "A bank of deposit boxes stands open to the south."
-      }
-      conditions: {
-        entity: "vault"
-        state: "matinee"
-      }
-    }
-    summary: {
-      value: "Steel, silence and deposit boxes."
-    }
-    details: {
-      names: "deposit boxes"
-      names: "boxes"
-      text: {
-        value: "Rows of small steel doors, each numbered to match a room. Box 12 hangs open. Four small symbols are scratched into its lining."
-      }
-    }
-    details: {
-      names: "vault door"
-      names: "door"
-      text: {
-        value: "A round steel door as thick as your arm, its wheel polished by use."
-      }
-    }
-  }
-  usable: {
-    actions: {
-      result: {
-        value: "Two knocks answer yours. A bank of deposit boxes swings south on a hidden hinge."
-      }
-      observation: {
-        value: "knocks on box 12. A passage opens south."
-      }
-      repeat: {
-        value: "A small voice whispers, “Shh! It’s started.”"
-      }
-      command: "knock"
-      state: "matinee"
-      changes: {
-        entity: "box-12"
-        set: "matinee"
-      }
-    }
-  }
-  plot: {
-    x: 1
-  }
-}
-entities: {
-  id: "hidden-room"
-  name: {
-    value: "Unnumbered room"
-  }
-  room: {}
-  location: {
-    in: "ground"
-  }
-  description: {
-    text: {
-      value: "A chair faces the wall beneath a bare bulb. A telephone hangs at a child’s height."
-    }
-    additions: {
-      text: {
-        value: "The bulb goes out. Daylight comes through the keyhole."
-      }
-      conditions: {
-        entity: "phone"
-        state: "answered"
-      }
-    }
-    additions: {
-      text: {
-        value: "A little paper strip extends from the phone: CALL ROUTED TO KIT. The receiver trembles on its hook."
-      }
-      conditions: {
-        entity: "board"
-        state: "live"
-      }
-    }
-    summary: {
-      value: "The chair still faces the wall."
-    }
-    details: {
-      names: "initials"
-      names: "seat"
-      names: "cord"
-      text: {
-        value: "N + K. Beneath, in a child’s uneven capitals: IF I FALL ASLEEP YOU HAVE TO TELL ME HOW IT ENDS."
-      }
-    }
-    details: {
-      names: "chair"
-      text: {
-        value: "A plain wooden chair facing the wall, with a telephone cord wound around one leg. Two sets of initials are cut into the seat."
-      }
-    }
-    details: {
-      names: "light"
-      names: "lamp"
-      names: "bulb"
-      text: {
-        value: "A bare bulb on a cord. It hums, and it's warm, as if just switched on."
-      }
-    }
-  }
-  plot: {
-    x: 1
-    y: -1
-  }
-}
-entities: {
-  id: "kitchen"
-  name: {
-    value: "Kitchen"
-  }
-  room: {}
-  location: {
-    in: "ground"
-  }
-  description: {
-    text: {
-      value: "A narrow kitchen behind the foyer. A kettle sits on a cold stove. In the west wall, a door stands propped open on a stair going down."
-    }
-    summary: {
-      value: "The kettle on the cold stove."
-    }
-    details: {
-      names: "kettle"
-      text: {
-        value: "Dented and cold. Someone filled it, then never lit the stove."
-      }
-    }
-    details: {
-      names: "stove"
-      text: {
-        value: "An old gas range. The pilot light is out."
-      }
-    }
-  }
-  plot: {
-    x: -1
-  }
-}
-entities: {
-  id: "cellar"
-  name: {
-    value: "Cellar"
-  }
-  room: {}
-  location: {
-    in: "cellar-floor"
-  }
-  description: {
-    text: {
-      value: "A low brick cellar that smells of coal and damp. Old luggage is stacked against one wall, each piece tagged and waiting. Steam curls out of the laundry to the west. The kitchen stairs climb to the east."
-    }
-    summary: {
-      value: "Luggage stacked in the damp."
-    }
-    details: {
-      names: "luggage"
-      names: "suitcases"
-      text: {
-        value: "Cases and trunks from every decade, all tagged, none collected."
-      }
-    }
-  }
-  plot: {}
-}
-entities: {
-  id: "landing"
-  name: {
-    value: "First-floor landing"
-  }
-  room: {}
-  location: {
-    in: "first-floor"
-  }
-  description: {
-    text: {
-      value: "A long landing runs from the top of the lounge stairs, which lead down to the south. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar. At the west end, a brass grille closes off the elevator shaft, with a call button beside it."
-    }
-    summary: {
-      value: "The red runner and the door left ajar."
-    }
-    details: {
-      names: "runner"
-      names: "carpet"
-      text: {
-        value: "Worn pale down the middle by years of feet. Lately, by one set going back and forth."
-      }
-    }
-  }
-  plot: {}
-}
-entities: {
-  id: "room-12"
-  name: {
-    value: "Room 12"
-  }
-  room: {}
-  location: {
-    in: "first-floor"
-  }
-  description: {
-    text: {
-      value: "A small room with a made bed and a suitcase open on the rack. The window looks down on the car park, where your car sits under the awning."
-    }
-    summary: {
-      value: "The made bed and the open suitcase."
-    }
-    details: {
-      names: "shirts"
-      names: "collar"
-      text: {
-        value: "One collar has a second name underneath, picked out stitch by stitch. Nell has been passing down her shirts for years."
-      }
-    }
-    details: {
-      names: "ticket"
-      names: "stub"
-      names: "ticket stub"
-      text: {
-        value: "Two half fares on the midnight coach, Nell and Kit. The conductor has clipped a tiny moon and a crown through Kit’s half. On the back: WAKE ME AT THE LAST EXIT."
-      }
-    }
-    details: {
-      names: "window"
-      text: {
-        value: "Below, the car sits under the awning, its windshield beaded with rain. From up here it looks very small."
-      }
-    }
-    details: {
-      names: "bed"
-      text: {
-        value: "Made with hospital corners. Nobody has slept in it."
-      }
-    }
-    details: {
-      names: "suitcase"
-      text: {
-        value: "Open, half unpacked: folded shirts, a road map with this hotel circled, and a ticket stub clipped in two places. A name stitched into the collar of each shirt: KIT."
-      }
-    }
-  }
-  plot: {
-    x: 1
-  }
-}
-entities: {
-  id: "luggage-tag"
-  name: {
-    value: "luggage tag"
-  }
-  location: {
-    in: "cellar"
-  }
-  description: {
-    text: {
-      value: "A brown card tag on a loop of string, torn from a trunk. In careful ink: ROOM 12. ARRIVED IN THE RAIN. Below, in red: TO BE REGISTERED AT THE LAUNDRY."
-    }
-  }
-  portable: {}
-}
-entities: {
-  id: "foyer-west"
-  exit: {
-    from: "foyer"
-    direction: "west"
-    to: "kitchen"
-    back: "east"
-  }
-}
-entities: {
-  id: "kitchen-down"
-  exit: {
-    from: "kitchen"
-    direction: "west"
-    to: "cellar"
-    back: "east"
-  }
-}
-entities: {
-  id: "hallway-up"
-  exit: {
-    from: "lounge"
-    direction: "north"
-    to: "landing"
-    back: "south"
-    sound: true
-  }
-}
-entities: {
-  id: "landing-east"
-  exit: {
-    from: "landing"
-    direction: "east"
-    to: "room-12"
-    back: "west"
-    sound: true
-  }
-}
-entities: {
-  id: "car-door"
-  exit: {
-    from: "car"
-    direction: "out"
     to: "foyer"
-    back: "out"
-  }
+    reveals: ["car-out"]
+    waiting: "The wipers thump back and forth, steady as a metronome."
+    waiting: "Headlights pick out a mile marker, then lose it again."
+    waiting: "A truck passes the other way. Its spray drums across the windshield."
+    waiting: "The tires hum over a stretch of grooved concrete."
+    waiting: "A reflector post blinks by. Then another. Then a long gap."
+    waiting: "Somewhere off to the left, a single porch light shows through the trees."
+    waiting: "The rain eases for a moment, then comes back harder."
+    waiting: "A deer's eyes catch the headlights at the edge of the road, and it's gone."
+    waiting: "The heater ticks. Warm air smells faintly of dust."
+    waiting: "A gas station sign glows ahead, closed, its pumps wrapped in plastic."
+    waiting: "The road dips and the car floats for half a second."
+    waiting: "Pine branches lean in over the shoulder, heavy with water."
+    waiting: "A green sign drifts past: BELLWEATHER 12."
+    waiting: "The wipers squeak once on a dry patch of glass."
+  } }
+  # A waiting line every 25 seconds while the party is in the car.
+  component { [std.timer.Timer] { every_ms: 25000 signal: "waiting" } }
 }
-entities: {
-  id: "foyer-east"
-  exit: {
-    from: "foyer"
-    direction: "east"
-    to: "vault"
-    back: "west"
-  }
+
+# ---- The car: the lobby ----
+
+entity {
+  id: "car-zone"
+  component { [std.names.Names] { name: "the road" } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
 }
-entities: {
-  id: "foyer-north"
-  exit: {
-    from: "foyer"
-    direction: "north"
-    to: "hallway"
-    back: "south"
-    sound: true
-  }
+
+entity {
+  id: "car"
+  component { [std.names.Names] { name: "the car" } }
+  component { [std.description.Description] {
+    text: "Rain beads on the windshield and the wipers sweep it away. The glove compartment rattles beneath an old radio. A corner of paper sticks out from the sun visor. The driver can start the journey when everyone is ready."
+    additions { text: "The car is parked beneath the hotel's awning, engine ticking as it cools. The hotel's front doors are a few steps away." when { on: "car-out" lacks: ["Hidden"] } }
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The car, rain ticking on the roof." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "car-zone" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: 0 } looks { glyphs: ["glyph-room"] } } }
 }
-entities: {
-  id: "hallway-east"
-  exit: {
-    from: "hallway"
-    direction: "east"
-    to: "hidden-room"
-    back: "west"
-    sound: true
-    requires: "door-revealed"
-  }
+
+# Hidden until the game starts: nobody leaves the car early.
+entity {
+  id: "car-out"
+  component { [std.names.Names] { name: "out" aliases: ["$self.exit.to.names.name", "hotel", "doors"] } }
+  component { [std.exit.Exit] { to: "foyer" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.placed.Placed] { in: "car" } }
 }
-entities: {
-  id: "hallway-north"
-  exit: {
-    from: "hallway"
-    direction: "north"
-    to: "lounge"
-    back: "south"
-    sound: true
-  }
+
+entity {
+  id: "car-wipers"
+  component { [std.names.Names] { name: "the windshield wipers" aliases: ["wipers"] } }
+  component { [std.description.Description] { text: "Two black blades, one streaking a little. They thump at the end of every sweep." } }
+  component { [std.placed.Placed] { in: "car" } }
 }
-entities: {
+
+entity {
+  id: "car-windshield"
+  component { [std.names.Names] { name: "the windshield" } }
+  component { [std.description.Description] { text: "Rain runs across it in crooked lines. The headlights make a bright cone of falling water ahead." } }
+  component { [std.placed.Placed] { in: "car" } }
+}
+
+entity {
+  id: "car-seats"
+  component { [std.names.Names] { name: "the seats" aliases: ["seat"] } }
+  component { [std.description.Description] { text: "Cloth seats, worn shiny where hands have pushed off them for years." } }
+  component { [std.placed.Placed] { in: "car" } }
+}
+
+entity {
+  id: "car-registration"
+  component { [std.names.Names] { name: "the registration" } }
+  component { [std.description.Description] { text: "The car's registration in a cloudy plastic sleeve. It runs out next spring." } }
+  component { [std.placed.Placed] { in: "car" } }
+}
+
+entity {
+  id: "car-kit"
+  component { [std.names.Names] { name: "the first aid kit" aliases: ["kit"] } }
+  component { [std.description.Description] { text: "A small red kit: bandages, a roll of tape, aspirin two years out of date." } }
+  component { [std.placed.Placed] { in: "car" } }
+}
+
+entity {
+  id: "car-receipts"
+  component { [std.names.Names] { name: "the receipts" } }
+  component { [std.description.Description] { text: "Gas receipts from towns you passed hours ago, the ink already fading." } }
+  component { [std.placed.Placed] { in: "car" } }
+}
+
+entity {
+  id: "glove-compartment"
+  component { [std.names.Names] { name: "the glove compartment" aliases: ["glove box", "compartment"] } }
+  component { [std.description.Description] {
+    text: "A plastic latch, a little loose. Something inside shifts on every curve."
+    additions { text: "It hangs open." when { has: ["Open"] } }
+  } }
+  component { [std.fixtures.Openable] {
+    opened: "You open the glove compartment. Inside: the registration in a plastic sleeve, a pile of gas receipts, a folded road map and a small first aid kit."
+    seen: "opens the glove compartment."
+    already: "The glove compartment is already open."
+  } }
+  component { [std.placed.Placed] { in: "car" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "radio"
+  component { [std.names.Names] { name: "the radio" } }
+  component { [std.description.Description] {
+    text: "An old dashboard radio with a green-lit dial, worn smooth around the local stations."
+    additions { text: "It is on, playing low." when { has: ["On"] } }
+    additions { text: "It is off." when { lacks: ["On"] } }
+  } }
+  component { [std.fixtures.Switch] {
+    on_text: "You switch the radio on. A late-night voice murmurs about the weather, then fades into a slow song."
+    on_seen: "switches the radio on. A slow song comes up under the rain."
+    off_text: "You switch the radio off. Just the rain and the wipers again."
+    off_seen: "switches the radio off."
+  } }
+  component { [std.placed.Placed] { in: "car" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "visor"
+  component { [std.names.Names] { name: "the sun visor" aliases: ["visor"] } }
+  component { [std.description.Description] {
+    text: "An old parking receipt is tucked behind the visor."
+    additions { text: "It is flipped down." when { has: ["Open"] } }
+  } }
+  component { [std.fixtures.Openable] {
+    opened: "You flip down the visor. The receipt is too faded to read."
+    seen: "flips down the sun visor."
+    already: "The visor is already down."
+  } }
+  component { [std.placed.Placed] { in: "car" } }
+  component { [std.listed.Listed] {} }
+}
+
+# ---- The hotel and its floors ----
+
+entity {
+  id: "hotel"
+  component { [std.names.Names] { name: "the Hotel" aliases: ["hotel bellweather", "bellweather"] } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+}
+
+entity {
+  id: "first-floor"
+  component { [std.names.Names] { name: "the first floor" } }
+  component { [std.floor.Floor] { label: "1" order: 1 } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.placed.Placed] { in: "hotel" } }
+}
+
+entity {
+  id: "ground"
+  component { [std.names.Names] { name: "the ground floor" } }
+  component { [std.floor.Floor] { label: "G" order: 0 } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.placed.Placed] { in: "hotel" } }
+}
+
+entity {
+  id: "cellar-floor"
+  component { [std.names.Names] { name: "the cellar" } }
+  component { [std.floor.Floor] { label: "B" order: -1 } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
+  component { [std.placed.Placed] { in: "hotel" } }
+}
+
+# ---- Ground floor ----
+
+entity {
+  id: "foyer"
+  component { [std.names.Names] { name: "the Foyer" } }
+  component { [std.description.Description] {
+    text: "A grandfather clock stands beside a worn reception desk. A brass bell waits within reach. Through the front doors, the car sits under the awning in the rain."
+    additions { text: "The clerk slides a scrap of paper across the desk. “If you’d like to see how it ends, look at the lining of box 12 in the vault.”" when { on: "phone" has: ["Answered"] } }
+    additions { text: "Across the guest book a hand has scrawled: PLEASE WAKE MY SISTER IN ROOM 12. She’s been asleep since the flood. The clerk wrote down what to do in the margin. — Nell" when { on: "phone" lacks: ["Answered"] } }
+    additions { text: "A wet footprint crosses the guest book. Under it, in fresh ink, someone has finally signed out of Room 12." when { on: "phone" has: ["Answered"] } }
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The clock ticks beside the reception desk." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: 0 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "foyer-ink"
+  component { [std.names.Names] { name: "the ink" aliases: ["writing", "footprint"] } }
+  component { [std.description.Description] { text: "The ink smells of pond water. A little crescent of duckweed sticks to your thumb." } }
+  component { [std.placed.Placed] { in: "foyer" } }
+}
+
+entity {
+  id: "foyer-doors"
+  component { [std.names.Names] { name: "the front doors" aliases: ["doors"] } }
+  component { [std.description.Description] { text: "Glass doors with brass push-plates. Through them, the car waits under the awning in the rain." } }
+  component { [std.placed.Placed] { in: "foyer" } }
+}
+
+entity {
+  id: "foyer-awning"
+  component { [std.names.Names] { name: "the awning" } }
+  component { [std.description.Description] { text: "Green canvas, sagging with water. HOTEL BELLWEATHER is stitched along its edge in faded gold." } }
+  component { [std.placed.Placed] { in: "foyer" } }
+}
+
+entity {
+  id: "foyer-desk"
+  component { [std.names.Names] { name: "the reception desk" aliases: ["desk", "guest book", "book", "margin"] } }
+  component { [std.description.Description] { text: "Dark wood scarred by decades of room keys. The night clerk’s instructions fill the margin of the guest book. Register the sleeper’s tag in the basement laundry via the kitchen. Take the staff key from the lounge to the elevator west of the hallway. Route the wake-up call downstairs. Use the bell here to find the answering room off the hall." } }
+  component { [std.placed.Placed] { in: "foyer" } }
+}
+
+# Ringing it the first time opens the unnumbered door in the hallway.
+entity {
   id: "bell"
-  name: {
-    value: "reception bell"
-  }
-  location: {
-    in: "foyer"
-  }
-  description: {
-    text: {
-      value: "The brass is polished around a single fingerprint."
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "You press the reception bell. Its note hangs in the air."
-      }
-      observation: {
-        value: "rings the reception bell."
-      }
-      flag: "door-revealed"
-      repeat: {
-        value: "The bell makes an ordinary ding. Nothing else changes."
-      }
-      effect: {
-        room: "hallway"
-        text: {
-          value: "The wallpaper folds inward. An unnumbered door appears in the east wall."
-        }
-      }
-    }
-  }
+  component { [std.names.Names] { name: "the reception bell" aliases: ["bell", "brass bell"] } }
+  component { [std.description.Description] { text: "The brass is polished around a single fingerprint." } }
+  component { [hotel.bell.Bell] {
+    reveals: ["hallway-east", "hidden-room-west"]
+    rung: "You press the reception bell. Its note hangs in the air."
+    seen: "rings the reception bell."
+    effect_room: "hallway"
+    effect: "The wallpaper folds inward. An unnumbered door appears in the east wall."
+    again: "The bell makes an ordinary ding. Nothing else changes."
+  } }
+  component { [std.placed.Placed] { in: "foyer" } }
+  component { [std.listed.Listed] {} }
 }
-entities: {
-  id: "key"
-  name: {
-    value: "brass key"
-  }
-  location: {
-    in: "lounge"
-  }
-  description: {
-    text: {
-      value: "A small key with a tag that reads STAFF."
-    }
-  }
-  portable: {}
-}
-entities: {
-  id: "clerk"
-  name: {
-    value: "a clerk"
-  }
-  location: {
-    in: "foyer"
-  }
-  description: {
-    text: {
-      value: "A thin man in a pressed burgundy vest. He watches the door as if expecting someone else, and his name tag has been left blank."
-    }
-  }
-  speech: {
-    dialogue: "dialogue/clerk.textproto"
-  }
-  aliases: {
-    words: "clerk"
-    words: "night clerk"
-  }
-  introduction: {
-    name: {
-      value: "Mr. Alder"
-    }
-    when: "clerk-introduced"
-  }
-}
-entities: {
+
+entity {
   id: "grandfather-clock"
-  name: {
-    value: "grandfather clock"
-  }
-  location: {
-    in: "foyer"
-  }
-  description: {
-    text: {
-      value: "Taller than you, in dark walnut. The pendulum swings behind a pane of wavy glass, and the hands sit a few minutes from the hour."
-    }
-  }
-  clock: {
-    near: {
-      value: "The grandfather clock chimes."
-    }
-    far: {
-      value: "A faint chime carries through the walls."
-    }
-    interval_ms: 300000
-  }
+  component { [std.names.Names] { name: "the grandfather clock" aliases: ["clock", "pendulum"] } }
+  component { [std.description.Description] { text: "Taller than you, in dark walnut. The pendulum swings behind a pane of wavy glass, and the hands sit a few minutes from the hour." } }
+  component { [hotel.clock.Chimes] {
+    near: "The grandfather clock chimes."
+    far: "A faint chime carries through the walls."
+  } }
+  component { [std.timer.Timer] { every_ms: 300000 signal: "chime" } }
+  component { [std.placed.Placed] { in: "foyer" } }
+  component { [std.listed.Listed] {} }
 }
-entities: {
-  id: "laundry"
-  name: {
-    value: "Steam laundry"
-  }
-  room: {}
-  location: {
-    in: "cellar-floor"
-  }
-  description: {
-    text: {
-      value: "Bed sheets turn on an endless line. A cast-iron press stamps a number on each one as it passes. A sock clings to the ceiling."
+
+# The night clerk answers by topic: talk to him, ask, charm or press him
+# about something, or show him a thing. Asked his name, he becomes Mr.
+# Alder.
+entity {
+  id: "clerk"
+  component { [std.names.Names] { name: "a clerk" aliases: ["clerk", "night clerk"] revealed: "Mr. Alder" } }
+  component { [std.description.Description] { text: "A thin man in a pressed burgundy vest. He watches the door as if expecting someone else, and his name tag has been left blank." } }
+  component { [std.talk.Speaker] {
+    lines { on: GREETING text: "Evening. Looking for the {key}, or trying to find the {lounge}? Go ahead and ask." }
+    lines { on: GREETING text: "You again. What is it now?" when { rapport_at_most: -1 } }
+    lines { on: GREETING text: "Ah, you're back. Quietly now, it's late." when { rapport_at_least: 2 } }
+    lines { on: ANYTHING text: "Couldn't say. I can tell you about the {key}, the {bell}, or the {hotel} itself." }
+    lines { on: ANYTHING text: "Kind of you to ask so nicely. I still couldn't say. The {bell} or the {key}, perhaps?" when { tones: CHARM } }
+    lines { on: ANYTHING text: "I've told you what I know. Keep your voice down; there are guests asleep." when { tones: PRESS } rapport: -1 }
+    lines { topic: "bell" text: "It calls me to the desk. That's what it's supposed to do." }
+    lines { topic: "bell" text: "It rang here. Something answered from the {hallway}." when { holds { on: "hallway-east" lacks: ["Hidden"] } } }
+    lines { topic: "lounge" text: "The lounge is through the {hallway} to the north, at the far end. Please make yourself comfortable." }
+    lines { topic: "hallway" text: "It runs north from here to the {lounge}. Mind the rug." }
+    lines { topic: "key" text: "I left the brass key in the {lounge}, beside the cold tea." again: "The {lounge}, as I said. Beside the tea." }
+    lines {
+      topic: "key"
+      text: "Between us? It's in the {lounge}, beside the cold tea. Don't mention it to the {manager}."
+      when { tones: CHARM }
+      rapport: 1
+      again: "Beside the cold tea, in the {lounge}. Our secret."
+      overheard: "Mr. Alder leans close and murmurs something to {asker}."
     }
-    additions: {
-      text: {
-        value: "Kit’s receipt flutters on the press. It mentions a ticket in Room 12."
-      }
-      conditions: {
-        entity: "press"
-        state: "registered"
-      }
-    }
-    summary: {
-      value: "Sheets turn on the line past the press."
-    }
-    details: {
-      names: "sheets"
-      names: "line"
-      text: {
-        value: "Every twelfth sheet has two eyeholes and a smile cut into it."
-      }
-    }
-    details: {
-      names: "sock"
-      names: "ceiling"
-      text: {
-        value: "A striped child’s sock, pinned there with a medal for perfect attendance."
-      }
-    }
-  }
-  plot: {
-    x: -1
-  }
+    lines { topic: "key" text: "Keys are for guests. I've said where it is, and I'll not say it louder." when { tones: PRESS } rapport: -1 }
+    lines { topic: "clerk" text: "Alder. Mr. Alder, the night clerk. I've kept this desk longer than I care to count." introduces: true again: "Alder. The name hasn't changed." }
+    lines { topic: "hotel" text: "This is the Hotel Bellweather. It has stood here a very long time. I'd keep to the lit rooms tonight." }
+    lines { topic: "hotel" text: "Older than it looks, and it looks old. The {manager} keeps the upper rooms locked these days." when { rapport_at_least: 2 } }
+    lines { topic: "manager" text: "The manager is not available to guests." }
+    lines { topic: "manager" text: "We don't speak of him after dark. Ask me in the morning, if there is one." when { rapport_at_least: 2 } }
+    lines { topic: "key" text: "That's the one. Mind you put it back where you found it." when { tones: SHOW } }
+  } }
+  component { [std.placed.Placed] { in: "foyer" } }
+  component { [std.listed.Listed] {} }
 }
-entities: {
-  id: "cellar-east"
-  exit: {
-    from: "cellar"
-    direction: "west"
-    to: "laundry"
-    back: "east"
-    sound: true
-  }
-}
-entities: {
-  id: "press"
-  name: {
-    value: "registration press"
-  }
-  location: {
-    in: "laundry"
-  }
-  description: {
-    text: {
-      value: "A cast-iron press with a slot the size of a luggage tag. A brass plate reads: ALL LUGGAGE TO BE REGISTERED."
-    }
-    additions: {
-      text: {
-        value: "Kit’s tag sits clamped in its jaws."
-      }
-      conditions: {
-        entity: "press"
-        state: "registered"
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "The press bites down on the tag. A tube whistles overhead. A receipt drops out: KIT / 12 / REGISTERED. On the back, in pencil: her lines are punched in her ticket, Room 12."
-      }
-      observation: {
-        value: "registers Kit’s tag with a sharp clack."
-      }
-      repeat: {
-        value: "Kit is already on the register."
-      }
-      effect: {
-        room: "exchange"
-        text: {
-          value: "A slip shoots out of a tube. KIT / 12 / REGISTERED."
-        }
-      }
-      state: "registered"
-      requires_item: "luggage-tag"
-      blocked: {
-        value: "The slot is empty. It’s sized for a luggage tag, like the ones on the cellar trunks to the east."
-      }
-    }
-  }
-  aliases: {
-    words: "slot"
-    words: "brass plate"
-    words: "plate"
-  }
-}
-entities: {
-  id: "elevator"
-  name: {
-    value: "Service elevator"
-  }
-  room: {}
-  location: {
-    in: "shaft-b"
-  }
-  description: {
-    text: {
-      value: "A cage of brass lattice just big enough for a laundry cart, with a folding grille. A column of round buttons, B, G and 1, sits above a keyhole. Someone has stuck a photograph to the mirror."
-    }
-    additions: {
-      text: {
-        value: "Through the grille, a duckboard runs out over black water."
-      }
-      conditions: {
-        entity: "elevator"
-        in: "shaft-b"
-      }
-    }
-    additions: {
-      text: {
-        value: "Through the grille, the hallway's faded roses."
-      }
-      conditions: {
-        entity: "elevator"
-        in: "shaft-g"
-      }
-    }
-    additions: {
-      text: {
-        value: "Through the grille, a red runner and a row of numbered doors."
-      }
-      conditions: {
-        entity: "elevator"
-        in: "shaft-1"
-      }
-    }
-    additions: {
-      text: {
-        value: "Brick and dripping pipes slide past the grille."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-b"
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-g"
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-1"
-      }
-    }
-    summary: {
-      value: "The cage creaks on its chains."
-    }
-    details: {
-      names: "grille"
-      names: "lattice"
-      text: {
-        value: "Brass diamonds that fold like a paper fan."
-      }
-    }
-    details: {
-      names: "photo"
-      names: "photograph"
-      names: "mirror"
-      text: {
-        value: "Two girls in matching shirts, knee deep in the hotel fountain. The reflection shows a third figure taking the picture. It’s Mr. Alder, with hair."
-      }
-    }
-  }
-  workflow: {
-    overlap: OVERLAP_DROP
-    handlers: {
-      event: "pressed"
-      run: {
-        sequence: {
-          steps: {
-            let: {
-              as: "from"
-              where: {
-                self: true
-              }
-            }
-          }
-          steps: {
-            let: {
-              as: "at"
-              where: {
-                arg: "button"
-              }
-            }
-          }
-          steps: {
-            when: {
-              conditions: {
-                value: "$from"
-                equals: "$value"
-              }
-              then: {
-                call: {
-                  activity: "nothing-happens"
-                  args: {
-                    name: "button"
-                    value: "$button"
-                  }
-                  args: {
-                    name: "by"
-                    value: "$by"
-                  }
-                }
-              }
-              otherwise: {
-                when: {
-                  conditions: {
-                    value: "$works"
-                    equals: "false"
-                  }
-                  then: {
-                    call: {
-                      activity: "nothing-happens"
-                      args: {
-                        name: "button"
-                        value: "$button"
-                      }
-                      args: {
-                        name: "by"
-                        value: "$by"
-                      }
-                    }
-                  }
-                  otherwise: {
-                    sequence: {
-                      steps: {
-                        when: {
-                          conditions: {
-                            value: "$at"
-                            equals: "elevator"
-                          }
-                          then: {
-                            tell: {
-                              text: {
-                                value: "The grille rattles shut, and the car starts to move."
-                              }
-                              to: {
-                                self: true
-                              }
-                            }
-                          }
-                          otherwise: {
-                            sequence: {
-                              steps: {
-                                tell: {
-                                  text: {
-                                    value: "Somewhere in the shaft, chains clatter."
-                                  }
-                                  to: {
-                                    arg: "button"
-                                  }
-                                }
-                              }
-                              steps: {
-                                tell: {
-                                  text: {
-                                    value: "The grille rattles shut on its own, and the car starts to move."
-                                  }
-                                  to: {
-                                    self: true
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        }
-                      }
-                      steps: {
-                        call: {
-                          activity: "ride"
-                          args: {
-                            name: "from"
-                            value: "$from"
-                          }
-                          args: {
-                            name: "to"
-                            value: "$value"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-      from: {
-        query: {
-          query: "elevator-buttons"
-        }
-      }
-    }
-    handlers: {
-      event: "docked"
-      run: {
-        send: {
-          to: {
-            query: {
-              query: "shaft-grilles"
-              args: {
-                name: "dock"
-                value: "$dock"
-              }
-            }
-          }
-          event: "open"
-        }
-      }
-    }
-    queries: {
-      name: "elevator-buttons"
-      with: "button"
-    }
-    queries: {
-      name: "shaft-grilles"
-      with: "exit"
-      where: {
-        field: "exit.to"
-        equals: "$dock"
-      }
-      params: "dock"
-    }
-    activities: {
-      name: "nothing-happens"
-      params: "button"
-      params: "by"
-      run: {
-        sequence: {
-          steps: {
-            tell: {
-              text: {
-                value: "The button clicks, but nothing changes."
-              }
-              to: {
-                arg: "by"
-              }
-            }
-          }
-          steps: {
-            tell: {
-              text: {
-                value: "The button clicks under {by}'s finger, but nothing changes."
-              }
-              to: {
-                arg: "button"
-              }
-              except: {
-                arg: "by"
-              }
-            }
-          }
-        }
-      }
-    }
-    activities: {
-      name: "ride"
-      params: "from"
-      params: "to"
-      run: {
-        sequence: {
-          steps: {
-            ask: {
-              to: {
-                query: {
-                  query: "shaft-grilles"
-                  args: {
-                    name: "dock"
-                    value: "$from"
-                  }
-                }
-              }
-              event: "shut"
-            }
-          }
-          steps: {
-            move: {
-              offstage: true
-            }
-          }
-          steps: {
-            let: {
-              as: "a"
-              level: "$from"
-            }
-          }
-          steps: {
-            let: {
-              as: "b"
-              level: "$to"
-            }
-          }
-          steps: {
-            let: {
-              as: "floors"
-              difference: {
-                a: "$a"
-                b: "$b"
-              }
-            }
-          }
-          steps: {
-            let: {
-              as: "ms"
-              product: {
-                a: "$floors"
-                b: "4000"
-              }
-            }
-          }
-          steps: {
-            wait: "$ms"
-          }
-          steps: {
-            move: {
-              to: "$to"
-            }
-          }
-          steps: {
-            tell: {
-              text: {
-                value: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
-              }
-              to: {
-                self: true
-              }
-            }
-          }
-        }
-      }
-    }
-    summary: {
-      value: "Pressing any of its buttons, in the car or on a landing, sends the car to that floor at 4 seconds a floor: the grille shuts and locks, the car rides, and the grille opens on arrival. If the car is already there nothing happens, and a button that needs the key refuses until the key is turned."
-    }
-  }
-}
-entities: {
-  id: "shaft-b"
-  dock: {}
-  location: {
-    in: "cellar-floor"
-  }
-  plot: {
-    y: -1
-  }
-}
-entities: {
-  id: "shaft-g"
-  dock: {}
-  location: {
-    in: "ground"
-  }
-  plot: {
-    x: -1
-    y: -1
-  }
-}
-entities: {
-  id: "shaft-1"
-  dock: {}
-  location: {
-    in: "first-floor"
-  }
-  plot: {
-    x: -1
-  }
-}
-entities: {
-  id: "hallway-west"
-  exit: {
-    from: "hallway"
-    direction: "west"
-    to: "shaft-g"
-    back: "east"
-    blocked: {
-      value: "The grille won't budge. Behind it, cables sway in an empty shaft."
-    }
-  }
-  workflow: {
-    handlers: {
-      event: "open"
-      run: {
-        say: {
-          text: {
-            value: "A bell chimes, and the elevator grille folds open."
-          }
-          to: {
-            entity: "hallway"
-          }
-        }
-      }
-    }
-    handlers: {
-      event: "shut"
-      run: {
-        say: {
-          text: {
-            value: "The elevator grille rattles shut, and chains clank away up the shaft."
-          }
-          to: {
-            entity: "hallway"
-          }
-        }
-      }
-    }
-    summary: {
-      value: "Chimes and folds open when the car arrives on the ground floor, and rattles shut when it leaves."
-    }
-  }
-}
-entities: {
-  id: "exchange-east"
-  exit: {
-    from: "exchange"
-    direction: "east"
-    to: "shaft-b"
-    back: "west"
-    blocked: {
-      value: "The grille is shut. Far above, chains creak in the dark."
-    }
-  }
-  workflow: {
-    handlers: {
-      event: "open"
-      run: {
-        say: {
-          text: {
-            value: "A bell chimes, and the elevator grille folds open."
-          }
-          to: {
-            entity: "exchange"
-          }
-        }
-      }
-    }
-    handlers: {
-      event: "shut"
-      run: {
-        say: {
-          text: {
-            value: "The elevator grille rattles shut, and chains clank away up the shaft."
-          }
-          to: {
-            entity: "exchange"
-          }
-        }
-      }
-    }
-    summary: {
-      value: "Chimes and folds open when the car arrives in the basement, and rattles shut when it leaves."
-    }
-  }
-}
-entities: {
-  id: "landing-west"
-  exit: {
-    from: "landing"
-    direction: "west"
-    to: "shaft-1"
-    back: "east"
-    blocked: {
-      value: "The grille won't budge. Behind it, cables sway in an empty shaft."
-    }
-  }
-  workflow: {
-    handlers: {
-      event: "open"
-      run: {
-        say: {
-          text: {
-            value: "A bell chimes, and the elevator grille folds open."
-          }
-          to: {
-            entity: "landing"
-          }
-        }
-      }
-    }
-    handlers: {
-      event: "shut"
-      run: {
-        say: {
-          text: {
-            value: "The elevator grille rattles shut, and chains clank away up the shaft."
-          }
-          to: {
-            entity: "landing"
-          }
-        }
-      }
-    }
-    summary: {
-      value: "Chimes and folds open when the car arrives on the first floor, and rattles shut when it leaves."
-    }
-  }
-}
-entities: {
-  id: "panel"
-  name: {
-    value: "keyhole"
-  }
-  location: {
-    in: "elevator"
-  }
-  description: {
-    text: {
-      value: "A small brass keyhole under the buttons, stamped OFF on one side and ON on the other."
-    }
-    additions: {
-      text: {
-        value: "It is turned to OFF."
-      }
-      conditions: {
-        entity: "panel"
-        state: "powered"
-        unset: true
-      }
-    }
-    additions: {
-      text: {
-        value: "It is turned to ON, and the motor hums behind it."
-      }
-      conditions: {
-        entity: "panel"
-        state: "powered"
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "The key turns with a clunk. Behind the buttons, a motor hums awake."
-      }
-      observation: {
-        value: "turns a key in the elevator panel. A motor hums."
-      }
-      repeat: {
-        value: "The key is already turned to ON."
-      }
-      state: "powered"
-      requires_item: "key"
-      blocked: {
-        value: "The keyhole won't turn on its own. It wants a small brass key, the kind the staff carry."
-      }
-    }
-  }
-  aliases: {
-    words: "lift panel"
-    words: "panel"
-    words: "lock"
-  }
-}
-entities: {
-  id: "b-button"
-  name: {
-    value: "B button"
-  }
-  location: {
-    in: "elevator"
-  }
-  description: {
-    text: {
-      value: "A round ivory button marked B, ringed with a brass collar."
-    }
-    additions: {
-      text: {
-        value: "It is lit."
-      }
-      conditions: {
-        entity: "elevator"
-        in: "shaft-b"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is dark."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-b"
-      }
-    }
-    additions: {
-      text: {
-        value: "The keyhole below it is turned to OFF."
-      }
-      conditions: {
-        entity: "panel"
-        state: "powered"
-        unset: true
-      }
-    }
-  }
-  aliases: {
-    words: "b"
-    words: "basement button"
-    words: "basement"
-  }
-  button: {
-    value: "shaft-b"
-    works_if: {
-      entity: "panel"
-      state: "powered"
-    }
-  }
-}
-entities: {
-  id: "g-button"
-  name: {
-    value: "G button"
-  }
-  location: {
-    in: "elevator"
-  }
-  description: {
-    text: {
-      value: "A round ivory button marked G."
-    }
-    additions: {
-      text: {
-        value: "It is lit."
-      }
-      conditions: {
-        entity: "elevator"
-        in: "shaft-g"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is dark."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-g"
-      }
-    }
-  }
-  aliases: {
-    words: "g"
-    words: "ground button"
-    words: "ground"
-  }
-  button: {
-    value: "shaft-g"
-  }
-}
-entities: {
-  id: "first-button"
-  name: {
-    value: "1 button"
-  }
-  location: {
-    in: "elevator"
-  }
-  description: {
-    text: {
-      value: "A round ivory button marked 1."
-    }
-    additions: {
-      text: {
-        value: "It is lit."
-      }
-      conditions: {
-        entity: "elevator"
-        in: "shaft-1"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is dark."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-1"
-      }
-    }
-  }
-  aliases: {
-    words: "1"
-    words: "first floor button"
-    words: "first"
-  }
-  button: {
-    value: "shaft-1"
-  }
-}
-entities: {
-  id: "exchange"
-  name: {
-    value: "Basement telephone exchange"
-  }
-  room: {}
-  location: {
-    in: "cellar-floor"
-  }
-  description: {
-    text: {
-      value: "A duckboard runs over black water from the elevator grille to a switchboard with four ivory switches, each under a small symbol. A card pinned to the board reads: TWO LINES PER GUEST, AS PUNCHED IN THEIR TICKET. SPARE DIAGRAM IN VAULT BOX 12."
-    }
-    additions: {
-      text: {
-        value: "The register card reads CALL ROUTED. The line rings in a room off the hallway that only the reception bell can find."
-      }
-      conditions: {
-        entity: "board"
-        state: "live"
-      }
-    }
-    additions: {
-      text: {
-        value: "Crown is lit."
-      }
-      conditions: {
-        entity: "crown"
-        state: "lit"
-      }
-    }
-    additions: {
-      text: {
-        value: "Trout is lit."
-      }
-      conditions: {
-        entity: "trout"
-        state: "lit"
-      }
-    }
-    additions: {
-      text: {
-        value: "Pine is lit."
-      }
-      conditions: {
-        entity: "pine"
-        state: "lit"
-      }
-    }
-    additions: {
-      text: {
-        value: "Moon is lit."
-      }
-      conditions: {
-        entity: "moon"
-        state: "lit"
-      }
-    }
-    additions: {
-      text: {
-        value: "The register slot is empty. A card beside it reads: GUESTS ARE REGISTERED AT THE LAUNDRY, WEST OF THE CELLAR."
-      }
-      conditions: {
-        entity: "press"
-        state: "registered"
-        unset: true
-      }
-    }
-    additions: {
-      text: {
-        value: "The register reads KIT / 12."
-      }
-      conditions: {
-        entity: "press"
-        state: "registered"
-      }
-    }
-    summary: {
-      value: "Four ivory switches above the black water."
-    }
-    details: {
-      names: "water"
-      names: "duckboard"
-      text: {
-        value: "Something bumps against the boards. A rubber duck in a tiny burgundy vest floats past, beak full of pins."
-      }
-    }
-  }
-  plot: {
-    x: -1
-    y: -1
-  }
-}
-entities: {
-  id: "moon"
-  name: {
-    value: "moon switch"
-  }
-  location: {
-    in: "exchange"
-  }
-  description: {
-    text: {
-      value: "A worn ivory toggle under a little moon."
-    }
-    additions: {
-      text: {
-        value: "It is up, and its lamp is lit."
-      }
-      conditions: {
-        entity: "moon"
-        state: "lit"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is down, and its lamp is dark."
-      }
-      conditions: {
-        entity: "moon"
-        state: "lit"
-        unset: true
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "The moon lights up."
-      }
-      observation: {
-        value: "lights the moon."
-      }
-      undo: {
-        value: "The moon goes dark."
-      }
-      undo_observation: {
-        value: "switches off the moon."
-      }
-      state: "lit"
-      conditions: {
-        entity: "board"
-        state: "live"
-        unset: true
-      }
-      blocked: {
-        value: "The switches are locked for the call."
-      }
-    }
-  }
-}
-entities: {
-  id: "pine"
-  name: {
-    value: "pine switch"
-  }
-  location: {
-    in: "exchange"
-  }
-  description: {
-    text: {
-      value: "A worn ivory toggle under a little pine tree."
-    }
-    additions: {
-      text: {
-        value: "It is up, and its lamp is lit."
-      }
-      conditions: {
-        entity: "pine"
-        state: "lit"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is down, and its lamp is dark."
-      }
-      conditions: {
-        entity: "pine"
-        state: "lit"
-        unset: true
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "The pine lights up."
-      }
-      observation: {
-        value: "lights the pine."
-      }
-      undo: {
-        value: "The pine goes dark."
-      }
-      undo_observation: {
-        value: "switches off the pine."
-      }
-      state: "lit"
-      conditions: {
-        entity: "board"
-        state: "live"
-        unset: true
-      }
-      blocked: {
-        value: "The switches are locked for the call."
-      }
-    }
-  }
-}
-entities: {
-  id: "trout"
-  name: {
-    value: "trout switch"
-  }
-  location: {
-    in: "exchange"
-  }
-  description: {
-    text: {
-      value: "A worn ivory toggle under a little leaping trout."
-    }
-    additions: {
-      text: {
-        value: "It is up, and its lamp is lit."
-      }
-      conditions: {
-        entity: "trout"
-        state: "lit"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is down, and its lamp is dark."
-      }
-      conditions: {
-        entity: "trout"
-        state: "lit"
-        unset: true
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "The trout lights up."
-      }
-      observation: {
-        value: "lights the trout."
-      }
-      undo: {
-        value: "The trout goes dark."
-      }
-      undo_observation: {
-        value: "switches off the trout."
-      }
-      state: "lit"
-      conditions: {
-        entity: "board"
-        state: "live"
-        unset: true
-      }
-      blocked: {
-        value: "The switches are locked for the call."
-      }
-    }
-  }
-}
-entities: {
-  id: "crown"
-  name: {
-    value: "crown switch"
-  }
-  location: {
-    in: "exchange"
-  }
-  description: {
-    text: {
-      value: "A worn ivory toggle under a little crown."
-    }
-    additions: {
-      text: {
-        value: "It is up, and its lamp is lit."
-      }
-      conditions: {
-        entity: "crown"
-        state: "lit"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is down, and its lamp is dark."
-      }
-      conditions: {
-        entity: "crown"
-        state: "lit"
-        unset: true
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "The crown lights up."
-      }
-      observation: {
-        value: "lights the crown."
-      }
-      undo: {
-        value: "The crown goes dark."
-      }
-      undo_observation: {
-        value: "switches off the crown."
-      }
-      state: "lit"
-      conditions: {
-        entity: "board"
-        state: "live"
-        unset: true
-      }
-      blocked: {
-        value: "The switches are locked for the call."
-      }
-    }
-  }
-}
-entities: {
-  id: "board"
-  name: {
-    value: "switchboard"
-  }
-  location: {
-    in: "exchange"
-  }
-  description: {
-    text: {
-      value: "A panel of brass jacks under four symbol lamps. A heavy lever at the side puts through whatever lines are lit."
-    }
-    additions: {
-      text: {
-        value: "The lever is down, and the call is through."
-      }
-      conditions: {
-        entity: "board"
-        state: "live"
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "The switches snap into place. Down the line, a girl whispers, “Nell?” Somewhere upstairs, a telephone starts to ring."
-      }
-      observation: {
-        value: "connects Kit’s lines. A phone rings upstairs."
-      }
-      repeat: {
-        value: "The call is already through. Faintly, upstairs, a telephone rings."
-      }
-      effect: {
-        room: "hidden-room"
-        text: {
-          value: "The telephone rings and rings."
-        }
-      }
-      state: "live"
-      conditions: {
-        entity: "press"
-        state: "registered"
-      }
-      conditions: {
-        entity: "moon"
-        state: "lit"
-      }
-      conditions: {
-        entity: "pine"
-        state: "lit"
-        unset: true
-      }
-      conditions: {
-        entity: "trout"
-        state: "lit"
-        unset: true
-      }
-      conditions: {
-        entity: "crown"
-        state: "lit"
-      }
-      blocked: {
-        value: "The lever clunks, and nothing connects. The register has to show the guest, and only the two symbols punched in her ticket can be lit."
-      }
-    }
-  }
-  aliases: {
-    words: "lever"
-    words: "jacks"
-  }
-}
-entities: {
-  id: "phone"
-  name: {
-    value: "wall telephone"
-  }
-  location: {
-    in: "hidden-room"
-  }
-  description: {
-    text: {
-      value: "A black receiver at just the right height for a child in the chair."
-    }
-    additions: {
-      text: {
-        value: "The receiver hangs quiet on its hook."
-      }
-      conditions: {
-        entity: "phone"
-        state: "answered"
-      }
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "“Did we miss our stop?” you hear. You tell Kit to look out the window. Across the car park, two girls in matching shirts wave from the midnight coach. Its tail lights round the bend. For the first time tonight, you hear birds. You’ve won — Room 12 has checked out."
-      }
-      observation: {
-        value: "answers the call. Two girls wave from a departing coach. You’ve won — Room 12 has checked out."
-      }
-      repeat: {
-        value: "A recorded voice says, “Thank you for waking me.”"
-      }
-      effect: {
-        room: "foyer"
-        text: {
-          value: "The clock strikes dawn. Mr. Alder rules a line through Room 12. You’ve won."
-        }
-      }
-      state: "answered"
-      conditions: {
-        entity: "board"
-        state: "live"
-      }
-      blocked: {
-        value: "Only a dial tone. Nobody has put the call through at the basement exchange, down the elevator west of the hall."
-      }
-    }
-  }
-}
-entities: {
-  id: "button"
-  name: {
-    value: "elevator button"
-  }
-  location: {
-    in: "hallway"
-  }
-  description: {
-    text: {
-      value: "A porcelain call button beside the west grille."
-    }
-    additions: {
-      text: {
-        value: "It is lit."
-      }
-      conditions: {
-        entity: "elevator"
-        in: "shaft-g"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is dark."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-g"
-      }
-    }
-  }
-  aliases: {
-    words: "call button"
-  }
-  button: {
-    value: "shaft-g"
-  }
-}
-entities: {
-  id: "exchange-call"
-  name: {
-    value: "call button"
-  }
-  location: {
-    in: "exchange"
-  }
-  description: {
-    text: {
-      value: "A brass call button on a post by the grille, green with damp."
-    }
-    additions: {
-      text: {
-        value: "It is lit."
-      }
-      conditions: {
-        entity: "elevator"
-        in: "shaft-b"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is dark."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-b"
-      }
-    }
-  }
-  aliases: {
-    words: "elevator button"
-  }
-  button: {
-    value: "shaft-b"
-  }
-}
-entities: {
-  id: "landing-call"
-  name: {
-    value: "call button"
-  }
-  location: {
-    in: "landing"
-  }
-  description: {
-    text: {
-      value: "A porcelain call button beside the west grille."
-    }
-    additions: {
-      text: {
-        value: "It is lit."
-      }
-      conditions: {
-        entity: "elevator"
-        in: "shaft-1"
-      }
-    }
-    additions: {
-      text: {
-        value: "It is dark."
-      }
-      conditions: {
-        entity: "elevator"
-        unset: true
-        in: "shaft-1"
-      }
-    }
-  }
-  aliases: {
-    words: "elevator button"
-  }
-  button: {
-    value: "shaft-1"
-  }
-}
-entities: {
-  id: "cinema"
-  name: {
-    value: "The Penny Cinema"
-  }
-  room: {}
-  location: {
-    in: "ground"
-  }
-  description: {
-    text: {
-      value: "Two velvet seats face a bedsheet. A projector made from a biscuit tin throws a square of light onto the cotton. The air smells of burnt sugar."
-    }
-    additions: {
-      text: {
-        value: "A new frame has slipped into the gate. Mr. Alder is asleep in the back of the coach, a daughter tucked under each arm."
-      }
-      conditions: {
-        entity: "phone"
-        state: "answered"
-      }
-    }
-    summary: {
-      value: "The projector hums at the bedsheet."
-    }
-    details: {
-      names: "sheet"
-      names: "bedsheet"
-      names: "cotton"
-      text: {
-        value: "Property of the Bellweather. Two eyeholes sewn shut with red thread."
-      }
-    }
-    details: {
-      names: "seats"
-      names: "seat"
-      names: "velvet"
-      text: {
-        value: "A paper bag between the cushions holds a single sugar mouse. Someone has bitten off its ears."
-      }
-    }
-  }
-  plot: {
-    x: 1
-    y: 1
-  }
-}
-entities: {
-  id: "vault-south"
-  exit: {
-    from: "vault"
-    direction: "south"
-    to: "cinema"
-    back: "north"
-    conditions: {
-      entity: "vault"
-      state: "matinee"
-    }
-  }
-}
-entities: {
-  id: "projector"
-  name: {
-    value: "tin projector"
-  }
-  location: {
-    in: "cinema"
-  }
-  description: {
-    text: {
-      value: "A strip of film labelled THE LAST EXIT loops through the lid."
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "On the sheet two girls race a toy coach along the banister. Just before it falls, a hand in a burgundy sleeve catches it. The girls bow. A title card reads: FOR DAD, WHO ALWAYS WAITS UP."
-      }
-      observation: {
-        value: "starts a home movie. A young Mr. Alder catches his daughters’ toy coach."
-      }
-      repeat: {
-        value: "The last frame holds on the three of them laughing."
-      }
-      state: "shown"
-    }
-  }
-}
-entities: {
-  id: "box-12"
-  name: {
-    value: "box 12"
-  }
-  location: {
-    in: "vault"
-  }
-  description: {
-    text: {
-      value: "A switchboard diagram. From left to right: moon, pine, trout, crown. A pencilled note says: Twins always book the two outside lines. See the suitcase upstairs for which twin got which pair. Under the lining, in smaller letters: for the picture show, knock twice."
-    }
-    additions: {
-      text: {
-        value: "Behind it, the bank of boxes stands open."
-      }
-      conditions: {
-        entity: "box-12"
-        state: "matinee"
-      }
-    }
-  }
-  usable: {
-    actions: {
-      result: {
-        value: "Two knocks answer yours. A bank of deposit boxes swings south on a hidden hinge."
-      }
-      observation: {
-        value: "knocks on box 12. A passage opens south."
-      }
-      repeat: {
-        value: "A small voice whispers, “Shh! It’s started.”"
-      }
-      command: "knock"
-      state: "matinee"
-      changes: {
-        entity: "vault"
-        set: "matinee"
-      }
-    }
-  }
-  scenery: {}
-  aliases: {
-    words: "box"
-    words: "deposit box"
-    words: "lining"
-    words: "symbols"
-  }
-}
-entities: {
+
+# A topic the clerk talks about, and nothing more: nobody meets him.
+entity {
   id: "manager"
-  name: {
-    value: "manager"
-  }
+  component { [std.names.Names] { name: "the manager" } }
 }
-entities: {
+
+entity {
+  id: "hallway"
+  component { [std.names.Names] { name: "the Hallway" aliases: ["hall"] } }
+  component { [std.description.Description] {
+    text: "Faded wallpaper runs between numbered doors. One stretch of wall is strangely bare. At the west end, a brass grille closes off an elevator shaft, with a porcelain call button beside it."
+    additions { text: "The elevator car waits behind the west grille." when { on: "elevator" in: "ground" } }
+    additions { text: "An unnumbered door now stands in the east wall." when { on: "hallway-east" lacks: ["Hidden"] } }
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "Faded roses on the walls, doors on either side." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: -1 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "hallway-wall"
+  component { [std.names.Names] { name: "the bare stretch" aliases: ["bare wall", "wall"] } }
+  component { [std.description.Description] { text: "A rectangle of brighter wallpaper, as if a door-sized picture once hung here. The seams don't quite meet." } }
+  component { [std.placed.Placed] { in: "hallway" } }
+}
+
+entity {
+  id: "hallway-wallpaper"
+  component { [std.names.Names] { name: "the wallpaper" aliases: ["roses"] } }
+  component { [std.description.Description] { text: "A pattern of climbing roses, faded to the color of weak tea. It lifts slightly at the seams." } }
+  component { [std.placed.Placed] { in: "hallway" } }
+}
+
+entity {
+  id: "hallway-doors"
+  component { [std.names.Names] { name: "the numbered doors" aliases: ["doors"] } }
+  component { [std.description.Description] { text: "Brass numbers on every door, each one locked. Behind a few, a radio plays very quietly." } }
+  component { [std.placed.Placed] { in: "hallway" } }
+}
+
+entity {
+  id: "button"
+  component { [std.names.Names] { name: "the elevator button" aliases: ["call button", "button"] } }
+  component { [std.description.Description] {
+    text: "A porcelain call button beside the west grille."
+    additions { text: "It is lit." when { on: "elevator" in: "ground" } }
+    additions { text: "It is dark." when { on: "elevator" not_in: "ground" } }
+  } }
+  component { [hotel.elevator.Button] { car: "elevator" floor: "ground" } }
+  component { [std.placed.Placed] { in: "hallway" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "lounge"
+  component { [std.names.Names] { name: "the Lounge" } }
+  component { [std.description.Description] { text: "Cold tea sits beside a fireplace. Rain taps the windows. A staircase climbs north to the first floor." } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The fire smoulders; rain taps the glass." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: -2 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "lounge-armchairs"
+  component { [std.names.Names] { name: "the armchairs" aliases: ["armchair", "chairs"] } }
+  component { [std.description.Description] { text: "Deep leather armchairs, cracked at the arms. One is still warm." } }
+  component { [std.placed.Placed] { in: "lounge" } }
+}
+
+entity {
+  id: "lounge-tea"
+  component { [std.names.Names] { name: "the cold tea" aliases: ["tea", "cup", "saucer"] } }
+  component { [std.description.Description] { text: "A cup of tea on a saucer, long gone cold. Someone took one sip." } }
+  component { [std.placed.Placed] { in: "lounge" } }
+}
+
+entity {
+  id: "lounge-fireplace"
+  component { [std.names.Names] { name: "the fireplace" aliases: ["fire", "embers"] } }
+  component { [std.description.Description] { text: "Embers still glow under the ash, though nobody has fed the fire for hours." } }
+  component { [std.placed.Placed] { in: "lounge" } }
+}
+
+entity {
+  id: "lounge-windows"
+  component { [std.names.Names] { name: "the windows" aliases: ["window"] } }
+  component { [std.description.Description] { text: "Tall windows streaming with rain. Beyond them, only dark trees." } }
+  component { [std.placed.Placed] { in: "lounge" } }
+}
+
+entity {
+  id: "lounge-staircase"
+  component { [std.names.Names] { name: "the staircase" aliases: ["stairs", "stair"] } }
+  component { [std.description.Description] { text: "A carpeted staircase climbing north to the first floor." } }
+  component { [std.placed.Placed] { in: "lounge" } }
+}
+
+entity {
+  id: "key"
+  component { [std.names.Names] { name: "the brass key" aliases: ["key", "staff key"] } }
+  component { [std.description.Description] { text: "A small key with a tag that reads STAFF." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "lounge" } }
+}
+
+# Knocking on box 12, here or on the box itself, opens the way south.
+entity {
+  id: "vault"
+  component { [std.names.Names] { name: "the Vault" } }
+  component { [std.description.Description] {
+    text: "The heavy vault door shuts out every voice from reception. Rows of deposit boxes line the walls. Box 12 hangs open."
+    additions { text: "A bank of deposit boxes stands open to the south." when { has: ["Matinee"] } }
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "Steel, silence and deposit boxes." } }
+  component { [hotel.knock.Knocker] {
+    text: "Two knocks answer yours. A bank of deposit boxes swings south on a hidden hinge."
+    seen: "knocks on box 12. A passage opens south."
+    again: "A small voice whispers, “Shh! It’s started.”"
+    reveals: ["vault-south", "cinema-north"]
+    with: ["box-12"]
+  } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "vault-boxes"
+  component { [std.names.Names] { name: "the deposit boxes" aliases: ["boxes"] } }
+  component { [std.description.Description] { text: "Rows of small steel doors, each numbered to match a room. Box 12 hangs open. Four small symbols are scratched into its lining." } }
+  component { [std.placed.Placed] { in: "vault" } }
+}
+
+entity {
+  id: "vault-door"
+  component { [std.names.Names] { name: "the vault door" aliases: ["door", "wheel"] } }
+  component { [std.description.Description] { text: "A round steel door as thick as your arm, its wheel polished by use." } }
+  component { [std.placed.Placed] { in: "vault" } }
+}
+
+entity {
+  id: "box-12"
+  component { [std.names.Names] { name: "box 12" aliases: ["box", "deposit box", "lining", "symbols", "diagram"] } }
+  component { [std.description.Description] {
+    text: "A switchboard diagram. From left to right: moon, pine, trout, crown. A pencilled note says: Twins always book the two outside lines. See the suitcase upstairs for which twin got which pair. Under the lining, in smaller letters: for the picture show, knock twice."
+    additions { text: "Behind it, the bank of boxes stands open." when { has: ["Matinee"] } }
+  } }
+  component { [hotel.knock.Knocker] {
+    text: "Two knocks answer yours. A bank of deposit boxes swings south on a hidden hinge."
+    seen: "knocks on box 12. A passage opens south."
+    again: "A small voice whispers, “Shh! It’s started.”"
+    reveals: ["vault-south", "cinema-north"]
+    with: ["vault"]
+  } }
+  component { [std.placed.Placed] { in: "vault" } }
+}
+
+entity {
+  id: "cinema"
+  component { [std.names.Names] { name: "the Penny Cinema" aliases: ["cinema"] } }
+  component { [std.description.Description] {
+    text: "Two velvet seats face a bedsheet. A projector made from a biscuit tin throws a square of light onto the cotton. The air smells of burnt sugar."
+    additions { text: "A new frame has slipped into the gate. Mr. Alder is asleep in the back of the coach, a daughter tucked under each arm." when { on: "phone" has: ["Answered"] } }
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The projector hums at the bedsheet." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 1 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "cinema-sheet"
+  component { [std.names.Names] { name: "the bedsheet" aliases: ["sheet", "cotton", "screen"] } }
+  component { [std.description.Description] { text: "Property of the Bellweather. Two eyeholes sewn shut with red thread." } }
+  component { [std.placed.Placed] { in: "cinema" } }
+}
+
+entity {
+  id: "cinema-seats"
+  component { [std.names.Names] { name: "the velvet seats" aliases: ["seats", "seat", "velvet"] } }
+  component { [std.description.Description] { text: "A paper bag between the cushions holds a single sugar mouse. Someone has bitten off its ears." } }
+  component { [std.placed.Placed] { in: "cinema" } }
+}
+
+entity {
+  id: "projector"
+  component { [std.names.Names] { name: "the tin projector" aliases: ["projector", "film"] } }
+  component { [std.description.Description] { text: "A strip of film labelled THE LAST EXIT loops through the lid." } }
+  component { [std.fixtures.Switch] {
+    on_text: "On the sheet two girls race a toy coach along the banister. Just before it falls, a hand in a burgundy sleeve catches it. The girls bow. A title card reads: FOR DAD, WHO ALWAYS WAITS UP."
+    on_seen: "starts a home movie. A young Mr. Alder catches his daughters’ toy coach."
+    already: "The last frame holds on the three of them laughing."
+  } }
+  component { [std.placed.Placed] { in: "cinema" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "hidden-room"
+  component { [std.names.Names] { name: "the unnumbered room" } }
+  component { [std.description.Description] {
+    text: "A chair faces the wall beneath a bare bulb. A telephone hangs at a child’s height."
+    additions { text: "The bulb goes out. Daylight comes through the keyhole." when { on: "phone" has: ["Answered"] } }
+    additions { text: "A little paper strip extends from the phone: CALL ROUTED TO KIT. The receiver trembles on its hook." when { on: "board" has: ["Live"] } }
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The chair still faces the wall." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: 1 y: -1 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "hidden-room-chair"
+  component { [std.names.Names] { name: "the chair" aliases: ["cord"] } }
+  component { [std.description.Description] { text: "A plain wooden chair facing the wall, with a telephone cord wound around one leg. Two sets of initials are cut into the seat." } }
+  component { [std.placed.Placed] { in: "hidden-room" } }
+}
+
+entity {
+  id: "hidden-room-initials"
+  component { [std.names.Names] { name: "the initials" aliases: ["seat"] } }
+  component { [std.description.Description] { text: "N + K. Beneath, in a child’s uneven capitals: IF I FALL ASLEEP YOU HAVE TO TELL ME HOW IT ENDS." } }
+  component { [std.placed.Placed] { in: "hidden-room" } }
+}
+
+entity {
+  id: "hidden-room-bulb"
+  component { [std.names.Names] { name: "the bulb" aliases: ["light", "lamp"] } }
+  component { [std.description.Description] { text: "A bare bulb on a cord. It hums, and it's warm, as if just switched on." } }
+  component { [std.placed.Placed] { in: "hidden-room" } }
+}
+
+# Answering it once the call is through wins the game.
+entity {
+  id: "phone"
+  component { [std.names.Names] { name: "the wall telephone" aliases: ["telephone", "phone", "receiver"] } }
+  component { [std.description.Description] {
+    text: "A black receiver at just the right height for a child in the chair."
+    additions { text: "The receiver hangs quiet on its hook." when { has: ["Answered"] } }
+  } }
+  component { [hotel.phone.Phone] {
+    board: "board"
+    text: "“Did we miss our stop?” you hear. You tell Kit to look out the window. Across the car park, two girls in matching shirts wave from the midnight coach. Its tail lights round the bend. For the first time tonight, you hear birds. You’ve won — Room 12 has checked out."
+    seen: "answers the call. Two girls wave from a departing coach. You’ve won — Room 12 has checked out."
+    again: "A recorded voice says, “Thank you for waking me.”"
+    blocked: "Only a dial tone. Nobody has put the call through at the basement exchange, down the elevator west of the hall."
+    effect_room: "foyer"
+    effect: "The clock strikes dawn. Mr. Alder rules a line through Room 12. You’ve won."
+  } }
+  component { [std.placed.Placed] { in: "hidden-room" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "kitchen"
+  component { [std.names.Names] { name: "the Kitchen" } }
+  component { [std.description.Description] { text: "A narrow kitchen behind the foyer. A kettle sits on a cold stove. In the west wall, a door stands propped open on a stair going down." } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The kettle on the cold stove." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: -1 y: 0 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "kitchen-kettle"
+  component { [std.names.Names] { name: "the kettle" } }
+  component { [std.description.Description] { text: "Dented and cold. Someone filled it, then never lit the stove." } }
+  component { [std.placed.Placed] { in: "kitchen" } }
+}
+
+entity {
+  id: "kitchen-stove"
+  component { [std.names.Names] { name: "the stove" aliases: ["range", "pilot light"] } }
+  component { [std.description.Description] { text: "An old gas range. The pilot light is out." } }
+  component { [std.placed.Placed] { in: "kitchen" } }
+}
+
+# The elevator's ground-floor shaft, which stands in for the car while it
+# is on another floor.
+entity {
+  id: "shaft-g"
+  component { [std.names.Names] { name: "the empty shaft" aliases: ["shaft"] } }
+  component { [std.description.Description] { text: "Cables sway in an empty shaft." } }
+  component { [hotel.elevator.Shaft] { car: "elevator" floor: "ground" } }
+  component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.room.Room] {} }
+  component { [std.placed.Placed] { in: "ground" } }
+  component { [std.mappable.Mappable] { position { x: -1 y: -1 } looks { glyphs: ["glyph-room", "glyph-shaft"] } } }
+}
+
+# ---- The cellar ----
+
+entity {
+  id: "cellar"
+  component { [std.names.Names] { name: "the Cellar" } }
+  component { [std.description.Description] { text: "A low brick cellar that smells of coal and damp. Old luggage is stacked against one wall, each piece tagged and waiting. Steam curls out of the laundry to the west. The kitchen stairs climb to the east." } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "Luggage stacked in the damp." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "cellar-floor" } }
+  component { [std.mappable.Mappable] { position { x: -1 y: 0 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "cellar-luggage"
+  component { [std.names.Names] { name: "the luggage" aliases: ["suitcases", "trunks", "trunk"] } }
+  component { [std.description.Description] { text: "Cases and trunks from every decade, all tagged, none collected." } }
+  component { [std.placed.Placed] { in: "cellar" } }
+}
+
+entity {
+  id: "luggage-tag"
+  component { [std.names.Names] { name: "the luggage tag" aliases: ["tag", "kit's tag"] } }
+  component { [std.description.Description] { text: "A brown card tag on a loop of string, torn from a trunk. In careful ink: ROOM 12. ARRIVED IN THE RAIN. Below, in red: TO BE REGISTERED AT THE LAUNDRY." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "cellar" } }
+}
+
+entity {
+  id: "laundry"
+  component { [std.names.Names] { name: "the Steam Laundry" aliases: ["laundry"] } }
+  component { [std.description.Description] {
+    text: "Bed sheets turn on an endless line. A cast-iron press stamps a number on each one as it passes. A sock clings to the ceiling."
+    additions { text: "Kit’s receipt flutters on the press. It mentions a ticket in Room 12." when { on: "press" has: ["Registered"] } }
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "Sheets turn on the line past the press." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "cellar-floor" } }
+  component { [std.mappable.Mappable] { position { x: -2 y: 0 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "laundry-sheets"
+  component { [std.names.Names] { name: "the sheets" aliases: ["line", "sheet"] } }
+  component { [std.description.Description] { text: "Every twelfth sheet has two eyeholes and a smile cut into it." } }
+  component { [std.placed.Placed] { in: "laundry" } }
+}
+
+entity {
+  id: "laundry-sock"
+  component { [std.names.Names] { name: "the sock" aliases: ["ceiling", "medal"] } }
+  component { [std.description.Description] { text: "A striped child’s sock, pinned there with a medal for perfect attendance." } }
+  component { [std.placed.Placed] { in: "laundry" } }
+}
+
+# The press takes Kit's tag and puts her on the register.
+entity {
+  id: "press"
+  component { [std.names.Names] { name: "the registration press" aliases: ["press", "slot", "brass plate", "plate"] } }
+  component { [std.description.Description] {
+    text: "A cast-iron press with a slot the size of a luggage tag. A brass plate reads: ALL LUGGAGE TO BE REGISTERED."
+    additions { text: "Kit’s tag sits clamped in its jaws." when { has: ["Registered"] } }
+  } }
+  component { [hotel.press.RegisterPress] {
+    tag: "luggage-tag"
+    text: "The press bites down on the tag. A tube whistles overhead. A receipt drops out: KIT / 12 / REGISTERED. On the back, in pencil: her lines are punched in her ticket, Room 12."
+    seen: "registers Kit’s tag with a sharp clack."
+    effect_room: "exchange"
+    effect: "A slip shoots out of a tube. KIT / 12 / REGISTERED."
+    again: "Kit is already on the register."
+    blocked: "The slot is empty. It’s sized for a luggage tag, like the ones on the cellar trunks to the east."
+  } }
+  component { [std.placed.Placed] { in: "laundry" } }
+  component { [std.listed.Listed] {} }
+}
+
+# The exchange: four switches, and a board that puts the call through
+# when the register shows Kit and only her two lines are lit.
+entity {
+  id: "exchange"
+  component { [std.names.Names] { name: "the Basement Telephone Exchange" aliases: ["exchange"] } }
+  component { [std.description.Description] {
+    text: "A duckboard runs over black water from the elevator grille to a switchboard with four ivory switches, each under a small symbol. A card pinned to the board reads: TWO LINES PER GUEST, AS PUNCHED IN THEIR TICKET. SPARE DIAGRAM IN VAULT BOX 12."
+    additions { text: "The register card reads CALL ROUTED. The line rings in a room off the hallway that only the reception bell can find." when { on: "board" has: ["Live"] } }
+    additions { text: "Crown is lit." when { on: "crown" has: ["On"] } }
+    additions { text: "Trout is lit." when { on: "trout" has: ["On"] } }
+    additions { text: "Pine is lit." when { on: "pine" has: ["On"] } }
+    additions { text: "Moon is lit." when { on: "moon" has: ["On"] } }
+    additions { text: "The register slot is empty. A card beside it reads: GUESTS ARE REGISTERED AT THE LAUNDRY, WEST OF THE CELLAR." when { on: "press" lacks: ["Registered"] } }
+    additions { text: "The register reads KIT / 12." when { on: "press" has: ["Registered"] } }
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "Four ivory switches above the black water." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "cellar-floor" } }
+  component { [std.mappable.Mappable] { position { x: -2 y: -1 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "exchange-water"
+  component { [std.names.Names] { name: "the water" aliases: ["duckboard", "duck"] } }
+  component { [std.description.Description] { text: "Something bumps against the boards. A rubber duck in a tiny burgundy vest floats past, beak full of pins." } }
+  component { [std.placed.Placed] { in: "exchange" } }
+}
+
+entity {
+  id: "moon"
+  component { [std.names.Names] { name: "the moon switch" aliases: ["moon"] } }
+  component { [std.description.Description] {
+    text: "A worn ivory toggle under a little moon."
+    additions { text: "It is up, and its lamp is lit." when { has: ["On"] } }
+    additions { text: "It is down, and its lamp is dark." when { lacks: ["On"] } }
+  } }
+  component { [std.fixtures.Switch] {
+    on_text: "The moon lights up."
+    on_seen: "lights the moon."
+    off_text: "The moon goes dark."
+    off_seen: "switches off the moon."
+    blocked: "The switches are locked for the call."
+  } }
+  component { [std.placed.Placed] { in: "exchange" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "pine"
+  component { [std.names.Names] { name: "the pine switch" aliases: ["pine"] } }
+  component { [std.description.Description] {
+    text: "A worn ivory toggle under a little pine tree."
+    additions { text: "It is up, and its lamp is lit." when { has: ["On"] } }
+    additions { text: "It is down, and its lamp is dark." when { lacks: ["On"] } }
+  } }
+  component { [std.fixtures.Switch] {
+    on_text: "The pine lights up."
+    on_seen: "lights the pine."
+    off_text: "The pine goes dark."
+    off_seen: "switches off the pine."
+    blocked: "The switches are locked for the call."
+  } }
+  component { [std.placed.Placed] { in: "exchange" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "trout"
+  component { [std.names.Names] { name: "the trout switch" aliases: ["trout"] } }
+  component { [std.description.Description] {
+    text: "A worn ivory toggle under a little leaping trout."
+    additions { text: "It is up, and its lamp is lit." when { has: ["On"] } }
+    additions { text: "It is down, and its lamp is dark." when { lacks: ["On"] } }
+  } }
+  component { [std.fixtures.Switch] {
+    on_text: "The trout lights up."
+    on_seen: "lights the trout."
+    off_text: "The trout goes dark."
+    off_seen: "switches off the trout."
+    blocked: "The switches are locked for the call."
+  } }
+  component { [std.placed.Placed] { in: "exchange" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "crown"
+  component { [std.names.Names] { name: "the crown switch" aliases: ["crown"] } }
+  component { [std.description.Description] {
+    text: "A worn ivory toggle under a little crown."
+    additions { text: "It is up, and its lamp is lit." when { has: ["On"] } }
+    additions { text: "It is down, and its lamp is dark." when { lacks: ["On"] } }
+  } }
+  component { [std.fixtures.Switch] {
+    on_text: "The crown lights up."
+    on_seen: "lights the crown."
+    off_text: "The crown goes dark."
+    off_seen: "switches off the crown."
+    blocked: "The switches are locked for the call."
+  } }
+  component { [std.placed.Placed] { in: "exchange" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "board"
+  component { [std.names.Names] { name: "the switchboard" aliases: ["board", "lever", "jacks"] } }
+  component { [std.description.Description] {
+    text: "A panel of brass jacks under four symbol lamps. A heavy lever at the side puts through whatever lines are lit."
+    additions { text: "The lever is down, and the call is through." when { has: ["Live"] } }
+  } }
+  component { [hotel.exchange.Switchboard] {
+    press: "press"
+    lit: ["moon", "crown"]
+    dark: ["pine", "trout"]
+    text: "The switches snap into place. Down the line, a girl whispers, “Nell?” Somewhere upstairs, a telephone starts to ring."
+    seen: "connects Kit’s lines. A phone rings upstairs."
+    again: "The call is already through. Faintly, upstairs, a telephone rings."
+    blocked: "The lever clunks, and nothing connects. The register has to show the guest, and only the two symbols punched in her ticket can be lit."
+    effect_room: "hidden-room"
+    effect: "The telephone rings and rings."
+  } }
+  component { [std.placed.Placed] { in: "exchange" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "exchange-call"
+  component { [std.names.Names] { name: "the call button" aliases: ["elevator button", "button"] } }
+  component { [std.description.Description] {
+    text: "A brass call button on a post by the grille, green with damp."
+    additions { text: "It is lit." when { on: "elevator" in: "cellar-floor" } }
+    additions { text: "It is dark." when { on: "elevator" not_in: "cellar-floor" } }
+  } }
+  component { [hotel.elevator.Button] { car: "elevator" floor: "cellar-floor" } }
+  component { [std.placed.Placed] { in: "exchange" } }
+  component { [std.listed.Listed] {} }
+}
+
+# The basement shaft. The car starts here, so the shaft starts offstage.
+entity {
+  id: "shaft-b"
+  component { [std.names.Names] { name: "the empty shaft" aliases: ["shaft"] } }
+  component { [std.description.Description] { text: "Cables sway in an empty shaft." } }
+  component { [hotel.elevator.Shaft] { car: "elevator" floor: "cellar-floor" } }
+  component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.room.Room] {} }
+  component { [std.mappable.Mappable] { position { x: -1 y: -1 } looks { glyphs: ["glyph-room", "glyph-shaft"] } } }
+}
+
+# ---- First floor ----
+
+entity {
+  id: "landing"
+  component { [std.names.Names] { name: "the First-Floor Landing" aliases: ["landing"] } }
+  component { [std.description.Description] { text: "A long landing runs from the top of the lounge stairs, which lead down to the south. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar. At the west end, a brass grille closes off the elevator shaft, with a call button beside it." } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The red runner and the door left ajar." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "first-floor" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: -1 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "landing-runner"
+  component { [std.names.Names] { name: "the runner" aliases: ["carpet", "red carpet"] } }
+  component { [std.description.Description] { text: "Worn pale down the middle by years of feet. Lately, by one set going back and forth." } }
+  component { [std.placed.Placed] { in: "landing" } }
+}
+
+entity {
+  id: "landing-call"
+  component { [std.names.Names] { name: "the call button" aliases: ["elevator button", "button"] } }
+  component { [std.description.Description] {
+    text: "A porcelain call button beside the west grille."
+    additions { text: "It is lit." when { on: "elevator" in: "first-floor" } }
+    additions { text: "It is dark." when { on: "elevator" not_in: "first-floor" } }
+  } }
+  component { [hotel.elevator.Button] { car: "elevator" floor: "first-floor" } }
+  component { [std.placed.Placed] { in: "landing" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "room-12"
+  component { [std.names.Names] { name: "Room 12" aliases: ["room twelve"] } }
+  component { [std.description.Description] { text: "A small room with a made bed and a suitcase open on the rack. The window looks down on the car park, where your car sits under the awning." } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The made bed and the open suitcase." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "first-floor" } }
+  component { [std.mappable.Mappable] { position { x: 1 y: -1 } looks { glyphs: ["glyph-room"] } } }
+}
+
+entity {
+  id: "room-12-shirts"
+  component { [std.names.Names] { name: "the shirts" aliases: ["collar", "shirt"] } }
+  component { [std.description.Description] { text: "One collar has a second name underneath, picked out stitch by stitch. Nell has been passing down her shirts for years." } }
+  component { [std.placed.Placed] { in: "room-12" } }
+}
+
+entity {
+  id: "room-12-ticket"
+  component { [std.names.Names] { name: "the ticket stub" aliases: ["ticket", "stub"] } }
+  component { [std.description.Description] { text: "Two half fares on the midnight coach, Nell and Kit. The conductor has clipped a tiny moon and a crown through Kit’s half. On the back: WAKE ME AT THE LAST EXIT." } }
+  component { [std.placed.Placed] { in: "room-12" } }
+}
+
+entity {
+  id: "room-12-window"
+  component { [std.names.Names] { name: "the window" } }
+  component { [std.description.Description] { text: "Below, the car sits under the awning, its windshield beaded with rain. From up here it looks very small." } }
+  component { [std.placed.Placed] { in: "room-12" } }
+}
+
+entity {
+  id: "room-12-bed"
+  component { [std.names.Names] { name: "the bed" } }
+  component { [std.description.Description] { text: "Made with hospital corners. Nobody has slept in it." } }
+  component { [std.placed.Placed] { in: "room-12" } }
+}
+
+entity {
+  id: "room-12-suitcase"
+  component { [std.names.Names] { name: "the suitcase" aliases: ["rack", "road map", "map"] } }
+  component { [std.description.Description] { text: "Open, half unpacked: folded shirts, a road map with this hotel circled, and a ticket stub clipped in two places. A name stitched into the collar of each shirt: KIT." } }
+  component { [std.placed.Placed] { in: "room-12" } }
+}
+
+entity {
+  id: "shaft-1"
+  component { [std.names.Names] { name: "the empty shaft" aliases: ["shaft"] } }
+  component { [std.description.Description] { text: "Cables sway in an empty shaft." } }
+  component { [hotel.elevator.Shaft] { car: "elevator" floor: "first-floor" } }
+  component { [std.location.Location] { accepts: [PEOPLE] } }
+  component { [std.room.Room] {} }
+  component { [std.placed.Placed] { in: "first-floor" } }
+  component { [std.mappable.Mappable] { position { x: -1 y: -1 } looks { glyphs: ["glyph-room", "glyph-shaft"] } } }
+}
+
+# ---- The service elevator ----
+#
+# The car is a room that rides between floors, drawn where the shaft is on
+# each one. Its way out turns to face the landing it stops at.
+
+entity {
+  id: "elevator"
+  component { [std.names.Names] { name: "the service elevator" aliases: ["elevator", "lift", "cage"] } }
+  component { [std.description.Description] {
+    text: "A cage of brass lattice just big enough for a laundry cart, with a folding grille. A column of round buttons, B, G and 1, sits above a keyhole. Someone has stuck a photograph to the mirror."
+    additions { text: "Through the grille, a duckboard runs out over black water." when { in: "cellar-floor" } }
+    additions { text: "Through the grille, the hallway's faded roses." when { in: "ground" } }
+    additions { text: "Through the grille, a red runner and a row of numbered doors." when { in: "first-floor" } }
+    additions { text: "Brick and dripping pipes slide past the grille." when { nowhere: true } }
+  } }
+  component { [std.room.Room] { first_entry: "$self.description.text" entry: "The cage creaks on its chains." } }
+  component { [hotel.elevator.Elevator] {
+    out: "elevator-out"
+    ms_per_floor: 4000
+    leaving: "The grille rattles shut, and the car starts to move."
+    called: "The grille rattles shut on its own, and the car starts to move."
+    arriving: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
+    nothing: "The button clicks, but nothing changes."
+  } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "cellar-floor" } }
+  component { [std.mappable.Mappable] { position { x: -1 y: -1 } looks { glyphs: ["glyph-room", "glyph-lift"] } } }
+}
+
+# The way out of the car. The grilles system points it at the landing the
+# car stops at, and names it for the way out there.
+entity {
+  id: "elevator-out"
+  component { [std.names.Names] { name: "west" aliases: ["out", "grille", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "exchange" door: "elevator-gate" blocked: "The grille is shut while the car rides." } }
+  component { [std.placed.Placed] { in: "elevator" } }
+}
+
+entity {
+  id: "elevator-gate"
+  component { [std.names.Names] { name: "the car's grille" } }
+  component { [std.exit.Door] {} }
+}
+
+entity {
+  id: "elevator-lattice"
+  component { [std.names.Names] { name: "the grille" aliases: ["lattice"] } }
+  component { [std.description.Description] { text: "Brass diamonds that fold like a paper fan." } }
+  component { [std.placed.Placed] { in: "elevator" } }
+}
+
+entity {
+  id: "elevator-photo"
+  component { [std.names.Names] { name: "the photograph" aliases: ["photo", "mirror"] } }
+  component { [std.description.Description] { text: "Two girls in matching shirts, knee deep in the hotel fountain. The reflection shows a third figure taking the picture. It’s Mr. Alder, with hair." } }
+  component { [std.placed.Placed] { in: "elevator" } }
+}
+
+# The B button works only once the staff key is turned in the panel.
+entity {
+  id: "panel"
+  component { [std.names.Names] { name: "the keyhole" aliases: ["lift panel", "panel", "lock"] } }
+  component { [std.description.Description] {
+    text: "A small brass keyhole under the buttons, stamped OFF on one side and ON on the other."
+    additions { text: "It is turned to OFF." when { lacks: ["Powered"] } }
+    additions { text: "It is turned to ON, and the motor hums behind it." when { has: ["Powered"] } }
+  } }
+  component { [hotel.keyswitch.KeySwitch] {
+    key: "key"
+    text: "The key turns with a clunk. Behind the buttons, a motor hums awake."
+    seen: "turns a key in the elevator panel. A motor hums."
+    already: "The key is already turned to ON."
+    blocked: "The keyhole won't turn on its own. It wants a small brass key, the kind the staff carry."
+  } }
+  component { [std.placed.Placed] { in: "elevator" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "b-button"
+  component { [std.names.Names] { name: "the B button" aliases: ["b", "basement button", "basement"] } }
+  component { [std.description.Description] {
+    text: "A round ivory button marked B, ringed with a brass collar."
+    additions { text: "It is lit." when { on: "elevator" in: "cellar-floor" } }
+    additions { text: "It is dark." when { on: "elevator" not_in: "cellar-floor" } }
+    additions { text: "The keyhole below it is turned to OFF." when { on: "panel" lacks: ["Powered"] } }
+  } }
+  component { [hotel.elevator.Button] { car: "elevator" floor: "cellar-floor" needs: "panel" } }
+  component { [std.placed.Placed] { in: "elevator" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "g-button"
+  component { [std.names.Names] { name: "the G button" aliases: ["g", "ground button", "ground"] } }
+  component { [std.description.Description] {
+    text: "A round ivory button marked G."
+    additions { text: "It is lit." when { on: "elevator" in: "ground" } }
+    additions { text: "It is dark." when { on: "elevator" not_in: "ground" } }
+  } }
+  component { [hotel.elevator.Button] { car: "elevator" floor: "ground" } }
+  component { [std.placed.Placed] { in: "elevator" } }
+  component { [std.listed.Listed] {} }
+}
+
+entity {
+  id: "first-button"
+  component { [std.names.Names] { name: "the 1 button" aliases: ["1", "first floor button", "first"] } }
+  component { [std.description.Description] {
+    text: "A round ivory button marked 1."
+    additions { text: "It is lit." when { on: "elevator" in: "first-floor" } }
+    additions { text: "It is dark." when { on: "elevator" not_in: "first-floor" } }
+  } }
+  component { [hotel.elevator.Button] { car: "elevator" floor: "first-floor" } }
+  component { [std.placed.Placed] { in: "elevator" } }
+  component { [std.listed.Listed] {} }
+}
+
+# The grilles: the exits from each landing into the car, or into the
+# empty shaft, locked, while the car is elsewhere. The car starts in the
+# basement.
+entity {
+  id: "hallway-west"
+  component { [std.names.Names] { name: "west" aliases: ["grille", "elevator", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "shaft-g" blocked: "The grille won't budge. Behind it, cables sway in an empty shaft." } }
+  component { [hotel.elevator.Grille] {
+    car: "elevator" shaft: "shaft-g" back: "east"
+    opening: "A bell chimes, and the elevator grille folds open."
+    shutting: "The elevator grille rattles shut, and chains clank away up the shaft."
+    chains: "Somewhere in the shaft, chains clatter."
+  } }
+  component { [std.tags.Locked] {} }
+  component { [std.placed.Placed] { in: "hallway" } }
+  component { [std.mappable.Mappable] { looks { has: ["Locked"] glyphs: ["glyph-locked-w"] } looks { glyphs: ["glyph-door-w"] } } }
+}
+
+entity {
+  id: "exchange-east"
+  component { [std.names.Names] { name: "east" aliases: ["grille", "elevator", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "elevator" blocked: "The grille is shut. Far above, chains creak in the dark." } }
+  component { [hotel.elevator.Grille] {
+    car: "elevator" shaft: "shaft-b" back: "west"
+    opening: "A bell chimes, and the elevator grille folds open."
+    shutting: "The elevator grille rattles shut, and chains clank away up the shaft."
+    chains: "Somewhere in the shaft, chains clatter."
+  } }
+  component { [std.placed.Placed] { in: "exchange" } }
+  component { [std.mappable.Mappable] { looks { has: ["Locked"] glyphs: ["glyph-locked-e"] } looks { glyphs: ["glyph-door-e"] } } }
+}
+
+entity {
+  id: "landing-west"
+  component { [std.names.Names] { name: "west" aliases: ["grille", "elevator", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "shaft-1" blocked: "The grille won't budge. Behind it, cables sway in an empty shaft." } }
+  component { [hotel.elevator.Grille] {
+    car: "elevator" shaft: "shaft-1" back: "east"
+    opening: "A bell chimes, and the elevator grille folds open."
+    shutting: "The elevator grille rattles shut, and chains clank away up the shaft."
+    chains: "Somewhere in the shaft, chains clatter."
+  } }
+  component { [std.tags.Locked] {} }
+  component { [std.placed.Placed] { in: "landing" } }
+  component { [std.mappable.Mappable] { looks { has: ["Locked"] glyphs: ["glyph-locked-w"] } looks { glyphs: ["glyph-door-w"] } } }
+}
+
+# ---- Exits ----
+#
+# Each passage is two exits, one in each room. An exit answers to the
+# name of the room it leads to as well as its direction. The bell reveals
+# the unnumbered room's door, and knocking on box 12 the cinema's passage.
+
+entity {
+  id: "foyer-west"
+  component { [std.names.Names] { name: "west" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "kitchen" } }
+  component { [std.placed.Placed] { in: "foyer" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+}
+
+entity {
+  id: "kitchen-east"
+  component { [std.names.Names] { name: "east" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "foyer" } }
+  component { [std.placed.Placed] { in: "kitchen" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-e"] } } }
+}
+
+entity {
+  id: "kitchen-west"
+  component { [std.names.Names] { name: "west" aliases: ["stair", "stairs", "down", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "cellar" } }
+  component { [std.placed.Placed] { in: "kitchen" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-w"] } } }
+}
+
+entity {
+  id: "cellar-east"
+  component { [std.names.Names] { name: "east" aliases: ["stair", "stairs", "up", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "kitchen" } }
+  component { [std.placed.Placed] { in: "cellar" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-e"] } } }
+}
+
+entity {
+  id: "lounge-north"
+  component { [std.names.Names] { name: "north" aliases: ["staircase", "stairs", "up", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "landing" } }
+  component { [std.placed.Placed] { in: "lounge" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-n"] } } }
+}
+
+entity {
+  id: "landing-south"
+  component { [std.names.Names] { name: "south" aliases: ["stairs", "down", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "lounge" } }
+  component { [std.placed.Placed] { in: "landing" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-s"] } } }
+}
+
+entity {
+  id: "landing-east"
+  component { [std.names.Names] { name: "east" aliases: ["door", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "room-12" } }
+  component { [std.placed.Placed] { in: "landing" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-e"] } } }
+}
+
+entity {
+  id: "room-12-west"
+  component { [std.names.Names] { name: "west" aliases: ["door", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "landing" } }
+  component { [std.placed.Placed] { in: "room-12" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+}
+
+entity {
+  id: "foyer-out"
+  component { [std.names.Names] { name: "out" aliases: ["doors", "front doors", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "car" } }
+  component { [std.placed.Placed] { in: "foyer" } }
+}
+
+entity {
+  id: "foyer-east"
+  component { [std.names.Names] { name: "east" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "vault" } }
+  component { [std.placed.Placed] { in: "foyer" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-e"] } } }
+}
+
+entity {
+  id: "vault-west"
+  component { [std.names.Names] { name: "west" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "foyer" } }
+  component { [std.placed.Placed] { in: "vault" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+}
+
+entity {
+  id: "foyer-north"
+  component { [std.names.Names] { name: "north" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "hallway" } }
+  component { [std.placed.Placed] { in: "foyer" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-n"] } } }
+}
+
+entity {
+  id: "hallway-south"
+  component { [std.names.Names] { name: "south" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "foyer" } }
+  component { [std.placed.Placed] { in: "hallway" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-s"] } } }
+}
+
+entity {
+  id: "hallway-east"
+  component { [std.names.Names] { name: "east" aliases: ["unnumbered door", "door", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "hidden-room" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.placed.Placed] { in: "hallway" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-e"] } } }
+}
+
+entity {
+  id: "hidden-room-west"
+  component { [std.names.Names] { name: "west" aliases: ["door", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "hallway" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.placed.Placed] { in: "hidden-room" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+}
+
+entity {
+  id: "hallway-north"
+  component { [std.names.Names] { name: "north" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "lounge" } }
+  component { [std.placed.Placed] { in: "hallway" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-n"] } } }
+}
+
+entity {
+  id: "lounge-south"
+  component { [std.names.Names] { name: "south" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "hallway" } }
+  component { [std.placed.Placed] { in: "lounge" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-s"] } } }
+}
+
+entity {
+  id: "cellar-west"
+  component { [std.names.Names] { name: "west" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "laundry" } }
+  component { [std.placed.Placed] { in: "cellar" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-w"] } } }
+}
+
+entity {
+  id: "laundry-east"
+  component { [std.names.Names] { name: "east" aliases: ["$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "cellar" } }
+  component { [std.placed.Placed] { in: "laundry" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-e"] } } }
+}
+
+entity {
+  id: "vault-south"
+  component { [std.names.Names] { name: "south" aliases: ["passage", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "cinema" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.placed.Placed] { in: "vault" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-s"] } } }
+}
+
+entity {
+  id: "cinema-north"
+  component { [std.names.Names] { name: "north" aliases: ["passage", "$self.exit.to.names.name"] } }
+  component { [std.exit.Exit] { to: "vault" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.placed.Placed] { in: "cinema" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-door-n"] } } }
+}
+
+# ---- Story beats ----
+#
+# The author's plan of the night, for the people writing it. No system
+# reads them.
+
+entity {
   id: "beat-ride"
-  name: {
-    value: "The ride up"
-  }
-  beat: {
+  component { [std.names.Names] { name: "The ride up" } }
+  component { [std.story.Beat] {
     order: 1
-    story: {
-      value: "The party gathers in the car on the drive up, rain on the windshield. There is an old radio to fiddle with and a glove box to rummage through, and none of it matters: this is where everyone waits until the party is ready and the driver starts the journey."
-    }
-    reached: {
-      lobby: true
-    }
-  }
+    story: "The party gathers in the car on the drive up, rain on the windshield. There is an old radio to fiddle with and a glove box to rummage through, and none of it matters: this is where everyone waits until the party is ready and the driver starts the journey."
+    reached { lobby: true }
+  } }
 }
-entities: {
+
+entity {
   id: "beat-arrival"
-  name: {
-    value: "Arrival"
-  }
-  beat: {
+  component { [std.names.Names] { name: "Arrival" } }
+  component { [std.story.Beat] {
     order: 2
-    story: {
-      value: "Rain, a last exit, a hotel sign glowing through the trees. The car stops under the awning and the party steps into the foyer together. Mr. Alder, the night clerk, is at the desk, and the guest book is open."
-    }
-    reached: {
-      start: true
-    }
-    turns: {
-      when: {
-        value: "If anyone reads the guest book first"
-      }
-      then: {
-        value: "They find Nell’s note straight away: please wake my sister in Room 12. The rest of the night has a purpose."
-      }
-    }
-  }
+    story: "Rain, a last exit, a hotel sign glowing through the trees. The car stops under the awning and the party steps into the foyer together. Mr. Alder, the night clerk, is at the desk, and the guest book is open."
+    reached { start: true }
+    turns { when: "If anyone reads the guest book first" then: "They find Nell’s note straight away: please wake my sister in Room 12. The rest of the night has a purpose." }
+  } }
 }
-entities: {
+
+entity {
   id: "beat-door"
-  name: {
-    value: "A door that wasn’t there"
-  }
-  beat: {
+  component { [std.names.Names] { name: "A door that wasn’t there" } }
+  component { [std.story.Beat] {
     order: 3
-    story: {
-      value: "Somebody rings the brass bell on the desk. Upstairs, a stretch of bare wallpaper in the hallway turns out to have been a door all along."
-    }
+    story: "Somebody rings the brass bell on the desk. Upstairs, a stretch of bare wallpaper in the hallway turns out to have been a door all along."
     target_minutes: 6
     late_minutes: 9
-    needs: "beat-arrival"
-    reached: {
-      flag: "door-revealed"
-    }
-    turns: {
-      kind: TURN_KIND_LATE
-      when: {
-        value: "If nobody has rung the bell by 9:00"
-      }
-      then: {
-        value: "Mr. Alder taps it himself while he talks, and looks up at the ceiling."
-      }
-    }
-    pressure: {
-      value: "Mr. Alder keeps glancing at the clock above the desk, as if the night were running to a timetable."
-    }
-  }
+    needs: ["beat-arrival"]
+    reached { when { on: "hallway-east" lacks: ["Hidden"] } }
+    turns { kind: LATE when: "If nobody has rung the bell by 9:00" then: "Mr. Alder taps it himself while he talks, and looks up at the ceiling." }
+    pressure: "Mr. Alder keeps glancing at the clock above the desk, as if the night were running to a timetable."
+  } }
 }
-entities: {
+
+entity {
   id: "beat-kits-room"
-  name: {
-    value: "Kit’s room"
-  }
-  beat: {
+  component { [std.names.Names] { name: "Kit’s room" } }
+  component { [std.story.Beat] {
     order: 4
-    story: {
-      value: "Behind the unnumbered door, a chair faces the wall under a bare bulb, and a telephone hangs at a child’s height. This is where Kit sleeps. Nobody can wake her from here: the call has to come from downstairs."
-    }
+    story: "Behind the unnumbered door, a chair faces the wall under a bare bulb, and a telephone hangs at a child’s height. This is where Kit sleeps. Nobody can wake her from here: the call has to come from downstairs."
     target_minutes: 10
-    needs: "beat-door"
-    reached: {
-      enters: "hidden-room"
-    }
-  }
+    needs: ["beat-door"]
+    reached { enters: "hidden-room" }
+  } }
 }
-entities: {
+
+entity {
   id: "beat-call"
-  name: {
-    value: "Putting the call through"
-  }
-  beat: {
+  component { [std.names.Names] { name: "Putting the call through" } }
+  component { [std.story.Beat] {
     order: 5
-    story: {
-      value: "To ring Kit’s telephone, the party has to put a call through at the old exchange in the basement, and the exchange only connects a registered guest on her own lines."
-    }
-    strands: {
-      title: {
-        value: "Down to the exchange"
-      }
-      story: {
-        value: "The elevator is dead until someone turns a small brass key in its panel. Then it rides down to the basement."
-      }
-    }
-    strands: {
-      title: {
-        value: "Register Kit"
-      }
-      story: {
-        value: "Kit’s luggage tag waits on a cellar trunk. Fed into the laundry press, it puts her name back on the register."
-      }
-    }
-    strands: {
-      title: {
-        value: "Learn her lines"
-      }
-      story: {
-        value: "Box 12 in the vault holds a switchboard diagram, and her suitcase in Room 12 says which twin got which pair."
-      }
-    }
-    then: {
-      value: "At the board, someone lights the moon and the crown and pulls the lever. Upstairs, the telephone starts to ring."
-    }
+    story: "To ring Kit’s telephone, the party has to put a call through at the old exchange in the basement, and the exchange only connects a registered guest on her own lines."
+    strands { title: "Down to the exchange" story: "The elevator is dead until someone turns a small brass key in its panel. Then it rides down to the basement." }
+    strands { title: "Register Kit" story: "Kit’s luggage tag waits on a cellar trunk. Fed into the laundry press, it puts her name back on the register." }
+    strands { title: "Learn her lines" story: "Box 12 in the vault holds a switchboard diagram, and her suitcase in Room 12 says which twin got which pair." }
+    then: "At the board, someone lights the moon and the crown and pulls the lever. Upstairs, the telephone starts to ring."
     target_minutes: 28
     late_minutes: 32
-    needs: "beat-kits-room"
-    reached: {
-      conditions: {
-        entity: "board"
-        state: "live"
-      }
-    }
-    turns: {
-      when: {
-        value: "If they light the wrong lines"
-      }
-      then: {
-        value: "The lever clunks and nothing connects, and the board says why."
-      }
-    }
-    turns: {
-      kind: TURN_KIND_LATE
-      when: {
-        value: "If the call isn’t through by 32:00"
-      }
-      then: {
-        value: "The telephone upstairs gives one short ring, as if someone were testing it."
-      }
-    }
-    pressure: {
-      value: "The midnight coach is due. Now and then the telephone upstairs gives a dry rattle, as if it were tired of waiting."
-    }
-    outcomes: {
-      name: {
-        value: "In time"
-      }
-      when: {
-        value: "If the call is through by 32:00"
-      }
-      then: {
-        value: "Kit wakes before the coach leaves."
-      }
-      next: "beat-waking"
-    }
-    outcomes: {
-      name: {
-        value: "Too late"
-      }
-      when: {
-        value: "If the line is still dead when the coach comes"
-      }
-      then: {
-        value: "Kit sleeps through it, and the story takes the sadder road."
-      }
-      next: "beat-coach-leaves"
-    }
-    outcomes: {
-      name: {
-        value: "Lights out"
-      }
-      when: {
-        value: "If they blow the board"
-      }
-      then: {
-        value: "The whole hotel goes dark, and the night ends there."
-      }
-      next: "beat-lights-out"
-    }
-  }
+    needs: ["beat-kits-room"]
+    reached { when { on: "board" has: ["Live"] } }
+    turns { when: "If they light the wrong lines" then: "The lever clunks and nothing connects, and the board says why." }
+    turns { kind: LATE when: "If the call isn’t through by 32:00" then: "The telephone upstairs gives one short ring, as if someone were testing it." }
+    pressure: "The midnight coach is due. Now and then the telephone upstairs gives a dry rattle, as if it were tired of waiting."
+    outcomes { name: "In time" when: "If the call is through by 32:00" then: "Kit wakes before the coach leaves." next: "beat-waking" }
+    outcomes { name: "Too late" when: "If the line is still dead when the coach comes" then: "Kit sleeps through it, and the story takes the sadder road." next: "beat-coach-leaves" }
+    outcomes { name: "Lights out" when: "If they blow the board" then: "The whole hotel goes dark, and the night ends there." next: "beat-lights-out" }
+  } }
 }
-entities: {
+
+entity {
   id: "beat-waking"
-  name: {
-    value: "Waking her"
-  }
-  beat: {
+  component { [std.names.Names] { name: "Waking her" } }
+  component { [std.story.Beat] {
     order: 6
-    story: {
-      value: "Someone lifts the receiver in the unnumbered room. Kit asks if they missed their stop. Out of the window, two girls in matching shirts wave from the midnight coach, and for the first time tonight there are birds."
-    }
+    story: "Someone lifts the receiver in the unnumbered room. Kit asks if they missed their stop. Out of the window, two girls in matching shirts wave from the midnight coach, and for the first time tonight there are birds."
     target_minutes: 32
-    needs: "beat-call"
-    reached: {
-      conditions: {
-        entity: "phone"
-        state: "answered"
-      }
-    }
+    needs: ["beat-call"]
+    reached { when { on: "phone" has: ["Answered"] } }
     ending: true
-  }
+  } }
 }
-entities: {
+
+entity {
   id: "beat-coach-leaves"
-  name: {
-    value: "The coach leaves"
-  }
-  beat: {
+  component { [std.names.Names] { name: "The coach leaves" } }
+  component { [std.story.Beat] {
     order: 6
-    story: {
-      value: "The midnight coach pulls away from the stop below the window with two seats empty. Upstairs, the telephone rings once more and stops."
-    }
-    needs: "beat-call"
+    story: "The midnight coach pulls away from the stop below the window with two seats empty. Upstairs, the telephone rings once more and stops."
+    needs: ["beat-call"]
     ending: true
-  }
+  } }
 }
-entities: {
+
+entity {
   id: "beat-lights-out"
-  name: {
-    value: "Lights out"
-  }
-  beat: {
+  component { [std.names.Names] { name: "Lights out" } }
+  component { [std.story.Beat] {
     order: 7
-    story: {
-      value: "Someone pulls the lever one time too many, and every bulb in the hotel goes out at once. In the dark, the bell on the desk rings by itself."
-    }
-    needs: "beat-call"
+    story: "Someone pulls the lever one time too many, and every bulb in the hotel goes out at once. In the dark, the bell on the desk rings by itself."
+    needs: ["beat-call"]
     ending: true
-  }
+  } }
 }
-entities: {
+
+entity {
   id: "beat-matinee"
-  name: {
-    value: "The matinee"
-  }
-  beat: {
-    story: {
-      value: "Knocking twice on box 12 swings the deposit boxes aside, and a passage leads south to a tiny cinema made from a bedsheet and a biscuit tin. Someone starts the projector: a home movie of two girls racing a toy coach, and a young Mr. Alder catching it."
-    }
-    reached: {
-      conditions: {
-        entity: "projector"
-        state: "shown"
-      }
-    }
-    turns: {
-      kind: TURN_KIND_CARRY
-      when: {
-        value: "If they watched the matinee"
-      }
-      then: {
-        value: "Kit’s waking means more: they know who is waving from the coach."
-      }
-      to: "beat-waking"
-    }
-  }
+  component { [std.names.Names] { name: "The matinee" } }
+  component { [std.story.Beat] {
+    story: "Knocking twice on box 12 swings the deposit boxes aside, and a passage leads south to a tiny cinema made from a bedsheet and a biscuit tin. Someone starts the projector: a home movie of two girls racing a toy coach, and a young Mr. Alder catching it."
+    reached { when { on: "projector" has: ["On"] } }
+    turns { kind: CARRY when: "If they watched the matinee" then: "Kit’s waking means more: they know who is waving from the coach." to: "beat-waking" }
+  } }
+}
+
+# ---- The map's glyph library ----
+#
+# Each glyph is a shape the map can draw and where in the cell it goes.
+# A Mappable lists its looks: the first whose test passes picks the glyphs
+# drawn in that cell.
+
+entity {
+  id: "glyph-room"
+  component { [std.mappable.Glyph] { shape: BOX } }
+}
+
+entity {
+  id: "glyph-lift"
+  component { [std.mappable.Glyph] { shape: ICON symbol: "lift" } }
+}
+
+entity {
+  id: "glyph-shaft"
+  component { [std.mappable.Glyph] { shape: ICON symbol: "lift-away" } }
+}
+
+entity {
+  id: "glyph-door-n"
+  component { [std.mappable.Glyph] { shape: DOORWAY side: NORTH } }
+}
+
+entity {
+  id: "glyph-locked-n"
+  component { [std.mappable.Glyph] { shape: LOCKED side: NORTH } }
+}
+
+entity {
+  id: "glyph-up-n"
+  component { [std.mappable.Glyph] { shape: STAIRS_UP side: NORTH } }
+}
+
+entity {
+  id: "glyph-down-n"
+  component { [std.mappable.Glyph] { shape: STAIRS_DOWN side: NORTH } }
+}
+
+entity {
+  id: "glyph-door-e"
+  component { [std.mappable.Glyph] { shape: DOORWAY side: EAST } }
+}
+
+entity {
+  id: "glyph-locked-e"
+  component { [std.mappable.Glyph] { shape: LOCKED side: EAST } }
+}
+
+entity {
+  id: "glyph-up-e"
+  component { [std.mappable.Glyph] { shape: STAIRS_UP side: EAST } }
+}
+
+entity {
+  id: "glyph-down-e"
+  component { [std.mappable.Glyph] { shape: STAIRS_DOWN side: EAST } }
+}
+
+entity {
+  id: "glyph-door-s"
+  component { [std.mappable.Glyph] { shape: DOORWAY side: SOUTH } }
+}
+
+entity {
+  id: "glyph-locked-s"
+  component { [std.mappable.Glyph] { shape: LOCKED side: SOUTH } }
+}
+
+entity {
+  id: "glyph-up-s"
+  component { [std.mappable.Glyph] { shape: STAIRS_UP side: SOUTH } }
+}
+
+entity {
+  id: "glyph-down-s"
+  component { [std.mappable.Glyph] { shape: STAIRS_DOWN side: SOUTH } }
+}
+
+entity {
+  id: "glyph-door-w"
+  component { [std.mappable.Glyph] { shape: DOORWAY side: WEST } }
+}
+
+entity {
+  id: "glyph-locked-w"
+  component { [std.mappable.Glyph] { shape: LOCKED side: WEST } }
+}
+
+entity {
+  id: "glyph-up-w"
+  component { [std.mappable.Glyph] { shape: STAIRS_UP side: WEST } }
+}
+
+entity {
+  id: "glyph-down-w"
+  component { [std.mappable.Glyph] { shape: STAIRS_DOWN side: WEST } }
 }

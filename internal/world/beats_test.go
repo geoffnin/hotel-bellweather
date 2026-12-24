@@ -8,7 +8,7 @@ import (
 // The hotel's story outline loads as beats, and the loader checks what
 // each beat points at. The engine never reads them.
 func TestBeatsAreChecked(t *testing.T) {
-	const hotel = "../../worlds/hotel"
+	const hotel = "../../tests/worlds/hotel-v2"
 	w, err := Load(hotel)
 	if err != nil {
 		t.Fatal(err)

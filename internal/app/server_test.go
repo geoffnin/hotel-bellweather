@@ -17,7 +17,7 @@ import (
 func TestDialogueTurnsAreLogged(t *testing.T) {
 	dir := t.TempDir()
 	clock := &stepClock{now: time.Now()}
-	server, err := Start(Config{WorldDirectory: "../../worlds/hotel", Address: "127.0.0.1:0", DisableTicker: true, TelemetryDir: dir, Clock: clock})
+	server, err := Start(Config{WorldDirectory: "../../tests/worlds/hotel-v2", Address: "127.0.0.1:0", DisableTicker: true, TelemetryDir: dir, Clock: clock})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestCloseDuringAStalledShare(t *testing.T) {
 	}))
 	defer relay.Close()
 	defer close(stalled) // before relay.Close, which waits for handlers
-	server, err := Start(Config{WorldDirectory: "../../worlds/hotel", Address: "127.0.0.1:0", DisableTicker: true, Relay: relay.URL})
+	server, err := Start(Config{WorldDirectory: "../../tests/worlds/hotel-v2", Address: "127.0.0.1:0", DisableTicker: true, Relay: relay.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

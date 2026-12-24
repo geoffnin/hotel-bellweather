@@ -269,8 +269,10 @@ func (g *Game) Join(name string) Entity {
 	return e
 }
 
-// Start raises started at the world.
-func (g *Game) Start() { g.session("started", "") }
+// Start raises started at the world, by the player who started the game,
+// or by nobody ("") when the server starts it as it is made. What it tells
+// that player goes to their command stream.
+func (g *Game) Start(by Entity) { g.session("started", by) }
 
 // Quit raises quit at the world for a player leaving for good.
 func (g *Game) Quit(player Entity) { g.session("quit", player) }
@@ -292,7 +294,7 @@ func (g *Game) session(name string, by Entity) {
 		return
 	}
 	g.begin()
-	g.queue = append(g.queue, &Signal{Name: name, From: world, By: by})
+	g.queue = append(g.queue, &Signal{Name: name, From: world, By: by, origin: by})
 	g.drain()
 }
 

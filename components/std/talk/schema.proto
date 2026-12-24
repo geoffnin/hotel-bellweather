@@ -1,0 +1,107 @@
+// Talk: people who answer by topic. Players talk to them, ask, charm or
+// press them about a topic, or show them a thing they carry. Of the lines
+// about that topic whose conditions hold, the most specific is said.
+//
+// In a line's text, {id} names an entity as a topic: players read its
+// name in the topic style, and the party learns it as a topic it can ask
+// about. The party can bring up a topic it has learned, one in reach, a
+// room its player has visited, or anything the person has lines about.
+syntax = "proto3";
+
+package std.talk;
+
+import "bellweather/core/v1/options.proto";
+import "description/schema.proto";
+
+message Speaker {
+  option (bellweather.core.v1.component) = {};
+  repeated Line lines = 1;
+  // Whether the others in the room hear the replies too. Otherwise they
+  // hear only a line's overheard.
+  bool public_replies = 2;
+  // The party's rapport with them, which lines change.
+  int32 rapport = 3;
+  // How many times the party has heard each line, by its place in lines.
+  repeated int32 heard = 4;
+}
+
+// Line is one thing a speaker can say. A speaker needs a GREETING line and
+// an ANYTHING line with no conditions, so they always have something to
+// say.
+message Line {
+  On on = 1;
+  // What the line is about: a thing, a room, a person, or an entity with
+  // only a name that stands for a rumour or an idea.
+  string topic = 2 [(bellweather.core.v1.entity) = {}];
+  string text = 3;
+  // All must hold for the line to be said. Each one set makes the line
+  // more specific, and the most specific line wins.
+  When when = 4;
+  // How the party's rapport changes the first time it hears the line.
+  int32 rapport = 5;
+  // The speaker gives their name: their Names.revealed becomes their name.
+  bool introduces = 6;
+  // Said instead of text when the party has heard the line before.
+  string again = 7;
+  // What the others in the room hear, such as "He murmurs something to
+  // {asker}." Empty: the line itself if replies are public, else nothing.
+  string overheard = 8;
+}
+
+enum On {
+  // A reply about the line's topic.
+  TOPIC = 0;
+  // Said when a player talks to them without a topic.
+  GREETING = 1;
+  // Said when no line about the topic holds, or they don't know it.
+  ANYTHING = 2;
+}
+
+message When {
+  optional int32 rapport_at_least = 1;
+  optional int32 rapport_at_most = 2;
+  // Only when the player speaks in one of these tones. Empty is any.
+  repeated Tone tones = 3;
+  // Questions about the world, as in a Description's additions.
+  repeated std.description.Test holds = 4;
+}
+
+enum Tone {
+  TONE_UNSPECIFIED = 0;
+  ASK = 1;
+  CHARM = 2;
+  PRESS = 3;
+  SHOW = 4;
+}
+
+// Topics are what the party has learned it can ask about, kept on the
+// world's entity.
+message Topics {
+  option (bellweather.core.v1.component) = {};
+  repeated string known = 1 [(bellweather.core.v1.entity) = {}];
+}
+
+message Talk {
+  option (bellweather.core.v1.signal) = {};
+  string text = 1;
+}
+
+message Ask {
+  option (bellweather.core.v1.signal) = {};
+  string text = 1;
+}
+
+message Charm {
+  option (bellweather.core.v1.signal) = {};
+  string text = 1;
+}
+
+message Press {
+  option (bellweather.core.v1.signal) = {};
+  string text = 1;
+}
+
+message Show {
+  option (bellweather.core.v1.signal) = {};
+  string text = 1;
+}

@@ -1,0 +1,7 @@
+# proto-file: ../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+# The systems are in systems.ts.
+verbs { verb: "turn" signal: "turn" component: "KeySwitch" }
+verbs { verb: "use" signal: "turn" component: "KeySwitch" }
+verbs { verb: "unlock" signal: "turn" component: "KeySwitch" }

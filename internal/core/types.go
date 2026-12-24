@@ -52,8 +52,77 @@ func (r *Registry) typeScript() string {
 		writeInterface(&b, md, true)
 		fmt.Fprintf(&b, "  export const %s: Signal<%s>\n", name, name)
 	}
+	// The messages fields hold, read as plain data: entities in them are
+	// ids, which entity() turns into entities.
+	for _, md := range nestedMessages(r) {
+		b.WriteString("\n")
+		writeDoc(&b, "  ", md)
+		writeNested(&b, md)
+	}
 	b.WriteString("}\n")
 	return b.String()
+}
+
+// nestedMessages are the message types that components' and signals'
+// fields hold, and theirs in turn, in name order.
+func nestedMessages(r *Registry) []protoreflect.MessageDescriptor {
+	seen := map[protoreflect.FullName]protoreflect.MessageDescriptor{}
+	var walk func(md protoreflect.MessageDescriptor)
+	walk = func(md protoreflect.MessageDescriptor) {
+		fields := md.Fields()
+		for i := range fields.Len() {
+			m := fields.Get(i).Message()
+			if m == nil || fields.Get(i).IsMap() {
+				continue
+			}
+			if _, ok := seen[m.FullName()]; ok {
+				continue
+			}
+			seen[m.FullName()] = m
+			walk(m)
+		}
+	}
+	for _, c := range r.comps {
+		walk(c.desc)
+	}
+	for _, md := range r.signals {
+		walk(md)
+	}
+	out := make([]protoreflect.MessageDescriptor, 0, len(seen))
+	for _, md := range seen {
+		out = append(out, md)
+	}
+	slices.SortFunc(out, func(a, b protoreflect.MessageDescriptor) int {
+		return strings.Compare(string(a.FullName()), string(b.FullName()))
+	})
+	return out
+}
+
+// nestedName is a nested message's interface name: its full name with
+// underscores, since two packages may both have a Line.
+func nestedName(md protoreflect.MessageDescriptor) string {
+	return strings.ReplaceAll(string(md.FullName()), ".", "_")
+}
+
+func writeNested(b *strings.Builder, md protoreflect.MessageDescriptor) {
+	fields := md.Fields()
+	fmt.Fprintf(b, "  export interface %s {\n", nestedName(md))
+	for i := range fields.Len() {
+		fd := fields.Get(i)
+		writeDoc(b, "    ", fd)
+		t := tsType(fd)
+		if _, isEntity := entityNeeds(fd); isEntity && fd.Kind() == protoreflect.StringKind {
+			t = "string"
+			if fd.IsList() {
+				t = "string[]"
+			}
+		}
+		if fd.HasPresence() && !fd.IsList() {
+			t += " | null"
+		}
+		fmt.Fprintf(b, "    readonly %s: %s\n", fd.JSONName(), t)
+	}
+	b.WriteString("  }\n")
 }
 
 // writeInterface writes a message's fields as a TypeScript interface.
@@ -104,7 +173,12 @@ func tsType(fd protoreflect.FieldDescriptor) string {
 			t = "(" + t + ")"
 		}
 	case protoreflect.MessageKind, protoreflect.GroupKind:
-		t = "unknown"
+		t = nestedName(fd.Message())
+		if fd.IsList() {
+			t = "readonly " + t
+		} else if !fd.IsMap() {
+			t += " | null"
+		}
 	case protoreflect.BytesKind:
 		t = "unknown"
 	default:

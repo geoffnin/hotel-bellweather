@@ -5,7 +5,7 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
 ##     --rendering-driver opengl3 --audio-driver Dummy \
 ##     --script res://tools/screenshot.gd -- OUT_DIR [scenario] [ws://URL]
-## "tour" (the default), "small", "menu", "playground" and "glyphs" start the bundled server
+## "tour" (the default), "small", "menu", "hotel", "playground" and "glyphs" start the bundled server
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
@@ -47,7 +47,7 @@ func _initialize() -> void:
 	main.use_saved_settings = false
 	main.autostart = false
 	root.add_child(main)
-	if scenario in ["tour", "live", "small", "menu", "playground", "glyphs"]:
+	if scenario in ["tour", "live", "small", "menu", "hotel", "playground", "glyphs"]:
 		var url: String = args[2] if args.size() > 2 else ""
 		if url == "":
 			var server := LocalServer.new()
@@ -174,6 +174,102 @@ func live() -> void:
 	await type_line("look at the clock")
 	await wait(0.6)
 	await shot("live-walked")
+
+
+## The hotel on the new engine core, played to the end: the elevator
+## (the staff key from the lounge, the keyhole, the ride down), the
+## exchange, the laundry press, and Maya answering the phone in the
+## unnumbered room for the final report. Needs the bell rung first, so the
+## unnumbered door is open.
+func hotel() -> void:
+	settings.effects_enabled = true
+	settings.screen_shader = false
+	settings.changed.emit()
+	var code := await create_game("hotel")
+	if code == "":
+		return
+	var maya := NetServer.new(main.source.url, "Maya", code)
+	main.add_child(maya)
+	maya.start()
+	await wait(1.5)
+	await type_line("start")
+	# Four arrival lines, three seconds apart.
+	await wait(13.0)
+	await type_line("ring bell")
+	await wait(0.5)
+	await type_line("ask clerk about the bell")
+	await wait(0.6)
+	await shot("hotel-bell")
+	await type_line("north")
+	await wait(0.5)
+	await type_line("press button")
+	await wait(4.6)
+	await type_line("north")
+	await wait(0.5)
+	await type_line("take key")
+	await wait(0.4)
+	await type_line("south")
+	await wait(0.5)
+	await type_line("west")
+	await wait(0.5)
+	await type_line("turn keyhole")
+	await wait(0.4)
+	await type_line("press b")
+	await wait(1.0)
+	await shot("hotel-lift")
+	await wait(3.4)
+	await type_line("west")
+	await wait(0.5)
+	await type_line("use moon")
+	await wait(0.4)
+	await type_line("use crown")
+	await wait(0.4)
+	await type_line("pull lever")
+	await wait(0.6)
+	await shot("hotel-exchange")
+	await type_line("east")
+	await wait(0.5)
+	await type_line("press g")
+	await wait(4.6)
+	await type_line("east")
+	await wait(0.5)
+	await type_line("south")
+	await wait(0.5)
+	await type_line("west")
+	await wait(0.5)
+	await type_line("west")
+	await wait(0.5)
+	await type_line("take tag")
+	await wait(0.4)
+	await type_line("west")
+	await wait(0.5)
+	await type_line("use press")
+	await wait(0.8)
+	await type_line("east")
+	await wait(0.5)
+	await type_line("east")
+	await wait(0.5)
+	await type_line("east")
+	await wait(0.5)
+	await type_line("north")
+	await wait(0.5)
+	await type_line("press button")
+	await wait(4.6)
+	await type_line("west")
+	await wait(0.5)
+	await type_line("press b")
+	await wait(4.6)
+	await type_line("west")
+	await wait(0.5)
+	await type_line("pull lever")
+	await wait(1.0)
+	maya.send_intent(1, "north")
+	await wait(0.5)
+	maya.send_intent(2, "east")
+	await wait(0.5)
+	maya.send_intent(3, "answer phone")
+	await wait(1.5)
+	await shot("hotel-report")
 
 
 ## The Bellweather Annex, the playground for the new engine core: the

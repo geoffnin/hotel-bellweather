@@ -15,7 +15,7 @@ import (
 )
 
 func TestCoreWorldPlaysThroughTheSession(t *testing.T) {
-	if !IsCoreWorld("../../worlds/playground") || IsCoreWorld("../../worlds/hotel") {
+	if !IsCoreWorld("../../worlds/playground") || IsCoreWorld("../../tests/worlds/hotel-v2") {
 		t.Fatal("IsCoreWorld can't tell the playground from the hotel")
 	}
 	d, _, err := CompileCore("../../worlds/playground")
@@ -313,4 +313,76 @@ func TestSessionResumesAWait(t *testing.T) {
 	if !slices.ContainsFunc(published, func(t string) bool { return strings.Contains(t, "rattles open on the First-Floor Landing") }) {
 		t.Fatalf("the car never arrived: %q", published)
 	}
+}
+
+// TestCorePhases plays a core world with a lobby: only the host starts
+// it, the opening moves the party on, and once a system ends the game the
+// server sends the final report and takes only commands that change
+// nothing.
+func TestCorePhases(t *testing.T) {
+	d, _, err := CompileCore("testdata/finale")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := d.New("GAME", "ann", "Ann", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Add("bo", "Bo"); err != nil {
+		t.Fatal(err)
+	}
+	s.Refresh()
+	if v := s.View("ann"); v.Phase != "lobby" || v.Room.ID != "hall" || v.ElapsedMS != 0 {
+		t.Fatalf("in the lobby: %+v", v)
+	}
+	if n := s.Notice("ann", true, false); !strings.Contains(n, "Type start when everyone's in.") {
+		t.Errorf("host's notice %q", n)
+	}
+	if _, err := s.Apply("bo", "start", 2000, nil); !isCode(err, "HOST_ONLY") {
+		t.Fatalf("Bo started the game: %v", err)
+	}
+	if _, err := s.Apply("ann", "start", 2000, nil); err != nil {
+		t.Fatal(err)
+	}
+	out := s.Refresh()
+	if !slices.ContainsFunc(out, func(d Delivery) bool { return d.Recipients[0] == "ann" && d.Message.Text == "Off we go." }) {
+		t.Errorf("start told Ann %+v", out)
+	}
+	if _, err := s.Apply("ann", "start", 2500, nil); !isCode(err, "ALREADY_STARTED") {
+		t.Errorf("started twice: %v", err)
+	}
+	s.Advance(4000)
+	s.Refresh()
+	if v := s.View("bo"); v.Phase != "playing" || v.Room.ID != "stage" {
+		t.Fatalf("after the opening: %+v", v)
+	}
+	if err := s.Add("cy", "Cy"); !isCode(err, "STARTED") {
+		t.Errorf("Cy joined a started game: %v", err)
+	}
+	if _, err := s.Apply("bo", "take trophy", 5000, nil); err != nil {
+		t.Fatal(err)
+	}
+	var report map[string]any
+	for _, d := range s.Refresh() {
+		if d.Message.Type == "report" && d.Recipients[0] == "bo" {
+			report, _ = d.Message.Pane.(map[string]any)
+		}
+	}
+	if report == nil || report["won"] != true || report["summary"] != "Bo lifts the trophy." || report["carried"] != 1 {
+		t.Fatalf("report %+v", report)
+	}
+	if v := s.View("ann"); v.Phase != "finished" {
+		t.Errorf("phase %q", v.Phase)
+	}
+	if _, err := s.Apply("ann", "drop trophy", 6000, nil); !isCode(err, "FINISHED") {
+		t.Errorf("a finished game took drop: %v", err)
+	}
+	if _, err := s.Apply("ann", "look", 6000, nil); err != nil {
+		t.Errorf("look after the end: %v", err)
+	}
+}
+
+func isCode(err error, code string) bool {
+	var e *protocol.Error
+	return errors.As(err, &e) && e.Code == code
 }

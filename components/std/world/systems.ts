@@ -1,16 +1,84 @@
-import { system, tell } from "bellweather"
-import { Joined, World } from "bellweather/components"
+import { type Entity, now, query, system, tell, wait } from "bellweather"
+import { Description, Hidden, Joined, Opening, Player, Started, Timer, Waiting, World } from "bellweather/components"
 
 // A new player starts at the world's entry. A world system on Joined at
-// World that returns stop replaces this one, for example to hold everyone
-// in a lobby until the game starts: a world's systems run first, and stop
-// ends the signal for the entity it ran for, so it must be at World too.
+// World that returns stop replaces this one: a world's systems run first,
+// and stop ends the signal for the entity it ran for, so it must be at
+// World too.
 system("join", { on: Joined, at: World }, (self, { by }) => {
-  const entry = self.world.entry
+  const w = self.world
+  if (w.playerDescription != "") {
+    by.attach(Description)
+    by.description!.text = w.playerDescription.replaceAll("{name}", by.name)
+  }
+  // Once a game with a lobby has started, a latecomer joins the party
+  // where the opening took it.
+  const entry = w.phase != "LOBBY" && self.opening?.to != null ? self.opening.to : w.entry
   by.moveTo(entry)
-  tell(by, self.world.startText, { stream: "command" })
+  if (w.phase != "LOBBY" || self.opening == null) {
+    tell(by, w.startText, { stream: "command" })
+  }
   // A new player hasn't been anywhere, so they read the entry room's
   // firstEntry, else its entry, else its Description.
-  tell(by, entry?.room?.firstEntry || entry?.room?.entry || entry?.description?.text || "", { stream: "command", style: "room" })
-  tell.here(by, `${by} arrives.`, { except: by })
+  tell(by, roomText(entry), { stream: "command", style: "room" })
+  tell.here(by, `${by} ${w.joinText || "arrives."}`, { except: by })
 })
+
+// A game with an Opening waits in its lobby until started: the starter
+// reads the start text, everyone reads the lines in turn, and then the
+// party moves on together.
+system("start", { on: Started, at: [World, Opening] }, async (self, { by }) => {
+  const w = self.world
+  if (w.phase != "LOBBY") {
+    return
+  }
+  w.phase = "PLAYING"
+  w.startedMs = now()
+  w.closed = !self.opening.lateJoin
+  if (self.has(Timer)) {
+    self.detach(Timer)
+  }
+  for (const e of self.opening.reveals) {
+    if (e?.has(Hidden)) {
+      e.detach(Hidden)
+    }
+  }
+  if (by != null) {
+    tell(by, w.startText, { stream: "command" })
+  }
+  for (const [i, line] of self.opening.lines.entries()) {
+    if (i > 0) {
+      await wait(self.opening.paceMs)
+    }
+    for (const p of query(Player)) {
+      tell(p, line, { stream: "world", style: "scenery" })
+    }
+  }
+  if (self.opening.paceMs > 0 && self.opening.lines.length > 0) {
+    await wait(self.opening.paceMs)
+  }
+  const to = self.opening.to
+  for (const p of query(Player)) {
+    if (to != null && p.holder != to) {
+      p.moveTo(to)
+    }
+    tell(p, roomText(p.here), { stream: "world", style: "room" })
+  }
+})
+
+// While the party waits, a line about the wait now and then.
+system("waiting", { on: Waiting, at: [World, Opening] }, (self) => {
+  const lines = self.opening.waiting
+  if (self.world.phase != "LOBBY" || lines.length == 0) {
+    return
+  }
+  const line = lines[self.opening.nextWaiting % lines.length]
+  self.opening.nextWaiting = (self.opening.nextWaiting + 1) % lines.length
+  for (const p of query(Player)) {
+    tell(p, line, { stream: "world", style: "scenery" })
+  }
+})
+
+function roomText(room: Entity | null): string {
+  return room?.room?.firstEntry || room?.room?.entry || room?.description?.text || ""
+}

@@ -1,0 +1,17 @@
+// A clock that chimes on a Timer, near in its own room and faint
+// everywhere else.
+syntax = "proto3";
+
+package hotel.clock;
+
+import "bellweather/core/v1/options.proto";
+
+message Chimes {
+  option (bellweather.core.v1.component) = {};
+  string near = 1;
+  string far = 2;
+}
+
+message Chime {
+  option (bellweather.core.v1.signal) = {};
+}

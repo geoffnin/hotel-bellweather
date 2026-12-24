@@ -161,7 +161,7 @@ func (s *State) itemStyle(e entity) string {
 // type share for an online code instead of handing out this game's own.
 func (s *State) Notice(id string, created, sharing bool) string {
 	if s.play != nil {
-		return s.coreNotice(created, sharing)
+		return s.coreNotice(id, created, sharing)
 	}
 	e := playerID(id)
 	var who string

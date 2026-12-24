@@ -19,6 +19,14 @@ message Line {
   string text = 1;
   // How the client styles it, such as "room"; empty is the stream's own.
   string style = 2;
+  // The text in parts with styles of their own, such as a topic in a line
+  // of dialogue, when tell was given runs. text is them joined.
+  repeated Run runs = 3;
+}
+
+message Run {
+  string text = 1;
+  string style = 2;
 }
 
 // CommandStream is the reply to the player's own commands: a tell to the

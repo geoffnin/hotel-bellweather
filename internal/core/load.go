@@ -36,7 +36,9 @@ type Registry struct {
 	signals map[string]protoreflect.MessageDescriptor
 	// systems lists each signal's systems in the order they run.
 	systems map[string][]*system
-	verbs   map[string]*verbDef
+	// verbs maps each word to the verbs it can be: one per component that
+	// answers it, and at most one that takes text.
+	verbs map[string][]*verbDef
 	// verbList is every verb once, in the order packages declare them.
 	verbList []*verbDef
 	types    *protoregistry.Types
@@ -167,7 +169,7 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 	reg := &Registry{
 		comps: map[string]*component{}, paths: map[string]string{},
 		signals: map[string]protoreflect.MessageDescriptor{}, systems: map[string][]*system{},
-		verbs: map[string]*verbDef{}, types: &protoregistry.Types{},
+		verbs: map[string][]*verbDef{}, types: &protoregistry.Types{},
 	}
 	if err := reg.compile(names, where); err != nil {
 		return nil, nil, err
@@ -416,10 +418,15 @@ func (r *Registry) addVerbs(pkg string, p *corepb.Package) []error {
 			}
 		}
 		for _, w := range append([]string{v.GetVerb()}, v.GetAliases()...) {
-			if old := r.verbs[w]; old != nil {
-				fail("%q is already a verb", w)
+			// A word can name several verbs, each answered by its own
+			// component, and at most one of them taking text: "press" a
+			// button, or "press clerk about the key".
+			for _, old := range r.verbs[w] {
+				if old.GetMeans() != "" || v.GetMeans() != "" || old.component == d.component && old.GetText() == v.GetText() || old.GetText() && v.GetText() {
+					fail("%q is already a verb", w)
+				}
 			}
-			r.verbs[w] = d
+			r.verbs[w] = append(r.verbs[w], d)
 		}
 	}
 	return errs

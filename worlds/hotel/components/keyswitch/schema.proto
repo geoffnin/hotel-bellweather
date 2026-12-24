@@ -1,0 +1,26 @@
+// A keyhole that powers something when its key is turned in it.
+syntax = "proto3";
+
+package hotel.keyswitch;
+
+import "bellweather/core/v1/options.proto";
+
+message KeySwitch {
+  option (bellweather.core.v1.component) = {};
+  // The key, which the player must carry.
+  string key = 1 [(bellweather.core.v1.entity) = { needs: ["Portable"] }];
+  string text = 2;
+  string seen = 3;
+  string already = 4;
+  // What a player without the key reads.
+  string blocked = 5;
+}
+
+// Powered: the key has been turned.
+message Powered {
+  option (bellweather.core.v1.component) = {};
+}
+
+message Turn {
+  option (bellweather.core.v1.signal) = {};
+}
