@@ -15,10 +15,10 @@ import (
 )
 
 func TestCoreWorldPlaysThroughTheSession(t *testing.T) {
-	if !IsCoreWorld("../../worlds/playground") || IsCoreWorld("../../tests/worlds/hotel-v2") {
-		t.Fatal("IsCoreWorld can't tell the playground from the hotel")
+	if !IsWorld("../../worlds/playground") || IsWorld(t.TempDir()) {
+		t.Fatal("IsWorld can't tell the playground from the hotel")
 	}
-	d, _, err := CompileCore("../../worlds/playground")
+	d, _, err := Compile("../../worlds/playground")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,6 @@ func TestCoreWorldPlaysThroughTheSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Arrival("ann", false)
 	first := s.Refresh()
 	if len(first) == 0 || first[0].Message.Stream != "command" || !strings.Contains(first[0].Message.Text, "side door") {
 		t.Fatalf("arrival %+v", first)
@@ -54,7 +53,7 @@ func TestCoreWorldPlaysThroughTheSession(t *testing.T) {
 		t.Error("unchanged panes were sent again")
 	}
 
-	if _, err = s.Apply("ann", "north", 2000, nil); err != nil {
+	if _, err = s.Apply("ann", "north", 2000); err != nil {
 		t.Fatalf("north: %v", err)
 	}
 	after := s.Refresh()
@@ -69,13 +68,12 @@ func TestCoreWorldPlaysThroughTheSession(t *testing.T) {
 	if err := s.Add("bo", "Bo"); err != nil {
 		t.Fatal(err)
 	}
-	s.Arrival("bo", true)
 	if !slices.ContainsFunc(s.Refresh(), func(d Delivery) bool {
 		return d.Recipients[0] == "bo" && strings.Contains(d.Message.Text, "side door")
 	}) {
 		t.Fatal("Bo arrived without a word")
 	}
-	out, _ := s.Apply("ann", "help", 3000, nil)
+	out, _ := s.Apply("ann", "help", 3000)
 	if len(out) != 1 || out[0].Message.Kind != "help" {
 		t.Fatalf("help %+v", out)
 	}
@@ -85,7 +83,7 @@ func TestCoreWorldPlaysThroughTheSession(t *testing.T) {
 // it shares has run its timers: what they told must still reach the
 // players.
 func TestFailedOperationKeepsTimerOutput(t *testing.T) {
-	d, _, err := CompileCore("../../worlds/playground")
+	d, _, err := Compile("../../worlds/playground")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +95,7 @@ func TestFailedOperationKeepsTimerOutput(t *testing.T) {
 	// The clock strikes 90 s into play; Ann is in the lobby, out of earshot,
 	// so she goes up to the gallery first.
 	for _, step := range []string{"north", "up"} {
-		if _, err := s.Apply("ann", step, 0, nil); err != nil {
+		if _, err := s.Apply("ann", step, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -120,7 +118,7 @@ func TestFailedOperationKeepsTimerOutput(t *testing.T) {
 // An operation that applies a command and then fails is thrown away
 // whole, in the core game too: the bell was never rung.
 func TestSessionRollsBackAFailedOperation(t *testing.T) {
-	d, _, err := CompileCore("../../worlds/playground")
+	d, _, err := Compile("../../worlds/playground")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +138,7 @@ func TestSessionRollsBackAFailedOperation(t *testing.T) {
 	defer session.Stop()
 	ctx := context.Background()
 	if _, err := session.Do(ctx, func(s *State, now int64) (any, []Delivery, error) {
-		out, _ := s.Apply("ann", "ring bell", now, nil)
+		out, _ := s.Apply("ann", "ring bell", now)
 		return nil, out, errors.New("refused after the command ran")
 	}); err == nil {
 		t.Fatal("the operation didn't fail")
@@ -170,7 +168,7 @@ func (c *stepClock) Now() time.Time { return time.UnixMilli(c.ms.Load()) }
 // whole: the player never arrives, and the timer output that came due
 // meanwhile reaches the players with the next operation that succeeds.
 func TestSessionKeepsTimerOutputOfAFailedArrival(t *testing.T) {
-	d, _, err := CompileCore("../../worlds/playground")
+	d, _, err := Compile("../../worlds/playground")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +178,7 @@ func TestSessionKeepsTimerOutputOfAFailedArrival(t *testing.T) {
 	}
 	// The clock strikes 90 s into play, heard only in the gallery.
 	for _, step := range []string{"north", "up"} {
-		if _, err := s.Apply("ann", step, 0, nil); err != nil {
+		if _, err := s.Apply("ann", step, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -202,7 +200,7 @@ func TestSessionKeepsTimerOutputOfAFailedArrival(t *testing.T) {
 		if err := s.Add("bo", "Bo"); err != nil {
 			return nil, nil, err
 		}
-		return nil, s.Arrival("bo", true), errors.New("refused after Bo arrived")
+		return nil, nil, errors.New("refused after Bo arrived")
 	}); err == nil {
 		t.Fatal("the join didn't fail")
 	}
@@ -239,7 +237,7 @@ func TestSessionKeepsTimerOutputOfAFailedArrival(t *testing.T) {
 // A view whose component a system detaches is cleared on the client, and
 // sent whole again when the component comes back.
 func TestDetachedViewIsCleared(t *testing.T) {
-	d, _, err := CompileCore("testdata/blindfold")
+	d, _, err := Compile("testdata/blindfold")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +248,7 @@ func TestDetachedViewIsCleared(t *testing.T) {
 	s.Refresh()
 	room := func(command string) []string {
 		t.Helper()
-		if _, err := s.Apply("ann", command, 0, nil); err != nil {
+		if _, err := s.Apply("ann", command, 0); err != nil {
 			t.Fatal(err)
 		}
 		var out []string
@@ -276,7 +274,7 @@ func TestDetachedViewIsCleared(t *testing.T) {
 // A system that waits carries on in a later operation: the session's
 // journal keeps the live game, so the paused script is still there.
 func TestSessionResumesAWait(t *testing.T) {
-	d, _, err := CompileCore("../../worlds/playground")
+	d, _, err := Compile("../../worlds/playground")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +296,7 @@ func TestSessionResumesAWait(t *testing.T) {
 	ctx := context.Background()
 	for _, line := range []string{"east", "press 1"} {
 		if _, err := session.Do(ctx, func(s *State, now int64) (any, []Delivery, error) {
-			out, err := s.Apply("ann", line, now, nil)
+			out, err := s.Apply("ann", line, now)
 			return nil, out, err
 		}); err != nil {
 			t.Fatal(err)
@@ -320,7 +318,7 @@ func TestSessionResumesAWait(t *testing.T) {
 // server sends the final report and takes only commands that change
 // nothing.
 func TestCorePhases(t *testing.T) {
-	d, _, err := CompileCore("testdata/finale")
+	d, _, err := Compile("testdata/finale")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,17 +336,17 @@ func TestCorePhases(t *testing.T) {
 	if n := s.Notice("ann", true, false); !strings.Contains(n, "Type start when everyone's in.") {
 		t.Errorf("host's notice %q", n)
 	}
-	if _, err := s.Apply("bo", "start", 2000, nil); !isCode(err, "HOST_ONLY") {
+	if _, err := s.Apply("bo", "start", 2000); !isCode(err, "HOST_ONLY") {
 		t.Fatalf("Bo started the game: %v", err)
 	}
-	if _, err := s.Apply("ann", "start", 2000, nil); err != nil {
+	if _, err := s.Apply("ann", "start", 2000); err != nil {
 		t.Fatal(err)
 	}
 	out := s.Refresh()
 	if !slices.ContainsFunc(out, func(d Delivery) bool { return d.Recipients[0] == "ann" && d.Message.Text == "Off we go." }) {
 		t.Errorf("start told Ann %+v", out)
 	}
-	if _, err := s.Apply("ann", "start", 2500, nil); !isCode(err, "ALREADY_STARTED") {
+	if _, err := s.Apply("ann", "start", 2500); !isCode(err, "ALREADY_STARTED") {
 		t.Errorf("started twice: %v", err)
 	}
 	s.Advance(4000)
@@ -359,7 +357,7 @@ func TestCorePhases(t *testing.T) {
 	if err := s.Add("cy", "Cy"); !isCode(err, "STARTED") {
 		t.Errorf("Cy joined a started game: %v", err)
 	}
-	if _, err := s.Apply("bo", "take trophy", 5000, nil); err != nil {
+	if _, err := s.Apply("bo", "take trophy", 5000); err != nil {
 		t.Fatal(err)
 	}
 	var report map[string]any
@@ -374,13 +372,13 @@ func TestCorePhases(t *testing.T) {
 	if v := s.View("ann"); v.Phase != "finished" {
 		t.Errorf("phase %q", v.Phase)
 	}
-	if _, err := s.Apply("ann", "drop trophy", 6000, nil); !isCode(err, "FINISHED") {
+	if _, err := s.Apply("ann", "drop trophy", 6000); !isCode(err, "FINISHED") {
 		t.Errorf("a finished game took drop: %v", err)
 	}
 	// A finished game's clock stops: Apply doesn't move it, so advance.
 	before := s.View("ann").ElapsedMS
 	s.Advance(9000)
-	if _, err := s.Apply("ann", "look", 9000, nil); err != nil {
+	if _, err := s.Apply("ann", "look", 9000); err != nil {
 		t.Errorf("look after the end: %v", err)
 	}
 	if after := s.View("ann").ElapsedMS; after != before {
@@ -392,3 +390,7 @@ func isCode(err error, code string) bool {
 	var e *protocol.Error
 	return errors.As(err, &e) && e.Code == code
 }
+
+type fixedClock struct{}
+
+func (fixedClock) Now() time.Time { return time.UnixMilli(0) }

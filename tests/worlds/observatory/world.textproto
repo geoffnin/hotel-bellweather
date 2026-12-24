@@ -1,282 +1,225 @@
-# proto-message: bellweather.world.v2.Collection
+# proto-file: ../../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+#
+# A small world for the server's tests, not shipped. Every line a test
+# looks for starts with TEST. The party waits in the shuttle until the
+# host types start, then walks into the atrium. Pulling the switch there
+# opens the annex east of the gallery; the clock in the atrium strikes
+# every 200 seconds of play.
+#
+# Its own packages are in components/: lever and clock.
 
-entities: {
+entity {
   id: "world"
-  name: {
-    value: "E2E Observatory — not the shipping hotel"
-  }
-  world: {}
-  intro: {
-    lines: {
-      value: "TEST ROAD: the dome comes into view."
-    }
-    lines: {
-      value: "TEST ARRIVAL: enter the observatory."
-    }
-  }
-  spawn: {
-    start: "shuttle"
-    entry: "atrium"
-  }
+  component { [std.names.Names] { name: "E2E Observatory — not the shipping hotel" } }
+  component { [std.world.World] {
+    entry: "shuttle"
+    max_players: 4
+    phase: LOBBY
+    start_text: "TEST START: the shuttle sets off."
+    join_text: "boards the shuttle."
+  } }
+  component { [std.world.Opening] {
+    lines: "TEST ROAD: the dome comes into view."
+    lines: "TEST ARRIVAL: enter the observatory."
+    to: "atrium"
+  } }
 }
-entities: {
+
+entity {
   id: "car"
-  name: {
-    value: "Car"
-  }
-  zone: {}
+  component { [std.names.Names] { name: "the car" } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
 }
-entities: {
+
+entity {
   id: "shuttle"
-  name: {
-    value: "Test shuttle"
-  }
-  room: {}
-  location: {
-    in: "car"
-  }
-  description: {
-    text: {
-      value: "TEST CAR: four seats and an instrument case."
-    }
-  }
+  component { [std.names.Names] { name: "the Test shuttle" } }
+  component { [std.description.Description] { text: "TEST CAR: four seats and an instrument case." } }
+  component { [std.room.Room] {} }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "car" } }
 }
-entities: {
+
+entity {
   id: "case"
-  name: {
-    value: "instrument case"
-  }
-  location: {
-    in: "shuttle"
-  }
-  description: {
-    text: {
-      value: "TEST CASE: a telescope lens."
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_OPEN
-      result: {
-        value: "TEST CASE OPEN: the lens shines."
-      }
-      observation: {
-        value: "opens the instrument case."
-      }
-      flag: "case-open"
-      repeat: {
-        value: "The instrument case is already open."
-      }
-    }
-  }
+  component { [std.names.Names] { name: "the instrument case" aliases: ["case"] } }
+  component { [std.description.Description] { text: "TEST CASE: a telescope lens." } }
+  component { [std.fixtures.Openable] {
+    opened: "TEST CASE OPEN: the lens shines."
+    seen: "opens the instrument case."
+    already: "The instrument case is already open."
+  } }
+  component { [std.placed.Placed] { in: "shuttle" } }
 }
-entities: {
+
+entity {
   id: "observatory"
-  name: {
-    value: "Observatory"
-  }
-  zone: {}
+  component { [std.names.Names] { name: "the observatory" } }
+  component { [std.location.Location] { accepts: [ROOMS] } }
 }
-entities: {
+
+entity {
   id: "atrium"
-  name: {
-    value: "Test atrium"
-  }
-  room: {}
-  location: {
-    in: "observatory"
-  }
-  description: {
-    text: {
-      value: "TEST ATRIUM: a switch and a keeper."
-    }
-  }
-  clock: {
-    near: {
-      value: "TEST CLOCK: a clear strike."
-    }
-    far: {
-      value: "TEST CLOCK: a distant strike."
-    }
-  }
+  component { [std.names.Names] { name: "the Test atrium" } }
+  component { [std.description.Description] { text: "TEST ATRIUM: a switch and a keeper." } }
+  component { [std.room.Room] {} }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "observatory" } }
 }
-entities: {
+
+entity {
   id: "gallery"
-  name: {
-    value: "Test gallery"
-  }
-  room: {}
-  location: {
-    in: "observatory"
-  }
-  description: {
-    text: {
-      value: "TEST GALLERY: a blank eastern wall."
-    }
-    additions: {
-      when: "annex-open"
-      text: {
-        value: "TEST REVEALED: an eastern hatch."
-      }
-    }
-  }
+  component { [std.names.Names] { name: "the Test gallery" } }
+  component { [std.description.Description] {
+    text: "TEST GALLERY: a blank eastern wall."
+    additions { text: "TEST REVEALED: an eastern hatch." when { on: "gallery-east" lacks: ["Hidden"] } }
+  } }
+  component { [std.room.Room] {} }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "observatory" } }
 }
-entities: {
+
+entity {
   id: "tower"
-  name: {
-    value: "Test tower"
-  }
-  room: {}
-  location: {
-    in: "observatory"
-  }
-  description: {
-    text: {
-      value: "TEST TOWER: two steps from the atrium."
-    }
-  }
+  component { [std.names.Names] { name: "the Test tower" } }
+  component { [std.description.Description] { text: "TEST TOWER: two steps from the atrium." } }
+  component { [std.room.Room] {} }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "observatory" } }
 }
-entities: {
+
+entity {
   id: "quiet"
-  name: {
-    value: "Test quiet room"
-  }
-  room: {}
-  location: {
-    in: "observatory"
-  }
-  description: {
-    text: {
-      value: "TEST QUIET: a soundproof room."
-    }
-  }
+  component { [std.names.Names] { name: "the Test quiet room" } }
+  component { [std.description.Description] { text: "TEST QUIET: a soundproof room." } }
+  component { [std.room.Room] {} }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "observatory" } }
 }
-entities: {
+
+entity {
   id: "annex"
-  name: {
-    value: "Test annex"
-  }
-  room: {}
-  location: {
-    in: "observatory"
-  }
-  description: {
-    text: {
-      value: "TEST ANNEX: the hidden observation chamber."
-    }
-  }
+  component { [std.names.Names] { name: "the Test annex" } }
+  component { [std.description.Description] { text: "TEST ANNEX: the hidden observation chamber." } }
+  component { [std.room.Room] {} }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.placed.Placed] { in: "observatory" } }
 }
-entities: {
+
+# ---- Exits ----
+
+entity {
   id: "atrium-east"
-  exit: {
-    from: "atrium"
-    direction: "east"
-    to: "quiet"
-    back: "west"
-  }
+  component { [std.names.Names] { name: "east" } }
+  component { [std.exit.Exit] { to: "quiet" } }
+  component { [std.placed.Placed] { in: "atrium" } }
 }
-entities: {
+entity {
+  id: "quiet-west"
+  component { [std.names.Names] { name: "west" } }
+  component { [std.exit.Exit] { to: "atrium" } }
+  component { [std.placed.Placed] { in: "quiet" } }
+}
+entity {
   id: "atrium-north"
-  exit: {
-    from: "atrium"
-    direction: "north"
-    to: "gallery"
-    back: "south"
-    sound: true
-  }
+  component { [std.names.Names] { name: "north" } }
+  component { [std.exit.Exit] { to: "gallery" } }
+  component { [std.placed.Placed] { in: "atrium" } }
 }
-entities: {
+entity {
+  id: "gallery-south"
+  component { [std.names.Names] { name: "south" } }
+  component { [std.exit.Exit] { to: "atrium" } }
+  component { [std.placed.Placed] { in: "gallery" } }
+}
+# Hidden until the switch is pulled.
+entity {
   id: "gallery-east"
-  exit: {
-    from: "gallery"
-    direction: "east"
-    to: "annex"
-    back: "west"
-    sound: true
-    requires: "annex-open"
-  }
+  component { [std.names.Names] { name: "east" } }
+  component { [std.exit.Exit] { to: "annex" } }
+  component { [std.tags.Hidden] {} }
+  component { [std.placed.Placed] { in: "gallery" } }
 }
-entities: {
+entity {
+  id: "annex-west"
+  component { [std.names.Names] { name: "west" } }
+  component { [std.exit.Exit] { to: "gallery" } }
+  component { [std.placed.Placed] { in: "annex" } }
+}
+entity {
   id: "gallery-north"
-  exit: {
-    from: "gallery"
-    direction: "north"
-    to: "tower"
-    back: "south"
-    sound: true
-  }
+  component { [std.names.Names] { name: "north" } }
+  component { [std.exit.Exit] { to: "tower" } }
+  component { [std.placed.Placed] { in: "gallery" } }
 }
-entities: {
+entity {
+  id: "tower-south"
+  component { [std.names.Names] { name: "south" } }
+  component { [std.exit.Exit] { to: "gallery" } }
+  component { [std.placed.Placed] { in: "tower" } }
+}
+
+# ---- Things in the atrium ----
+
+entity {
   id: "coin"
-  name: {
-    value: "test coin"
-  }
-  location: {
-    in: "atrium"
-  }
-  description: {
-    text: {
-      value: "TEST COIN: only one per game."
-    }
-  }
-  portable: {}
+  component { [std.names.Names] { name: "the test coin" aliases: ["coin"] } }
+  component { [std.description.Description] { text: "TEST COIN: only one per game." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "atrium" } }
 }
-entities: {
+
+entity {
   id: "switch"
-  name: {
-    value: "test switch"
-  }
-  location: {
-    in: "atrium"
-  }
-  description: {
-    text: {
-      value: "TEST SWITCH: a red lever."
-    }
-  }
-  usable: {
-    actions: {
-      verb: VERB_USE
-      result: {
-        value: "TEST SWITCH USED."
-      }
-      observation: {
-        value: "pulls the test switch."
-      }
-      flag: "annex-open"
-      repeat: {
-        value: "TEST SWITCH ALREADY USED."
-      }
-      effect: {
-        room: "gallery"
-        text: {
-          value: "TEST EFFECT: an eastern hatch appears."
-        }
-      }
-    }
-  }
+  component { [std.names.Names] { name: "the test switch" aliases: ["switch", "lever"] } }
+  component { [std.description.Description] { text: "TEST SWITCH: a red lever." } }
+  component { [observatory.lever.Lever] {
+    reveals: ["gallery-east"]
+    pulled: "TEST SWITCH USED."
+    seen: "pulls the test switch."
+    effect_room: "gallery"
+    effect: "TEST EFFECT: an eastern hatch appears."
+    again: "TEST SWITCH ALREADY USED."
+  } }
+  component { [std.placed.Placed] { in: "atrium" } }
 }
-entities: {
-  id: "attendant"
-  name: {
-    value: "Test attendant"
-  }
-  location: {
-    in: "atrium"
-  }
-  speech: {
-    dialogue: "dialogue/attendant.textproto"
-  }
+
+entity {
+  id: "clock"
+  component { [std.names.Names] { name: "the test clock" aliases: ["clock"] } }
+  component { [std.description.Description] { text: "TEST CLOCK: a plain dial." } }
+  component { [observatory.clock.Chimes] { near: "TEST CLOCK: a clear strike." far: "TEST CLOCK: a distant strike." } }
+  component { [std.timer.Timer] { every_ms: 300000 signal: "chime" } }
+  component { [std.placed.Placed] { in: "atrium" } }
 }
-entities: {
+
+entity {
   id: "keeper"
-  name: {
-    value: "Test keeper"
-  }
-  location: {
-    in: "atrium"
-  }
-  speech: {
-    dialogue: "dialogue/keeper.textproto"
-  }
+  component { [std.names.Names] { name: "the Test keeper" aliases: ["keeper"] } }
+  component { [std.talk.Speaker] {
+    lines { on: GREETING text: "TEST DIALOGUE: ask about the lens." }
+    lines { on: ANYTHING text: "TEST KEEPER FALLBACK: ask about the lens." }
+    lines { topic: "lens" text: "TEST CLUE: the lens is in the shuttle case." }
+  } }
+  component { [std.inventory.Inventory] {} }
+  component { [std.placed.Placed] { in: "atrium" } }
+}
+
+entity {
+  id: "attendant"
+  component { [std.names.Names] { name: "the Test attendant" aliases: ["attendant"] } }
+  component { [std.talk.Speaker] {
+    lines { on: GREETING text: "TEST ATTENDANT: ask about the lens." }
+    lines { on: ANYTHING text: "TEST ATTENDANT FALLBACK: ask about the lens." }
+    lines { topic: "lens" text: "TEST ATTENDANT CLUE: the lens was last seen during the shuttle inspection." }
+  } }
+  component { [std.inventory.Inventory] {} }
+  component { [std.placed.Placed] { in: "atrium" } }
+}
+
+# A topic the keeper and the attendant talk about.
+entity {
+  id: "lens"
+  component { [std.names.Names] { name: "the lens" aliases: ["lens"] } }
 }

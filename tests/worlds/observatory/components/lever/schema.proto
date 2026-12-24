@@ -1,0 +1,27 @@
+// The test switch: pulling it the first time shows a hidden exit and
+// tells the players in another room.
+syntax = "proto3";
+
+package observatory.lever;
+
+import "bellweather/core/v1/options.proto";
+
+message Lever {
+  option (bellweather.core.v1.component) = {};
+  // Hidden exits the first pull shows.
+  repeated string reveals = 1 [(bellweather.core.v1.entity) = { needs: ["Exit"] }];
+  // What the puller reads, and the others in the room see after the
+  // puller's name.
+  string pulled = 2;
+  string seen = 3;
+  // What players in effect_room see as the door appears.
+  string effect = 4;
+  string effect_room = 7 [(bellweather.core.v1.entity) = { needs: ["Location"] }];
+  // What every later pull reads.
+  string again = 5;
+  bool pulled_once = 6;
+}
+
+message Pull {
+  option (bellweather.core.v1.signal) = {};
+}

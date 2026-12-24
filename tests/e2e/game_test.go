@@ -63,15 +63,32 @@ func count(c *client.Client, kind, contains string) int {
 	}
 	return n
 }
-func countIn(c *client.Client, stream, kind, contains string) int {
+
+// heard counts the lines in one stream that contain text.
+func heard(c *client.Client, stream, contains string) int {
 	n := 0
 	for _, e := range c.Events() {
-		if e.Stream == stream && e.Kind == kind && strings.Contains(e.Text, contains) {
+		if e.Type == "event" && e.Stream == stream && strings.Contains(e.Text, contains) {
 			n++
 		}
 	}
 	return n
 }
+
+// says runs a command and checks that the player reads text in reply.
+func says(t *testing.T, s *harness.Suite, c *client.Client, text, contains string) {
+	t.Helper()
+	before := len(c.Events())
+	command(t, s, c, text)
+	syncClient(t, s, c)
+	for _, e := range c.Events()[before:] {
+		if e.Stream == "command" && strings.Contains(e.Text, contains) {
+			return
+		}
+	}
+	t.Fatalf("%s: no reply with %q in %+v", text, contains, c.Events()[before:])
+}
+
 func party(t *testing.T, s *harness.Suite, prefix string, n int) ([]*client.Client, string) {
 	t.Helper()
 	clients := []*client.Client{}
@@ -118,12 +135,12 @@ func TestLoginCarAdmissionAndStreams(t *testing.T) {
 	}
 	command(t, s, a[0], "examine instrument case")
 	flush(t, s, a...)
-	if count(a[0], "examine", "TEST CASE:") != 1 || count(a[1], "examine", "TEST CASE:") != 0 {
+	if heard(a[0], "command", "TEST CASE:") != 1 || heard(a[1], "command", "TEST CASE:")+heard(a[1], "world", "TEST CASE:") != 0 {
 		t.Fatal("private examination leaked")
 	}
 	command(t, s, a[0], "open case")
 	flush(t, s, append(a, b...)...)
-	if count(a[1], "interaction", "opens the instrument case") != 1 || count(b[0], "interaction", "") != 0 {
+	if heard(a[1], "world", "opens the instrument case") != 1 || heard(b[0], "world", "instrument case") != 0 {
 		t.Fatal("car observation routing")
 	}
 	_, err = a[1].Command(s.Context, "start")
@@ -133,24 +150,23 @@ func TestLoginCarAdmissionAndStreams(t *testing.T) {
 	if syncClient(t, s, a[1]).Game.Room.ID != "atrium" || syncClient(t, s, b[0]).Game.Phase != "lobby" {
 		t.Fatal("party departure isolation")
 	}
-	if count(a[0], "travel", "TEST ROAD") != 1 {
+	if heard(a[0], "world", "TEST ROAD") != 1 || heard(a[0], "command", "TEST ROAD") != 0 {
 		t.Fatal("test-owned world was not loaded")
 	}
 	_, err = extra.Join(s.Context, invitation)
 	code(t, err, "STARTED")
 	command(t, s, a[0], "help")
-	command(t, s, a[0], "map")
 	commandLog, worldLog := a[0].Logs()
 	foundHelp, foundRoom := false, false
 	for _, e := range commandLog {
 		foundHelp = foundHelp || e.Kind == "help"
-		if e.Kind == "travel" {
+		if strings.Contains(e.Text, "TEST ROAD") {
 			t.Fatal("world event in command log")
 		}
 	}
 	for _, e := range worldLog {
-		foundRoom = foundRoom || e.Kind == "room"
-		if e.Kind == "help" || e.Kind == "examine" {
+		foundRoom = foundRoom || strings.Contains(e.Text, "TEST ATRIUM")
+		if e.Kind == "help" || strings.Contains(e.Text, "TEST CASE:") {
 			t.Fatal("private result in world log")
 		}
 	}
@@ -171,46 +187,49 @@ func TestSpeechEventsDialogueAndConcurrentInteractionAcrossParties(t *testing.T)
 	command(t, s, a[3], "north")
 	command(t, s, a[3], "north")
 	command(t, s, a[0], "say local-only")
-	command(t, s, a[0], "shout one-hop-only")
+	command(t, s, a[0], "shout two-rooms")
 	flush(t, s, all...)
-	// The speaker gets one command-stream echo and never their own line in the world stream.
-	if countIn(a[0], "command", "speech", "You say: local-only") != 1 || count(a[0], "speech", "local-only") != 1 || count(a[1], "speech", "local-only") != 0 {
+	// The speaker reads their own line once, in the command stream.
+	if heard(a[0], "command", `You say, "local-only"`) != 1 || heard(a[0], "world", "local-only") != 0 || heard(a[1], "world", "local-only") != 0 {
 		t.Fatal("say range or echo")
 	}
-	if countIn(a[0], "command", "speech", "You shout: one-hop-only") != 1 || countIn(a[0], "world", "speech", "") != 0 || countIn(a[1], "world", "speech", "one-hop-only") != 1 {
-		t.Fatal("shout did not reach adjacent, or echoed into the speaker's world stream")
+	// A shout carries two rooms: the gallery, the quiet room and the tower.
+	if heard(a[0], "command", `You shout, "two-rooms"`) != 1 || heard(a[0], "world", "two-rooms") != 0 {
+		t.Fatal("shout echoed into the speaker's world stream")
 	}
-	for _, c := range []*client.Client{a[2], a[3], b[0], b[1]} {
-		if count(c, "speech", "") != 0 {
-			t.Fatal("speech crossed blocked edge, two rooms, or party")
+	for _, c := range a[1:] {
+		if heard(c, "world", `shouts, "two-rooms"`) != 1 {
+			t.Fatal("a shout didn't reach two rooms")
 		}
 	}
-	// Add a listener in the source room, then check exactly one self echo (command stream) and world delivery to them.
+	for _, c := range b {
+		if heard(c, "world", "two-rooms")+heard(c, "world", "local-only") != 0 {
+			t.Fatal("speech crossed into another party")
+		}
+	}
+	// A listener in the source room hears it once.
 	command(t, s, a[2], "west")
 	command(t, s, a[0], "shout source-room")
 	flush(t, s, all...)
-	if countIn(a[2], "world", "speech", "source-room") != 1 || countIn(a[0], "command", "speech", "source-room") != 1 || countIn(a[0], "world", "speech", "") != 0 {
+	if heard(a[2], "world", "source-room") != 1 || heard(a[0], "command", "source-room") != 1 || heard(a[0], "world", "source-room") != 0 {
 		t.Fatal("source-room delivery")
 	}
-	command(t, s, a[0], "talk keeper")
-	command(t, s, a[0], "ask keeper where is the lens?")
+	says(t, s, a[0], "talk keeper", "TEST DIALOGUE")
+	says(t, s, a[0], "ask keeper where is the lens?", "TEST CLUE")
 	flush(t, s, all...)
-	if count(a[0], "dialogue", "TEST CLUE") != 1 || count(a[2], "dialogue", "") != 0 {
+	if heard(a[2], "world", "TEST CLUE")+heard(a[2], "command", "TEST CLUE") != 0 {
 		t.Fatal("dialogue scope")
 	}
-	_, err := a[1].Command(s.Context, "east")
-	code(t, err, "NO_EXIT")
-	command(t, s, a[0], "use switch")
+	says(t, s, a[1], "east", "You can't go that way.")
+	says(t, s, a[0], "use switch", "TEST SWITCH USED.")
 	flush(t, s, all...)
-	if count(a[1], "effect", "TEST EFFECT") != 1 || count(a[0], "effect", "") != 0 || count(a[3], "effect", "") != 0 || count(b[0], "effect", "") != 0 {
+	if heard(a[1], "world", "TEST EFFECT") != 1 || heard(a[0], "world", "TEST EFFECT") != 0 || heard(a[3], "world", "TEST EFFECT") != 0 || heard(b[0], "world", "TEST EFFECT") != 0 {
 		t.Fatal("effect recipient scope")
 	}
-	if !strings.Contains(syncClient(t, s, a[1]).Game.Room.Description, "TEST REVEALED") {
-		t.Fatal("revealed state missing")
-	}
-	command(t, s, a[0], "use switch")
+	says(t, s, a[1], "look", "TEST REVEALED")
+	says(t, s, a[0], "use switch", "TEST SWITCH ALREADY USED.")
 	flush(t, s, a...)
-	if count(a[1], "effect", "") != 1 {
+	if heard(a[1], "world", "TEST EFFECT") != 1 {
 		t.Fatal("event repeated")
 	}
 	command(t, s, a[1], "east")
@@ -218,32 +237,23 @@ func TestSpeechEventsDialogueAndConcurrentInteractionAcrossParties(t *testing.T)
 		t.Fatal("revealed exit inaccessible")
 	}
 	command(t, s, b[1], "north")
-	if strings.Contains(syncClient(t, s, b[1]).Game.Room.Description, "TEST REVEALED") {
+	command(t, s, b[1], "look")
+	if heard(b[1], "command", "TEST REVEALED") != 0 {
 		t.Fatal("state leaked to another party")
 	}
-	_, err = b[1].Command(s.Context, "east")
-	code(t, err, "NO_EXIT")
+	says(t, s, b[1], "east", "You can't go that way.")
 	// Two simultaneous requests for one item: exactly one wins; the other party keeps its copy.
 	var wg sync.WaitGroup
-	results := make(chan error, 2)
 	for _, c := range []*client.Client{a[0], a[2]} {
 		wg.Add(1)
-		go func() { defer wg.Done(); _, err := c.Command(s.Context, "take coin"); results <- err }()
+		go func() { defer wg.Done(); _, err := c.Command(s.Context, "take coin"); results(t, err) }()
 	}
 	wg.Wait()
-	close(results)
-	winners := 0
-	for err := range results {
-		if err == nil {
-			winners++
-		} else {
-			code(t, err, "NO_ITEM")
-		}
+	held := len(syncClient(t, s, a[0]).Game.Inventory) + len(syncClient(t, s, a[2]).Game.Inventory)
+	if held != 1 {
+		t.Fatalf("%d coins taken", held)
 	}
-	if winners != 1 {
-		t.Fatalf("%d item winners", winners)
-	}
-	if len(syncClient(t, s, b[0]).Game.Items) != 2 {
+	if len(syncClient(t, s, b[0]).Game.Items) != 1 {
 		t.Fatal("other party lost its item")
 	}
 	var holder, receiver *client.Client
@@ -259,32 +269,41 @@ func TestSpeechEventsDialogueAndConcurrentInteractionAcrossParties(t *testing.T)
 	}
 }
 
+// results fails the test on an error from a command run in a goroutine.
+func results(t *testing.T, err error) {
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// Each game's clock runs from when it was created. The observatory's
+// clock strikes every 300 seconds, once the game has started.
 func TestIndependentClocksWithIdlePlayers(t *testing.T) {
 	s := harness.New(t, "")
 	a, _ := party(t, s, "a", 2)
-	b, _ := party(t, s, "b", 2)
 	command(t, s, a[0], "start")
 	command(t, s, a[1], "north")
 	s.Process.Advance(t, 100_000)
+	b, _ := party(t, s, "b", 2)
 	command(t, s, b[0], "start")
 	s.Process.Advance(t, 199_999)
 	flush(t, s, a...)
-	if count(a[0], "chime", "") != 0 {
+	if heard(a[0], "world", "TEST CLOCK") != 0 {
 		t.Fatal("early chime")
 	}
 	s.Process.Advance(t, 1)
 	flush(t, s, append(a, b...)...)
-	if count(a[0], "chime", "clear strike") != 1 || count(a[1], "chime", "distant strike") != 1 || count(b[0], "chime", "") != 0 {
+	if heard(a[0], "world", "clear strike") != 1 || heard(a[1], "world", "distant strike") != 1 || heard(b[0], "world", "TEST CLOCK") != 0 {
 		t.Fatal("first chime / independent arrival time")
 	}
 	s.Process.Advance(t, 100_000)
 	flush(t, s, b...)
-	if count(b[0], "chime", "") != 1 {
+	if heard(b[0], "world", "TEST CLOCK") != 1 {
 		t.Fatal("second party clock")
 	}
 	s.Process.Advance(t, 200_000)
 	flush(t, s, append(a, b...)...)
-	if count(a[0], "chime", "") != 2 || count(b[0], "chime", "") != 1 {
+	if heard(a[0], "world", "TEST CLOCK") != 2 || heard(b[0], "world", "TEST CLOCK") != 1 {
 		t.Fatal("successive chime spacing")
 	}
 	command(t, s, a[0], "look")
@@ -450,46 +469,28 @@ func TestDrainGivesUpAfterTimeout(t *testing.T) {
 }
 
 func TestShippingHotelContent(t *testing.T) {
-	s := harness.New(t, filepath.Join(harness.WorldDirectory(), "../../../tests/worlds/hotel-v2"))
+	s := harness.New(t, filepath.Join(harness.WorldDirectory(), "../../../worlds/hotel"))
 	a, _ := party(t, s, "hotel", 2)
 	b, _ := party(t, s, "other-hotel", 1)
-	command(t, s, a[0], "examine glove compartment")
-	command(t, s, a[0], "open glove compartment")
+	says(t, s, a[0], "open glove compartment", "")
 	command(t, s, a[0], "start")
 	command(t, s, b[0], "start")
 	// The hotel paces its arrival; let it play out.
 	s.Process.Advance(t, 20_000)
-	// The clerk answers by topic: a bare topic is enough, a line heard
-	// before is said differently, and a topic he has nothing on gets his
-	// line for anything.
-	command(t, s, a[0], "talk clerk")
-	command(t, s, a[0], "ask clerk key")
-	command(t, s, a[0], "ask clerk brass key")
-	command(t, s, a[0], "ask clerk Where did you leave the brass key?")
-	command(t, s, a[0], "ask clerk what does the bell do?")
-	command(t, s, a[0], "ask clerk do you sell pizza")
+	flush(t, s, a[0], a[1], b[0])
+	// The clerk answers by topic: a line heard before is said differently,
+	// and a topic he has nothing on gets his line for anything.
+	says(t, s, a[0], "talk clerk", "Go ahead and ask.")
+	says(t, s, a[0], "ask clerk about the key", "beside the cold tea")
+	says(t, s, a[0], "ask clerk where did you leave the brass key?", "as I said")
+	says(t, s, a[0], "ask clerk what does the bell do?", "It calls me to the desk.")
+	says(t, s, a[0], "ask clerk do you sell pizza", "Couldn't say.")
 	flush(t, s, a...)
-	if count(a[1], "dialogue", "") != 0 {
+	if heard(a[1], "command", "Go ahead and ask.")+heard(a[1], "world", "Go ahead and ask.") != 0 {
 		t.Fatal("the clerk replied to another player in the foyer")
 	}
-	if count(a[0], "dialogue", "Go ahead and ask.") != 1 ||
-		count(a[0], "dialogue", "beside the cold tea") != 1 ||
-		count(a[0], "dialogue", "as I said") != 2 ||
-		count(a[0], "dialogue", "Couldn't say.") != 1 ||
-		count(a[0], "dialogue", "It calls me to the desk.") != 1 {
-		t.Fatal("unexpected dialogue before ringing the bell")
-	}
-	for _, event := range a[0].Events() {
-		if event.Kind != "dialogue" {
-			continue
-		}
-		data, ok := event.Data.(map[string]any)
-		if !ok || data["npc"] != "clerk" {
-			t.Fatalf("expected the clerk in the dialogue payload, got %#v", event.Data)
-		}
-	}
 	command(t, s, a[1], "north")
-	command(t, s, a[0], "use bell")
+	command(t, s, a[0], "ring bell")
 	answers := make(chan error, 2)
 	for _, c := range []*client.Client{a[0], b[0]} {
 		go func() {
@@ -503,10 +504,10 @@ func TestShippingHotelContent(t *testing.T) {
 		}
 	}
 	flush(t, s, a[0], a[1], b[0])
-	if count(a[1], "effect", "door appears") != 1 ||
-		count(a[0], "dialogue", "Something answered from the hallway.") != 1 ||
-		count(b[0], "dialogue", "It calls me to the desk.") != 1 ||
-		count(b[0], "dialogue", "") != 1 {
+	if heard(a[1], "world", "door appears") != 1 ||
+		heard(a[0], "command", "Something answered from the") != 1 ||
+		heard(b[0], "command", "It calls me to the desk.") != 1 ||
+		heard(b[0], "world", "door appears") != 0 {
 		t.Fatal("hotel event or dialogue crossed party boundaries")
 	}
 	command(t, s, a[1], "east")
@@ -520,15 +521,13 @@ func TestScriptedDialogueUsesTheAddressedNPC(t *testing.T) {
 	players, _ := party(t, s, "dialogue", 1)
 	p := players[0]
 	command(t, s, p, "start")
-	command(t, s, p, "ask keeper where is the lens?")
-	command(t, s, p, "ask attendant where is the lens?")
+	says(t, s, p, "ask keeper where is the lens?", "TEST CLUE: the lens is in the shuttle case.")
+	says(t, s, p, "ask attendant where is the lens?", "TEST ATTENDANT CLUE:")
 	command(t, s, p, "north")
-	_, err := p.Command(s.Context, "ask attendant where is the lens?")
-	code(t, err, "NO_NPC")
+	before := heard(p, "command", "CLUE")
+	command(t, s, p, "ask attendant where is the lens?")
 	flush(t, s, p)
-	if count(p, "dialogue", "TEST CLUE: the lens is in the shuttle case.") != 1 ||
-		count(p, "dialogue", "TEST ATTENDANT CLUE:") != 1 ||
-		count(p, "dialogue", "") != 2 {
-		t.Fatal("expected a distinct reply from each NPC for the same question")
+	if heard(p, "command", "CLUE") != before {
+		t.Fatal("an NPC in another room answered")
 	}
 }

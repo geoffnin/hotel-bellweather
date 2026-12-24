@@ -7,7 +7,6 @@ import (
 	"errors"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/protocol"
-	"hotel-bellweather/internal/world"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,7 +33,7 @@ func (p *testPeer) Send(m protocol.Message) {
 func (p *testPeer) Close() {}
 func setup(t *testing.T) (*Manager, *clock) {
 	t.Helper()
-	w, err := world.Load("../../tests/worlds/observatory")
+	w, _, err := game.Compile("../../tests/worlds/observatory")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +68,7 @@ func TestEmptyGamePauseResumeAndExpiry(t *testing.T) {
 	if err := m.Disconnect(a); err != nil {
 		t.Fatal(err)
 	}
-	c.ms.Add(game.GraceMS + game.ChimeMS)
+	c.ms.Add(game.GraceMS + 300_000)
 	if err := m.Tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -256,15 +255,15 @@ func TestNewConnectionsGetTheirPanes(t *testing.T) {
 }
 
 func TestPickAWorld(t *testing.T) {
-	observatory, err := world.Load("../../tests/worlds/observatory")
+	observatory, _, err := game.Compile("../../tests/worlds/observatory")
 	if err != nil {
 		t.Fatal(err)
 	}
-	hotel, _, err := game.CompileCore("../../worlds/hotel")
+	hotel, _, err := game.Compile("../../worlds/hotel")
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := NewFrom(&clock{}, game.Compile(observatory), hotel)
+	m := New(&clock{}, observatory, hotel)
 	t.Cleanup(m.Close)
 	a, b := &testPeer{id: "a"}, &testPeer{id: "b"}
 	v := handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
@@ -282,7 +281,7 @@ func TestPickAWorld(t *testing.T) {
 }
 
 func TestLeaveAFinishedGame(t *testing.T) {
-	w, err := world.Load("../../tests/worlds/kings-road-v2")
+	w, _, err := game.Compile("../../worlds/kings-road")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +296,7 @@ func TestLeaveAFinishedGame(t *testing.T) {
 	fails(t, m, a, protocol.Request{Op: "leave"}, "GAME_IN_PROGRESS")
 	handle(t, m, a, protocol.Request{Op: "command", Text: "start"})
 	c.ms.Add(60_000) // the opening plays out
-	for _, step := range []string{"east", "north", "north", "down", "take ring", "up", "east", "use pardon"} {
+	for _, step := range kingsRoadWin {
 		handle(t, m, a, protocol.Request{Op: "command", Text: step})
 	}
 	if v := handle(t, m, b, protocol.Request{Op: "sync"}); v.Game.Phase != "finished" {
@@ -480,9 +479,13 @@ func (p *testPeer) since(n int) []protocol.Message {
 
 // finishKingsRoad plays a two-player King's Road game to its end and
 // returns the manager, its clock, both peers and the game's code.
+// kingsRoadWin are the commands that win the King's Road from the
+// campfire, once the opening has played out.
+var kingsRoadWin = []string{"east", "north", "north", "down", "east", "west", "up", "west", "open stone", "down", "west", "take ring", "up", "east", "seal pardon"}
+
 func finishKingsRoad(t *testing.T) (*Manager, *clock, *testPeer, *testPeer, string) {
 	t.Helper()
-	w, err := world.Load("../../tests/worlds/kings-road-v2")
+	w, _, err := game.Compile("../../worlds/kings-road")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -496,7 +499,7 @@ func finishKingsRoad(t *testing.T) (*Manager, *clock, *testPeer, *testPeer, stri
 	handle(t, m, b, protocol.Request{Op: "join", Code: code})
 	handle(t, m, a, protocol.Request{Op: "command", Text: "start"})
 	c.ms.Add(60_000)
-	for _, step := range []string{"east", "north", "north", "down", "take ring", "up", "east", "use pardon"} {
+	for _, step := range kingsRoadWin {
 		handle(t, m, a, protocol.Request{Op: "command", Text: step})
 	}
 	if v := handle(t, m, b, protocol.Request{Op: "sync"}); v.Game.Phase != "finished" {

@@ -6,10 +6,8 @@ coverage.out
 bin/
 .env
 *.sqlite.lock
-models/
 playtest-results/
 /events/
-# World editor UI: dependencies, and the build that internal/editor embeds.
+# World editor UI: dependencies and build.
 editor/node_modules/
-/internal/editor/dist/*
-!/internal/editor/dist/.gitkeep
+editor/dist/

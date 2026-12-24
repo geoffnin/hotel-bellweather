@@ -7,13 +7,12 @@
 #           `docker build --target bin --output bin .` and the deploy bundle.
 #   client  The headless playtest client.
 #   editor-ui  Type checks, tests and builds the world editor's web UI.
-#   editor  The local world editor (cmd/world-editor) with its UI built in.
 #   server  The game server (the default target).
 
 ARG GO_VERSION=1.27
 ARG GOLANGCI_LINT_VERSION=v2.16.0
-# buf lints the world schema in proto/ and runs protoc-gen-go to generate
-# internal/world/worldpb and worldpbv2. Generated code is committed.
+# buf lints the schemas in proto/ and runs protoc-gen-go to generate their Go
+# code. Generated code is committed.
 ARG BUF_VERSION=1.76.0
 ARG PROTOC_GEN_GO_VERSION=v1.36.12
 # The world editor's UI (editor/) builds with Node; npm versions are locked in
@@ -60,24 +59,7 @@ WORKDIR /src/editor
 COPY editor/package.json editor/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY editor/ ./
-RUN mkdir -p ../internal/editor/dist && touch ../internal/editor/dist/.gitkeep && \
-    npm run check && npm test && npm run build
-
-FROM dev AS editor-build
-ARG TARGETOS TARGETARCH
-COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY . .
-COPY --from=editor-ui /src/internal/editor/dist/ internal/editor/dist/
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/world-editor ./cmd/world-editor
-
-# The dialogue matcher's embedding model (minishlab/potion-base-8M, MIT), pinned
-# and checksummed by the script. The server finds it at /opt/bellweather/models.
-FROM dev AS model
-COPY scripts/fetch-model.sh /usr/local/bin/fetch-model
-RUN fetch-model /model
+RUN npm run check && npm test && npm run build
 
 FROM scratch AS bin
 COPY --from=build /out/ /
@@ -90,20 +72,11 @@ USER 65532:65532
 # Later flags win, so `-url` can still be overridden.
 ENTRYPOINT ["headless", "-url", "ws://server:3000/ws"]
 
-FROM debian:bookworm-slim AS editor
-COPY --from=editor-build /out/world-editor /usr/local/bin/world-editor
-EXPOSE 4000
-# Compose bind-mounts the world at /world and runs as the host user, so saved
-# files keep their owner. Inside the container it listens on all interfaces;
-# compose publishes it on the host's loopback only.
-ENTRYPOINT ["world-editor", "-world", "/world", "-addr", "0.0.0.0:4000"]
-
 FROM debian:bookworm-slim AS server
-# Nothing is stored: games live in memory. The event log goes to -telemetry-dir.
+# Nothing is stored: games live in memory.
 RUN useradd --system --no-create-home bellweather
 COPY --from=build /out/hotel-server /opt/bellweather/hotel-server
 COPY worlds /opt/bellweather/worlds
-COPY --from=model /model /opt/bellweather/models/potion-base-8M
 USER bellweather
 WORKDIR /opt/bellweather
 EXPOSE 3000

@@ -20,6 +20,8 @@ message Event {
   // The playtest run, for events written by the bot harness.
   string run = 5;
   oneof payload {
+    // Written by the old engine's dialogue matcher, which is gone. Kept so
+    // old logs still decode.
     DialogueTurn dialogue_turn = 10;
     BotRun bot_run = 11;
     BotTurn bot_turn = 12;

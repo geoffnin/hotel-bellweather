@@ -10,9 +10,6 @@ coverage.out
 .env
 # The Godot client builds from its own context (client/Dockerfile).
 client/
-# The image fetches its own pinned copy of the model.
-models/
-# The editor image builds its UI itself (Dockerfile stage editor-ui).
+# The editor-ui stage installs its own dependencies.
 editor/node_modules/
-internal/editor/dist/*
-!internal/editor/dist/.gitkeep
+editor/dist/

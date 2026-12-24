@@ -7,10 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"hotel-bellweather/internal/app"
-	"hotel-bellweather/internal/dialogue"
+	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/telemetry"
 	"hotel-bellweather/internal/telemetry/telemetrypb"
-	"hotel-bellweather/internal/world"
 	"hotel-bellweather/tests/client"
 	"hotel-bellweather/tests/playtest/playtestpb"
 	"io/fs"
@@ -29,15 +28,10 @@ type Options struct {
 	Out string
 	// Root is the directory the run's world path is relative to.
 	Root string
-	// Embedder lets NPCs match lines by meaning. Optional.
-	Embedder dialogue.Embedder
 	// Commit is the harness's source commit, for the event log.
 	Commit string
 	// NewMind overrides how minds are made; tests use it.
 	NewMind func(p *playtestpb.Persona, c *playtestpb.ModelChoice) (Mind, error)
-	// World, if set, is played instead of loading the run's world folder,
-	// such as the world editor's working copy with unsaved edits.
-	World *world.World
 	// Progress, if set, is called as bots play: after each event a bot
 	// records and when it stops. Calls come from many goroutines at once.
 	Progress func(Progress)
@@ -97,16 +91,13 @@ func Run(ctx context.Context, cfg *Config, opts Options) (*Result, error) {
 		seed = binary.LittleEndian.Uint64(b[:]) | 1
 	}
 	worldDir := filepath.Join(opts.Root, cfg.Run.World)
-	w := opts.World
-	if w == nil {
-		var err error
-		if w, err = world.Load(worldDir); err != nil {
-			return nil, err
-		}
+	w, _, err := game.Compile(worldDir)
+	if err != nil {
+		return nil, err
 	}
 	wallCtx, cancel := context.WithTimeout(ctx, time.Duration(cfg.Run.Limits.MaxWallMinutes)*time.Minute)
 	defer cancel()
-	r := &run{cfg: cfg, opts: opts, fingerprint: w.Fingerprint, worldDir: worldDir,
+	r := &run{cfg: cfg, opts: opts, fingerprint: w.Fingerprint(), worldDir: worldDir,
 		clock: NewClock(cfg.Run.ClockSpeed), budget: NewBudget(cfg.Run.Limits.BudgetUsd), wallCtx: wallCtx}
 	if opts.NewMind == nil {
 		opts.NewMind = r.newMind()
@@ -202,11 +193,7 @@ func (g *group) play(ctx context.Context, dir string, seed uint64) error {
 		return err
 	}
 	defer g.events.Close()
-	config := app.Config{WorldDirectory: r.worldDir, Address: "127.0.0.1:0", Clock: g.clock,
-		Embedder: r.opts.Embedder, TelemetryDir: filepath.Join(dir, "events")}
-	if r.opts.World != nil {
-		config.WorldDirectory, config.World = "", r.opts.World
-	}
+	config := app.Config{WorldDirectory: r.worldDir, Address: "127.0.0.1:0", Clock: g.clock}
 	server, err := app.Start(config)
 	if err != nil {
 		return err

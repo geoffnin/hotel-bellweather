@@ -14,7 +14,7 @@ ARGS ?=
 WORLD ?= worlds/hotel
 export WORLD_DIR := $(abspath $(WORLD))
 
-.PHONY: relay-test test lint proto build server editor editor-app editor-test check model dialogue-eval dialogue-triage playtest client godot godot-test shell clean
+.PHONY: relay-test test lint proto build server editor-test check playtest client godot godot-test shell clean
 
 test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
@@ -22,7 +22,7 @@ test: ## Run all tests with the race detector
 lint: ## Run golangci-lint
 	$(DEV) golangci-lint run
 
-proto: ## Lint the world schema and regenerate its Go code
+proto: ## Lint the protobuf schemas and regenerate their Go code
 	$(DEV) sh -c 'buf lint && buf generate'
 
 build: ## Write Linux binaries to bin/
@@ -31,29 +31,13 @@ build: ## Write Linux binaries to bin/
 server: ## Start the playtest server on 127.0.0.1:3000: make server WORLD=path/to/world
 	$(COMPOSE) up --build server
 
-editor: ## Edit a world in the browser at http://localhost:4000: make editor WORLD=path/to/world
-	EDITOR_UID=$$(id -u) EDITOR_GID=$$(id -g) BELLWEATHER_AUTHOR="$$(git config user.name)" \
-		$(COMPOSE) run --rm --build --service-ports editor
-
-editor-app: ## Build the world editor as a desktop app for this computer into bin/editor-app/ (runs natively: needs Go and Node, not Docker)
-	scripts/build-editor-app.sh
-
-editor-test: ## Type check, test and build the world editor's UI
+editor-test: ## Type check, test and build the world editor's UI (it has no server until the editor is rebuilt on the core)
 	docker build --target editor-ui .
 
 check: ## Check that a world loads: make check WORLD=path/to/world
 	$(COMPOSE) run --rm --build -T server -world /world -check
 
-model: ## Download the dialogue matcher's embedding model to models/ (pinned, checksummed)
-	$(DEV) scripts/fetch-model.sh
-
-dialogue-eval: model ## Score NPC dialogue against the world's test sentences: make dialogue-eval WORLD=path/to/world
-	$(COMPOSE) run --rm -T -v "$(WORLD_DIR):/world:ro" dev go run ./cmd/dialogue-eval -world /world -model /src/models/potion-base-8M
-
-dialogue-triage: ## Summarize logged dialogue turns: make dialogue-triage EVENTS=path/to/events
-	$(COMPOSE) run --rm -T -v "$(abspath $(EVENTS)):/events:ro" dev go run ./cmd/dialogue-triage /events
-
-playtest: model ## Run LLM bots through a world: make playtest RUN=playtest/runs/quick.textproto ARGS="-groups 4"
+playtest: ## Run LLM bots through a world: make playtest RUN=playtest/runs/quick.textproto ARGS="-groups 4"
 	$(COMPOSE) run --rm -T $(addprefix -e ,$(PLAYTEST_KEYS)) dev go run ./tests/cmd/playtest -run "$(RUN)" $(ARGS)
 
 client: ## Start a playtest client: make client NAME=Driver

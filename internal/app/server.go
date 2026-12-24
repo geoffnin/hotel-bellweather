@@ -7,13 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"hotel-bellweather/internal/admission"
-	"hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/relay"
-	"hotel-bellweather/internal/telemetry"
-	"hotel-bellweather/internal/telemetry/telemetrypb"
 	"hotel-bellweather/internal/transport/websocket"
-	"hotel-bellweather/internal/world"
 	"log"
 	"net"
 	"net/http"
@@ -30,17 +26,9 @@ type Config struct {
 	// they start a game.
 	WorldDirectory string
 	Worlds         []string
-	// World, if set, is a world already loaded, such as an editor's working
-	// copy. It comes first, so new games play it by default.
-	World         *world.World
-	Address       string
-	Clock         game.Clock
-	DisableTicker bool
-	// Embedder, if set, lets NPCs match lines by meaning; without it only
-	// authored phrasings match.
-	Embedder dialogue.Embedder
-	// TelemetryDir, if set, is where the event log is written.
-	TelemetryDir string
+	Address        string
+	Clock          game.Clock
+	DisableTicker  bool
 	// Relay, if set, is the relay's base URL (https://…); the share
 	// operation puts a game online through it.
 	Relay string
@@ -57,46 +45,29 @@ type Server struct {
 	life      context.Context // Ends when Close starts.
 	wg        sync.WaitGroup
 	once      sync.Once
-	events    *telemetry.Writer
 	hostedMu  sync.Mutex
 	hosted    map[string]*relay.Hosted // By game code.
 }
 
 func Start(config Config) (*Server, error) {
 	var worlds []*game.Definitions
-	fingerprints := map[string]string{}
-	if config.World != nil {
-		worlds = append(worlds, game.Compile(config.World))
-		fingerprints[config.World.ID] = config.World.Fingerprint
-	}
+	seen := map[string]bool{}
 	for _, dir := range append([]string{config.WorldDirectory}, config.Worlds...) {
 		if dir == "" {
 			continue
 		}
-		var d *game.Definitions
-		fingerprint := ""
-		if game.IsCoreWorld(dir) {
-			// A world for the new engine core.
-			var warnings []string
-			var err error
-			if d, warnings, err = game.CompileCore(dir); err != nil {
-				return nil, fmt.Errorf("world %s: %w", dir, err)
-			}
-			for _, w := range warnings {
-				log.Printf("world %s: %s", dir, w)
-			}
-		} else {
-			w, err := world.LoadWith(dir, config.Embedder)
-			if err != nil {
-				return nil, fmt.Errorf("world %s: %w", dir, err)
-			}
-			d, fingerprint = game.Compile(w), w.Fingerprint
+		d, warnings, err := game.Compile(dir)
+		if err != nil {
+			return nil, fmt.Errorf("world %s: %w", dir, err)
+		}
+		for _, w := range warnings {
+			log.Printf("world %s: %s", dir, w)
 		}
 		id := d.World().ID
-		if _, dup := fingerprints[id]; dup {
+		if seen[id] {
 			return nil, fmt.Errorf("two worlds are named %s; each world's directory needs its own name", id)
 		}
-		fingerprints[id] = fingerprint
+		seen[id] = true
 		worlds = append(worlds, d)
 	}
 	if len(worlds) == 0 {
@@ -113,26 +84,10 @@ func Start(config Config) (*Server, error) {
 	if config.Clock == nil {
 		config.Clock = game.RealClock{}
 	}
-	manager := admission.NewFrom(config.Clock, worlds...)
-	var events *telemetry.Writer
-	if config.TelemetryDir != "" {
-		if events, err = telemetry.Open(config.TelemetryDir); err != nil {
-			_ = listener.Close()
-			return nil, err
-		}
-		manager.Record = func(worldID, game, player, npc, said string, turn world.Turn) {
-			err := events.Write(&telemetrypb.Event{
-				TimeMs: time.Now().UnixMilli(), Game: game, Player: player, WorldFingerprint: fingerprints[worldID],
-				Payload: &telemetrypb.Event_DialogueTurn{DialogueTurn: telemetry.DialogueTurn(npc, said, turn)},
-			})
-			if err != nil {
-				log.Printf("event log: %v", err)
-			}
-		}
-	}
+	manager := admission.New(config.Clock, worlds...)
 	transport := websocket.New(manager)
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel, life: ctx, events: events, hosted: map[string]*relay.Hosted{}}
+	s := &Server{URL: "ws://" + listener.Addr().String() + "/ws", WorldName: w.Name, transport: transport, manager: manager, cancel: cancel, life: ctx, hosted: map[string]*relay.Hosted{}}
 	if config.Relay != "" {
 		client := &relay.Client{URL: config.Relay, Serve: func(ctx context.Context, conn *ws.Conn) {
 			transport.ServeConn(ctx, conn, true)
@@ -271,10 +226,5 @@ func (s *Server) Close() {
 		s.transport.Close()
 		s.wg.Wait()
 		s.manager.Close()
-		if s.events != nil {
-			if err := s.events.Close(); err != nil {
-				log.Printf("event log: %v", err)
-			}
-		}
 	})
 }

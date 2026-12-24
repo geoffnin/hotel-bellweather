@@ -3,14 +3,11 @@ module hotel-bellweather
 go 1.26.0
 
 require (
-	github.com/aichaos/rivescript-go v0.4.0
 	github.com/anthropics/anthropic-sdk-go/v2 v2.21.0
 	github.com/bufbuild/protocompile v0.14.1
 	github.com/dop251/goja v0.0.0-20261220122146-9812e7653544
 	github.com/evanw/esbuild v0.28.2
 	github.com/gorilla/websocket v1.5.3
-	github.com/mattn/go-shellwords v1.0.12
-	golang.org/x/text v0.43.0
 	google.golang.org/protobuf v1.36.12
 )
 
@@ -36,4 +33,6 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.35.0 // indirect
+	golang.org/x/text v0.43.0 // indirect
+	gopkg.in/yaml.v2 v2.4.0 // indirect
 )

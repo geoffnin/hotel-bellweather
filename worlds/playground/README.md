@@ -1,9 +1,7 @@
 # The Bellweather Annex
 
-A small playground for the new engine core (`internal/core`): the hotel's
-workshop wing, where each room shows off part of the core. It is the
-first world the server plays on the core; the hotel and The King's Road
-still run on the old engine.
+A small playground for the engine core (`internal/core`): the hotel's
+workshop wing, where each room shows off part of the core.
 
 Its own component packages are in `components/`, beside the standard ones
 in [`components/std`](../../components/std). Everything players see comes

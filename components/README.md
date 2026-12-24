@@ -1,6 +1,6 @@
 # Component packages
 
-The new engine core (`internal/core`) defines every component the same way:
+The engine core (`internal/core`) defines every component the same way:
 as a package, a directory with
 
 - `schema.proto`: the component messages, marked with
@@ -87,9 +87,9 @@ A world's entities are in `worlds/<name>/world.textproto`, in the format of
 `internal/core/testdata/lift` is a small world with the lift from the core
 spec.
 
-The server plays a world on this core when its `world.textproto` starts
-with `# proto-message: bellweather.core.v1.World`. The standard packages
-are built into the server (`components/embed.go`).
+A world's `world.textproto` starts with
+`# proto-message: bellweather.core.v1.World`. The standard packages are
+built into the server (`components/embed.go`).
 
 What a player sees is four components on their entity, from
 [`std/panes`](std/panes/schema.proto), which `Join` gives every player:

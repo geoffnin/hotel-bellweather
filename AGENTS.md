@@ -1,6 +1,6 @@
 # Agent instructions
 
-Hotel Bellweather is a multiplayer text adventure: a Go server (`cmd/`, `internal/`), a Godot client (`client/`), a world editor (`editor/`, `internal/editor`) and world data (`worlds/`). See [README.md](README.md) for the architecture and [docs/authoring-worlds.md](docs/authoring-worlds.md) for the world format.
+Hotel Bellweather is a multiplayer text adventure: a Go server (`cmd/`, `internal/`), a Godot client (`client/`), a world editor UI (`editor/`, waiting to be rebuilt on the engine core) and world data (`worlds/`). See [README.md](README.md) for the architecture and [docs/authoring-worlds.md](docs/authoring-worlds.md) for the world format.
 
 ## Writing prose
 
@@ -18,17 +18,7 @@ Take screenshots whenever you change what the client or the editor shows, look a
 
 ### Editor
 
-The editor is a web page, so any headless Chromium can capture it. Build the UI and serve a copy of the world, so nothing you click changes `worlds/`:
-
-```sh
-(cd editor && npm ci && npm run build)        # the Go server embeds editor/dist
-rm -rf /tmp/wcopy && cp -r worlds/hotel /tmp/wcopy
-go run ./cmd/world-editor -world /tmp/wcopy -addr 127.0.0.1:4100 &
-node editor/scripts/screenshots.mjs --out /tmp/editor-shots          # one PNG per workspace
-node editor/scripts/screenshots.mjs --only Story,Dialogue --scale 2  # sharper, for people
-```
-
-The script needs Playwright with Chromium (`npm i --no-save playwright && npx playwright install chromium` in a scratch directory, with `NODE_PATH` set to its `node_modules`). Rebuild the UI and restart the server after every UI change: the server serves the build it started with. To capture a particular state (a selected beat, a typed phrase), write a short Playwright script that clicks there first; `editor/scripts/screenshots.mjs` is a starting point. Use `--scale 1` for images you only check yourself.
+The editor is a web page, so any headless Chromium can capture it. Its old server went with the old engine, and the editor is waiting to be rebuilt on the core (see [docs/world-editor.md](docs/world-editor.md)); until it has a server again, `editor/scripts/screenshots.mjs` has nothing to capture. When it does, the script needs Playwright with Chromium (`npm i --no-save playwright && npx playwright install chromium` in a scratch directory, with `NODE_PATH` set to its `node_modules`); serve a copy of the world, so nothing you click changes `worlds/`, and use `--scale 1` for images you only check yourself.
 
 ### Client
 

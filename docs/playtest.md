@@ -1,6 +1,6 @@
 # LLM playtests
 
-`make playtest` runs groups of LLM-driven players through a world and records what they read, plan, type and notice. It is for learning how a world plays, not for grading it. Runs only start by hand. They never run in CI, and nothing calls a model except this command, the Playtest workflow and the world editor's Bots tab.
+`make playtest` runs groups of LLM-driven players through a world and records what they read, plan, type and notice. It is for learning how a world plays, not for grading it. Runs only start by hand. They never run in CI, and nothing calls a model except this command and the Playtest workflow.
 
 ```sh
 echo 'GEMINI_API_KEY=...' >> .env               # once; .env is git-ignored
@@ -17,16 +17,6 @@ The command prints the report's path and the run's cost. Results go to `playtest
 | `group-NN/<bot>.md` | A bot's transcript: what it read each turn, its goal and want, its plan, the commands it typed, interrupts and notes |
 | `group-NN/events/` | The group's event log, `bellweather.telemetry.v1.Event` records from the server (dialogue turns) and the harness (`BotRun`, `BotTurn`, `BotCommand`, `BotInterrupt`, `ModelCall`) |
 | `run.textproto` | The run config as it ran, with defaults filled in and the seed, so `-seed` can repeat its groups |
-
-## Running from the world editor
-
-The world editor's Playtest workspace has a **Bots** tab beside **You**. It lists the run files in `playtest/runs/`, lets you override groups, budget and speed, and shows which providers have a key. **Run bots** plays the world as it is in the editor, unsaved edits included, in the editor's own process. While the bots play, a table shows each bot's turns, commands, refusals, notes and cost, and a feed shows their plans, commands and notes as they happen; click a bot to see only its lines. When the run ends, the Report tab shows `report.md`. Results go to the same `playtest-results/` folder as `make playtest`.
-
-The editor reads keys from its environment, or from `.env` in the repository root, the same file `make playtest` uses. Manage them in **Settings** (the gear at the top right of the editor) under **AI providers**: **Set key** takes a pasted key and saves it to `.env` (private to you, git-ignored), **Remove key** takes it out again, and **Get a key** links to the provider's key page. Keys stay in the editor process; the page only learns whether each one is set. The Bots tab lists which providers have a key, with a link to Settings. Models without a key are skipped, and **Run bots** stays off until the chosen run has a model to play with. **Connect** beside `openrouter` signs in without copying a key: the editor opens OpenRouter's approval page in your browser (OAuth with PKCE), OpenRouter sends the browser back to the editor at `localhost`, and the editor swaps the code for a key and writes it to `.env` as `OPENROUTER_API_KEY`. One OpenRouter key reaches many providers' models; the sample personas use the free `openai/gpt-oss-120b:free` (about 50 requests a day, or 1,000 once the account has bought $10 of credits). **Disconnect** removes the key from `.env`; revoke it on openrouter.ai to end it there too. Gemini, Groq and Anthropic have no such flow for apps, so use Set key for them.
-
-A run whose personas only follow scripts (`provider: "script"`) needs no key. Only one bot run goes at a time, and **Stop** ends it early, still writing the report.
-
-![Bots tab during a scripted run](../editor/docs/screenshots/playtest-bots.png)
 
 ## Running on GitHub
 

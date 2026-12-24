@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"hotel-bellweather/internal/app"
-	"hotel-bellweather/internal/embed"
 	"hotel-bellweather/internal/game"
-	"hotel-bellweather/internal/world"
 	"io"
 	"log"
 	"os"
@@ -23,8 +21,9 @@ func main() {
 	check := flag.Bool("check", false, "Load and validate the world, print the result as JSON, and exit: status 0 if it loads, 1 if not")
 	addr := flag.String("addr", "127.0.0.1:3000", "HTTP/WebSocket listener")
 	drain := flag.Duration("drain", 15*time.Minute, "On SIGINT or SIGTERM, how long to let connected players finish before closing; a second signal closes at once")
-	model := flag.String("model", "", "Embedding model directory for matching NPC dialogue by meaning; default finds one (see internal/embed.Locate), \"none\" matches authored phrasings only")
-	events := flag.String("telemetry-dir", "", "Write the event log (dialogue turns) to this directory; default off")
+	// Clients from before the dialogue matcher was removed still pass
+	// -model to the server an update gives them.
+	_ = flag.String("model", "", "Ignored: NPCs no longer use an embedding model")
 	relayURL := flag.String("relay", "", "Relay base URL (https://…) for sharing games with friends online; default off")
 	withStdin := flag.Bool("exit-with-stdin", false, "Close at once when standard input closes, so a server started by the desktop client never outlives it")
 	flag.Parse()
@@ -48,10 +47,7 @@ func main() {
 	// Register before startup so a stop request at any point after "ready" drains.
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	config := app.Config{WorldDirectory: *world, Worlds: more, Address: *addr, TelemetryDir: *events, Relay: *relayURL}
-	if embedder := loadModel(*model); embedder != nil {
-		config.Embedder = embedder
-	}
+	config := app.Config{WorldDirectory: *world, Worlds: more, Address: *addr, Relay: *relayURL}
 	server, err := app.Start(config)
 	if err != nil {
 		log.Fatal(err)
@@ -84,30 +80,6 @@ func main() {
 	server.Close()
 }
 
-// loadModel loads the embedding model. A model named on the command line must
-// load; a missing default only means NPCs match authored phrasings alone.
-func loadModel(dir string) *embed.Model {
-	if dir == "none" {
-		return nil
-	}
-	explicit := dir != ""
-	if !explicit {
-		if dir = embed.Locate(); dir == "" {
-			log.Printf("no embedding model found: NPCs will match authored phrasings only (run scripts/fetch-model.sh)")
-			return nil
-		}
-	}
-	m, err := embed.Load(dir)
-	if err != nil {
-		if explicit {
-			log.Fatal(err)
-		}
-		log.Printf("embedding model %s: %v; NPCs will match authored phrasings only", dir, err)
-		return nil
-	}
-	return m
-}
-
 // worldDirs lists the worlds in dir, in name order, leaving out skip.
 func worldDirs(dir, skip string) ([]string, error) {
 	if dir == "" {
@@ -120,7 +92,7 @@ func worldDirs(dir, skip string) ([]string, error) {
 	var out []string
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
-		if _, err := os.Stat(filepath.Join(path, world.ManifestFile)); err != nil || !e.IsDir() {
+		if !e.IsDir() || !game.IsWorld(path) {
 			continue
 		}
 		if skip != "" && sameDir(path, skip) {
@@ -140,17 +112,9 @@ func sameDir(a, b string) bool {
 // checkWorld reports whether a world loads, for the world editor and CI.
 func checkWorld(dir string) int {
 	result := map[string]any{"ok": true}
-	var err error
-	if game.IsCoreWorld(dir) {
-		var d *game.Definitions
-		if d, _, err = game.CompileCore(dir); err == nil {
-			result["world"] = d.World().Name
-		}
-	} else {
-		var w *world.World
-		if w, err = world.Load(dir); err == nil {
-			result["world"], result["fingerprint"] = w.Name, w.Fingerprint
-		}
+	d, _, err := game.Compile(dir)
+	if err == nil {
+		result["world"] = d.World().Name
 	}
 	if err != nil {
 		result = map[string]any{"ok": false, "error": err.Error()}

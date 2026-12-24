@@ -421,6 +421,8 @@ type isEvent_Payload interface {
 }
 
 type Event_DialogueTurn struct {
+	// Written by the old engine's dialogue matcher, which is gone. Kept so
+	// old logs still decode.
 	DialogueTurn *DialogueTurn `protobuf:"bytes,10,opt,name=dialogue_turn,json=dialogueTurn,proto3,oneof"`
 }
 

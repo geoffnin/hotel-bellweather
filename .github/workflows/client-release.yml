@@ -10,7 +10,7 @@ name: Client release
 # Each build is made on its own kind of computer, using GitHub's free runners:
 # Linux (in client/Dockerfile, which also exports the update packs), macOS and
 # Windows. Every build carries the game server for its platform, with the
-# worlds and dialogue model, under server/ (in Contents/Resources/ on a Mac),
+# worlds, under server/ (in Contents/Resources/ on a Mac),
 # and is started once there to check that it runs. A last job writes and
 # signs one manifest naming the packs and every platform's server, and
 # publishes the release.
@@ -33,7 +33,6 @@ on:
       - .github/workflows/client-release.yml
       - client/Dockerfile
       - client/export_presets.cfg
-      - scripts/fetch-model.sh
 
 permissions:
   contents: read
@@ -137,13 +136,12 @@ jobs:
           mkdir -p "$dest" "$RUNNER_TEMP/out"
           go build -trimpath -ldflags=-s -o "$dest/bellweather-server" ./cmd/server
           cp -r worlds "$dest/worlds"
-          scripts/fetch-model.sh "$dest/models/potion-base-8M"
           "$dest/bellweather-server" -worlds "$dest/worlds" -check
           # It starts, says it's ready, and exits when its input closes.
           "$dest/bellweather-server" -worlds "$dest/worlds" -addr 127.0.0.1:0 -exit-with-stdin \
-            -model "$dest/models/potion-base-8M" < /dev/null | grep -q '"type":"ready"'
-          # Updates carry the server and worlds too (not the model, which
-          # rarely changes), so players stay on matching versions.
+            < /dev/null | grep -q '"type":"ready"'
+          # Updates carry the server and worlds too, so players stay on
+          # matching versions.
           (cd "$dest" && zip -q -r "$RUNNER_TEMP/out/server-linux-x86_64.zip" bellweather-server worlds)
           (cd "$RUNNER_TEMP/release/linux" && zip -q -r "$RUNNER_TEMP/out/hotel-bellweather-linux-x86_64.zip" .)
           cp "$RUNNER_TEMP/release/fonts.pck" "$RUNNER_TEMP/release/app.pck" "$RUNNER_TEMP/out/"
@@ -262,12 +260,11 @@ jobs:
             binary="$SERVER_DIR/bellweather-server.exe"
           fi
           cp -r worlds "$SERVER_DIR/worlds"
-          scripts/fetch-model.sh "$SERVER_DIR/models/potion-base-8M"
           "$binary" -worlds "$SERVER_DIR/worlds" -check
           # It starts, says it's ready, and exits when its input closes.
           "$binary" -worlds "$SERVER_DIR/worlds" -addr 127.0.0.1:0 -exit-with-stdin \
-            -model "$SERVER_DIR/models/potion-base-8M" < /dev/null | grep -q '"type":"ready"'
-          # The update zips: the server and worlds, not the model.
+            < /dev/null | grep -q '"type":"ready"'
+          # The update zips: the server and worlds.
           if [ "$RUNNER_OS" = macOS ]; then
             for pair in arm64:arm64 amd64:x86_64; do
               arch=${pair%%:*} platform=macos-${pair##*:}
