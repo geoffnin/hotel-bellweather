@@ -82,15 +82,8 @@ jobs:
       - name: Build the dev image
         run: docker compose build dev
 
-      - name: Restore the dialogue model
-        id: model
-        uses: actions/cache/restore@v6
-        with:
-          path: models/potion-base-8M
-          key: dialogue-model-${{ hashFiles('scripts/fetch-model.sh') }}
-
-      # The playtest target fetches the model if the cache missed. The run
-      # checks every limit again, so a large input still stops at the caps.
+      # The run checks every limit again, so a large input still stops at
+      # the caps.
       - name: Play
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

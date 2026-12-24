@@ -38,10 +38,6 @@ cp -r worlds /tmp/bells/server/
 BELLWEATHER_SERVER=/tmp/bells/server/bellweather-server godot --path client
 ```
 
-The dialogue model is used when it's in `server/models/potion-base-8M/`
-(`scripts/fetch-model.sh /tmp/bells/server/models/potion-base-8M`); without
-it NPCs match authored phrasings only.
-
 ## Connect to a server
 
 Pass flags after `--` (an exported build also takes them without it):

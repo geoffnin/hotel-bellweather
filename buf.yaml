@@ -16,5 +16,9 @@ breaking:
   # The step language that systems.textproto once held is gone: systems
   # are TypeScript now, and that file holds only verbs. A package's files
   # ship with the world they belong to, so nothing old needs converting.
+  #
+  # The old engine's world format went with the old engine: worlds are
+  # core worlds now (core/v1/world.proto), and nothing reads the old one.
   ignore:
     - proto/bellweather/core/v1/package.proto
+    - proto/bellweather/world

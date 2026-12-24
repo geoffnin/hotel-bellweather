@@ -6,8 +6,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"hotel-bellweather/internal/dialogue"
-	"hotel-bellweather/internal/embed"
 	"hotel-bellweather/tests/playtest"
 	"log"
 	"os"
@@ -25,7 +23,6 @@ func main() {
 	budget := flag.Float64("budget", 0, "Override the run's budget in US dollars")
 	speed := flag.Float64("speed", 0, "Override the clock speed")
 	seed := flag.Uint64("seed", 0, "Override the seed, to repeat a run's groups")
-	model := flag.String("model", "", "Embedding model directory for NPC dialogue; default finds one, \"none\" matches authored phrasings only")
 	flag.Parse()
 	if *runFile == "" {
 		flag.Usage()
@@ -62,7 +59,7 @@ func main() {
 		log.Fatal(err)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	res, err := playtest.Run(ctx, cfg, playtest.Options{Out: *out, Root: ".", Embedder: loadModel(*model), Commit: commit()})
+	res, err := playtest.Run(ctx, cfg, playtest.Options{Out: *out, Root: ".", Commit: commit()})
 	stop()
 	if res != nil {
 		fmt.Printf("Report: %s/report.md\nCost: $%.4f (budget $%.2f)\n", res.Dir, res.CostUSD, r.Limits.BudgetUsd)
@@ -70,23 +67,6 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-}
-
-func loadModel(dir string) dialogue.Embedder {
-	if dir == "none" {
-		return nil
-	}
-	if dir == "" {
-		if dir = embed.Locate(); dir == "" {
-			log.Printf("no embedding model found: NPCs will match authored phrasings only (run make model)")
-			return nil
-		}
-	}
-	m, err := embed.Load(dir)
-	if err != nil {
-		log.Fatal(err)
-	}
-	return m
 }
 
 func commit() string {

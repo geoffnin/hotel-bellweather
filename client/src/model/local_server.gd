@@ -10,8 +10,7 @@ extends Node
 ## the one an update delivered for the build running now (ServerBundle), else
 ## server/bellweather-server next to the client's executable (in
 ## Contents/Resources/ of the app on a Mac). Its worlds are
-## in worlds/ beside it. The dialogue model, when there is one, is in
-## models/potion-base-8M/ beside it or beside the executable's server.
+## in worlds/ beside it.
 
 signal started(url: String)
 signal failed(why: String)
@@ -19,7 +18,6 @@ signal failed(why: String)
 signal settled
 
 const DIR := "server"
-const MODEL := "models/potion-base-8M"
 ## How long the server has to say it's ready.
 const START_TIMEOUT_S := 20.0
 
@@ -55,7 +53,7 @@ static func find_binary() -> String:
 
 ## The server/ folder beside the client's executable, or on a Mac in the
 ## app's Contents/Resources/ (Contents/MacOS/ is for code only, and the
-## server's worlds and model aren't).
+## server's worlds aren't).
 static func bundled_dir() -> String:
 	return bundled_dir_for(OS.get_executable_path(), OS.get_name())
 
@@ -71,12 +69,6 @@ static func bundled_dir_for(executable: String, os_name: String) -> String:
 static func arguments(binary: String, relay_url := "") -> PackedStringArray:
 	var dir := binary.get_base_dir()
 	var args := PackedStringArray(["-worlds", dir.path_join("worlds"), "-addr", "127.0.0.1:0", "-exit-with-stdin"])
-	var model := "none"
-	for d in [dir, bundled_dir()]:
-		if FileAccess.file_exists(d.path_join(MODEL).path_join("model.safetensors")):
-			model = d.path_join(MODEL)
-			break
-	args.append_array(["-model", model])
 	if relay_url != "":
 		args.append_array(["-relay", relay_url])
 	return args

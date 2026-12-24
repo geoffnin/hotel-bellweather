@@ -332,6 +332,9 @@ func TestScriptsTypeCheck(t *testing.T) {
 		t.Skip("no tsc on the PATH")
 	}
 	worlds, _ := filepath.Glob("../../worlds/*")
+	tests, _ := filepath.Glob("../../tests/worlds/*")
+	games, _ := filepath.Glob("../game/testdata/*")
+	worlds = append(append(worlds, tests...), games...)
 	for _, dir := range append(worlds, "testdata/lift") {
 		if !IsWorld(dir) {
 			continue

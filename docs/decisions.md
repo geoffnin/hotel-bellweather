@@ -187,3 +187,9 @@ Confirmed by the owner before implementation:
 ## 2026-12-16 — No invites once a game has started
 
 - **Approved:** `share` fails with `STARTED` once the game has started (and with `FULL` or `FINISHED` when nobody new could join), so no new invite code is handed out after the start. A code shared before the start stays registered with the relay until the game expires or the host's server quits, because the players already seated reconnect through it; anyone new who joins by it after the start gets `STARTED`, as before.
+
+## 2026-12-24 — The old engine is gone
+
+- **Approved (owner's ask):** Every world runs on the engine core (`internal/core`, component packages, TypeScript systems). The old engine (`internal/game`'s rules, `internal/world`), the v1 and v2 world formats and their migrator are deleted. `internal/game` now only runs a core game for the server: roster, clock and panes.
+- **Approved (owner's choice):** The world editor's Go server and desktop app go with the old engine, since they read only the v2 format. The React UI in `editor/` stays for the editor's rebuild on the core.
+- **Approved (owner's choice):** The dialogue matcher (phrasings, the embedding model, `dialogue-eval`, `dialogue-triage`) goes too. People answer by topic (`std.talk`). The server keeps accepting `-model`, and ignores it, because clients already installed pass it to the server an update gives them. Telemetry keeps the `DialogueTurn` message so old logs still decode; the server writes no event log now, and `-telemetry-dir` is gone.

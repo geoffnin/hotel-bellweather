@@ -3,12 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Hotel Bellweather world editor UI. The Go command cmd/world-editor serves it.",
+  "description": "Hotel Bellweather world editor UI, kept for the editor's rebuild on the engine core. Its server (the old cmd/world-editor) is gone.",
   "scripts": {
     "dev": "vite",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "build": "node scripts/clean.mjs && vite build"
+    "build": "vite build"
   },
   "dependencies": {
     "react": "19.3.1",

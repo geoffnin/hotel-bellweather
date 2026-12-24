@@ -1,198 +1,168 @@
-// Package game owns the entity components, resources and systems for one playthrough.
+// Package game runs one playthrough of a world for the server: the roster
+// of players, the clock, and the panes each player was last sent. The
+// world itself plays out in a core.Game (internal/core).
 package game
 
 import (
-	"hotel-bellweather/internal/protocol"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
+
+	"hotel-bellweather/internal/core"
+	"hotel-bellweather/internal/protocol"
 )
 
-// ChimeMS is a clock's interval when the world doesn't set one.
-const ChimeMS int64 = 300_000
+// GraceMS is how long an empty game keeps its clock running before it
+// pauses; RetentionMS is how long it stays paused before it ends.
 const GraceMS int64 = 30_000
 const RetentionMS int64 = 86_400_000
 
-// State combines shared definitions, per-party component stores and singleton
-// resources. The session owns the only committed copy of mutable data.
+// Definitions is a compiled world, shared by every game that plays it.
+type Definitions struct {
+	core       *core.World
+	world      protocol.WorldInfo
+	maxPlayers int
+	dir        string
+}
+
+// World says which world these are, as players pick it.
+func (d *Definitions) World() protocol.WorldInfo { return d.world }
+
+// Fingerprint names this version of the world's files: the same files
+// give the same fingerprint, so a log can say what was played.
+func (d *Definitions) Fingerprint() string {
+	h := sha256.New()
+	err := filepath.WalkDir(d.dir, func(path string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(d.dir, path)
+		fmt.Fprintf(h, "%s\x00%d\x00", filepath.ToSlash(rel), len(raw))
+		h.Write(raw)
+		return nil
+	})
+	if err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// An entity is a player: the client's id with a prefix.
+type entity string
+
+const playerPrefix = "player:"
+
+func playerID(id string) entity { return entity(playerPrefix + id) }
+
+// clientID is the id clients know the player by.
+func (e entity) clientID() string { return strings.TrimPrefix(string(e), playerPrefix) }
+
+type player struct {
+	name      string
+	connected bool
+}
+
+// State is one game. The session owns the only committed copy; an
+// operation runs on a clone, which replaces it only if the operation
+// succeeds.
 type State struct {
 	*Definitions
 	players map[entity]player
 	// party is the players in the order they joined.
-	party     []entity
-	locations map[entity]location
-	visited   map[entity][]entity
-	// sent is the JSON of the last map and room pane each player was sent.
+	party []entity
+	// sent is the JSON of the last pane of each kind each player was sent.
 	sent map[entity]map[string]string
-	// seen is what each player last saw of each room, so a return visit
-	// can say what changed.
-	seen map[entity]map[entity]roomMemory
-
-	// The narration while the party waits in the lobby: the last line
-	// shown (-1 for none), when the next is due, and the state of the
-	// generator that picks lines and gaps, so a game replays the same way.
-	waitingLast int
-	waitingAt   int64
-	rng         uint64
-	// The paced opening after start: the next line (-1 when none is under
-	// way) and when it is due.
-	openingNext int
-	openingAt   int64
-	// pending are actions' later steps, in the order they are due.
-	pending []pending
-	// runs are the workflow runs under way, by owner, and queued the
-	// events waiting for a run to end. depth counts nested sends while an
-	// operation runs.
-	runs   map[entity]*run
-	queued map[entity][]event
-	depth  int
-	// asks numbers the asks made, so each answer finds its own.
-	asks int
-	// draining marks owners whose queue an end is draining right now.
-	draining map[entity]bool
-	// firing is the time a timer was due while it runs; 0 otherwise.
-	firing int64
-
-	// Topic dialogue: the party's rapport with each NPC, how often it has
-	// heard each line, and the topics it has heard NPCs mention.
-	rapport map[entity]int
-	heard   map[lineKey]int
-	topics  map[entity]bool
-
-	// What workflows changed about their entities: the state each machine
-	// is in once it has left its first, new names, and the dialogue set
-	// each NPC speaks from when not its own.
-	machineStates map[entity]string
-	// machineChanges counts each machine's changes, so news of a change
-	// stops once a newer one has gone out.
-	machineChanges map[entity]int
-	renamed        map[entity]string
-	speaking       map[entity]string
 
 	Code       string
 	host       entity
-	started    bool
-	ending     string // the final report's summary; set once the game ends
-	won        bool
-	Flags      map[string]bool
 	ElapsedMS  int64
-	states     map[property]bool
 	LastTime   int64
 	EmptySince *int64
 	Paused     bool
-	// play, when set, is the core game this state hands its world to.
-	play *corePlay
+	play       *corePlay
 }
 
+// Delivery is a message and the players it goes to.
 type Delivery struct {
 	Recipients []string
 	Message    protocol.Message
 }
 
+// New starts a game of these definitions with its host seated.
 func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
-	if d.core != nil {
-		return d.newCore(code, id, name, now)
-	}
-	s := &State{
-		Definitions: d, Code: code, host: playerID(id), LastTime: now,
-		players: map[entity]player{}, locations: maps.Clone(d.spawn),
-		visited: map[entity][]entity{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{}, states: map[property]bool{},
-		seen: map[entity]map[entity]roomMemory{}, runs: map[entity]*run{}, queued: map[entity][]event{}, openingNext: -1, waitingLast: -1, rng: seed(code),
-		rapport: map[entity]int{}, heard: map[lineKey]int{}, topics: map[entity]bool{},
-		machineStates: map[entity]string{}, machineChanges: map[entity]int{}, renamed: map[entity]string{}, speaking: map[entity]string{},
-	}
-	if err := s.Add(id, name); err != nil {
-		return nil, err
-	}
-	s.waitingAt = now + s.waitingGap()
-	return s, nil
+	return d.newCore(code, id, name, now)
 }
 
 func (s *State) Clone() *State {
 	n := *s
 	n.players = maps.Clone(s.players)
 	n.party = slices.Clone(s.party)
-	n.locations = maps.Clone(s.locations)
-	n.visited = maps.Clone(s.visited)
-	for e, rooms := range n.visited {
-		n.visited[e] = slices.Clone(rooms)
-	}
 	n.sent = maps.Clone(s.sent)
 	for e, panes := range n.sent {
 		n.sent[e] = maps.Clone(panes)
 	}
-	n.seen = maps.Clone(s.seen)
-	for e, rooms := range n.seen {
-		n.seen[e] = maps.Clone(rooms)
-	}
-	n.pending = slices.Clone(s.pending)
-	n.runs = cloneRuns(s.runs)
-	n.queued = cloneQueues(s.queued)
-	n.draining = nil
-	n.Flags = maps.Clone(s.Flags)
-	n.rapport = maps.Clone(s.rapport)
-	n.heard = maps.Clone(s.heard)
-	n.topics = maps.Clone(s.topics)
-	n.states = maps.Clone(s.states)
-	n.machineStates = maps.Clone(s.machineStates)
-	n.machineChanges = maps.Clone(s.machineChanges)
-	n.renamed = maps.Clone(s.renamed)
-	n.speaking = maps.Clone(s.speaking)
 	if s.EmptySince != nil {
 		t := *s.EmptySince
 		n.EmptySince = &t
 	}
-	if s.play != nil {
-		n.play = s.play.clone()
-	}
+	n.play = s.play.clone()
 	return &n
 }
 
-// Finished is whether an action has ended the game.
-func (s *State) Finished() bool { return s.ending != "" }
+// Finished is whether the game has ended.
+func (s *State) Finished() bool { return corePhase(s.play.game) == "finished" }
 
 // JoinError says why nobody new can join: the game is over, has started
 // (and the world doesn't let players join late), or is full.
-func (s *State) JoinError() error {
-	if s.play != nil {
-		return s.coreJoinError()
-	}
-	if s.ending != "" {
-		return protocol.Fail("FINISHED", "This game is over.")
-	}
-	if s.started && !s.manifest.AllowLateJoin {
-		return protocol.Fail("STARTED", "This game has already started. Only its players can rejoin.")
-	}
-	if len(s.party) >= s.manifest.MaxPlayers {
-		return protocol.Fail("FULL", "This game is full.")
-	}
-	return nil
+func (s *State) JoinError() error { return s.coreJoinError() }
+
+// Add seats a player.
+func (s *State) Add(id, name string) error { return s.coreAdd(id, name) }
+
+// Apply runs a player's typed command.
+func (s *State) Apply(id, input string, now int64) ([]Delivery, error) {
+	return s.coreApply(id, input)
 }
 
-func (s *State) Add(id, name string) error {
-	if s.play != nil {
-		return s.coreAdd(id, name)
+// Advance runs the clock to now: it pauses an empty game after the grace
+// period and plays the world's due timers.
+func (s *State) Advance(now int64) ([]Delivery, bool) { return s.coreAdvance(now) }
+
+// View is the game as one player's session sees it.
+func (s *State) View(id string) *protocol.GameView { return s.coreView(id) }
+
+// Notice tells a player who just started or joined the game what it is.
+// Sharing tells the host to type share for an online code instead of
+// handing out this game's own.
+func (s *State) Notice(id string, created, sharing bool) string {
+	return s.coreNotice(id, created, sharing)
+}
+
+// Refresh sends what the game told since the last refresh, and the panes
+// that changed.
+func (s *State) Refresh() []Delivery { return s.coreRefresh() }
+
+// Forget drops what a player was last sent, so their next refresh sends
+// every pane again, as a new connection needs.
+func (s *State) Forget(id string) { delete(s.sent, playerID(id)) }
+
+// Event addresses a message from the server itself to players.
+func (s *State) Event(ids []string, stream, kind, text string) Delivery {
+	style := ""
+	if kind == "lobby" {
+		style = "system"
 	}
-	if err := s.JoinError(); err != nil {
-		return err
-	}
-	e := playerID(id)
-	if _, ok := s.players[e]; ok {
-		return protocol.Fail("ALREADY_JOINED", "You are already in this game.")
-	}
-	s.players[e] = player{name, true}
-	// A late joiner arrives where the opening left everyone else.
-	room := s.manifest.StartingRoom
-	if s.started && s.openingNext < 0 && s.manifest.Entry != "" {
-		room = s.manifest.Entry
-	}
-	if err := s.move(e, entity(room)); err != nil {
-		delete(s.players, e)
-		return err
-	}
-	s.party = append(s.party, e)
-	s.EmptySince = nil
-	s.Paused = false
-	return nil
+	return Delivery{ids, protocol.Message{Type: "event", Game: s.Code, Stream: stream, Kind: kind, Text: text, Style: style}}
 }
 
 // SetConnected keeps the player's place in the game, location and inventory on disconnect.
@@ -204,9 +174,7 @@ func (s *State) SetConnected(id string, connected bool, now int64) bool {
 	}
 	p.connected = connected
 	s.players[e] = p
-	if s.play != nil {
-		s.coreConnected(id, connected)
-	}
+	s.coreConnected(id, connected)
 	if connected {
 		s.EmptySince = nil
 		s.Paused = false
@@ -236,7 +204,7 @@ func (s *State) RefreshPresence(online func(string) bool, now int64) bool {
 		was := p.connected
 		p.connected = online(e.clientID())
 		s.players[e] = p
-		if s.play != nil && was != p.connected {
+		if was != p.connected {
 			s.coreConnected(e.clientID(), p.connected)
 		}
 	}

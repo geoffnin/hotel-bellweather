@@ -14,16 +14,10 @@ import (
 	"hotel-bellweather/internal/protocol"
 )
 
-// Worlds written for the new engine core (internal/core) play through the
-// same sessions and admission as the old engine's: a State whose play is
-// set hands the world to a core.Game and keeps only the roster, the clock
-// and the panes it last sent. The old engine's fields stay empty.
-//
-// This is a stopgap until the server switches to the core outright, after
-// the hotel and the King's Road are ported. All it does with a running
-// game is pass in commands, session signals and the clock, and copy out
-// the pane components on each player's entity: the streams' new lines,
-// and the room, map and vocab views the kernel draws.
+// The world plays out in a core.Game. All a State does with it is pass
+// in commands, session signals and the clock, and copy out the pane
+// components on each player's entity: the streams' new lines, and the
+// room, map and vocab views the kernel draws.
 
 // corePlay is a running core game. A State's clones share the game
 // itself: a script paused in a wait can't be copied. Instead the session
@@ -41,17 +35,10 @@ func (p *corePlay) clone() *corePlay {
 }
 
 // begin starts journaling an operation's changes to a core game.
-func (s *State) begin() {
-	if s.play != nil {
-		s.play.game.Begin()
-	}
-}
+func (s *State) begin() { s.play.game.Begin() }
 
 // settle keeps an operation's changes to a core game, or undoes them.
 func (s *State) settle(ok bool) {
-	if s.play == nil {
-		return
-	}
 	if ok {
 		s.play.game.Commit()
 	} else {
@@ -59,12 +46,12 @@ func (s *State) settle(ok bool) {
 	}
 }
 
-// IsCoreWorld reports whether dir holds a world for the new engine core.
-func IsCoreWorld(dir string) bool { return core.IsWorld(dir) }
+// IsWorld reports whether dir holds a world.
+func IsWorld(dir string) bool { return core.IsWorld(dir) }
 
-// CompileCore loads and checks a core world, with the standard component
+// Compile loads and checks a core world, with the standard component
 // packages built into the server.
-func CompileCore(dir string) (*Definitions, []string, error) {
+func Compile(dir string) (*Definitions, []string, error) {
 	w, warnings, err := core.Compile(components.Std(), os.DirFS(dir))
 	if err != nil {
 		return nil, nil, err
@@ -78,9 +65,9 @@ func CompileCore(dir string) (*Definitions, []string, error) {
 	if name == world {
 		name = filepath.Base(dir)
 	}
-	d := &Definitions{core: w, world: protocol.WorldInfo{ID: filepath.Base(dir), Name: name}}
+	d := &Definitions{core: w, world: protocol.WorldInfo{ID: filepath.Base(dir), Name: name}, dir: dir}
 	if n, ok := g.Get(world, "World", "max_players").(int64); ok {
-		d.manifest.MaxPlayers = int(n)
+		d.maxPlayers = int(n)
 	}
 	return d, warnings, nil
 }
@@ -91,8 +78,8 @@ func (d *Definitions) newCore(code, id, name string, now int64) (*State, error) 
 		return nil, err
 	}
 	s := &State{
-		Definitions: d, Code: code, host: playerID(id), LastTime: now, started: true,
-		players: map[entity]player{}, sent: map[entity]map[string]string{}, Flags: map[string]bool{},
+		Definitions: d, Code: code, host: playerID(id), LastTime: now,
+		players: map[entity]player{}, sent: map[entity]map[string]string{},
 		play: &corePlay{game: g, entity: map[string]core.Entity{}, client: map[core.Entity]string{}},
 	}
 	// A world with a lobby waits for its host to type start.
@@ -134,7 +121,7 @@ func (s *State) coreJoinError() error {
 	if g.Get(g.WorldEntity(), "World", "closed") == true {
 		return protocol.Fail("STARTED", "This game has already started. Only its players can rejoin.")
 	}
-	if s.manifest.MaxPlayers > 0 && len(s.party) >= s.manifest.MaxPlayers {
+	if s.maxPlayers > 0 && len(s.party) >= s.maxPlayers {
 		return protocol.Fail("FULL", "This game is full.")
 	}
 	return nil
@@ -195,7 +182,7 @@ func (s *State) coreApply(id, input string) ([]Delivery, error) {
 		for _, r := range runs {
 			b.WriteString(r.Text)
 		}
-		d := s.Event([]string{id}, "command", "help", b.String(), nil)
+		d := s.Event([]string{id}, "command", "help", b.String())
 		d.Message.Runs = runs
 		return []Delivery{d}, nil
 	case verb == "start":
@@ -235,8 +222,7 @@ func (s *State) coreAdvance(now int64) ([]Delivery, bool) {
 	if !s.Paused && corePhase(s.play.game) != "finished" {
 		end := now
 		if s.EmptySince != nil {
-			// An empty game stops counting at the grace deadline, as the
-			// old engine's does.
+			// An empty game stops counting at the grace deadline.
 			end = min(end, *s.EmptySince+GraceMS)
 		}
 		s.ElapsedMS += max(0, end-s.LastTime)

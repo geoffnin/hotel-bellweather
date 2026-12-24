@@ -29,22 +29,6 @@ services:
     stdin_open: true
     tty: true
 
-  # The world editor: `make editor WORLD=path/to/world`, then open
-  # http://localhost:4000. It writes the world folder, so it runs as the host
-  # user (the Makefile sets EDITOR_UID and EDITOR_GID).
-  editor:
-    build:
-      context: .
-      target: editor
-    profiles: [editor]
-    ports:
-      - "127.0.0.1:4000:4000"
-    user: "${EDITOR_UID:-1000}:${EDITOR_GID:-1000}"
-    environment:
-      - BELLWEATHER_AUTHOR
-    volumes:
-      - ${WORLD_DIR:-./worlds/hotel}:/world
-
   dev:
     build:
       context: .

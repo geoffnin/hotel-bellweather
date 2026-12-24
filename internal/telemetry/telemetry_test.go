@@ -1,9 +1,7 @@
 package telemetry
 
 import (
-	"hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/telemetry/telemetrypb"
-	"hotel-bellweather/internal/world"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,11 +13,9 @@ func TestWriteRotateRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.RotateBytes = 100
-	turn := world.Turn{Layer: world.LayerSimilarity, Outcome: dialogue.Clarify, Choices: []string{"key", "bell"},
-		Candidates: []dialogue.Candidate{{Question: "key", Score: 0.6, Example: "the key"}}, Reply: "Which?"}
+	w.RotateBytes = 30
 	for i := 0; i < 5; i++ {
-		e := &telemetrypb.Event{TimeMs: int64(i), Game: "G", Payload: &telemetrypb.Event_DialogueTurn{DialogueTurn: DialogueTurn("clerk", "key or bell", turn)}}
+		e := &telemetrypb.Event{TimeMs: int64(i), Game: "G", Payload: &telemetrypb.Event_BotCommand{BotCommand: &telemetrypb.BotCommand{Text: "ring bell"}}}
 		if err := w.Write(e); err != nil {
 			t.Fatal(err)
 		}
@@ -35,9 +31,8 @@ func TestWriteRotateRead(t *testing.T) {
 	for _, f := range files {
 		if err := ReadFile(f, func(e *telemetrypb.Event) error {
 			times = append(times, e.GetTimeMs())
-			d := e.GetDialogueTurn()
-			if d.GetOutcome() != telemetrypb.Outcome_OUTCOME_CLARIFIED || d.GetLayer() != telemetrypb.Layer_LAYER_SIMILARITY || len(d.GetClarifyBetween()) != 2 || d.GetCandidates()[0].GetQuestion() != "key" {
-				t.Fatalf("turn not kept: %v", d)
+			if c := e.GetBotCommand(); c.GetText() != "ring bell" {
+				t.Fatalf("command not kept: %v", c)
 			}
 			return nil
 		}); err != nil {

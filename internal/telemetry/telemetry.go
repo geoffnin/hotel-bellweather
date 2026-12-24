@@ -7,9 +7,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"hotel-bellweather/internal/dialogue"
 	"hotel-bellweather/internal/telemetry/telemetrypb"
-	"hotel-bellweather/internal/world"
 	"io"
 	"io/fs"
 	"os"
@@ -126,38 +124,4 @@ func ReadFile(path string, fn func(*telemetrypb.Event) error) error {
 			return err
 		}
 	}
-}
-
-// DialogueTurn converts a matcher turn into its logged form.
-func DialogueTurn(npc, said string, t world.Turn) *telemetrypb.DialogueTurn {
-	out := &telemetrypb.DialogueTurn{
-		Npc:            npc,
-		Said:           said,
-		Normalized:     t.Normalized,
-		Question:       t.Question,
-		ClarifyBetween: t.Choices,
-		Reply:          t.Reply,
-	}
-	switch t.Layer {
-	case world.LayerPattern:
-		out.Layer = telemetrypb.Layer_LAYER_PATTERN
-	case world.LayerSimilarity:
-		out.Layer = telemetrypb.Layer_LAYER_SIMILARITY
-	}
-	switch t.Outcome {
-	case dialogue.Answer:
-		out.Outcome = telemetrypb.Outcome_OUTCOME_ANSWERED
-	case dialogue.Clarify:
-		out.Outcome = telemetrypb.Outcome_OUTCOME_CLARIFIED
-	default:
-		out.Outcome = telemetrypb.Outcome_OUTCOME_NOT_UNDERSTOOD
-	}
-	// The top few candidates are enough to triage a miss.
-	for i, c := range t.Candidates {
-		if i == 5 {
-			break
-		}
-		out.Candidates = append(out.Candidates, &telemetrypb.Candidate{Question: c.Question, Score: c.Score, Example: c.Example})
-	}
-	return out
 }
