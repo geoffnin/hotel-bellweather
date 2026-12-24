@@ -137,8 +137,16 @@ func (g *Game) startTimer(e Entity) {
 // Advance moves the clock to now, resuming the waits and raising the
 // Timer signals that fall due on the way, each with its own signal
 // budget.
+//
+// It handles at most maxTimers timers in one call, so a script that keeps
+// waiting no time at all can't hold up the game. The rest wait for the
+// next call, and the clock stops at the last one handled.
 func (g *Game) Advance(now int64) {
-	for len(g.timers) > 0 && g.timers[0].at <= now {
+	for n := 0; len(g.timers) > 0 && g.timers[0].at <= now; n++ {
+		if n == maxTimers {
+			g.log.Error("too many timers fell due at once; the rest wait", "at", g.timers[0].at)
+			return
+		}
 		t := g.timers[0]
 		g.timers = g.timers[1:]
 		g.now = max(g.now, t.at)

@@ -48,6 +48,8 @@ const (
 	maxDepth = 16
 	// maxSignals bounds the signals one command or timer can raise.
 	maxSignals = 4096
+	// maxTimers bounds the waits and ticks one Advance handles.
+	maxTimers = 1024
 	// maxRefDepth bounds references that point at references.
 	maxRefDepth = 8
 )

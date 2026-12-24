@@ -241,6 +241,34 @@ func TestScriptLoadErrors(t *testing.T) {
 	}
 }
 
+// A script that waits no time over and over can't hold up the game: one
+// Advance handles so many timers and leaves the rest for the next.
+func TestScriptsCantSpinOnWaits(t *testing.T) {
+	g, l := probeGame(t, `import { system, wait } from "bellweather"
+import { Poke, Probe } from "bellweather/components"
+system("poke", { on: Poke, at: Probe }, async (self) => {
+  for (;;) {
+    self.probe.count++
+    await wait(0)
+  }
+})
+`)
+	ann := g.Join("Ann")
+	do(g, ann, "poke probe")
+	g.Advance(10)
+	expect(t, l.String(), "too many timers fell due at once")
+	if n := g.Get("probe", "Probe", "count"); n != int64(maxTimers+1) {
+		t.Fatalf("count = %v", n)
+	}
+	if g.Now() != 0 {
+		t.Fatalf("the clock moved on to %d past the timers left waiting", g.Now())
+	}
+	g.Advance(10)
+	if n := g.Get("probe", "Probe", "count"); n != int64(2*maxTimers+1) {
+		t.Fatalf("count = %v after the second Advance", n)
+	}
+}
+
 // An async system waits on the game's clock, and the command that
 // started it finishes meanwhile.
 func TestScriptsWait(t *testing.T) {

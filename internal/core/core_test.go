@@ -290,6 +290,8 @@ func TestLoaderCatchesMistakes(t *testing.T) {
 			`entity { id: "b" component { [std.location.Location] {} } component { [std.inventory.Inventory] {} } }`, "not both"},
 		"a system written as steps": {"components/elevator/systems.textproto",
 			`system { name: "x" on: "pressed" }`, "write them in systems.ts"},
+		"a system after another field": {"components/elevator/systems.textproto",
+			`verbs { verb: "jab" signal: "pressed" component: "Button" } system < name: "x" on: "pressed" >`, "write them in systems.ts"},
 		"placed where it isn't accepted": {"world.textproto",
 			`entity { id: "b" component { [std.placed.Placed] { in: "ground" } } }`, "doesn't accept THINGS"},
 	}

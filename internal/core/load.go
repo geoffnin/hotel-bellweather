@@ -10,13 +10,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/bufbuild/protocompile"
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/descriptorpb"
@@ -183,7 +183,7 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 		}
 		// The parser skips the reserved field quietly, which would drop
 		// an old package's systems without a word.
-		if oldSystem.Match(b) {
+		if hasOldSystems(b) {
 			return nil, nil, fmt.Errorf("%s/systems.textproto: systems aren't steps any more: write them in systems.ts", n)
 		}
 		p := &corepb.Package{}
@@ -229,8 +229,39 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 	return reg, nil, reg.order(all)
 }
 
-// oldSystem finds a system written as steps in a systems.textproto.
-var oldSystem = regexp.MustCompile(`(?m)^\s*system\s*[:{]`)
+// oldPackage is a message with only the reserved field `system`, of a
+// message type with no fields, so text that has one, in any form, parses
+// into it when everything else is discarded.
+var oldPackage = func() protoreflect.MessageDescriptor {
+	f, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
+		Name:    proto.String("old_package.proto"),
+		Package: proto.String("bellweather.core.old"),
+		Syntax:  proto.String("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{
+			{Name: proto.String("Package"), Field: []*descriptorpb.FieldDescriptorProto{{
+				Name: proto.String("system"), Number: proto.Int32(2), JsonName: proto.String("system"),
+				Label:    descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(),
+				Type:     descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(),
+				TypeName: proto.String(".bellweather.core.old.System"),
+			}}},
+			{Name: proto.String("System")},
+		},
+	}, nil)
+	if err != nil {
+		panic(err)
+	}
+	return f.Messages().ByName("Package")
+}()
+
+// hasOldSystems reports whether a systems.textproto still holds systems
+// written as steps.
+func hasOldSystems(b []byte) bool {
+	m := dynamicpb.NewMessage(oldPackage)
+	if (prototext.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(b, m) != nil {
+		return false
+	}
+	return m.Get(oldPackage.Fields().ByName("system")).List().Len() > 0
+}
 
 // pkgDir is a package's directory in the file system it was found in.
 type pkgDir struct {
