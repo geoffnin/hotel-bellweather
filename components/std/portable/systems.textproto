@@ -1,41 +1,6 @@
 # proto-file: proto/bellweather/core/v1/package.proto
 # proto-message: bellweather.core.v1.Package
 
+# The systems are in systems.ts.
 verbs { verb: "take" aliases: ["get"] signal: "take" }
 verbs { verb: "drop" signal: "drop" }
-
-system {
-  name: "take"
-  on: "take"
-  for { from: true has: "Portable" }
-  do: [
-    { when {
-      if { where { entity: "$self" in: "$by" } }
-      then: [
-        { tell { to { one: "$by" } text: "You already have {self.names.name}." } },
-        { stop {} }
-      ]
-    } },
-    { move { entity: "$self" to: "$by" } },
-    { tell { to { one: "$by" } text: "You take {self.names.name}." } },
-    { tell { to { here: "$by" except: "$by" } text: "{by.names.name} takes {self.names.name}." } }
-  ]
-}
-
-system {
-  name: "drop"
-  on: "drop"
-  for { from: true has: "Portable" }
-  do: [
-    { when {
-      if { not { compare { a: "$self.placed.in" equals: "$by" } } }
-      then: [
-        { tell { to { one: "$by" } text: "You don't have {self.names.name}." } },
-        { stop {} }
-      ]
-    } },
-    { move { entity: "$self" to: "$by.placed.in" } },
-    { tell { to { one: "$by" } text: "You drop {self.names.name}." } },
-    { tell { to { here: "$by" except: "$by" } text: "{by.names.name} drops {self.names.name}." } }
-  ]
-}

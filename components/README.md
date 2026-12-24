@@ -9,11 +9,15 @@ as a package, a directory with
   A string field that names an entity carries
   `[(bellweather.core.v1.entity) = { needs: ["Location"] }]`. The server
   compiles this file when a world loads.
-- `systems.textproto` (optional): the verbs the package's components answer
-  and its systems, in the format of
+- `systems.textproto` (optional): the verbs the package's components
+  answer, in the format of
   [`proto/bellweather/core/v1/package.proto`](../proto/bellweather/core/v1/package.proto).
-- `systems.ts` (optional): systems written in TypeScript. A package's verbs
-  stay in `systems.textproto`.
+- `systems.ts` (optional): the package's systems, in TypeScript.
+
+Behaviour is TypeScript; schemas and entity data are protobuf. The older
+step systems in `systems.textproto` still load, but only the systems that
+wait (the playground's elevator and music box, and the `lift` test world)
+use them, until scripts can wait.
 
 ## Systems in TypeScript
 
