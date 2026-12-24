@@ -1,0 +1,36 @@
+// The hotel's lift, as written out in the core spec.
+syntax = "proto3";
+
+package lift.elevator;
+
+import "bellweather/core/v1/options.proto";
+
+message Elevator {
+  option (bellweather.core.v1.component) = {};
+  // The car's own way out, pointed at the landing it stops at.
+  string out = 1 [(bellweather.core.v1.entity) = { needs: ["Exit"] }];
+  // Whether it is on its way between floors.
+  bool moving = 2;
+}
+
+message Button {
+  option (bellweather.core.v1.component) = {};
+  string car = 1 [(bellweather.core.v1.entity) = { needs: ["Elevator"] }];
+  string floor = 2 [(bellweather.core.v1.entity) = { needs: ["Floor"] }];
+}
+
+message Shaft {
+  option (bellweather.core.v1.component) = {};
+  string car = 1 [(bellweather.core.v1.entity) = { needs: ["Elevator"] }];
+  string floor = 2 [(bellweather.core.v1.entity) = { needs: ["Floor"] }];
+}
+
+message Grille {
+  option (bellweather.core.v1.component) = {};
+  string car = 1 [(bellweather.core.v1.entity) = { needs: ["Elevator"] }];
+  string shaft = 2 [(bellweather.core.v1.entity) = { needs: ["Shaft"] }];
+}
+
+message Pressed {
+  option (bellweather.core.v1.signal) = {};
+}

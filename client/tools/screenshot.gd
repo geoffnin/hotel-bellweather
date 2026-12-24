@@ -5,7 +5,7 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
 ##     --rendering-driver opengl3 --audio-driver Dummy \
 ##     --script res://tools/screenshot.gd -- OUT_DIR [scenario] [ws://URL]
-## "tour" (the default), "small" and "menu" start the bundled server
+## "tour" (the default), "small", "menu", "playground" and "glyphs" start the bundled server
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
@@ -20,6 +20,8 @@ extends SceneTree
 var main: Control
 var settings: Node
 var out_dir := "user://screenshots"
+## Set when a scenario couldn't play, so the run exits with an error.
+var failed := false
 
 
 func _initialize() -> void:
@@ -45,7 +47,7 @@ func _initialize() -> void:
 	main.use_saved_settings = false
 	main.autostart = false
 	root.add_child(main)
-	if scenario in ["tour", "live", "small", "menu"]:
+	if scenario in ["tour", "live", "small", "menu", "playground", "glyphs"]:
 		var url: String = args[2] if args.size() > 2 else ""
 		if url == "":
 			var server := LocalServer.new()
@@ -57,7 +59,7 @@ func _initialize() -> void:
 				return
 		main.use_source(NetServer.new(url, "Geoff"))
 		await call("live" if scenario == "tour" else scenario)
-		quit()
+		quit(1 if failed else 0)
 		return
 	if scenario == "local":
 		main.local_server = LocalServer.new()
@@ -112,16 +114,17 @@ func type_line(text: String, submit := true) -> void:
 		input.text_submitted.emit(input.text)
 
 
-## Types create, picks the hotel if asked, and returns the game's code.
-func create_game() -> String:
+## Types create with a world (the hotel by default) and returns the game's code.
+func create_game(world := "hotel") -> String:
 	await wait(1.0)
-	await type_line("create hotel")
+	await type_line("create " + world)
 	for i in 50:
 		await wait(0.1)
 		var code := str(main.source._view.get("code", ""))
 		if code != "":
 			return code
 	push_error("no game code after create; is the server up?")
+	failed = true
 	return ""
 
 
@@ -171,6 +174,123 @@ func live() -> void:
 	await type_line("look at the clock")
 	await wait(0.6)
 	await shot("live-walked")
+
+
+## The Bellweather Annex, the playground for the new engine core: the
+## desk bell, the floor plan, the glass cabinet, the wet paint, the secret stair, the dark
+## cellar and the lift. A second player rings the bell from the lobby.
+func playground() -> void:
+	settings.effects_enabled = true
+	settings.screen_shader = false
+	settings.changed.emit()
+	var code := await create_game("playground")
+	if code == "":
+		return
+	var maya := NetServer.new(main.source.url, "Maya", code)
+	main.add_child(maya)
+	maya.start()
+	await wait(1.5)
+	await type_line("ring bell")
+	await wait(0.5)
+	# The plan puts the first floor on this player's map, not Maya's.
+	await type_line("read plan")
+	await wait(0.5)
+	await type_line("west")
+	await wait(0.5)
+	await type_line("look cabinet")
+	await wait(0.4)
+	await type_line("take key")
+	await wait(0.4)
+	await type_line("take umbrella")
+	await wait(0.4)
+	await type_line("inventory")
+	await wait(0.6)
+	await shot("playground-cabinet")
+	await type_line("east")
+	await wait(0.5)
+	maya.send_intent(1, "ring bell")
+	await wait(0.4)
+	await type_line("north")
+	await wait(0.5)
+	await type_line("north")
+	await wait(0.5)
+	await type_line("pull candlestick")
+	await wait(0.5)
+	await type_line("take lamp")
+	await wait(0.4)
+	await type_line("down")
+	await wait(0.6)
+	await shot("playground-dark")
+	await type_line("light lamp")
+	await wait(0.4)
+	await type_line("look")
+	await wait(0.4)
+	await type_line("take bottle")
+	await wait(0.4)
+	await type_line("south")
+	await wait(0.5)
+	await type_line("wash")
+	await wait(0.5)
+	await type_line("press button")
+	# The car comes down one floor, three seconds a floor.
+	await wait(3.6)
+	await type_line("east")
+	await wait(0.5)
+	await type_line("press 1")
+	await wait(6.6)
+	await type_line("out")
+	await wait(0.8)
+	await shot("playground-lift")
+
+
+## The playground's map drawn from its glyph library: the key shows in
+## the lost-property room until it's taken, the wet corridor carries a
+## green dot, and the door of Room 101 is barred until it's unlocked.
+func glyphs() -> void:
+	settings.effects_enabled = false
+	settings.screen_shader = false
+	settings.changed.emit()
+	var code := await create_game("playground")
+	if code == "":
+		return
+	await wait(1.5)
+	await type_line("west")
+	await wait(0.5)
+	await type_line("look cabinet")
+	await wait(0.4)
+	await type_line("east")
+	await wait(0.4)
+	await type_line("north")
+	await wait(0.6)
+	await shot("glyphs-key")
+	await type_line("south")
+	await wait(0.4)
+	await type_line("west")
+	await wait(0.4)
+	await type_line("take key")
+	await wait(0.4)
+	await type_line("east")
+	await wait(0.4)
+	await type_line("north")
+	await wait(0.4)
+	await type_line("up")
+	await wait(0.5)
+	await type_line("south")
+	await wait(0.6)
+	await shot("glyphs-locked")
+	await type_line("unlock door")
+	await wait(0.6)
+	await shot("glyphs-unlocked")
+	await type_line("north")
+	await wait(0.4)
+	await type_line("down")
+	await wait(0.4)
+	await type_line("north")
+	await wait(0.6)
+	await shot("glyphs-secret")
+	await type_line("tilt candlestick")
+	await wait(0.6)
+	await shot("glyphs-secret-found")
 
 
 ## Against a server offering several worlds: Start Game asks which, then

@@ -1,0 +1,19 @@
+// An exit whose door locks with a key.
+syntax = "proto3";
+
+package playground.keyhole;
+
+import "bellweather/core/v1/options.proto";
+
+message Keyhole {
+  option (bellweather.core.v1.component) = {};
+  string key = 1 [(bellweather.core.v1.entity) = { needs: ["Portable"] }];
+}
+
+message Unlock {
+  option (bellweather.core.v1.signal) = {};
+}
+
+message Lock {
+  option (bellweather.core.v1.signal) = {};
+}

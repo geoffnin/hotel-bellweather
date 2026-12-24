@@ -1,0 +1,24 @@
+// An Exit is a one-way way out of the room it is placed in. A passage
+// between two rooms is two exits, one in each.
+syntax = "proto3";
+
+package std.exit;
+
+import "bellweather/core/v1/options.proto";
+
+message Exit {
+  option (bellweather.core.v1.component) = {};
+  // Where it leads.
+  string to = 1 [(bellweather.core.v1.entity) = { needs: ["Location"] }];
+  // A door both sides share, so locking it locks both.
+  string door = 2 [(bellweather.core.v1.entity) = { needs: ["Door"] }];
+}
+
+// Door is the state two exits share, such as Locked.
+message Door {
+  option (bellweather.core.v1.component) = {};
+}
+
+message Go {
+  option (bellweather.core.v1.signal) = {};
+}

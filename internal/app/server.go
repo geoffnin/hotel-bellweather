@@ -63,30 +63,46 @@ type Server struct {
 }
 
 func Start(config Config) (*Server, error) {
-	var worlds []*world.World
+	var worlds []*game.Definitions
 	fingerprints := map[string]string{}
 	if config.World != nil {
-		worlds = append(worlds, config.World)
+		worlds = append(worlds, game.Compile(config.World))
 		fingerprints[config.World.ID] = config.World.Fingerprint
 	}
 	for _, dir := range append([]string{config.WorldDirectory}, config.Worlds...) {
 		if dir == "" {
 			continue
 		}
-		w, err := world.LoadWith(dir, config.Embedder)
-		if err != nil {
-			return nil, fmt.Errorf("world %s: %w", dir, err)
+		var d *game.Definitions
+		fingerprint := ""
+		if game.IsCoreWorld(dir) {
+			// A world for the new engine core.
+			var warnings []string
+			var err error
+			if d, warnings, err = game.CompileCore(dir); err != nil {
+				return nil, fmt.Errorf("world %s: %w", dir, err)
+			}
+			for _, w := range warnings {
+				log.Printf("world %s: %s", dir, w)
+			}
+		} else {
+			w, err := world.LoadWith(dir, config.Embedder)
+			if err != nil {
+				return nil, fmt.Errorf("world %s: %w", dir, err)
+			}
+			d, fingerprint = game.Compile(w), w.Fingerprint
 		}
-		if _, dup := fingerprints[w.ID]; dup {
-			return nil, fmt.Errorf("two worlds are named %s; each world's directory needs its own name", w.ID)
+		id := d.World().ID
+		if _, dup := fingerprints[id]; dup {
+			return nil, fmt.Errorf("two worlds are named %s; each world's directory needs its own name", id)
 		}
-		fingerprints[w.ID] = w.Fingerprint
-		worlds = append(worlds, w)
+		fingerprints[id] = fingerprint
+		worlds = append(worlds, d)
 	}
 	if len(worlds) == 0 {
 		return nil, fmt.Errorf("no world to serve")
 	}
-	w := worlds[0]
+	w := worlds[0].World()
 	if config.Address == "" {
 		config.Address = "127.0.0.1:3000"
 	}
@@ -97,7 +113,7 @@ func Start(config Config) (*Server, error) {
 	if config.Clock == nil {
 		config.Clock = game.RealClock{}
 	}
-	manager := admission.New(config.Clock, worlds...)
+	manager := admission.NewFrom(config.Clock, worlds...)
 	var events *telemetry.Writer
 	if config.TelemetryDir != "" {
 		if events, err = telemetry.Open(config.TelemetryDir); err != nil {

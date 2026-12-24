@@ -1,0 +1,18 @@
+// A blindfold: wearing it detaches RoomView from the wearer.
+syntax = "proto3";
+
+package testdata.blindfold;
+
+import "bellweather/core/v1/options.proto";
+
+message Blindfold {
+  option (bellweather.core.v1.component) = {};
+}
+
+message Wear {
+  option (bellweather.core.v1.signal) = {};
+}
+
+message Unwear {
+  option (bellweather.core.v1.signal) = {};
+}

@@ -118,7 +118,7 @@ func (w *World) validateBehaviors(flags map[string]bool) error {
 	if err := w.collectStates(flags, states); err != nil {
 		return err
 	}
-	w.collectWorkflowStates(states)
+	w.collectBehaviourStates(states)
 	if err := w.validateConditions(states); err != nil {
 		return err
 	}

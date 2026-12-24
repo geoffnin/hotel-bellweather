@@ -461,9 +461,9 @@ func fieldValue(m protoreflect.Message, component, field string) string {
 	return v.String()
 }
 
-// collectWorkflowStates records the state keys behaviours set on their own
+// collectBehaviourStates records the state keys behaviours set on their own
 // entities, through activities too, so conditions anywhere can read them.
-func (w *World) collectWorkflowStates(states map[stateKey]bool) {
+func (w *World) collectBehaviourStates(states map[stateKey]bool) {
 	for id, wf := range w.Behaviours {
 		for _, h := range wf.Handlers {
 			wf.walk(h.Run, map[string]bool{}, func(s *Step) {

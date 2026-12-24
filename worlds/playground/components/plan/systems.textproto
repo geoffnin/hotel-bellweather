@@ -1,0 +1,5 @@
+# proto-file: ../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+# The systems are in systems.ts.
+verbs { verb: "read" aliases: ["study"] signal: "read" }

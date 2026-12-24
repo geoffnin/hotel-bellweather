@@ -1,0 +1,18 @@
+// Portable things can be taken and dropped.
+syntax = "proto3";
+
+package std.portable;
+
+import "bellweather/core/v1/options.proto";
+
+message Portable {
+  option (bellweather.core.v1.component) = {};
+}
+
+message Take {
+  option (bellweather.core.v1.signal) = {};
+}
+
+message Drop {
+  option (bellweather.core.v1.signal) = {};
+}

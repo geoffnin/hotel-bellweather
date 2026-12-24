@@ -7,7 +7,7 @@ import (
 
 // The hotel elevator is a behaviour that listens to its buttons, and the
 // loader checks every button and every write against the behaviour.
-func TestWorkflowsAreChecked(t *testing.T) {
+func TestBehavioursAreChecked(t *testing.T) {
 	const hotel = "../../worlds/hotel"
 	w, err := Load(hotel)
 	if err != nil {

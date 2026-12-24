@@ -1,0 +1,23 @@
+// Player marks a player's entity, and is how players talk.
+syntax = "proto3";
+
+package std.player;
+
+import "bellweather/core/v1/options.proto";
+
+message Player {
+  option (bellweather.core.v1.component) = {};
+  // Whether their client is connected. The server sets it, which raises
+  // changed, so a world can show or log a dropped connection.
+  bool connected = 1;
+}
+
+message Say {
+  option (bellweather.core.v1.signal) = {};
+  string text = 1;
+}
+
+message Shout {
+  option (bellweather.core.v1.signal) = {};
+  string text = 1;
+}

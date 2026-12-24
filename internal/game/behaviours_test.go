@@ -21,7 +21,7 @@ func call(s *State, dock string) {
 // timer queue and the run carries on from the step after the wait. While
 // it waits the run is under way, so a dropping behaviour ignores more
 // events, and a game copied mid-run carries on the same way.
-func TestWorkflowWaitResumesAndDrops(t *testing.T) {
+func TestBehaviourWaitResumesAndDrops(t *testing.T) {
 	s := newGame(t, Compile(hotel(t)), "a")
 	call(s, "shaft-g")
 	if _, ok := s.runs[entity("elevator")]; !ok || s.parent(entity("elevator")) != (entity("")) {
@@ -46,7 +46,7 @@ func TestWorkflowWaitResumesAndDrops(t *testing.T) {
 }
 
 // A queueing behaviour takes events that arrive mid-run in turn.
-func TestWorkflowQueue(t *testing.T) {
+func TestBehaviourQueue(t *testing.T) {
 	w := hotel(t)
 	wf := w.Behaviours["elevator"]
 	wf.Queue = true
@@ -67,7 +67,7 @@ func TestWorkflowQueue(t *testing.T) {
 // Flow nodes: a parallel's branches run side by side and it ends when the
 // slowest does; a for each in turn goes over what a query finds, with a
 // gap between entities.
-func TestWorkflowFlowAndQueries(t *testing.T) {
+func TestBehaviourFlowAndQueries(t *testing.T) {
 	w := hotel(t)
 	west := world.Query{With: []string{"exit"}, Where: []world.Match{{Component: "exit", Field: "direction", Equals: "west"}}, Select: "exit.from"}
 	say := func(text string, to *world.Target) *world.Step {
@@ -105,7 +105,7 @@ func TestWorkflowFlowAndQueries(t *testing.T) {
 // A long queue drains in full: queued events whose runs end at once don't
 // use up the budget for nested sends, and past maxDrain the rest carry
 // on from the timer queue.
-func TestWorkflowQueueDrainsInFull(t *testing.T) {
+func TestBehaviourQueueDrainsInFull(t *testing.T) {
 	w := hotel(t)
 	s := newGame(t, Compile(w), "a")
 	room := s.parent(playerID("a")).clientID()
@@ -179,7 +179,7 @@ func TestFailedOperationKeepsRuns(t *testing.T) {
 
 // Two queueing behaviours that keep messaging each other don't hang the
 // game: each poll takes at most maxDrain of the queued events.
-func TestWorkflowQueuesFeedingEachOther(t *testing.T) {
+func TestBehaviourQueuesFeedingEachOther(t *testing.T) {
 	w := hotel(t)
 	wf := w.Behaviours["elevator"]
 	wf.Queue = true

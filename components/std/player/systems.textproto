@@ -1,0 +1,6 @@
+# proto-file: proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+# The systems are in systems.ts.
+verbs { verb: "say" signal: "say" text: true }
+verbs { verb: "shout" aliases: ["yell"] signal: "shout" text: true }

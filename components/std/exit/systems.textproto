@@ -1,0 +1,12 @@
+# proto-file: proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+# The systems are in systems.ts.
+verbs { verb: "go" aliases: ["move", "walk"] signal: "go" component: "Exit" }
+verbs { verb: "north" aliases: ["n"] means: "go north" }
+verbs { verb: "south" aliases: ["s"] means: "go south" }
+verbs { verb: "east" aliases: ["e"] means: "go east" }
+verbs { verb: "west" aliases: ["w"] means: "go west" }
+verbs { verb: "up" aliases: ["u"] means: "go up" }
+verbs { verb: "down" aliases: ["d"] means: "go down" }
+verbs { verb: "out" aliases: ["exit"] means: "go out" }

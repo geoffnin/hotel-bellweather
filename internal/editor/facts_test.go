@@ -65,7 +65,7 @@ func TestFactsIndexTheHotel(t *testing.T) {
 
 // A condition inside a run picks a branch; only the handler's own
 // conditions are needed for it to start.
-func TestWorkflowBranchConditionsAreTestsNotReads(t *testing.T) {
+func TestBehaviourBranchConditionsAreTestsNotReads(t *testing.T) {
 	cond := func(e, s string) *worldpb.Condition { return &worldpb.Condition{Entity: e, State: s} }
 	wf := &worldpb.Entity{Id: "car", Behaviour: &worldpb.Behaviour{Handlers: []*worldpb.Handler{{
 		Event:      "pressed",

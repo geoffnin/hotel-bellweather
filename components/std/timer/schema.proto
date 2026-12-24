@@ -1,0 +1,14 @@
+// Timer raises a signal at its entity every interval while it is
+// attached. Detaching it stops it.
+syntax = "proto3";
+
+package std.timer;
+
+import "bellweather/core/v1/options.proto";
+
+message Timer {
+  option (bellweather.core.v1.component) = {};
+  int64 every_ms = 1;
+  // The signal to raise, declared by some package.
+  string signal = 2;
+}

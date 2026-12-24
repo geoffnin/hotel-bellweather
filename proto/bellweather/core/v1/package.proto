@@ -1,0 +1,37 @@
+// The format of a component package's systems.textproto: the verbs its
+// components answer. Its systems are TypeScript, in systems.ts.
+//
+// A value that starts with `$` is a path: a variable, then component and
+// field names, such as `$by.placed.in`.
+syntax = "proto3";
+
+package bellweather.core.v1;
+
+option go_package = "hotel-bellweather/internal/core/corepb";
+
+message Package {
+  repeated Verb verbs = 1;
+  // Systems were steps here once; they are systems.ts now.
+  reserved 2;
+  reserved "system";
+}
+
+// Verb ties a typed word to a signal. The parser raises the signal at the
+// entity in reach that the rest of the line names, if one of its
+// components answers the verb.
+message Verb {
+  string verb = 1;
+  repeated string aliases = 2;
+  string signal = 3;
+  // The component that answers it. Empty means the package's only
+  // component.
+  string component = 4;
+  // What the verb aims at when nothing follows it, as a path from `$by`,
+  // such as `$by.placed.in` for look. Empty means it needs an object.
+  string bare = 5;
+  // Stands for a whole command instead: "north" means "go north".
+  string means = 6;
+  // Takes the rest of the line as text instead of naming an entity, and
+  // raises the signal at the player with the argument `text`.
+  bool text = 7;
+}

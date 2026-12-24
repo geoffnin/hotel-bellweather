@@ -1,0 +1,31 @@
+// A lamp that can be lit and put out, and rooms too dark to see in
+// without one.
+syntax = "proto3";
+
+package playground.lamp;
+
+import "bellweather/core/v1/options.proto";
+
+message Lamp {
+  option (bellweather.core.v1.component) = {};
+  // What it says when looked at, lit and unlit.
+  string lit_text = 1;
+  string dark_text = 2;
+}
+
+// A room where only a lit lamp shows anything.
+message Dark {
+  option (bellweather.core.v1.component) = {};
+  // The lamp that lights it.
+  string lamp = 1 [(bellweather.core.v1.entity) = { needs: ["Lamp"] }];
+  // What a player reads without light.
+  string unlit_text = 2;
+}
+
+message Light {
+  option (bellweather.core.v1.signal) = {};
+}
+
+message Snuff {
+  option (bellweather.core.v1.signal) = {};
+}

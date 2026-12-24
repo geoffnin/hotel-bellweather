@@ -1,0 +1,4 @@
+# proto-file: ../../../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "press" aliases: ["push"] signal: "pressed" component: "Button" }

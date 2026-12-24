@@ -1,0 +1,13 @@
+// Placed says where something is. No Placed means offstage.
+syntax = "proto3";
+
+package std.placed;
+
+import "bellweather/core/v1/options.proto";
+
+message Placed {
+  option (bellweather.core.v1.component) = {};
+  // The holder: an entity with a Location or an Inventory. Only move
+  // changes it once the game runs.
+  string in = 1 [(bellweather.core.v1.entity) = {}];
+}

@@ -1,0 +1,27 @@
+// The entities of a world, in world.textproto. Each component is written
+// with its package's message name:
+//
+//   entity {
+//     id: "lobby"
+//     component { [std.names.Names] { name: "the lobby" } }
+//     component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+//   }
+//
+// Where a thing is goes in its Placed component; a holder's contents are
+// worked out from those, in file order.
+syntax = "proto3";
+
+package bellweather.core.v1;
+
+import "google/protobuf/any.proto";
+
+option go_package = "hotel-bellweather/internal/core/corepb";
+
+message World {
+  repeated Entity entity = 1;
+}
+
+message Entity {
+  string id = 1;
+  repeated google.protobuf.Any component = 2;
+}

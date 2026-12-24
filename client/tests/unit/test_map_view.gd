@@ -203,3 +203,56 @@ func test_ink_is_measured_per_glyph():
 	assert_lt(a.position.y, 0.0, "a star sits above the baseline")
 	var b := MapView.ink_rect(MapView.ICONS.bed, 16)
 	assert_gt(b.size.x, 4.0, "emoji from the fallback font are measured too")
+
+
+func test_glyph_stack_says_what_a_cell_shows():
+	var nodes := {"hall": {"at": [0, 0], "state": "visited", "fill": "#ffffff", "glyphs": [
+		{"glyph": "box", "owner": "hall", "shape": "box"},
+		{"glyph": "fill", "owner": "hall", "shape": "fill", "color": "#3a2f22"},
+		{"glyph": "door-n", "owner": "hall-n", "shape": "doorway", "side": "n"},
+		{"glyph": "locked-w", "owner": "hall-w", "shape": "locked", "side": "w"},
+		{"glyph": "key", "owner": "key", "shape": "icon", "symbol": "key", "color": "#e0b54a"},
+		{"glyph": "up-e", "owner": "hall-up", "shape": "stairs_up", "side": "e"},
+	]}, "bare": {"at": [1, 1], "state": "remembered", "glyphs": []}}
+	var out := MapView._glyph_nodes(nodes)
+	var hall: Dictionary = out.hall
+	assert_true(hall.box)
+	assert_eq(hall.fill, "#3a2f22", "the fill glyph's colour, not the node's")
+	assert_eq(hall.sides, {"n": true, "w": "locked"})
+	assert_eq(hall.draw, [["key", "#e0b54a"]], "each icon keeps its own colour")
+	assert_eq(hall.links, [{"kind": "up", "side": "e"}])
+	assert_false(out.bare.box, "no box glyph, no outline")
+	assert_false(out.bare.has("fill"))
+
+
+func test_draws_a_glyph_map():
+	map.set_data({"nodes": {"hall": {"at": [0, 0], "state": "visited", "glyphs": [
+		{"glyph": "box", "owner": "hall", "shape": "box"},
+		{"glyph": "locked-w", "owner": "hall-w", "shape": "locked", "side": "w"}]}},
+		"edges": [], "here": "hall", "glyphs": true})
+	await wait_process_frames(2)
+	assert_eq(map.drawn_nodes, 1)
+
+
+func test_an_uncoloured_icon_uses_the_ink_beside_a_coloured_one():
+	var out := MapView._glyph_nodes({"car": {"at": [0, 0], "state": "visited", "glyphs": [
+		{"glyph": "lift", "owner": "car", "shape": "icon", "symbol": "lift"},
+		{"glyph": "key", "owner": "key", "shape": "icon", "symbol": "key", "color": "#e0b54a"}]}})
+	var ink := Color("#efe8d4")
+	var draw: Array = out.car.draw
+	assert_eq(MapView._icon_tint(draw[0][1], ink), ink)
+	assert_eq(MapView._icon_tint(draw[1][1], ink), Color("#e0b54a"))
+
+
+func test_an_anchored_glyph_is_placed_on_its_own():
+	var out := MapView._glyph_nodes({"hall": {"at": [0, 0], "state": "visited", "glyphs": [
+		{"glyph": "box", "owner": "hall", "shape": "box"},
+		{"glyph": "bell", "owner": "bell", "shape": "icon", "symbol": "bell", "anchor": "sw", "offset": [10, -250]},
+		{"glyph": "dot", "owner": "hall", "shape": "mark", "anchor": "nw"}]}})
+	var hall: Dictionary = out.hall
+	assert_eq(hall.draw, [], "an anchored icon isn't in the row")
+	assert_false(hall.has("mark"), "nor is an anchored mark the corner dot")
+	assert_eq(hall.placed.size(), 2)
+	assert_eq(hall.placed[0].anchor, "sw")
+	assert_eq(hall.placed[0].offset, Vector2(10, -250), "an offset may leave the cell")
+	assert_eq(hall.placed[1].kind, "mark")

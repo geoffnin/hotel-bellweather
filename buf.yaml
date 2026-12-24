@@ -16,3 +16,8 @@ breaking:
     # World files name fields, not message types (only the root types in
     # `# proto-message:` headers), so a component's message can be renamed.
     - MESSAGE_NO_DELETE
+  # The step language that systems.textproto once held is gone: systems
+  # are TypeScript now, and that file holds only verbs. A package's files
+  # ship with the world they belong to, so nothing old needs converting.
+  ignore:
+    - proto/bellweather/core/v1/package.proto
