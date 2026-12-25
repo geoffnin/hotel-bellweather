@@ -36,8 +36,6 @@ type Registry struct {
 	signals map[string]protoreflect.MessageDescriptor
 	// systems lists each signal's systems in the order they run.
 	systems map[string][]*system
-	// all is every system, in package order, before order sorts them.
-	all []*system
 	// verbs maps each word to the verbs it can be: one per component that
 	// answers it, and at most one that takes text.
 	verbs map[string][]*verbDef
@@ -98,7 +96,7 @@ func Compile(std, world fs.FS) (*World, []string, error) {
 	if sub, err := fs.Sub(world, "components"); err == nil {
 		own = sub
 	}
-	reg, warnings, err := loadPackages(std, own)
+	reg, all, warnings, err := loadPackages(std, own)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -106,7 +104,7 @@ func Compile(std, world fs.FS) (*World, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := reg.order(chains); err != nil {
+	if err := reg.order(all, chains); err != nil {
 		return nil, nil, err
 	}
 	b, err := fs.ReadFile(world, WorldFile)
@@ -142,8 +140,9 @@ func IsWorld(dir string) bool {
 }
 
 // loadPackages compiles every package in the directories; a later
-// directory's package replaces an earlier one with the same name.
-func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
+// directory's package replaces an earlier one with the same name. It
+// returns the systems the scripts register, in package order, for order.
+func loadPackages(dirs ...fs.FS) (*Registry, []*system, []string, error) {
 	where := map[string]pkgDir{} // package name -> its directory
 	rank := map[string]int{}     // later directories' systems run first
 	for i, dir := range dirs {
@@ -155,7 +154,7 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 			continue
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for _, e := range entries {
 			if e.IsDir() {
@@ -181,7 +180,7 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 		verbs: map[string][]*verbDef{}, types: &protoregistry.Types{},
 	}
 	if err := reg.compile(names, where); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	pkgOf := map[string]*corepb.Package{}
 	for _, n := range names {
@@ -190,23 +189,23 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 			continue
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		// The parser skips the reserved field quietly, which would drop
 		// an old package's systems without a word.
 		if hasOldSystems(b) {
-			return nil, nil, fmt.Errorf("%s/systems.textproto: systems aren't steps any more: write them in systems.ts", n)
+			return nil, nil, nil, fmt.Errorf("%s/systems.textproto: systems aren't steps any more: write them in systems.ts", n)
 		}
 		p := &corepb.Package{}
 		if err := prototext.Unmarshal(b, p); err != nil {
-			return nil, nil, fmt.Errorf("%s/systems.textproto: %w", n, err)
+			return nil, nil, nil, fmt.Errorf("%s/systems.textproto: %w", n, err)
 		}
 		pkgOf[n] = p
 	}
 	for _, n := range names {
 		sc, err := compileScript(where[n], n, where[n].label())
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if sc != nil {
 			reg.scripts = append(reg.scripts, sc)
@@ -214,13 +213,13 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 	}
 	if len(reg.scripts) > 0 {
 		if err := reg.checkKeys(); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 	// The scripts run in package order, so their systems come out in it.
 	all, err := reg.declareScripts()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var errs []error
 	seen := map[string]bool{}
@@ -235,10 +234,9 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 		errs = append(errs, reg.addVerbs(n, pkgOf[n])...)
 	}
 	if err := errors.Join(errs...); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	reg.all = all
-	return reg, nil, nil
+	return reg, all, nil, nil
 }
 
 // oldPackage is a message with only the reserved field `system`, of a
@@ -491,9 +489,9 @@ func readChains(std, world fs.FS) (map[string]chain, error) {
 // standard ones, each in file order, except that the systems in the
 // signal's chain run as one block, in the chain's order, where the first
 // of them would have run.
-func (r *Registry) order(chains map[string]chain) error {
+func (r *Registry) order(all []*system, chains map[string]chain) error {
 	bySignal := map[string][]*system{}
-	for _, s := range r.all {
+	for _, s := range all {
 		bySignal[s.on] = append(bySignal[s.on], s)
 	}
 	for sig, ch := range chains {

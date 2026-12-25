@@ -135,9 +135,6 @@ func (g *Game) RoomPane(player Entity) *protocol.RoomPane {
 	pane := &protocol.RoomPane{Type: "room", Name: title,
 		Exits: []protocol.RoomExit{}, People: []protocol.RoomThing{}, Things: []protocol.RoomThing{}, Party: []protocol.RoomMate{}}
 	for _, e := range strs(g.raw(player, cRoomView, "shown")) {
-		if !g.Exists(e) {
-			continue
-		}
 		switch {
 		case g.Has(e, cExit):
 			x := protocol.RoomExit{Dir: g.nameOf(e)}

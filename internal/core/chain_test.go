@@ -169,14 +169,9 @@ system("twice", { on: Spin, at: Probe }, (_self, _e, next) => {
   next()
   next()
 })
-system("late", { on: Spin, at: Probe }, async (_self, e, next) => {
-  await Promise.resolve()
-  tell(e.by, "late resumed")
-  next()
-})
 `, `
 chains { on: "poke" systems: ["outer", "inner", "last"] }
-chains { on: "spin" systems: ["twice", "late"] }
+chains { on: "spin" systems: ["twice"] }
 `)
 	ann, bob := g.Join("Ann"), g.Join("Bob")
 	said(g, ann)
@@ -189,8 +184,6 @@ chains { on: "spin" systems: ["twice", "late"] }
 	}
 	do(g, ann, "spin probe")
 	expect(t, l.String(), "called it again")
-	// After an await, even one that resolves at once, next throws.
-	expect(t, l.String(), "not after an await")
 }
 
 // next after an await throws, even when the await resolves at once and
