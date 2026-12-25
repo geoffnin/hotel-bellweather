@@ -80,13 +80,15 @@ A room is a Location that accepts people, placed in a floor or zone. An exit is 
 
 Things are placed in rooms, in containers, or on people. Only `Portable` things can be taken. `Listed` puts a thing in its room's list; other things in a room are still in reach, to look at or use, but players find them through the room's text.
 
+A room with `std.dark.Dark` is too dark to see in unless something `Lit` is in the player's reach, carried or set down there. Looking and arriving show only the Dark's `text`, the room panel lists nothing, and arriving in the dark doesn't put the room on the player's map.
+
 ## Dialogue
 
 A person with `std.talk.Speaker` answers by topic. A topic is an entity, usually with only `Names`: the parser finds it in what the player says, so "ask clerk where did you leave the brass key?" reaches the clerk's lines about `key`. Of the lines whose conditions hold (rapport, the tone of the verb, tests on the world), the most specific is said. `{key}` in a line names a topic: players see it styled, and the party can ask about it from then on. Each Speaker needs a `GREETING` line and an `ANYTHING` line with no conditions.
 
 ## A world's own packages
 
-A world's behaviour that the standard packages don't cover goes in a package in its `components/` directory: a `schema.proto` with the components and signals, a `systems.textproto` with the verbs and the signals they raise, and a `systems.ts` with the systems. [components/README.md](../components/README.md) describes the format and the TypeScript API; [bellweather.d.ts](../components/bellweather.d.ts) is the API itself. A world's systems run before the standard ones, so a world can answer a verb first and `stop` the rest.
+A world's behaviour that the standard packages don't cover goes in a package in its `components/` directory: a `schema.proto` with the components and signals, a `systems.textproto` with the verbs and the signals they raise, and a `systems.ts` with the systems. [components/README.md](../components/README.md) describes the format and the TypeScript API; [bellweather.d.ts](../components/bellweather.d.ts) is the API itself. A world's systems run before the standard ones, so a world can answer a verb first and `stop` the rest. A system that takes `next` can stand in front of others and choose whether, and with what, the rest run: see "Chains" in that README.
 
 `go test ./internal/core -run TestScriptsTypeCheck` type-checks every world's scripts with `tsc`. Write a walkthrough test for a world in `internal/core` (see `hotel_test.go` and `kings_road_test.go`), so a change to the engine that breaks a world shows up.
 

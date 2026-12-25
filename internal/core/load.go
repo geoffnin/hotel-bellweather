@@ -487,7 +487,39 @@ func (r *Registry) order(all []*system) error {
 				return err
 			}
 		}
+		if err := checkChains(sig, sorted, after); err != nil {
+			return err
+		}
 		r.systems[sig] = sorted
+	}
+	return nil
+}
+
+// checkChains makes sure that any two systems on a signal that take next
+// have an order between them, through before and after: which one wraps
+// the other is the author's choice, not an accident of file order.
+// sorted is the signal's systems in order; after lists, for each, the
+// systems it must run after.
+func checkChains(sig string, sorted []*system, after map[*system][]*system) error {
+	// earlier[s] is every system that must run before s.
+	earlier := map[*system]map[*system]bool{}
+	for _, s := range sorted {
+		set := map[*system]bool{}
+		for _, o := range after[s] {
+			set[o] = true
+			for p := range earlier[o] {
+				set[p] = true
+			}
+		}
+		earlier[s] = set
+	}
+	for i, a := range sorted {
+		for _, b := range sorted[i+1:] {
+			if a.chain && b.chain && !earlier[b][a] {
+				return fmt.Errorf("systems on %s: %q (%s) and %q (%s) both take next, and nothing says which runs first: give one of them before or after the other",
+					sig, a.name, a.file, b.name, b.file)
+			}
+		}
 	}
 	return nil
 }

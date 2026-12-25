@@ -1,0 +1,15 @@
+// Dark rooms: without a light, a player in one sees nothing.
+syntax = "proto3";
+
+package std.dark;
+
+import "bellweather/core/v1/options.proto";
+
+// Dark is a room where a player sees nothing unless something Lit is in
+// their reach: carried, or set down in the room. Looking and arriving
+// show only its text, and the room panel lists nothing.
+message Dark {
+  option (bellweather.core.v1.component) = {};
+  // What a player reads without light. Empty is "It is too dark to see."
+  string text = 1;
+}

@@ -199,8 +199,13 @@ func (g *Game) newGameScripts() error {
 }
 
 // enter points the runtime at g for a call, and returns a function that
-// ends the call. A call longer than scriptBudget is interrupted.
+// ends the call. A call longer than scriptBudget is interrupted. A call
+// made inside another, by next, shares its budget.
 func (rt *scriptRuntime) enter(g *Game, c *scriptCall) func() {
+	if prev := rt.cur; prev != nil {
+		rt.cur = c
+		return func() { rt.cur = prev }
+	}
 	rt.g, rt.cur = g, c
 	// The timer may fire as the call ends: ended keeps a late interrupt
 	// from landing on the next call.
@@ -223,31 +228,72 @@ func (rt *scriptRuntime) enter(g *Game, c *scriptCall) func() {
 	}
 }
 
-// runScript runs a system's function for one entity, and reports
-// whether it returned stop. An async function returns a promise instead,
-// so it can't stop the signal.
-func (g *Game) runScript(sys *system, s *Signal, self Entity) bool {
+// runScript runs list[i]'s function for one entity, with ev as its event
+// (nil for the signal's own), and reports whether the entity's chain has
+// ended: the system returned stop, or it took next, which runs the rest
+// of the chain or leaves it unrun. An async function returns a promise
+// instead of stop, so without next it can't end the chain.
+func (g *Game) runScript(list []*system, i int, s *Signal, self Entity, ev goja.Value) bool {
+	sys := list[i]
 	rt := g.scripts
+	if ev == nil {
+		ev = rt.event(s)
+	}
 	done := rt.enter(g, &scriptCall{sys: sys, sig: s, self: self})
 	defer done()
-	res, err := rt.fns[sys].fn(goja.Undefined(), rt.entity(self), rt.event(s))
+	args := []goja.Value{rt.entity(self), ev}
+	if sys.chain {
+		args = append(args, rt.next(list, i, s, self, ev))
+	}
+	res, err := rt.fns[sys].fn(goja.Undefined(), args...)
 	if err != nil {
 		g.log.Error("system failed, run ended", "system", sys.name, "signal", s.Name, "self", self, "err", scriptError(err))
-		return false
+		return sys.chain
 	}
-	return res == rt.stopValue
+	return sys.chain || res == rt.stopValue
 }
 
-// scriptWhere runs a system's where filter for one entity.
-func (g *Game) scriptWhere(sys *system, s *Signal, self Entity) bool {
+// next is the function a chain system calls to run the rest of its
+// entity's chain, with the event it is given or its own. It runs once,
+// and only while the system's function runs: after an await, the signal
+// has moved on.
+func (rt *scriptRuntime) next(list []*system, i int, s *Signal, self Entity, ev goja.Value) goja.Value {
+	called := false
+	c := rt.cur
+	return rt.vm.ToValue(func(call goja.FunctionCall) goja.Value {
+		switch {
+		case called:
+			rt.throw("next() runs the rest of the chain once: %s called it again", c.sys.name)
+		case rt.cur != c:
+			rt.throw("next() works only while %s runs, not after an await", c.sys.name)
+		}
+		called = true
+		e := ev
+		if a := call.Argument(0); present(a) {
+			if _, ok := a.(*goja.Object); !ok {
+				rt.throw("next() takes an event, such as { ...e, hazy: true }")
+			}
+			e = a
+		}
+		rt.g.runRest(list, i+1, s, self, e)
+		return goja.Undefined()
+	})
+}
+
+// scriptWhere runs a system's where filter for one entity, with ev as its
+// event (nil for the signal's own).
+func (g *Game) scriptWhere(sys *system, s *Signal, self Entity, ev goja.Value) bool {
 	rt := g.scripts
 	fns := rt.fns[sys]
 	if fns.where == nil {
 		return true
 	}
+	if ev == nil {
+		ev = rt.event(s)
+	}
 	done := rt.enter(g, &scriptCall{sys: sys, sig: s, self: self})
 	defer done()
-	res, err := fns.where(goja.Undefined(), rt.entity(self), rt.event(s))
+	res, err := fns.where(goja.Undefined(), rt.entity(self), ev)
 	if err != nil {
 		g.log.Error("where failed, system skipped", "system", sys.name, "signal", s.Name, "self", self, "err", scriptError(err))
 		return false

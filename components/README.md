@@ -70,6 +70,47 @@ so do its waits. An async system can't return `stop`, and anything that
 must not overlap, such as a lift already on its way, is a field on a
 component (`playing` above), not a lock in the script.
 
+### Chains: one system in front of another
+
+The systems that run for one entity on a signal form a chain, in order:
+world packages first, then the standard ones, each in file order, moved
+to honour `before` and `after`, which name other systems on the same
+signal. A system that takes only `(self, e)` passes the signal on when it
+returns, unless it returns `stop`. One that also takes `next` passes it on
+only by calling `next()`, so it can do something before the rest of the
+chain, after it, or both, hand the rest a changed event, or end the chain
+by not calling it. Conditions go in the function: when it doesn't apply,
+it calls `next()` and returns.
+
+```typescript
+// std/dark: in front of std's look, which it ends in the dark.
+system("dark room", { on: Look, at: Dark, before: ["look"] }, (self, e, next) => {
+  if (!dark(self, e.by)) return next()
+  tell(e.by, darkText(self))
+})
+
+// A world's fog: changes the event, yields, then adds a line.
+system("fog", { on: Look, at: Fog, before: ["fire"] }, (_self, e, next) => {
+  next({ ...e, veiled: true })
+  tell(e.by, "Cold fog clings to your skin.")
+})
+
+// A world's fire: before the dark room, so the dark doesn't hide it.
+system("fire", { on: Look, at: Burning, before: ["dark room"] }, (_self, e, next) => {
+  next()
+  tell(e.by, e.veiled ? "Smoke thickens the fog and stings your eyes." : "Smoke stings your eyes.")
+})
+```
+
+Which of two such systems wraps the other is the author's choice, so two
+systems on a signal that both take `next` must have an order between them,
+through `before` and `after` (directly or through other systems), or the
+world doesn't load, and the error names both. `next` works once, and only
+while the function runs, not after an `await`.
+[`internal/core/testdata/weather`](../internal/core/testdata/weather) is
+the example above as a world, and `chain_test.go` plays each mix of dark,
+fog and fire.
+
 The server tries each command on the live game with a journal of what it
 changes (`Game.Begin`, `Commit`, `Rollback`), and undoes it if the command
 fails. A rolled-back command's waits are dropped with it.
@@ -96,11 +137,19 @@ What a player sees is four components on their entity, from
 
 - `CommandStream` and `WorldStream` gather the lines `tell` sends them. The
   server sends each new line once and empties the stream.
-- `RoomView` and `MapView` are drawn by the kernel from the room components
-  (Location, Placed, Exit, Names, Listed, Hidden, Mappable, Floor) and
-  sent again when the drawing changes. `MapView.known` is the rooms that
-  player knows: the standard `remember rooms` system adds a room on
-  entering it, and any system may add more.
+- `RoomView` is the room panel: a title and the exits, people and things
+  it lists. Before the server sends it, the kernel raises `DrawRoom` at
+  the player, and std's `room view` system fills it in with what is in the
+  room and isn't Hidden. A system before `room view` can show something
+  else: std's `Dark` (in [`std/dark`](std/dark)) shows nothing without a
+  `Lit` thing in reach.
+- `MapView` is drawn by the kernel from the room components (Location,
+  Placed, Exit, Names, Hidden, Mappable, Floor). Its `revealed` and
+  `visited` rooms are what that player knows: the standard
+  `remember rooms` system adds a room on entering it, and any system may
+  add more.
+
+Both are sent again when their drawing changes.
 
 The server does nothing else with them. The word pane (verbs and targets in
 reach) is worked out from reach each time, not stored.

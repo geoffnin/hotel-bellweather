@@ -3,11 +3,11 @@
 // them to that player's client and does nothing else.
 //
 // The two streams append: tell adds lines, and the server sends each new
-// line once and then drops it. The two views replace: the kernel draws
-// them from the room components and the player's knowledge after each
-// command, and the server sends a view again only when its drawing
-// changes. Systems never write a drawn view; they change what it shows
-// through data, such as Hidden, Mappable or the rooms a MapView knows.
+// line once and then drops it. The two views replace: after each command
+// the server draws them, and sends a view again only when its drawing
+// changes. Systems fill in the RoomView on DrawRoom. The kernel draws the
+// map from the room components and the rooms the player's MapView knows,
+// so systems change it through data, such as Hidden or Mappable.
 syntax = "proto3";
 
 package std.panes;
@@ -44,9 +44,22 @@ message WorldStream {
 }
 
 // RoomView is the room panel: exits, people and things where the player
-// is. The kernel draws it from Location, Exit, Names, Listed and Hidden.
+// is. Before the server sends it, the kernel raises DrawRoom at the
+// player, and std's "room view" system fills it in from Location, Exit,
+// Names, Listed and Hidden. A system before "room view" can change what
+// it shows, such as a dark room that shows nothing.
 message RoomView {
   option (bellweather.core.v1.component) = {};
+  // The panel's heading, such as the room's name.
+  string title = 1;
+  // The exits, people and things it lists, in that order of placement.
+  repeated string shown = 2 [(bellweather.core.v1.entity) = {}];
+}
+
+// DrawRoom is raised at a player with a RoomView each time the server is
+// about to send it.
+message DrawRoom {
+  option (bellweather.core.v1.signal) = {};
 }
 
 // MapView is the player's own map. Revealed rooms are on it; visited

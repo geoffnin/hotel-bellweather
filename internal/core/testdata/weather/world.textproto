@@ -1,0 +1,97 @@
+# proto-file: ../../../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+
+# Rooms with each mix of dark, fog and fire, for the chain tests.
+
+entity {
+  id: "world"
+  component { [std.names.Names] { name: "Weather" } }
+  component { [std.world.World] { entry: "clear" max_players: 4 } }
+}
+
+entity {
+  id: "clear"
+  component { [std.names.Names] { name: "the clear room" } }
+  component { [std.description.Description] { text: "Bare walls." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+}
+
+entity {
+  id: "dark"
+  component { [std.names.Names] { name: "the dark room" } }
+  component { [std.description.Description] { text: "Bare walls." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [std.dark.Dark] {} }
+}
+
+entity {
+  id: "foggy"
+  component { [std.names.Names] { name: "the foggy room" } }
+  component { [std.description.Description] { text: "Bare walls." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [weather.Fog] {} }
+}
+
+entity {
+  id: "burning"
+  component { [std.names.Names] { name: "the burning room" } }
+  component { [std.description.Description] { text: "Bare walls." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [weather.Burning] {} }
+}
+
+entity {
+  id: "foggy-burning"
+  component { [std.names.Names] { name: "the foggy burning room" } }
+  component { [std.description.Description] { text: "Bare walls." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [weather.Fog] {} }
+  component { [weather.Burning] {} }
+}
+
+entity {
+  id: "everything"
+  component { [std.names.Names] { name: "the dark, foggy, burning room" } }
+  component { [std.description.Description] { text: "Bare walls." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [std.dark.Dark] {} }
+  component { [weather.Fog] {} }
+  component { [weather.Burning] {} }
+}
+
+entity {
+  id: "north"
+  component { [std.names.Names] { name: "north" } }
+  component { [std.exit.Exit] { to: "dark" } }
+  component { [std.placed.Placed] { in: "clear" } }
+}
+
+entity {
+  id: "south"
+  component { [std.names.Names] { name: "south" } }
+  component { [std.exit.Exit] { to: "clear" } }
+  component { [std.placed.Placed] { in: "dark" } }
+}
+
+entity {
+  id: "crate"
+  component { [std.names.Names] { name: "the crate" aliases: ["crate"] } }
+  component { [std.description.Description] { text: "A wooden crate." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "dark" } }
+}
+
+# A light that is always lit.
+entity {
+  id: "torch"
+  component { [std.names.Names] { name: "the torch" aliases: ["torch"] } }
+  component { [std.description.Description] { text: "A burning torch." } }
+  component { [std.portable.Portable] {} }
+  component { [std.tags.Lit] {} }
+}

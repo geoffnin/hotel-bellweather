@@ -18,7 +18,7 @@ import (
 
 // entityMembers are the names an entity object answers besides its
 // components. No component's key may be one of them.
-var entityMembers = []string{"id", "name", "holder", "here", "has", "attach", "detach", "moveTo", "isIn", "toString"}
+var entityMembers = []string{"id", "name", "holder", "here", "contents", "has", "attach", "detach", "moveTo", "isIn", "toString"}
 
 // install sets up the globals: require for the two modules, and no clock
 // or randomness, so a game depends only on its world and its commands.
@@ -152,6 +152,8 @@ func (rt *scriptRuntime) system(call goja.FunctionCall) goja.Value {
 	if err != nil {
 		rt.throw("system %q: %v", name, err)
 	}
+	// A function with a third parameter takes next.
+	s.chain = call.Argument(2).(*goja.Object).Get("length").ToInteger() >= 3
 	rt.check(rt.register(s, fn, where))
 	return goja.Undefined()
 }
@@ -507,6 +509,12 @@ func (e *entityObj) Get(key string) goja.Value {
 		return rt.entityOrNull(rt.game().Holder(e.id))
 	case "here":
 		return rt.entityOrNull(rt.game().roomOf(e.id))
+	case "contents":
+		var out []any
+		for _, c := range rt.game().Contents(e.id) {
+			out = append(out, rt.entity(c))
+		}
+		return rt.vm.NewArray(out...)
 	case "has":
 		return rt.vm.ToValue(func(c goja.Value) bool { return rt.game().Has(e.id, rt.componentName(c)) })
 	case "attach":
