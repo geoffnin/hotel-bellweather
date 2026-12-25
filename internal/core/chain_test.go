@@ -120,6 +120,7 @@ system("second", { on: Poke, at: Probe }, (_self, _e, next) => next())
 	for name, c := range map[string]struct{ script, chains, want string }{
 		"a system that takes next, not in a chain": {two, `chains { on: "poke" systems: ["first"] }`, `"second" takes next, so it needs a place in the chain for poke`},
 		"a name that isn't a system":               {two, `chains { on: "poke" systems: ["first", "second", "third"] }`, `names "third", which isn't a system on poke`},
+		"a name on a signal with no systems":       {two, `chains { on: "poke" systems: ["first", "second"] } chains { on: "echoed" systems: ["missing"] }`, `names "missing", which isn't a system on echoed`},
 		"a name twice":                             {two, `chains { on: "poke" systems: ["first", "second", "first"] }`, `names "first" twice`},
 		"two chains for a signal":                  {two, `chains { on: "poke" systems: ["first", "second"] } chains { on: "poke" }`, "two chains for poke"},
 		"a signal that isn't one":                  {two, `chains { on: "prod" systems: ["first", "second"] }`, `no signal "prod"`},

@@ -500,6 +500,10 @@ func (r *Registry) order(chains map[string]chain) error {
 		if r.signals[sig] == nil {
 			return fmt.Errorf("%s: no signal %q", ch.file, sig)
 		}
+		// A chain on a signal no system is on still has its names checked.
+		if _, ok := bySignal[sig]; !ok {
+			bySignal[sig] = nil
+		}
 	}
 	var errs []error
 	for sig, list := range bySignal {
