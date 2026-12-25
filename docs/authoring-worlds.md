@@ -80,7 +80,7 @@ A room is a Location that accepts people, placed in a floor or zone. An exit is 
 
 Things are placed in rooms, in containers, or on people. Only `Portable` things can be taken. `Listed` puts a thing in its room's list; other things in a room are still in reach, to look at or use, but players find them through the room's text.
 
-A room with `std.dark.Dark` is too dark to see in unless something `Lit` is in the player's reach, carried or set down there. Looking and arriving show only the Dark's `text`, the room panel lists nothing, and arriving in the dark doesn't put the room on the player's map.
+A room with `std.dark.Dark` is too dark to see in unless something `Lit` is in it, set down there or carried by anyone in the room, so one lamp lights the room for everyone. Looking and arriving show only the Dark's `text`, the room panel lists nothing, and arriving in the dark doesn't put the room on the player's map.
 
 ## Dialogue
 

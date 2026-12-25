@@ -89,6 +89,20 @@ func TestDarkRoomPane(t *testing.T) {
 	if p.Name != "The dark room" || len(p.Exits) != 1 || len(p.Things) != 1 || p.Things[0].Name != "the crate" {
 		t.Errorf("lit pane: %+v", p)
 	}
+
+	// Ann's torch lights the room for Bob too, until she takes it away.
+	bob := g.Join("Bob")
+	said(g, bob)
+	if got := do(g, bob, "north"); strings.Contains(got, "too dark") {
+		t.Errorf("Bob arriving by Ann's torch: %q", got)
+	}
+	if p := g.RoomPane(bob); p.Name != "The dark room" {
+		t.Errorf("Bob's pane by Ann's torch: %+v", p)
+	}
+	do(g, ann, "south")
+	if p := g.RoomPane(bob); p.Name != "Darkness" {
+		t.Errorf("Bob's pane after Ann leaves: %+v", p)
+	}
 }
 
 // chained is the probe world with a chains.textproto.

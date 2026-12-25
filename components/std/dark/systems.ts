@@ -1,4 +1,4 @@
-import { type Entity, reach, system, tell } from "bellweather"
+import { type Entity, query, system, tell } from "bellweather"
 import { Dark, DrawRoom, Entered, Lit, Look, Player, RoomView } from "bellweather/components"
 
 // A dark room stands in front of the systems that would show it: looking,
@@ -6,8 +6,11 @@ import { Dark, DrawRoom, Entered, Lit, Look, Player, RoomView } from "bellweathe
 // takes next: with light it hands the signal on, and in the dark it ends
 // the chain.
 
-function dark(room: Entity | null, player: Entity | null): boolean {
-  return room != null && player != null && room.has(Dark) && !reach(player).some(e => e.has(Lit))
+// A room is lit while any Lit thing is in it: lying there, carried by
+// anyone, or inside something that is. query uses the component index, so
+// this costs the number of lit things in the world, not the room's contents.
+function dark(room: Entity | null): boolean {
+  return room != null && room.has(Dark) && !query(Lit).some(l => l.here?.id == room.id)
 }
 
 function darkText(room: Entity): string {
@@ -15,7 +18,7 @@ function darkText(room: Entity): string {
 }
 
 system("dark room", { on: Look, at: Dark }, (self, e, next) => {
-  if (!dark(self, e.by)) {
+  if (!dark(self)) {
     return next()
   }
   tell(e.by, darkText(self))
@@ -24,7 +27,7 @@ system("dark room", { on: Look, at: Dark }, (self, e, next) => {
 // Arriving in the dark isn't a visit: the map doesn't learn the room.
 system("dark room", { on: Entered, at: Dark }, (self, e, next) => {
   const { thing, via } = e
-  if (!thing?.has(Player) || via == null || !dark(self, thing)) {
+  if (!thing?.has(Player) || via == null || !dark(self)) {
     return next()
   }
   tell(thing, darkText(self), { style: "room" })
@@ -32,7 +35,7 @@ system("dark room", { on: Entered, at: Dark }, (self, e, next) => {
 })
 
 system("dark room", { on: DrawRoom, at: RoomView }, (self, e, next) => {
-  if (!dark(self.here, self)) {
+  if (!dark(self.here)) {
     return next()
   }
   self.roomView.title = "Darkness"

@@ -162,8 +162,8 @@ What a player sees is four components on their entity, from
   it lists. Before the server sends it, the kernel raises `DrawRoom` at
   the player, and std's `room view` system fills it in with what is in the
   room and isn't Hidden. A system ahead of `room view` in the chain can
-  show something else: std's `Dark` (in [`std/dark`](std/dark)) shows nothing without a
-  `Lit` thing in reach.
+  show something else: std's `Dark` (in [`std/dark`](std/dark)) shows nothing unless a
+  `Lit` thing is in the room, set down or carried by anyone there.
 - `MapView` is drawn by the kernel from the room components (Location,
   Placed, Exit, Names, Hidden, Mappable, Floor). Its `revealed` and
   `visited` rooms are what that player knows: the standard

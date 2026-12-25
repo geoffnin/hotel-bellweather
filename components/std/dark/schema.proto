@@ -5,8 +5,8 @@ package std.dark;
 
 import "bellweather/core/v1/options.proto";
 
-// Dark is a room where a player sees nothing unless something Lit is in
-// their reach: carried, or set down in the room. Looking and arriving
+// Dark is a room where nobody sees anything unless something Lit is in it:
+// set down there or carried by anyone in the room. Looking and arriving
 // show only its text, and the room panel lists nothing.
 message Dark {
   option (bellweather.core.v1.component) = {};
