@@ -36,6 +36,8 @@ type Registry struct {
 	signals map[string]protoreflect.MessageDescriptor
 	// systems lists each signal's systems in the order they run.
 	systems map[string][]*system
+	// all is every system, in package order, before order sorts them.
+	all []*system
 	// verbs maps each word to the verbs it can be: one per component that
 	// answers it, and at most one that takes text.
 	verbs map[string][]*verbDef
@@ -98,6 +100,13 @@ func Compile(std, world fs.FS) (*World, []string, error) {
 	}
 	reg, warnings, err := loadPackages(std, own)
 	if err != nil {
+		return nil, nil, err
+	}
+	chains, err := readChains(std, world)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := reg.order(chains); err != nil {
 		return nil, nil, err
 	}
 	b, err := fs.ReadFile(world, WorldFile)
@@ -228,7 +237,8 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 	if err := errors.Join(errs...); err != nil {
 		return nil, nil, err
 	}
-	return reg, nil, reg.order(all)
+	reg.all = all
+	return reg, nil, nil
 }
 
 // oldPackage is a message with only the reserved field `system`, of a
@@ -432,96 +442,103 @@ func (r *Registry) addVerbs(pkg string, p *corepb.Package) []error {
 	return errs
 }
 
+// ChainsFile is the file that orders the systems on each signal: the
+// standard one beside the standard packages, and a world's own beside its
+// world.textproto. See proto/bellweather/core/v1/chains.proto.
+const ChainsFile = "chains.textproto"
+
+// chain is one signal's chain, and the file that gave it.
+type chain struct {
+	systems []string
+	file    string
+}
+
+// readChains reads the standard chains and the world's; a world's chain
+// for a signal replaces the standard one.
+func readChains(std, world fs.FS) (map[string]chain, error) {
+	out := map[string]chain{}
+	for _, src := range []struct {
+		dir   fs.FS
+		label string
+	}{{std, "std/" + ChainsFile}, {world, ChainsFile}} {
+		if src.dir == nil {
+			continue
+		}
+		b, err := fs.ReadFile(src.dir, ChainsFile)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		c := &corepb.Chains{}
+		if err := prototext.Unmarshal(b, c); err != nil {
+			return nil, fmt.Errorf("%s: %w", src.label, err)
+		}
+		seen := map[string]bool{}
+		for _, ch := range c.GetChains() {
+			if seen[ch.GetOn()] {
+				return nil, fmt.Errorf("%s: two chains for %s", src.label, ch.GetOn())
+			}
+			seen[ch.GetOn()] = true
+			out[ch.GetOn()] = chain{ch.GetSystems(), src.label}
+		}
+	}
+	return out, nil
+}
+
 // order sorts each signal's systems: world packages first, then the
-// standard ones, each in file order, then moved to honour before and
-// after.
-func (r *Registry) order(all []*system) error {
+// standard ones, each in file order, except that the systems in the
+// signal's chain run as one block, in the chain's order, where the first
+// of them would have run.
+func (r *Registry) order(chains map[string]chain) error {
 	bySignal := map[string][]*system{}
-	for _, s := range all {
+	for _, s := range r.all {
 		bySignal[s.on] = append(bySignal[s.on], s)
 	}
+	for sig, ch := range chains {
+		if r.signals[sig] == nil {
+			return fmt.Errorf("%s: no signal %q", ch.file, sig)
+		}
+	}
+	var errs []error
 	for sig, list := range bySignal {
+		ch := chains[sig]
 		named := map[string]*system{}
 		for _, s := range list {
 			named[s.name] = s
 		}
-		after := map[*system][]*system{} // s must run after these
-		for _, s := range list {
-			for _, n := range s.before {
-				if o := named[n]; o != nil {
-					after[o] = append(after[o], s)
-				} else {
-					return fmt.Errorf("system %s: no system %q on %s to run before", s.name, n, sig)
-				}
+		var block []*system
+		in := map[*system]bool{}
+		for _, n := range ch.systems {
+			s := named[n]
+			switch {
+			case s == nil:
+				errs = append(errs, fmt.Errorf("%s: the chain for %s names %q, which isn't a system on %s", ch.file, sig, n, sig))
+				continue
+			case in[s]:
+				errs = append(errs, fmt.Errorf("%s: the chain for %s names %q twice", ch.file, sig, n))
+				continue
 			}
-			for _, n := range s.after {
-				if o := named[n]; o != nil {
-					after[s] = append(after[s], o)
-				} else {
-					return fmt.Errorf("system %s: no system %q on %s to run after", s.name, n, sig)
-				}
-			}
+			in[s] = true
+			block = append(block, s)
 		}
 		var sorted []*system
-		state := map[*system]int{}
-		var visit func(s *system) error
-		visit = func(s *system) error {
-			switch state[s] {
-			case 1:
-				return fmt.Errorf("systems on %s: before and after form a loop at %s", sig, s.name)
-			case 2:
-				return nil
-			}
-			state[s] = 1
-			for _, o := range after[s] {
-				if err := visit(o); err != nil {
-					return err
-				}
-			}
-			state[s] = 2
-			sorted = append(sorted, s)
-			return nil
-		}
 		for _, s := range list {
-			if err := visit(s); err != nil {
-				return err
+			switch {
+			case !in[s]:
+				if s.chain {
+					errs = append(errs, fmt.Errorf("%s: system %q takes next, so it needs a place in the chain for %s in %s", s.file, s.name, sig, ChainsFile))
+				}
+				sorted = append(sorted, s)
+			case block != nil:
+				sorted = append(sorted, block...)
+				block = nil
 			}
-		}
-		if err := checkChains(sig, sorted, after); err != nil {
-			return err
 		}
 		r.systems[sig] = sorted
 	}
-	return nil
-}
-
-// checkChains makes sure that any two systems on a signal that take next
-// have an order between them, through before and after: which one wraps
-// the other is the author's choice, not an accident of file order.
-// sorted is the signal's systems in order; after lists, for each, the
-// systems it must run after.
-func checkChains(sig string, sorted []*system, after map[*system][]*system) error {
-	// earlier[s] is every system that must run before s.
-	earlier := map[*system]map[*system]bool{}
-	for _, s := range sorted {
-		set := map[*system]bool{}
-		for _, o := range after[s] {
-			set[o] = true
-			for p := range earlier[o] {
-				set[p] = true
-			}
-		}
-		earlier[s] = set
-	}
-	for i, a := range sorted {
-		for _, b := range sorted[i+1:] {
-			if a.chain && b.chain && !earlier[b][a] {
-				return fmt.Errorf("systems on %s: %q (%s) and %q (%s) both take next, and nothing says which runs first: give one of them before or after the other",
-					sig, a.name, a.file, b.name, b.file)
-			}
-		}
-	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // newGame makes a game from a world's entities.

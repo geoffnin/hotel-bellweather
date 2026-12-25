@@ -15,9 +15,6 @@ type system struct {
 	// every entity with the components (for:).
 	at  bool
 	has []string
-	// before and after name systems on the same signal it runs before or
-	// after.
-	before, after []string
 	// where is whether it has a where filter.
 	where bool
 	// chain is whether its function takes next: it passes the signal on

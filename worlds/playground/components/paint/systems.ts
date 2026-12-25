@@ -11,7 +11,7 @@ system("paint", { on: Entered, at: WetPaint }, (self, { thing }) => {
 })
 
 // Every room shows who arrives striped.
-system("stripe", { on: Entered, at: Room, after: ["arrive"] }, (self, { thing, via }) => {
+system("stripe", { on: Entered, at: Room }, (self, { thing, via }) => {
   if (thing?.has(Painted) && via != null) {
     tell.here(self, `${thing} has a stripe of green paint down one sleeve.`, { except: thing })
   }

@@ -88,9 +88,6 @@ declare module "bellweather" {
     on: Signal<A>
     /** Only the entities this returns true for. */
     where?: (self: With<K>, e: Event<A>) => boolean
-    /** Systems on the same signal this one runs before or after, by name. */
-    before?: string[]
-    after?: string[]
   }
 
   /**
@@ -112,13 +109,15 @@ declare module "bellweather" {
 
   /**
    * A system's function. The systems on a signal that run for one entity
-   * form its chain, in the order before and after give. A function that
+   * form its chain: world packages' first, then the standard ones, each in
+   * file order, except that chains.textproto, beside world.textproto,
+   * puts the ones it lists in its order. A function that
    * takes only self and e passes the signal on when it returns, unless it
    * returns stop. One that also takes next passes it on only by calling
    * next, so it can do something first, afterwards, or both, or end the
    * chain by not calling it:
    *
-   *   system("dark room", { on: Look, at: Dark, before: ["look"] }, (self, e, next) => {
+   *   system("dark room", { on: Look, at: Dark }, (self, e, next) => {
    *     if (!dark(self, e.by)) return next()
    *     tell(e.by, "It is too dark to see.")
    *   })
@@ -128,8 +127,9 @@ declare module "bellweather" {
    * parameter, isn't counted, and the system passes on as if it didn't take
    * next.
    *
-   * Two systems on a signal that both take next must have an order between
-   * them, through before and after, or the world doesn't load.
+   * A system that takes next must be in its signal's chain in
+   * chains.textproto, or the world doesn't load: where it wraps the others
+   * is the author's choice, written in one place.
    *
    * An async function can await wait(), but can't return stop or call next
    * after an await: by then the signal has moved on.

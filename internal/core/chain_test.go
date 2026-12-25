@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func weather(t *testing.T) (*Game, Entity) {
@@ -90,38 +91,73 @@ func TestDarkRoomPane(t *testing.T) {
 	}
 }
 
-func TestChainsNeedAnOrder(t *testing.T) {
-	_, _, err := Compile(os.DirFS(std), probeWorld(header+`
+// chained is the probe world with a chains.textproto.
+func chained(script, chains string) fstest.MapFS {
+	w := probeWorld(header + script)
+	w[ChainsFile] = &fstest.MapFile{Data: []byte(chains)}
+	return w
+}
+
+func chainGame(t *testing.T, script, chains string) (*Game, *logs) {
+	t.Helper()
+	w, _, err := Compile(os.DirFS(std), chained(script, chains))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &logs{}
+	g, err := w.New(l.logger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g, l
+}
+
+func TestChainsFile(t *testing.T) {
+	two := `
 system("first", { on: Poke, at: Probe }, (_self, _e, next) => next())
 system("second", { on: Poke, at: Probe }, (_self, _e, next) => next())
-`))
-	if err == nil {
-		t.Fatal("two unordered systems that take next loaded")
+`
+	for name, c := range map[string]struct{ script, chains, want string }{
+		"a system that takes next, not in a chain": {two, `chains { on: "poke" systems: ["first"] }`, `"second" takes next, so it needs a place in the chain for poke`},
+		"a name that isn't a system":               {two, `chains { on: "poke" systems: ["first", "second", "third"] }`, `names "third", which isn't a system on poke`},
+		"a name twice":                             {two, `chains { on: "poke" systems: ["first", "second", "first"] }`, `names "first" twice`},
+		"two chains for a signal":                  {two, `chains { on: "poke" systems: ["first", "second"] } chains { on: "poke" }`, "two chains for poke"},
+		"a signal that isn't one":                  {two, `chains { on: "prod" systems: ["first", "second"] }`, `no signal "prod"`},
+		"before in system()":                       {`system("x", { on: Poke, at: Probe, before: ["y"] } as any, () => {})`, ``, "before and after are gone"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := Compile(os.DirFS(std), chained(c.script, c.chains))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("got %v, want an error containing %q", err, c.want)
+			}
+		})
 	}
-	expect(t, err.Error(), `"first"`)
-	expect(t, err.Error(), `"second"`)
-	expect(t, err.Error(), "both take next")
 
-	// An order through a third system is enough.
-	if _, _, err := Compile(os.DirFS(std), probeWorld(header+`
-system("first", { on: Poke, at: Probe, before: ["middle"] }, (_self, _e, next) => next())
-system("middle", { on: Poke, at: Probe, before: ["second"] }, () => {})
-system("second", { on: Poke, at: Probe }, (_self, _e, next) => next())
-`)); err != nil {
-		t.Fatal(err)
+	// The chain's order wins over file order, and the systems it leaves
+	// out keep their places around it.
+	g, _ := chainGame(t, `
+system("plain", { on: Poke, at: Probe }, (_self, e) => { tell(e.by, "plain") })
+system("first", { on: Poke, at: Probe }, (_self, e, next) => { tell(e.by, "first"); next() })
+system("second", { on: Poke, at: Probe }, (_self, e, next) => { tell(e.by, "second"); next() })
+system("last", { on: Poke, at: Probe }, (_self, e) => { tell(e.by, "last") })
+`, `chains { on: "poke" systems: ["second", "first"] }`)
+	ann := g.Join("Ann")
+	said(g, ann)
+	if got := do(g, ann, "poke probe"); got != "Plain\nSecond\nFirst\nLast" {
+		t.Errorf("order: %q", got)
 	}
 }
 
 // A system that doesn't call next ends the chain; one that does can work
 // on either side of it, and hand on a changed event.
 func TestNext(t *testing.T) {
-	g, l := probeGame(t, header+`
-system("outer", { on: Poke, at: Probe, before: ["inner"] }, (_self, e, next) => {
+	g, l := chainGame(t, `
+system("outer", { on: Poke, at: Probe }, (_self, e, next) => {
   tell(e.by, "outer before")
   next({ ...e, word: "changed" })
   tell(e.by, "outer after")
 })
-system("inner", { on: Poke, at: Probe, before: ["last"] }, (_self, e, next) => {
+system("inner", { on: Poke, at: Probe }, (_self, e, next) => {
   tell(e.by, "inner sees " + e.word)
   if (e.by.name != "Ann") {
     next()
@@ -132,11 +168,14 @@ system("twice", { on: Spin, at: Probe }, (_self, _e, next) => {
   next()
   next()
 })
-system("late", { on: Spin, at: Probe, after: ["twice"] }, async (_self, e, next) => {
+system("late", { on: Spin, at: Probe }, async (_self, e, next) => {
   await Promise.resolve()
   tell(e.by, "late resumed")
   next()
 })
+`, `
+chains { on: "poke" systems: ["outer", "inner", "last"] }
+chains { on: "spin" systems: ["twice", "late"] }
 `)
 	ann, bob := g.Join("Ann"), g.Join("Bob")
 	said(g, ann)
@@ -156,13 +195,13 @@ system("late", { on: Spin, at: Probe, after: ["twice"] }, async (_self, e, next)
 // next after an await throws, even when the await resolves at once and
 // the system is the first in its chain.
 func TestNextAfterAwait(t *testing.T) {
-	g, l := probeGame(t, header+`
-system("late", { on: Poke, at: Probe, before: ["last"] }, async (_self, _e, next) => {
+	g, l := chainGame(t, `
+system("late", { on: Poke, at: Probe }, async (_self, _e, next) => {
   await Promise.resolve()
   next()
 })
 system("last", { on: Poke, at: Probe }, (_self, e) => { tell(e.by, "last") })
-`)
+`, `chains { on: "poke" systems: ["late", "last"] }`)
 	ann := g.Join("Ann")
 	said(g, ann)
 	if got := do(g, ann, "poke probe"); got != "" {
@@ -174,10 +213,10 @@ system("last", { on: Poke, at: Probe }, (_self, e) => { tell(e.by, "last") })
 // A where filter runs once for an entity, even when next already ran its
 // system.
 func TestWhereRunsOnceInAChain(t *testing.T) {
-	g, _ := probeGame(t, header+`
-system("first", { on: Poke, at: Probe, before: ["second"] }, (_self, _e, next) => next())
+	g, _ := chainGame(t, `
+system("first", { on: Poke, at: Probe }, (_self, _e, next) => next())
 system("second", { on: Poke, at: Probe, where: (_self, e) => { tell(e.by, "where"); return true } }, () => {})
-`)
+`, `chains { on: "poke" systems: ["first", "second"] }`)
 	ann := g.Join("Ann")
 	said(g, ann)
 	if got := do(g, ann, "poke probe"); got != "Where" {

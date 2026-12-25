@@ -72,43 +72,62 @@ component (`playing` above), not a lock in the script.
 
 ### Chains: one system in front of another
 
-The systems that run for one entity on a signal form a chain, in order:
-world packages first, then the standard ones, each in file order, moved
-to honour `before` and `after`, which name other systems on the same
-signal. A system that takes only `(self, e)` passes the signal on when it
-returns, unless it returns `stop`. One that also takes `next` passes it on
-only by calling `next()`, so it can do something before the rest of the
-chain, after it, or both, hand the rest a changed event, or end the chain
-by not calling it. `next` has to be a plain third parameter (not one with
-a default value or `...rest`), because the engine counts the function's
-parameters to tell. Conditions go in the function: when it doesn't apply,
-it calls `next()` and returns.
+The systems that run for one entity on a signal form a chain. A system
+that takes only `(self, e)` passes the signal on when it returns, unless
+it returns `stop`. One that also takes `next` passes it on only by calling
+`next()`, so it can do something before the rest of the chain, after it,
+or both, hand the rest a changed event, or end the chain by not calling
+it. `next` has to be a plain third parameter (not one with a default
+value or `...rest`), because the engine counts the function's parameters
+to tell. Conditions go in the function: when it doesn't apply, it calls
+`next()` and returns.
 
 ```typescript
-// std/dark: in front of std's look, which it ends in the dark.
-system("dark room", { on: Look, at: Dark, before: ["look"] }, (self, e, next) => {
+// std/dark: ends the look in the dark.
+system("dark room", { on: Look, at: Dark }, (self, e, next) => {
   if (!dark(self, e.by)) return next()
   tell(e.by, darkText(self))
 })
 
 // A world's fog: changes the event, yields, then adds a line.
-system("fog", { on: Look, at: Fog, before: ["fire"] }, (_self, e, next) => {
+system("fog", { on: Look, at: Fog }, (_self, e, next) => {
   next({ ...e, veiled: true })
   tell(e.by, "Cold fog clings to your skin.")
 })
 
-// A world's fire: before the dark room, so the dark doesn't hide it.
-system("fire", { on: Look, at: Burning, before: ["dark room"] }, (_self, e, next) => {
+// A world's fire: yields, then adds a line after whatever the rest showed.
+system("fire", { on: Look, at: Burning }, (_self, e, next) => {
   next()
   tell(e.by, e.veiled ? "Smoke thickens the fog and stings your eyes." : "Smoke stings your eyes.")
 })
 ```
 
-Which of two such systems wraps the other is the author's choice, so two
-systems on a signal that both take `next` must have an order between them,
-through `before` and `after` (directly or through other systems), or the
-world doesn't load, and the error names both. `next` works once, and only
-while the function runs, not after an `await`.
+The order is in one place, `chains.textproto`, in the format of
+[`chains.proto`](../proto/bellweather/core/v1/chains.proto), not in the
+scripts:
+
+```textproto
+# Fog first, so the rest read e.veiled; fire before the dark room, so the
+# dark doesn't hide the smoke.
+chains {
+  on: "look"
+  systems: ["fog", "fire", "dark room", "look"]
+}
+```
+
+[`std/chains.textproto`](std/chains.textproto) orders the standard
+systems. A world's own, beside its `world.textproto`, replaces the
+standard chain for each signal it lists, so a world that adds a system to
+a standard chain lists the whole chain and sees all of it. The systems in
+a chain run as one block, in its order, where the first of them would
+have run by default (world packages first, then the standard ones, each
+in file order); the systems it leaves out keep their default places.
+
+Every system that takes `next` must be in its signal's chain, or the
+world doesn't load: where it wraps the others is the author's choice, not
+an accident of file order. A chain that names a system the signal doesn't
+have is an error too. `next` works once, and only while the function
+runs, not after an `await`.
 [`internal/core/testdata/weather`](../internal/core/testdata/weather) is
 the example above as a world, and `chain_test.go` plays each mix of dark,
 fog and fire.
@@ -142,8 +161,8 @@ What a player sees is four components on their entity, from
 - `RoomView` is the room panel: a title and the exits, people and things
   it lists. Before the server sends it, the kernel raises `DrawRoom` at
   the player, and std's `room view` system fills it in with what is in the
-  room and isn't Hidden. A system before `room view` can show something
-  else: std's `Dark` (in [`std/dark`](std/dark)) shows nothing without a
+  room and isn't Hidden. A system ahead of `room view` in the chain can
+  show something else: std's `Dark` (in [`std/dark`](std/dark)) shows nothing without a
   `Lit` thing in reach.
 - `MapView` is drawn by the kernel from the room components (Location,
   Placed, Exit, Names, Hidden, Mappable, Floor). Its `revealed` and

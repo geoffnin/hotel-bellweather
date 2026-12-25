@@ -46,8 +46,9 @@ message WorldStream {
 // RoomView is the room panel: exits, people and things where the player
 // is. Before the server sends it, the kernel raises DrawRoom at the
 // player, and std's "room view" system fills it in from Location, Exit,
-// Names, Listed and Hidden. A system before "room view" can change what
-// it shows, such as a dark room that shows nothing.
+// Names, Listed and Hidden. A system ahead of "room view" in its chain
+// (see chains.textproto) can change what it shows, such as a dark room
+// that shows nothing.
 message RoomView {
   option (bellweather.core.v1.component) = {};
   // The panel's heading, such as the room's name.

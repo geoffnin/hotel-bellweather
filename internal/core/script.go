@@ -365,12 +365,8 @@ func (rt *scriptRuntime) declared(name string, opts *goja.Object) (*system, goja
 	if s.has == nil {
 		return nil, nil, errors.New("at and for take components from bellweather/components")
 	}
-	var err error
-	if s.before, err = rt.strings(opts.Get("before")); err != nil {
-		return nil, nil, errors.New("before: give a list of system names")
-	}
-	if s.after, err = rt.strings(opts.Get("after")); err != nil {
-		return nil, nil, errors.New("after: give a list of system names")
+	if present(opts.Get("before")) || present(opts.Get("after")) {
+		return nil, nil, fmt.Errorf("before and after are gone: give the order in %s", ChainsFile)
 	}
 	var where goja.Callable
 	if w := opts.Get("where"); present(w) {
@@ -414,20 +410,4 @@ func (rt *scriptRuntime) components(v goja.Value) []string {
 		out = append(out, name)
 	}
 	return out
-}
-
-// strings reads a list of strings; anything else is an error.
-func (rt *scriptRuntime) strings(v goja.Value) ([]string, error) {
-	if !present(v) {
-		return nil, nil
-	}
-	o, ok := v.(*goja.Object)
-	if !ok || o.ClassName() != "Array" {
-		return nil, errors.New("not a list")
-	}
-	var out []string
-	if err := rt.vm.ExportTo(v, &out); err != nil {
-		return nil, err
-	}
-	return out, nil
 }
