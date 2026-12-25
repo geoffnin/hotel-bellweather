@@ -270,7 +270,7 @@ func (rt *scriptRuntime) next(list []*system, i int, s *Signal, self Entity, ev 
 		switch {
 		case called:
 			rt.throw("next() runs the rest of the chain once: %s called it again", c.sys.name)
-		case !*live || rt.cur != c:
+		case !*live:
 			rt.throw("next() works only while %s runs, not after an await", c.sys.name)
 		}
 		called = true
