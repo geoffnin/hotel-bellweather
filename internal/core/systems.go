@@ -82,7 +82,7 @@ func (g *Game) dispatch(s *Signal) {
 	list := g.reg.systems[s.Name]
 	done := map[Entity]bool{}
 	for i, sys := range list {
-		for _, self := range g.matches(sys, s) {
+		for _, self := range g.matches(sys, s, done) {
 			if !done[self] && g.runScript(list, i, s, self, nil) {
 				done[self] = true
 			}
@@ -90,15 +90,16 @@ func (g *Game) dispatch(s *Signal) {
 	}
 }
 
-// matches lists the entities a system runs for on a signal.
-func (g *Game) matches(sys *system, s *Signal) []Entity {
+// matches lists the entities a system runs for on a signal, leaving out
+// those whose chain has ended, before running its where filter.
+func (g *Game) matches(sys *system, s *Signal, done map[Entity]bool) []Entity {
 	candidates := []Entity{s.From}
 	if !sys.at {
 		candidates = g.With(sys.has...)
 	}
 	var out []Entity
 	for _, e := range candidates {
-		if g.hasAll(e, sys.has) && g.scriptWhere(sys, s, e, nil) {
+		if !done[e] && g.hasAll(e, sys.has) && g.scriptWhere(sys, s, e, nil) {
 			out = append(out, e)
 		}
 	}

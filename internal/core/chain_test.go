@@ -170,3 +170,17 @@ system("last", { on: Poke, at: Probe }, (_self, e) => { tell(e.by, "last") })
 	}
 	expect(t, l.String(), "not after an await")
 }
+
+// A where filter runs once for an entity, even when next already ran its
+// system.
+func TestWhereRunsOnceInAChain(t *testing.T) {
+	g, _ := probeGame(t, header+`
+system("first", { on: Poke, at: Probe, before: ["second"] }, (_self, _e, next) => next())
+system("second", { on: Poke, at: Probe, where: (_self, e) => { tell(e.by, "where"); return true } }, () => {})
+`)
+	ann := g.Join("Ann")
+	said(g, ann)
+	if got := do(g, ann, "poke probe"); got != "Where" {
+		t.Errorf("where ran: %q", got)
+	}
+}
