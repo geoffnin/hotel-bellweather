@@ -101,6 +101,15 @@ func (rt *scriptRuntime) install() {
 		rt.g.log.Error("system failed, run ended", "system", c.sys.name, "signal", c.sig.Name, "self", c.self, "err", rejection(p.Result()))
 	})
 
+	// A chain system's function runs inside try/finally, so ended is
+	// called as soon as its synchronous part returns: at its first await
+	// too, before the engine runs any of the promise's continuation.
+	wrap, err := vm.RunString(`(fn => (self, e, next, ended) => { try { return fn(self, e, next) } finally { ended() } })`)
+	if err != nil {
+		panic(err)
+	}
+	rt.chainCall, _ = goja.AssertFunction(wrap)
+
 	_ = vm.GlobalObject().Delete("Date")
 	math := vm.Get("Math").ToObject(vm)
 	_ = math.Set("random", func() { panic(vm.NewGoError(errors.New("no Math.random: a game must play the same way every time"))) })
@@ -152,8 +161,14 @@ func (rt *scriptRuntime) system(call goja.FunctionCall) goja.Value {
 	if err != nil {
 		rt.throw("system %q: %v", name, err)
 	}
-	// A function with a third parameter takes next.
+	// A function with a third parameter takes next. It is called through
+	// chainCall, which tells next when its synchronous part has returned.
 	s.chain = call.Argument(2).(*goja.Object).Get("length").ToInteger() >= 3
+	if s.chain {
+		wrapped, err := rt.chainCall(goja.Undefined(), call.Argument(2))
+		rt.check(err)
+		fn, _ = goja.AssertFunction(wrapped)
+	}
 	rt.check(rt.register(s, fn, where))
 	return goja.Undefined()
 }

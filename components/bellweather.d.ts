@@ -123,6 +123,11 @@ declare module "bellweather" {
    *     tell(e.by, "It is too dark to see.")
    *   })
    *
+   * The engine tells the two apart by the function's length, so next must
+   * be a plain third parameter: one with a default value, or a rest
+   * parameter, isn't counted, and the system passes on as if it didn't take
+   * next.
+   *
    * Two systems on a signal that both take next must have an order between
    * them, through before and after, or the world doesn't load.
    *

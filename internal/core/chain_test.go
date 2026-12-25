@@ -132,6 +132,11 @@ system("twice", { on: Spin, at: Probe }, (_self, _e, next) => {
   next()
   next()
 })
+system("late", { on: Spin, at: Probe, after: ["twice"] }, async (_self, e, next) => {
+  await Promise.resolve()
+  tell(e.by, "late resumed")
+  next()
+})
 `)
 	ann, bob := g.Join("Ann"), g.Join("Bob")
 	said(g, ann)
@@ -144,4 +149,24 @@ system("twice", { on: Spin, at: Probe }, (_self, _e, next) => {
 	}
 	do(g, ann, "spin probe")
 	expect(t, l.String(), "called it again")
+	// After an await, even one that resolves at once, next throws.
+	expect(t, l.String(), "not after an await")
+}
+
+// next after an await throws, even when the await resolves at once and
+// the system is the first in its chain.
+func TestNextAfterAwait(t *testing.T) {
+	g, l := probeGame(t, header+`
+system("late", { on: Poke, at: Probe, before: ["last"] }, async (_self, _e, next) => {
+  await Promise.resolve()
+  next()
+})
+system("last", { on: Poke, at: Probe }, (_self, e) => { tell(e.by, "last") })
+`)
+	ann := g.Join("Ann")
+	said(g, ann)
+	if got := do(g, ann, "poke probe"); got != "" {
+		t.Errorf("the chain went on after an await: %q", got)
+	}
+	expect(t, l.String(), "not after an await")
 }

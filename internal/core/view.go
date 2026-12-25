@@ -127,7 +127,8 @@ func (g *Game) RoomPane(player Entity) *protocol.RoomPane {
 	g.begin()
 	g.raise(nil, sDrawRoom, player, nil)
 	g.drain()
-	if !g.Has(player, cRoomView) {
+	// A system on DrawRoom may have moved the player.
+	if room = g.roomOf(player); room == "" || !g.Has(player, cRoomView) {
 		return nil
 	}
 	title := capitalize(text(g.raw(player, cRoomView, "title")))

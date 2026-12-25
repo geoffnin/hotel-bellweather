@@ -79,7 +79,9 @@ signal. A system that takes only `(self, e)` passes the signal on when it
 returns, unless it returns `stop`. One that also takes `next` passes it on
 only by calling `next()`, so it can do something before the rest of the
 chain, after it, or both, hand the rest a changed event, or end the chain
-by not calling it. Conditions go in the function: when it doesn't apply,
+by not calling it. `next` has to be a plain third parameter (not one with
+a default value or `...rest`), because the engine counts the function's
+parameters to tell. Conditions go in the function: when it doesn't apply,
 it calls `next()` and returns.
 
 ```typescript

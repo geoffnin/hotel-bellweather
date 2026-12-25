@@ -113,6 +113,8 @@ type scriptRuntime struct {
 	// entity give the same object and == compares them.
 	entities  map[Entity]*goja.Object
 	stopValue goja.Value
+	// chainCall wraps a chain system's function: see install.
+	chainCall goja.Callable
 	// register is called for each system() as the scripts load.
 	register func(s *system, fn, where goja.Callable) error
 	// loading is the script being loaded.
@@ -243,7 +245,8 @@ func (g *Game) runScript(list []*system, i int, s *Signal, self Entity, ev goja.
 	defer done()
 	args := []goja.Value{rt.entity(self), ev}
 	if sys.chain {
-		args = append(args, rt.next(list, i, s, self, ev))
+		live := true
+		args = append(args, rt.next(list, i, s, self, ev, &live), rt.vm.ToValue(func() { live = false }))
 	}
 	res, err := rt.fns[sys].fn(goja.Undefined(), args...)
 	if err != nil {
@@ -257,14 +260,17 @@ func (g *Game) runScript(list []*system, i int, s *Signal, self Entity, ev goja.
 // entity's chain, with the event it is given or its own. It runs once,
 // and only while the system's function runs: after an await, the signal
 // has moved on.
-func (rt *scriptRuntime) next(list []*system, i int, s *Signal, self Entity, ev goja.Value) goja.Value {
+//
+// live is whether the function's synchronous part is still running; it
+// goes false when the function returns or reaches its first await.
+func (rt *scriptRuntime) next(list []*system, i int, s *Signal, self Entity, ev goja.Value, live *bool) goja.Value {
 	called := false
 	c := rt.cur
 	return rt.vm.ToValue(func(call goja.FunctionCall) goja.Value {
 		switch {
 		case called:
 			rt.throw("next() runs the rest of the chain once: %s called it again", c.sys.name)
-		case rt.cur != c:
+		case !*live || rt.cur != c:
 			rt.throw("next() works only while %s runs, not after an await", c.sys.name)
 		}
 		called = true
