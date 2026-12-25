@@ -507,7 +507,9 @@ func (r *Registry) order(all []*system, chains map[string]chain) error {
 	for sig, list := range bySignal {
 		ch := chains[sig]
 		named := map[string]*system{}
+		twice := map[string]bool{}
 		for _, s := range list {
+			twice[s.name] = named[s.name] != nil
 			named[s.name] = s
 		}
 		var block []*system
@@ -517,6 +519,9 @@ func (r *Registry) order(all []*system, chains map[string]chain) error {
 			switch {
 			case s == nil:
 				errs = append(errs, fmt.Errorf("%s: the chain for %s names %q, which isn't a system on %s", ch.file, sig, n, sig))
+				continue
+			case twice[n]:
+				errs = append(errs, fmt.Errorf("%s: the chain for %s names %q, but two packages have a system by that name on %s", ch.file, sig, n, sig))
 				continue
 			case in[s]:
 				errs = append(errs, fmt.Errorf("%s: the chain for %s names %q twice", ch.file, sig, n))

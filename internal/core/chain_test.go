@@ -124,7 +124,9 @@ system("second", { on: Poke, at: Probe }, (_self, _e, next) => next())
 		"a name twice":                             {two, `chains { on: "poke" systems: ["first", "second", "first"] }`, `names "first" twice`},
 		"two chains for a signal":                  {two, `chains { on: "poke" systems: ["first", "second"] } chains { on: "poke" }`, "two chains for poke"},
 		"a signal that isn't one":                  {two, `chains { on: "prod" systems: ["first", "second"] }`, `no signal "prod"`},
-		"before in system()":                       {`system("x", { on: Poke, at: Probe, before: ["y"] } as any, () => {})`, ``, "before and after are gone"},
+		"a name two packages use": {`import { Look } from "bellweather/components"
+system("look", { on: Look, at: Probe }, () => {})`, ``, `names "look", but two packages have a system by that name on look`},
+		"before in system()": {`system("x", { on: Poke, at: Probe, before: ["y"] } as any, () => {})`, ``, "before and after are gone"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, err := Compile(os.DirFS(std), chained(c.script, c.chains))
