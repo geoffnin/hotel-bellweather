@@ -136,11 +136,12 @@ fog and fire.
 
 An entity can have several components of a type: write `component`
 twice in world.textproto, or `self.add(StateMachine)` in a script, which
-returns the new one. The engine gives them no names. `self.stateMachine`
-reads the only one and throws when there are several;
-`self.all(StateMachine)` lists them in the order they were added, and a
-script picks one by its own fields, such as StateMachine's `name`.
-`self.detach(m)` takes one that `all` or `add` gave, and
+returns the new one. The engine gives them no names.
+`self.getComponent(StateMachine)`, or `self.stateMachine`, reads the only
+one and throws when there are several; `self.getComponents(StateMachine)`
+lists them in the order they were added, and a script picks one by its
+own fields, such as StateMachine's `name`. `self.detach(m)` takes one that
+`getComponents` or `add` gave, and
 `self.detach(StateMachine)` takes them all. A system `at:` or `for:` a type
 runs once for the entity; the signal says which copy it is about where
 that matters, as `Transition` and `StateChanged` do in `machine`. A path

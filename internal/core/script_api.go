@@ -19,7 +19,7 @@ import (
 
 // entityMembers are the names an entity object answers besides its
 // components. No component's key may be one of them.
-var entityMembers = []string{"id", "name", "holder", "here", "contents", "has", "all", "attach", "add", "detach", "moveTo", "isIn", "toString"}
+var entityMembers = []string{"id", "name", "holder", "here", "contents", "has", "getComponent", "getComponents", "attach", "add", "detach", "moveTo", "isIn", "toString"}
 
 // install sets up the globals: require for the two modules, and no clock
 // or randomness, so a game depends only on its world and its commands.
@@ -602,7 +602,9 @@ func (e *entityObj) Get(key string) goja.Value {
 		return rt.vm.NewArray(out...)
 	case "has":
 		return rt.vm.ToValue(func(c goja.Value) bool { return rt.game().Has(e.id, rt.componentName(c)) })
-	case "all":
+	case "getComponent":
+		return rt.vm.ToValue(func(c goja.Value) goja.Value { return rt.one(e.id, rt.componentName(c)) })
+	case "getComponents":
 		return rt.vm.ToValue(func(c goja.Value) goja.Value {
 			var out []any
 			for _, m := range rt.game().comps[e.id][rt.componentName(c)] {
@@ -652,18 +654,24 @@ func (e *entityObj) Get(key string) goja.Value {
 			return false
 		})
 	}
-	g := rt.game()
 	name, ok := rt.reg.keys[key]
 	if !ok {
 		return goja.Undefined()
 	}
-	switch l := g.comps[e.id][name]; len(l) {
+	return rt.one(e.id, name)
+}
+
+// one is an entity's only component of a type, as getComponent and
+// entity.<key> read it: undefined if it has none, and an error if it has
+// several, which getComponents lists.
+func (rt *scriptRuntime) one(e Entity, name string) goja.Value {
+	switch l := rt.game().comps[e][name]; len(l) {
 	case 0:
 		return goja.Undefined()
 	case 1:
-		return rt.component(e.id, l[0])
+		return rt.component(e, l[0])
 	default:
-		rt.throw("%s has %d %s components: use all(%s) and pick one", e.id, len(l), name, name)
+		rt.throw("%s has %d %s components: use getComponents(%s) and pick one", e, len(l), name, name)
 	}
 	return goja.Undefined()
 }

@@ -44,7 +44,7 @@ entity {
 
 A field that names an entity takes its id, and the loader checks that the entity exists and has what the field needs (an Exit's `to` needs a Location). A string field can also be a reference path that the loader follows, such as an exit alias `$self.exit.to.names.name`, which answers to the name of the room it leads to.
 
-An entity can have more than one component of a type, such as a door with one `StateMachine` for open and closed and another for locked and unlocked: write `component` twice. The engine doesn't name them; a component that needs telling apart has a field for it, such as StateMachine's `name`. Scripts read the only one as `self.stateMachine`, or all of them with `self.all(StateMachine)`, and a path reads the first. The components the engine reads to place, name and show things are one per entity: `Location`, `Inventory`, `Placed`, `Names`, `Player`, `Exit`, `World` and the panes.
+An entity can have more than one component of a type, such as a door with one `StateMachine` for open and closed and another for locked and unlocked: write `component` twice. The engine doesn't name them; a component that needs telling apart has a field for it, such as StateMachine's `name`. Scripts read the only one with `self.getComponent(StateMachine)` (or `self.stateMachine`), or all of them with `self.getComponents(StateMachine)`, and a path reads the first. The components the engine reads to place, name and show things are one per entity: `Location`, `Inventory`, `Placed`, `Names`, `Player`, `Exit`, `World` and the panes.
 
 What an entity is follows from its components. The engine knows only two kinds: people have an Inventory, and rooms are Locations that accept people. Everything else is data the systems read.
 

@@ -6,7 +6,7 @@ import { StateChanged, StateMachine, Transition } from "bellweather/components"
 // (chains.textproto) that doesn't call next.
 system("transition", { on: Transition, at: StateMachine }, (self, e) => {
   const label = e.machine ? `${self}'s ${e.machine} state machine` : `${self}'s state machine`
-  const named = self.all(StateMachine).filter(m => m.name == e.machine)
+  const named = self.getComponents(StateMachine).filter(m => m.name == e.machine)
   if (named.length != 1) {
     throw new Error(`transition ${e.trigger}: ${self} has ${named.length} state machines named "${e.machine}", not one`)
   }

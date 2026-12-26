@@ -285,7 +285,7 @@ func TestTwoTimers(t *testing.T) {
   component { [std.timer.Timer] { every_ms: 3000 signal: "poke" } }`, `
 import { entity } from "bellweather"
 system("poke", { on: Poke, at: Probe }, () => {})
-system("count", { on: Poke, at: Timer }, self => tell(entity("player-1"), "tick " + self.all(Timer).length))
+system("count", { on: Poke, at: Timer }, self => tell(entity("player-1"), "tick " + self.getComponents(Timer).length))
 `)
 	g.Advance(3000)
 	if got := strings.Count(said(g, ann), "Tick 2"); got != 4 {
@@ -311,18 +311,19 @@ import { entity } from "bellweather"
 system("poke", { on: Poke, at: Probe }, self => {
   const spare = self.add(StateMachine)
   spare.name = "spare"
-  tell(entity("player-1"), self.all(StateMachine).map(m => m.name || "first").join("|"))
+  tell(entity("player-1"), self.getComponents(StateMachine).map(m => m.name || "first").join("|"))
   self.detach(spare)
-  tell(entity("player-1"), "left " + self.all(StateMachine).length + " " + self.stateMachine!.states.length)
+  tell(entity("player-1"), "left " + self.getComponents(StateMachine).length + " " + self.stateMachine!.states.length)
+  tell(entity("player-1"), "one " + self.getComponent(StateMachine)!.states.length)
   self.add(StateMachine)
-  self.stateMachine
+  self.getComponent(StateMachine)
 })
 `)
 	got := do(g, ann, "poke lamp")
-	for _, want := range []string{"First|spare", "Left 1 2"} {
+	for _, want := range []string{"First|spare", "Left 1 2", "One 2"} {
 		expect(t, got, want)
 	}
-	if !strings.Contains(l.String(), "lamp has 2 StateMachine components: use all(StateMachine)") {
+	if !strings.Contains(l.String(), "lamp has 2 StateMachine components: use getComponents(StateMachine)") {
 		t.Errorf("reading self.stateMachine with two didn't throw:\n%s", l.String())
 	}
 

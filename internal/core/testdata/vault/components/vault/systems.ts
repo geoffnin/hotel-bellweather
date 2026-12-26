@@ -7,7 +7,7 @@ import {
 // The door's two machines, told apart by name: "" is open and closed,
 // "lock" is locked and unlocked.
 function state(door: Entity, machine = ""): string {
-  return door.all(StateMachine).find(m => m.name == machine)?.current ?? ""
+  return door.getComponents(StateMachine).find(m => m.name == machine)?.current ?? ""
 }
 
 // The verbs ask for a transition. Whether it happens is up to the guards
@@ -82,7 +82,7 @@ system("news", { on: StateChanged, at: VaultDoor }, (self, e) => {
 // The door reads the Description each of its machines' states carries:
 // "The iron door stands open. Its lock hangs open."
 system("describe", { on: StateChanged, at: [VaultDoor, Description] }, self => {
-  const parts = self.all(StateMachine).map(m => {
+  const parts = self.getComponents(StateMachine).map(m => {
     const s = m.states.find(s => s.name == m.current)
     return unpack(s?.data, Description)?.text ?? ""
   })

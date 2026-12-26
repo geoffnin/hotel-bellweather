@@ -49,12 +49,16 @@ declare module "bellweather" {
     /** Whether it has a component of the type. */
     has(c: Component): boolean
     /**
+     * Its component of the type, or undefined if it has none. It throws if
+     * the entity has several: use getComponents. entity.<key> is the same.
+     */
+    getComponent<K extends Key>(c: Component<K>): Components[K] | undefined
+    /**
      * All its components of the type, in the order they were added. An
      * entity can have several of a type, such as a door's two
-     * StateMachines; entity.<key> reads the only one and throws when there
-     * are several. Tell them apart by their fields, such as a name.
+     * StateMachines. Tell them apart by their fields, such as a name.
      */
-    all<K extends Key>(c: Component<K>): Components[K][]
+    getComponents<K extends Key>(c: Component<K>): Components[K][]
     /** Attaches a component with its default values, if it has none of the type. */
     attach(c: Component): void
     /** Adds another component of the type, even if it has one, and returns it. */
