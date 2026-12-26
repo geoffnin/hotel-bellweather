@@ -60,8 +60,12 @@ declare module "bellweather" {
     get<K extends Key>(c: Component<K>, name?: string): Components[K] | undefined
     /** The names of its components of the type, "" for the one with none, which comes first. */
     namesOf(c: Component): string[]
-    /** Attaches a component with its default values, with a name to add another of a type it has. */
+    /**
+     * Attaches a component with its default values, with a name to add
+     * another of a type it has: a named one needs the one without a name.
+     */
     attach(c: Component, name?: string): void
+    /** Detaches a component; the one without a name only once its named ones are gone. */
     detach(c: Component, name?: string): void
     /** Puts it in a holder, or offstage for null. via is the exit used. */
     moveTo(holder: Entity | null, via?: Entity | null): void

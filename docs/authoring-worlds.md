@@ -44,7 +44,7 @@ entity {
 
 A field that names an entity takes its id, and the loader checks that the entity exists and has what the field needs (an Exit's `to` needs a Location). A string field can also be a reference path that the loader follows, such as an exit alias `$self.exit.to.names.name`, which answers to the name of the room it leads to.
 
-An entity can have more than one component of a type, such as a door with one `StateMachine` for open and closed and another for locked and unlocked. The first goes in `component` as usual; each other one goes in `named`, with a name of its own, a word in lowerCamelCase:
+An entity can have more than one component of a type, such as a door with one `StateMachine` for open and closed and another for locked and unlocked. The first goes in `component` as usual, and an entity can't have a named one without it; each other one goes in `named`, with a name of its own, a word in lowerCamelCase:
 
 ```textproto
 named { name: "lock" component { [std.state.StateMachine] { current: "locked" ... } } }

@@ -91,6 +91,6 @@ entity {
   id: "south"
   component { [std.names.Names] { name: "south" } }
   component { [std.exit.Exit] { to: "hall" } }
-  component { [vault.Through] { door: "iron-door" } }
+  component { [vault.Through] { door: "iron-door" pushes_open: true } }
   component { [std.placed.Placed] { in: "vault" } }
 }

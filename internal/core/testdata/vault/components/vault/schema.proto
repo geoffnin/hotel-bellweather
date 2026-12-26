@@ -19,6 +19,10 @@ message VaultDoor {
 message Through {
   option (bellweather.core.v1.component) = {};
   string door = 1 [(bellweather.core.v1.entity) = { needs: ["VaultDoor"] }];
+  // Whether going through it pushes the door open when it is shut but
+  // not locked: the inside of a door that swings shut. Nobody can lock
+  // the door while a player is where such an exit leaves from.
+  bool pushes_open = 2;
 }
 
 message OpenDoor {

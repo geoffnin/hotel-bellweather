@@ -144,6 +144,9 @@ func (g *Game) attach(e Entity, slot string, cause *Signal) error {
 	if g.hasSlot(e, slot) {
 		return nil
 	}
+	if name != "" && !g.hasSlot(e, component) {
+		return fmt.Errorf("attach %s named %q to %s: it has no %s without a name, which comes first", component, name, e, component)
+	}
 	if component == cLocation && g.Has(e, cInventory) || component == cInventory && g.Has(e, cLocation) {
 		return fmt.Errorf("attach %s to %s: an entity is a Location or an Inventory, not both", component, e)
 	}
@@ -167,6 +170,9 @@ func (g *Game) detach(e Entity, slot string, cause *Signal) error {
 	}
 	if !g.hasSlot(e, slot) {
 		return nil
+	}
+	if name == "" && len(g.slotsOf(e, component)) > 1 {
+		return fmt.Errorf("detach %s from %s: detach its named ones first, so the first of a type is always the one without a name", component, e)
 	}
 	switch component {
 	case cPlaced:

@@ -67,6 +67,46 @@ func TestStateMachineVault(t *testing.T) {
 	expect(t, do(g, ann, "look door"), "The iron door is shut. Its lock is turned.")
 }
 
+// A player in the vault when the door swings shut pushes it open from
+// inside, and nobody can lock it while they are in there.
+func TestStateMachineVaultFromInside(t *testing.T) {
+	g, ann := vault(t)
+	bo := g.Join("Bo")
+	said(g, bo)
+	do(g, ann, "take key")
+	do(g, ann, "unlock door")
+	do(g, ann, "open door")
+	do(g, ann, "north")
+	if g.Holder(ann) != "vault" {
+		t.Fatalf("Ann is in %s, want the vault", g.Holder(ann))
+	}
+	g.Advance(g.Now() + 5000)
+	expect(t, said(g, ann), "The iron door swings shut under its own weight.")
+
+	g.Command(bo, "lock door")
+	expect(t, said(g, bo), "You have nothing that fits the lock.")
+	do(g, ann, "drop key")
+	g.Command(ann, "south")
+	expect(t, said(g, ann), "You haul the iron door open.")
+	do(g, ann, "south")
+	if g.Holder(ann) != "hall" {
+		t.Fatalf("Ann is in %s, want the hall", g.Holder(ann))
+	}
+
+	// With the key, Bo still can't lock Cy in.
+	g2, ann2 := vault(t)
+	do(g2, ann2, "take key")
+	do(g2, ann2, "unlock door")
+	do(g2, ann2, "open door")
+	cy := g2.Join("Cy")
+	if err := g2.move(cy, "vault", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	g2.drain()
+	do(g2, ann2, "close door")
+	expect(t, do(g2, ann2, "lock door"), "Someone is still in the vault.")
+}
+
 // The world's path syntax and the script API reach a named component.
 func TestNamedComponentPaths(t *testing.T) {
 	g, _ := vault(t)
@@ -78,6 +118,11 @@ func TestNamedComponentPaths(t *testing.T) {
 	}
 	if err := g.reg.checkPath("$self.state_machine:lock.current", map[string]bool{"self": true}); err != nil {
 		t.Error(err)
+	}
+	for _, bad := range []string{"$self.state_machine:bad-name.current", "$self.location:extra.accepts"} {
+		if err := g.reg.checkPath(bad, map[string]bool{"self": true}); err == nil {
+			t.Errorf("%s passed the path check", bad)
+		}
 	}
 }
 
@@ -229,6 +274,10 @@ func TestStateMachineLoadErrors(t *testing.T) {
 			`"Big Lock" isn't a component name`},
 		{`component { [std.state.StateMachine] { states { name: "off" data { [std.state.Transition] {} } } } }`,
 			"[std.state.Transition]: not found"},
+		{`named { name: "lock" component { [std.state.StateMachine] {} } }`,
+			`it has a StateMachine named "lock" but none without a name`},
+		{`component { [std.state.StateMachine] { states { name: "off" data { [std.state.StateMachine] { current: "missing" states { name: "x" } } } } } }`,
+			`StateMachine.current is "missing", which isn't one of states.name (x)`},
 	} {
 		_, _, err := Compile(os.DirFS(std), stateWorld(c.lamp, ""))
 		if err == nil || !strings.Contains(err.Error(), c.want) {
@@ -285,13 +334,23 @@ import { entity } from "bellweather"
 		expect(t, got, want)
 	}
 
-	g.Begin()
+	// The first of a type has no name: a named one needs it, and it stays
+	// while named ones remain, so self.stateMachine is there for any
+	// system at StateMachine.
 	g.begin()
+	if err := g.attach("lamp", "Probe:extra", nil); err != nil {
+		t.Errorf("attach a second Probe: %v", err)
+	}
+	if err := g.attach("hall", "StateMachine:x", nil); err == nil || !strings.Contains(err.Error(), "no StateMachine without a name") {
+		t.Errorf("attach named without unnamed: %v", err)
+	}
+
+	g.Begin()
 	if err := g.attach("lamp", "StateMachine:spare", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.detach("lamp", "StateMachine", nil); err != nil {
-		t.Fatal(err)
+	if err := g.detach("lamp", "StateMachine", nil); err == nil || !strings.Contains(err.Error(), "detach its named ones first") {
+		t.Errorf("detached the unnamed one under a named one: %v", err)
 	}
 	g.Rollback()
 	if !g.hasSlot("lamp", "StateMachine") || g.hasSlot("lamp", "StateMachine:spare") || !g.Has("lamp", "StateMachine") {

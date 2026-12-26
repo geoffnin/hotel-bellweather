@@ -1,6 +1,6 @@
-import { type Entity, raise, stop, system, tell, unpack, wait } from "bellweather"
+import { type Entity, query, raise, stop, system, tell, unpack, wait } from "bellweather"
 import {
-  CloseDoor, Description, Go, LockDoor, OpenDoor, StateChanged, StateMachine, Through, Transition,
+  CloseDoor, Description, Go, LockDoor, OpenDoor, Player, StateChanged, StateMachine, Through, Transition,
   UnlockDoor, VaultDoor,
 } from "bellweather/components"
 
@@ -49,8 +49,18 @@ system("door and lock", { on: Transition, at: VaultDoor }, (self, e, next) => {
   if (e.machine == "lock" && state(self) == "open") {
     return tell(e.by, `Shut ${self} first.`)
   }
+  if (e.trigger == "lock" && shutIn(self)) {
+    return tell(e.by, "Someone is still in the vault.")
+  }
   next()
 })
+
+// Whether a player is where an exit that pushes the door open leaves
+// from, so locking it would shut them in.
+function shutIn(door: Entity): boolean {
+  return query(Through).some(x => x.through.door?.id == door.id && x.through.pushesOpen &&
+    (x.holder?.contents.some(p => p.has(Player)) ?? false))
+}
 
 // What a change looks like to the player who made it and to the room.
 const news: Record<string, [string, string]> = {
@@ -63,7 +73,8 @@ const news: Record<string, [string, string]> = {
 
 system("news", { on: StateChanged, at: VaultDoor }, (self, e) => {
   const [mine, theirs] = news[e.trigger] ?? ["", ""]
-  if (e.trigger == "swing") return tell.here(self, theirs, { stream: "world" })
+  // Both sides of the door hear it swing.
+  if (e.trigger == "swing") return tell.heard(self, 1, theirs, { stream: "world" })
   tell(e.by, mine)
   tell.here(self, theirs, { except: e.by })
 })
@@ -88,11 +99,16 @@ system("swing shut", { on: StateChanged, at: VaultDoor }, async (self, e) => {
   if (state(self) == "open") raise(Transition, self, { trigger: "swing" })
 })
 
-// An exit through the door goes only while it is open.
+// An exit through the door goes only while it is open. From the inside,
+// going pushes a shut, unlocked door open, so nobody is shut in when it
+// swings shut.
 system("through the door", { on: Go, at: Through }, (self, { by }) => {
   const door = self.through.door
-  if (door != null && state(door) != "open") {
+  if (door == null || state(door) == "open") return
+  if (self.through.pushesOpen && state(door, "lock") == "unlocked") {
+    raise(Transition, door, { trigger: "open" })
+  } else {
     tell(by, `${door} is shut.`)
-    return stop
   }
+  return stop
 })

@@ -619,6 +619,13 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 			}
 			add(n.GetName(), n.GetComponent())
 		}
+		// A name says which of several: the first of a type has none, so
+		// a system at: or for: the type always finds self.<key>.
+		for slot := range g.comps[id] {
+			if typ, name := splitSlot(slot); name != "" && !g.hasSlot(id, typ) {
+				fail(id, "it has a %s named %q but none without a name: the first of a type goes in component", typ, name)
+			}
+		}
 	}
 	// Place things in file order, filling each holder's contents.
 	for _, ent := range w.GetEntity() {
@@ -709,6 +716,7 @@ func (g *Game) checkEntityFields(id Entity, m protoreflect.Message) []error {
 						continue
 					}
 					sub = c
+					errs = append(errs, checkAmong(fmt.Sprintf("%s: %s.%s", id, m.Descriptor().Name(), fd.Name()), c, c)...)
 				}
 				errs = append(errs, g.checkEntityFields(id, sub)...)
 			}

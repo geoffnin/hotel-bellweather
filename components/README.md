@@ -136,7 +136,9 @@ fog and fire.
 
 An entity can have several components of a type, each past the first with
 a name (`named` in world.textproto, or `attach(StateMachine, "lock")`).
-`self.stateMachine` is the one with no name; `self.get(StateMachine,
+The first of a type has no name: a named one needs it, and it can't be
+detached while named ones remain. `self.stateMachine` is the one with no
+name, so a system `at:` or `for:` a type can always read it; `self.get(StateMachine,
 "lock")` is a named one, `self.has(StateMachine, "lock")` checks for it,
 and `self.namesOf(StateMachine)` lists them, `""` first. A system `at:` or
 `for:` a component runs once for an entity that has any of that type: the
