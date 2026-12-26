@@ -24,7 +24,8 @@ system("dark room", { on: Look, at: Dark }, (self, e, next) => {
   tell(e.by, darkText(self))
 })
 
-// Arriving in the dark isn't a visit: the map doesn't learn the room.
+// Arriving in the dark isn't a visit: the map learns the room only once
+// the room panel draws it lit.
 system("dark room", { on: Entered, at: Dark }, (self, e, next) => {
   const { thing, via } = e
   if (!thing?.has(Player) || via == null || !dark(self)) {

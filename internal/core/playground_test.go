@@ -151,7 +151,8 @@ func TestPlaygroundTour(t *testing.T) {
 	}
 	expect(t, run(ann, "look lamp")[ann], "A steady flame burns inside.")
 	run(ann, "south")
-	expect(t, run(ann, "north")[ann], "Lamplight runs along racks of dusty bottles")
+	// Lighting the lamp in the cellar was the visit, so this is a return.
+	expect(t, run(ann, "north")[ann], "Lamplight runs along the wine racks")
 
 	// The sink washes the paint off.
 	run(ann, "south")

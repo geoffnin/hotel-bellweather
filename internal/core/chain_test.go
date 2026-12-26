@@ -89,6 +89,9 @@ func TestDarkRoomPane(t *testing.T) {
 	if p.Name != "The dark room" || len(p.Exits) != 1 || len(p.Things) != 1 || p.Things[0].Name != "the crate" {
 		t.Errorf("lit pane: %+v", p)
 	}
+	if !g.Visited(ann, "dark") {
+		t.Error("lighting the room didn't put it on the map")
+	}
 
 	// Ann's torch lights the room for Bob too, until she takes it away.
 	bob := g.Join("Bob")
