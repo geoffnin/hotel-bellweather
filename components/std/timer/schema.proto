@@ -7,7 +7,7 @@ package std.timer;
 import "bellweather/core/v1/options.proto";
 
 message Timer {
-  option (bellweather.core.v1.component) = {};
+  option (bellweather.core.v1.component) = {many: true};
   int64 every_ms = 1;
   // The signal to raise, declared by some package.
   string signal = 2;

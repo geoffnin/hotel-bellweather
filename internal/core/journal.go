@@ -19,22 +19,29 @@ import (
 // rolled-back operation's own waits go with its timers, so they never
 // resume.
 type journal struct {
-	// comps holds each changed component as it was: nil if the entity
-	// didn't have it. Entities made since Begin are in made instead.
-	comps map[Entity]map[string]*dynamicpb.Message
+	// comps holds each changed component type's list as it was: nil if
+	// the entity had none. Entities made since Begin are in made instead.
+	comps map[Entity]map[string]*saved
 	made  map[Entity]bool
 
 	next, ids, tseq int
 	now             int64
 	timers          []*timer
-	timerGen        map[Entity]int
+	timerGen        map[*dynamicpb.Message]int
+}
+
+// saved is a list of components as it was: the messages themselves, so
+// a script's reference to one still works after a rollback, and copies
+// of what they held.
+type saved struct {
+	list, was []*dynamicpb.Message
 }
 
 // Begin starts journaling changes, for Rollback or Commit. Begin while a
 // journal is open starts it again, dropping what it held.
 func (g *Game) Begin() {
 	g.journal = &journal{
-		comps: map[Entity]map[string]*dynamicpb.Message{}, made: map[Entity]bool{},
+		comps: map[Entity]map[string]*saved{}, made: map[Entity]bool{},
 		next: g.next, ids: g.ids, tseq: g.tseq, now: g.now,
 		timers: slices.Clone(g.timers), timerGen: maps.Clone(g.timerGen),
 	}
@@ -59,12 +66,20 @@ func (g *Game) Rollback() {
 		delete(g.seq, e)
 	}
 	for e, cs := range j.comps {
-		for name, m := range cs {
-			if m == nil {
+		for name, s := range cs {
+			if s == nil {
 				g.remove(e, name)
-			} else {
-				g.put(e, m)
+				continue
 			}
+			for i, m := range s.list {
+				proto.Reset(m)
+				proto.Merge(m, s.was[i])
+			}
+			g.comps[e][name] = s.list
+			if g.byComp[name] == nil {
+				g.byComp[name] = map[Entity]struct{}{}
+			}
+			g.byComp[name][e] = struct{}{}
 		}
 	}
 	g.next, g.ids, g.tseq, g.now = j.next, j.ids, j.tseq, j.now
@@ -72,7 +87,8 @@ func (g *Game) Rollback() {
 	g.queue = nil
 }
 
-// touch records a component before its first change since Begin.
+// touch records an entity's components of a type before their first
+// change since Begin.
 func (g *Game) touch(e Entity, name string) {
 	j := g.journal
 	if j == nil || j.made[e] {
@@ -80,15 +96,20 @@ func (g *Game) touch(e Entity, name string) {
 	}
 	cs := j.comps[e]
 	if cs == nil {
-		cs = map[string]*dynamicpb.Message{}
+		cs = map[string]*saved{}
 		j.comps[e] = cs
 	}
 	if _, ok := cs[name]; ok {
 		return
 	}
-	if m := g.comps[e][name]; m != nil {
-		cs[name] = proto.Clone(m).(*dynamicpb.Message)
-	} else {
+	l := g.comps[e][name]
+	if len(l) == 0 {
 		cs[name] = nil
+		return
 	}
+	s := &saved{list: slices.Clone(l)}
+	for _, m := range l {
+		s.was = append(s.was, proto.Clone(m).(*dynamicpb.Message))
+	}
+	cs[name] = s
 }

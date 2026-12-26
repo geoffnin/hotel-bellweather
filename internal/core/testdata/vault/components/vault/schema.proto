@@ -1,0 +1,42 @@
+// A vault door: open or closed, locked or unlocked, in two StateMachines.
+syntax = "proto3";
+
+package vault;
+
+import "bellweather/core/v1/options.proto";
+
+// VaultDoor is a door with a StateMachine for open and closed and one
+// named "lock" for locked and unlocked.
+message VaultDoor {
+  option (bellweather.core.v1.component) = {};
+  // What turns the lock: a player must carry it.
+  string key = 1 [(bellweather.core.v1.entity) = {}];
+  // How long it stays open before it swings shut. 0 stays open.
+  int64 swing_shut_ms = 2;
+}
+
+// Through is an exit that goes through a door, only while it is open.
+message Through {
+  option (bellweather.core.v1.component) = {};
+  string door = 1 [(bellweather.core.v1.entity) = { needs: ["VaultDoor"] }];
+  // Whether going through it pushes the door open when it is shut but
+  // not locked: the inside of a door that swings shut. Nobody can lock
+  // the door while a player is where such an exit leaves from.
+  bool pushes_open = 2;
+}
+
+message OpenDoor {
+  option (bellweather.core.v1.signal) = {};
+}
+
+message CloseDoor {
+  option (bellweather.core.v1.signal) = {};
+}
+
+message UnlockDoor {
+  option (bellweather.core.v1.signal) = {};
+}
+
+message LockDoor {
+  option (bellweather.core.v1.signal) = {};
+}

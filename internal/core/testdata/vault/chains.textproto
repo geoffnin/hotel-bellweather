@@ -1,0 +1,9 @@
+# proto-file: ../../../../proto/bellweather/core/v1/chains.proto
+# proto-message: bellweather.core.v1.Chains
+
+# The vault's guards stand in front of std's "transition", which changes
+# the state: the key first, then the door and its lock.
+chains {
+  on: "transition"
+  systems: ["key fits", "door and lock", "transition"]
+}

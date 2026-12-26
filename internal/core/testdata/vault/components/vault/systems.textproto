@@ -1,0 +1,7 @@
+# proto-file: ../../../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "open" signal: "open_door" component: "VaultDoor" }
+verbs { verb: "close" aliases: ["shut"] signal: "close_door" component: "VaultDoor" }
+verbs { verb: "unlock" signal: "unlock_door" component: "VaultDoor" }
+verbs { verb: "lock" signal: "lock_door" component: "VaultDoor" }

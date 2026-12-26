@@ -29,7 +29,10 @@ const (
 // ComponentOptions marks a message as a component: typed data an entity can have.
 // A component with no fields is a tag, such as Locked.
 type ComponentOptions struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// An entity can have several components of this type, such as a door's
+	// two StateMachines. Without it an entity has at most one.
+	Many          bool `protobuf:"varint,1,opt,name=many,proto3" json:"many,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -62,6 +65,13 @@ func (x *ComponentOptions) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ComponentOptions.ProtoReflect.Descriptor instead.
 func (*ComponentOptions) Descriptor() ([]byte, []int) {
 	return file_bellweather_core_v1_options_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ComponentOptions) GetMany() bool {
+	if x != nil {
+		return x.Many
+	}
+	return false
 }
 
 // SignalOptions marks a message as a signal. Its name in systems is the message
@@ -149,6 +159,96 @@ func (x *EntityOptions) GetNeeds() []string {
 	return nil
 }
 
+// OwnedOptions marks a field that only systems in its component's own
+// package may set. Other packages change it by raising the package's
+// signals, so its checks and the signals it raises can't be skipped, as
+// StateMachine.current changes only through a Transition.
+type OwnedOptions struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OwnedOptions) Reset() {
+	*x = OwnedOptions{}
+	mi := &file_bellweather_core_v1_options_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OwnedOptions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OwnedOptions) ProtoMessage() {}
+
+func (x *OwnedOptions) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_core_v1_options_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OwnedOptions.ProtoReflect.Descriptor instead.
+func (*OwnedOptions) Descriptor() ([]byte, []int) {
+	return file_bellweather_core_v1_options_proto_rawDescGZIP(), []int{3}
+}
+
+// AmongOptions marks a string field, or a list of strings, whose values
+// must each be one of the values at another place in the same component,
+// such as a StateMachine's current state among its states' names. An
+// empty value is allowed. The world doesn't load if one isn't among them.
+type AmongOptions struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Where the allowed values are, from the component: field names joined
+	// by dots, through lists of messages, such as "states.name".
+	List          string `protobuf:"bytes,1,opt,name=list,proto3" json:"list,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AmongOptions) Reset() {
+	*x = AmongOptions{}
+	mi := &file_bellweather_core_v1_options_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AmongOptions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AmongOptions) ProtoMessage() {}
+
+func (x *AmongOptions) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_core_v1_options_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AmongOptions.ProtoReflect.Descriptor instead.
+func (*AmongOptions) Descriptor() ([]byte, []int) {
+	return file_bellweather_core_v1_options_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *AmongOptions) GetList() string {
+	if x != nil {
+		return x.List
+	}
+	return ""
+}
+
 var file_bellweather_core_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MessageOptions)(nil),
@@ -174,6 +274,22 @@ var file_bellweather_core_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 		Tag:           "bytes,51000,opt,name=entity",
 		Filename:      "bellweather/core/v1/options.proto",
 	},
+	{
+		ExtendedType:  (*descriptorpb.FieldOptions)(nil),
+		ExtensionType: (*OwnedOptions)(nil),
+		Field:         51001,
+		Name:          "bellweather.core.v1.owned",
+		Tag:           "bytes,51001,opt,name=owned",
+		Filename:      "bellweather/core/v1/options.proto",
+	},
+	{
+		ExtendedType:  (*descriptorpb.FieldOptions)(nil),
+		ExtensionType: (*AmongOptions)(nil),
+		Field:         51002,
+		Name:          "bellweather.core.v1.among",
+		Tag:           "bytes,51002,opt,name=among",
+		Filename:      "bellweather/core/v1/options.proto",
+	},
 }
 
 // Extension fields to descriptorpb.MessageOptions.
@@ -188,20 +304,30 @@ var (
 var (
 	// optional bellweather.core.v1.EntityOptions entity = 51000;
 	E_Entity = &file_bellweather_core_v1_options_proto_extTypes[2]
+	// optional bellweather.core.v1.OwnedOptions owned = 51001;
+	E_Owned = &file_bellweather_core_v1_options_proto_extTypes[3]
+	// optional bellweather.core.v1.AmongOptions among = 51002;
+	E_Among = &file_bellweather_core_v1_options_proto_extTypes[4]
 )
 
 var File_bellweather_core_v1_options_proto protoreflect.FileDescriptor
 
 const file_bellweather_core_v1_options_proto_rawDesc = "" +
 	"\n" +
-	"!bellweather/core/v1/options.proto\x12\x13bellweather.core.v1\x1a google/protobuf/descriptor.proto\"\x12\n" +
-	"\x10ComponentOptions\"\x0f\n" +
+	"!bellweather/core/v1/options.proto\x12\x13bellweather.core.v1\x1a google/protobuf/descriptor.proto\"&\n" +
+	"\x10ComponentOptions\x12\x12\n" +
+	"\x04many\x18\x01 \x01(\bR\x04many\"\x0f\n" +
 	"\rSignalOptions\"%\n" +
 	"\rEntityOptions\x12\x14\n" +
-	"\x05needs\x18\x01 \x03(\tR\x05needs:f\n" +
+	"\x05needs\x18\x01 \x03(\tR\x05needs\"\x0e\n" +
+	"\fOwnedOptions\"\"\n" +
+	"\fAmongOptions\x12\x12\n" +
+	"\x04list\x18\x01 \x01(\tR\x04list:f\n" +
 	"\tcomponent\x12\x1f.google.protobuf.MessageOptions\x18\xb8\x8e\x03 \x01(\v2%.bellweather.core.v1.ComponentOptionsR\tcomponent:]\n" +
 	"\x06signal\x12\x1f.google.protobuf.MessageOptions\x18\xb9\x8e\x03 \x01(\v2\".bellweather.core.v1.SignalOptionsR\x06signal:[\n" +
-	"\x06entity\x12\x1d.google.protobuf.FieldOptions\x18\xb8\x8e\x03 \x01(\v2\".bellweather.core.v1.EntityOptionsR\x06entityB(Z&hotel-bellweather/internal/core/corepbb\x06proto3"
+	"\x06entity\x12\x1d.google.protobuf.FieldOptions\x18\xb8\x8e\x03 \x01(\v2\".bellweather.core.v1.EntityOptionsR\x06entity:X\n" +
+	"\x05owned\x12\x1d.google.protobuf.FieldOptions\x18\xb9\x8e\x03 \x01(\v2!.bellweather.core.v1.OwnedOptionsR\x05owned:X\n" +
+	"\x05among\x12\x1d.google.protobuf.FieldOptions\x18\xba\x8e\x03 \x01(\v2!.bellweather.core.v1.AmongOptionsR\x05amongB(Z&hotel-bellweather/internal/core/corepbb\x06proto3"
 
 var (
 	file_bellweather_core_v1_options_proto_rawDescOnce sync.Once
@@ -215,26 +341,32 @@ func file_bellweather_core_v1_options_proto_rawDescGZIP() []byte {
 	return file_bellweather_core_v1_options_proto_rawDescData
 }
 
-var file_bellweather_core_v1_options_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_bellweather_core_v1_options_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_bellweather_core_v1_options_proto_goTypes = []any{
 	(*ComponentOptions)(nil),            // 0: bellweather.core.v1.ComponentOptions
 	(*SignalOptions)(nil),               // 1: bellweather.core.v1.SignalOptions
 	(*EntityOptions)(nil),               // 2: bellweather.core.v1.EntityOptions
-	(*descriptorpb.MessageOptions)(nil), // 3: google.protobuf.MessageOptions
-	(*descriptorpb.FieldOptions)(nil),   // 4: google.protobuf.FieldOptions
+	(*OwnedOptions)(nil),                // 3: bellweather.core.v1.OwnedOptions
+	(*AmongOptions)(nil),                // 4: bellweather.core.v1.AmongOptions
+	(*descriptorpb.MessageOptions)(nil), // 5: google.protobuf.MessageOptions
+	(*descriptorpb.FieldOptions)(nil),   // 6: google.protobuf.FieldOptions
 }
 var file_bellweather_core_v1_options_proto_depIdxs = []int32{
-	3, // 0: bellweather.core.v1.component:extendee -> google.protobuf.MessageOptions
-	3, // 1: bellweather.core.v1.signal:extendee -> google.protobuf.MessageOptions
-	4, // 2: bellweather.core.v1.entity:extendee -> google.protobuf.FieldOptions
-	0, // 3: bellweather.core.v1.component:type_name -> bellweather.core.v1.ComponentOptions
-	1, // 4: bellweather.core.v1.signal:type_name -> bellweather.core.v1.SignalOptions
-	2, // 5: bellweather.core.v1.entity:type_name -> bellweather.core.v1.EntityOptions
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	3, // [3:6] is the sub-list for extension type_name
-	0, // [0:3] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	5,  // 0: bellweather.core.v1.component:extendee -> google.protobuf.MessageOptions
+	5,  // 1: bellweather.core.v1.signal:extendee -> google.protobuf.MessageOptions
+	6,  // 2: bellweather.core.v1.entity:extendee -> google.protobuf.FieldOptions
+	6,  // 3: bellweather.core.v1.owned:extendee -> google.protobuf.FieldOptions
+	6,  // 4: bellweather.core.v1.among:extendee -> google.protobuf.FieldOptions
+	0,  // 5: bellweather.core.v1.component:type_name -> bellweather.core.v1.ComponentOptions
+	1,  // 6: bellweather.core.v1.signal:type_name -> bellweather.core.v1.SignalOptions
+	2,  // 7: bellweather.core.v1.entity:type_name -> bellweather.core.v1.EntityOptions
+	3,  // 8: bellweather.core.v1.owned:type_name -> bellweather.core.v1.OwnedOptions
+	4,  // 9: bellweather.core.v1.among:type_name -> bellweather.core.v1.AmongOptions
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	5,  // [5:10] is the sub-list for extension type_name
+	0,  // [0:5] is the sub-list for extension extendee
+	0,  // [0:0] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_core_v1_options_proto_init() }
@@ -248,8 +380,8 @@ func file_bellweather_core_v1_options_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_core_v1_options_proto_rawDesc), len(file_bellweather_core_v1_options_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
-			NumExtensions: 3,
+			NumMessages:   5,
+			NumExtensions: 5,
 			NumServices:   0,
 		},
 		GoTypes:           file_bellweather_core_v1_options_proto_goTypes,

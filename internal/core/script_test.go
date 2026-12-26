@@ -333,7 +333,7 @@ func TestScriptsTypeCheck(t *testing.T) {
 	tests, _ := filepath.Glob("../../tests/worlds/*")
 	games, _ := filepath.Glob("../game/testdata/*")
 	worlds = append(append(worlds, tests...), games...)
-	for _, dir := range append(worlds, "testdata/lift", "testdata/weather") {
+	for _, dir := range append(worlds, "testdata/lift", "testdata/weather", "testdata/vault") {
 		if !IsWorld(dir) {
 			continue
 		}
