@@ -30,7 +30,7 @@ func (r *Registry) typeScript() string {
 	b.WriteString("  }\n}\n\n")
 
 	b.WriteString("declare module \"bellweather/components\" {\n")
-	b.WriteString("  import type { Component, Entity, Signal } from \"bellweather\"\n")
+	b.WriteString("  import type { Component, Data, Entity, Signal } from \"bellweather\"\n")
 	for _, name := range comps {
 		md := r.comps[name].desc
 		b.WriteString("\n")
@@ -76,7 +76,7 @@ func nestedMessages(r *Registry) []protoreflect.MessageDescriptor {
 			if fd.IsMap() {
 				m = fd.MapValue().Message()
 			}
-			if m == nil {
+			if m == nil || isAny(m) {
 				continue
 			}
 			if _, ok := seen[m.FullName()]; ok {
@@ -178,6 +178,9 @@ func tsType(fd protoreflect.FieldDescriptor) string {
 		}
 	case protoreflect.MessageKind, protoreflect.GroupKind:
 		t = nestedName(fd.Message())
+		if isAny(fd.Message()) {
+			t = "Data"
+		}
 		if fd.IsList() {
 			t = "readonly " + t
 		} else if !fd.IsMap() {

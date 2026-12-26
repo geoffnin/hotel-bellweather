@@ -11,7 +11,11 @@ option go_package = "hotel-bellweather/internal/core/corepb";
 
 // ComponentOptions marks a message as a component: typed data an entity can have.
 // A component with no fields is a tag, such as Locked.
-message ComponentOptions {}
+message ComponentOptions {
+  // An entity can have several components of this type, such as a door's
+  // two StateMachines. Without it an entity has at most one.
+  bool many = 1;
+}
 
 // SignalOptions marks a message as a signal. Its name in systems is the message
 // name in snake case (Pressed is "pressed"), and its fields are the
@@ -24,6 +28,22 @@ message EntityOptions {
   repeated string needs = 1;
 }
 
+// OwnedOptions marks a field that only systems in its component's own
+// package may set. Other packages change it by raising the package's
+// signals, so its checks and the signals it raises can't be skipped, as
+// StateMachine.current changes only through a Transition.
+message OwnedOptions {}
+
+// AmongOptions marks a string field, or a list of strings, whose values
+// must each be one of the values at another place in the same component,
+// such as a StateMachine's current state among its states' names. An
+// empty value is allowed. The world doesn't load if one isn't among them.
+message AmongOptions {
+  // Where the allowed values are, from the component: field names joined
+  // by dots, through lists of messages, such as "states.name".
+  string list = 1;
+}
+
 extend google.protobuf.MessageOptions {
   ComponentOptions component = 51000;
   SignalOptions signal = 51001;
@@ -31,4 +51,6 @@ extend google.protobuf.MessageOptions {
 
 extend google.protobuf.FieldOptions {
   EntityOptions entity = 51000;
+  OwnedOptions owned = 51001;
+  AmongOptions among = 51002;
 }

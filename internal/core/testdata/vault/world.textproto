@@ -1,0 +1,94 @@
+# proto-file: ../../../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+
+# A vault door with two state machines: one for open and closed, and one
+# named "lock" for locked and unlocked. Each state carries the
+# Description its door reads while in it. See components/vault/systems.ts
+# for the guards and the door that swings shut on its own.
+
+entity {
+  id: "world"
+  component { [std.names.Names] { name: "The Vault" } }
+  component { [std.world.World] { entry: "hall" max_players: 4 } }
+}
+
+entity {
+  id: "hall"
+  component { [std.names.Names] { name: "the hall" } }
+  component { [std.description.Description] { text: "A stone hall. An iron door leads north." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+}
+
+entity {
+  id: "vault"
+  component { [std.names.Names] { name: "the vault" } }
+  component { [std.description.Description] { text: "The vault is cold and empty." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+}
+
+entity {
+  id: "iron-door"
+  component { [std.names.Names] { name: "the iron door" aliases: ["door"] } }
+  # Written by the vault's "describe" system from the states' data.
+  component { [std.description.Description] { text: "The iron door is shut. Its lock is turned." } }
+  component { [vault.VaultDoor] { key: "brass-key" swing_shut_ms: 5000 } }
+  component {
+    [std.state.StateMachine] {
+      current: "closed"
+      states {
+        name: "closed"
+        data { [std.description.Description] { text: "The iron door is shut." } }
+      }
+      states {
+        name: "open"
+        data { [std.description.Description] { text: "The iron door stands open." } }
+      }
+      transitions { trigger: "open" from: ["closed"] to: "open" }
+      transitions { trigger: "close" from: ["open"] to: "closed" }
+      # The door's own weight, a while after it opens.
+      transitions { trigger: "swing" from: ["open"] to: "closed" }
+    }
+  }
+  component {
+    [std.state.StateMachine] {
+      name: "lock"
+      current: "locked"
+      states {
+        name: "locked"
+        data { [std.description.Description] { text: "Its lock is turned." } }
+      }
+      states {
+        name: "unlocked"
+        data { [std.description.Description] { text: "Its lock hangs open." } }
+      }
+      transitions { trigger: "unlock" from: ["locked"] to: "unlocked" }
+      transitions { trigger: "lock" from: ["unlocked"] to: "locked" }
+    }
+  }
+  component { [std.placed.Placed] { in: "hall" } }
+}
+
+entity {
+  id: "brass-key"
+  component { [std.names.Names] { name: "a brass key" aliases: ["key"] } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "hall" } }
+}
+
+entity {
+  id: "north"
+  component { [std.names.Names] { name: "north" } }
+  component { [std.exit.Exit] { to: "vault" } }
+  component { [vault.Through] { door: "iron-door" } }
+  component { [std.placed.Placed] { in: "hall" } }
+}
+
+entity {
+  id: "south"
+  component { [std.names.Names] { name: "south" } }
+  component { [std.exit.Exit] { to: "hall" } }
+  component { [vault.Through] { door: "iron-door" pushes_open: true } }
+  component { [std.placed.Placed] { in: "vault" } }
+}

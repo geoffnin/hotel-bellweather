@@ -52,6 +52,8 @@ type Registry struct {
 type component struct {
 	name, pkg string
 	desc      protoreflect.MessageDescriptor
+	// many says an entity can have several of it (ComponentOptions.many).
+	many bool
 }
 
 type verbDef struct {
@@ -180,6 +182,9 @@ func loadPackages(dirs ...fs.FS) (*Registry, []*system, []string, error) {
 		verbs: map[string][]*verbDef{}, types: &protoregistry.Types{},
 	}
 	if err := reg.compile(names, where); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := reg.checkAmongPaths(); err != nil {
 		return nil, nil, nil, err
 	}
 	pkgOf := map[string]*corepb.Package{}
@@ -344,7 +349,7 @@ func (r *Registry) addMessages(pkg string, msgs protoreflect.MessageDescriptors)
 			if old := r.comps[name]; old != nil {
 				return fmt.Errorf("component %s is in both %s and %s", name, old.pkg, pkg)
 			}
-			r.comps[name] = &component{name: name, pkg: pkg, desc: md}
+			r.comps[name] = &component{name: name, pkg: pkg, desc: md, many: componentOptions(md).GetMany()}
 			r.paths[snake(name)] = name
 			if err := r.types.RegisterMessage(dynamicpb.NewMessageType(md)); err != nil {
 				return err
@@ -378,6 +383,20 @@ func messageOption(md protoreflect.MessageDescriptor, ext protoreflect.Extension
 		return false
 	}
 	return proto.HasExtension(opts, ext)
+}
+
+// componentOptions is a component message's ComponentOptions.
+func componentOptions(md protoreflect.MessageDescriptor) *corepb.ComponentOptions {
+	b, err := proto.Marshal(md.Options())
+	if err != nil {
+		return nil
+	}
+	opts := &descriptorpb.MessageOptions{}
+	if (proto.UnmarshalOptions{Resolver: protoregistry.GlobalTypes}).Unmarshal(b, opts) != nil {
+		return nil
+	}
+	o, _ := proto.GetExtension(opts, corepb.E_Component).(*corepb.ComponentOptions)
+	return o
 }
 
 // entityNeeds says whether a field names an entity, and which components
@@ -558,8 +577,8 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		return nil, fmt.Errorf("world.textproto: %w", err)
 	}
 	g := &Game{
-		reg: reg, log: log, comps: map[Entity]map[string]*dynamicpb.Message{}, seq: map[Entity]int{},
-		byComp: map[string]map[Entity]struct{}{}, timerGen: map[Entity]int{},
+		reg: reg, log: log, comps: map[Entity]map[string][]*dynamicpb.Message{}, seq: map[Entity]int{},
+		byComp: map[string]map[Entity]struct{}{}, timerGen: map[*dynamicpb.Message]int{},
 	}
 	var errs []error
 	fail := func(e string, f string, a ...any) { errs = append(errs, fmt.Errorf("%s: %s", e, fmt.Sprintf(f, a...))) }
@@ -575,18 +594,14 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		}
 		g.newEntity(id)
 		for _, a := range ent.GetComponent() {
-			m, err := anypb.UnmarshalNew(a, proto.UnmarshalOptions{Resolver: reg.types})
+			dm, err := reg.unpack(a)
 			if err != nil {
 				fail(id, "%v", err)
 				continue
 			}
-			dm, ok := m.(*dynamicpb.Message)
-			if !ok || reg.comps[string(dm.Descriptor().Name())] == nil {
-				fail(id, "%s isn't a component", a.GetTypeUrl())
-				continue
-			}
-			if g.Has(id, string(dm.Descriptor().Name())) {
-				fail(id, "it has two %s components", dm.Descriptor().Name())
+			typ := string(dm.Descriptor().Name())
+			if g.Has(id, typ) && !reg.comps[typ].many {
+				fail(id, "it has two %s components, and %s isn't marked many", typ, typ)
 				continue
 			}
 			g.put(id, dm)
@@ -624,8 +639,11 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		m.Mutable(m.Descriptor().Fields().ByName("contents")).List().Append(protoreflect.ValueOfString(id))
 	}
 	for _, ent := range w.GetEntity() {
-		for _, m := range g.comps[ent.GetId()] {
-			errs = append(errs, g.checkEntityFields(ent.GetId(), m)...)
+		for name, l := range g.comps[ent.GetId()] {
+			for _, m := range l {
+				errs = append(errs, g.checkEntityFields(ent.GetId(), m)...)
+				errs = append(errs, checkAmong(fmt.Sprintf("%s: %s", ent.GetId(), name), m, m)...)
+			}
 		}
 		errs = append(errs, g.checkLooks(ent.GetId())...)
 	}
@@ -636,9 +654,25 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		return nil, err
 	}
 	for _, e := range g.With(cTimer) {
-		g.startTimer(e)
+		for _, m := range g.comps[e][cTimer] {
+			g.startTimer(e, m)
+		}
 	}
 	return g, nil
+}
+
+// unpack reads a component from an Any: a component in world.textproto,
+// or one that a component's field holds, such as a state's data.
+func (r *Registry) unpack(a *anypb.Any) (*dynamicpb.Message, error) {
+	m, err := anypb.UnmarshalNew(a, proto.UnmarshalOptions{Resolver: r.types})
+	if err != nil {
+		return nil, err
+	}
+	dm, ok := m.(*dynamicpb.Message)
+	if !ok || r.comps[string(dm.Descriptor().Name())] == nil {
+		return nil, fmt.Errorf("%s isn't a component", a.GetTypeUrl())
+	}
+	return dm, nil
 }
 
 // checkEntityFields checks that a component's entity fields name entities
@@ -651,9 +685,22 @@ func (g *Game) checkEntityFields(id Entity, m protoreflect.Message) []error {
 		fd := fields.Get(i)
 		if fd.Kind() == protoreflect.MessageKind && !fd.IsMap() {
 			for _, v := range list(g.rawMsg(m, string(fd.Name()))) {
-				if sub, ok := v.(protoreflect.Message); ok && sub.IsValid() {
-					errs = append(errs, g.checkEntityFields(id, sub)...)
+				sub, ok := v.(protoreflect.Message)
+				if !ok || !sub.IsValid() {
+					continue
 				}
+				if isAny(sub.Descriptor()) {
+					// A field of Any holds components, such as a state's
+					// data: check them as components.
+					c, err := g.reg.unpack(anyOf(sub))
+					if err != nil {
+						errs = append(errs, fmt.Errorf("%s: %s.%s: %w", id, m.Descriptor().Name(), fd.Name(), err))
+						continue
+					}
+					sub = c
+					errs = append(errs, checkAmong(fmt.Sprintf("%s: %s.%s", id, m.Descriptor().Name(), fd.Name()), c, c)...)
+				}
+				errs = append(errs, g.checkEntityFields(id, sub)...)
 			}
 			continue
 		}
