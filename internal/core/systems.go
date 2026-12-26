@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/dop251/goja"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 // system is a system a package's systems.ts registered with system().
@@ -31,11 +32,11 @@ type timer struct {
 	seq int
 	// For a wait: the promise to resolve, and the run it belongs to.
 	wait *waiting
-	// For a tick: the entity, which of its Timers (a slot), and that
-	// Timer's generation.
-	tick Entity
-	slot string
-	gen  int
+	// For a tick: the entity, which of its Timers, and that Timer's
+	// generation.
+	tick  Entity
+	timer *dynamicpb.Message
+	gen   int
 }
 
 // begin starts a new command or timer: a fresh budget of signals.
@@ -147,19 +148,15 @@ func (g *Game) later(t *timer) {
 	g.timers = slices.Insert(g.timers, i, t)
 }
 
-// timerKey is how timerGen knows one of e's Timers.
-func timerKey(e Entity, slot string) string { return e + "\x00" + slot }
-
-// startTimer schedules the first tick of e's Timer in slot.
-func (g *Game) startTimer(e Entity, slot string) {
-	k := timerKey(e, slot)
-	g.timerGen[k]++
-	every, _ := g.raw(e, slot, "every_ms").(int64)
+// startTimer schedules the first tick of one of e's Timers.
+func (g *Game) startTimer(e Entity, m *dynamicpb.Message) {
+	g.timerGen[m]++
+	every, _ := g.rawMsg(m, "every_ms").(int64)
 	if every <= 0 {
-		g.log.Error("Timer needs every_ms above 0", "entity", e, "timer", slot)
+		g.log.Error("Timer needs every_ms above 0", "entity", e)
 		return
 	}
-	g.later(&timer{at: g.now + every, tick: e, slot: slot, gen: g.timerGen[k]})
+	g.later(&timer{at: g.now + every, tick: e, timer: m, gen: g.timerGen[m]})
 }
 
 // Advance moves the clock to now, resuming the waits and raising the
@@ -199,14 +196,14 @@ func (g *Game) NextTimer() (int64, bool) {
 }
 
 func (g *Game) tick(t *timer) {
-	e := t.tick
-	if g.timerGen[timerKey(e, t.slot)] != t.gen || !g.hasSlot(e, t.slot) {
+	e, m := t.tick, t.timer
+	if g.timerGen[m] != t.gen || !g.holds(e, m) {
 		return
 	}
-	signal, _ := g.raw(e, t.slot, "signal").(string)
+	signal, _ := g.rawMsg(m, "signal").(string)
 	g.raise(nil, signal, e, nil)
-	every, _ := g.raw(e, t.slot, "every_ms").(int64)
+	every, _ := g.rawMsg(m, "every_ms").(int64)
 	if every > 0 {
-		g.later(&timer{at: t.at + every, tick: e, slot: t.slot, gen: t.gen})
+		g.later(&timer{at: t.at + every, tick: e, timer: m, gen: t.gen})
 	}
 }

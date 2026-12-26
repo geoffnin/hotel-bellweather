@@ -46,27 +46,21 @@ declare module "bellweather" {
     readonly here: Entity | null
     /** What is placed in it, in the order it was put there. */
     readonly contents: Entity[]
+    /** Whether it has a component of the type. */
+    has(c: Component): boolean
     /**
-     * Whether it has a component of the type: with a name, that named one;
-     * without, any of them.
+     * All its components of the type, in the order they were added. An
+     * entity can have several of a type, such as a door's two
+     * StateMachines; entity.<key> reads the only one and throws when there
+     * are several. Tell them apart by their fields, such as a name.
      */
-    has(c: Component, name?: string): boolean
-    /**
-     * One of its components: the one with that name, or without a name the
-     * one with none, which is also what entity.<key> gives. An entity can
-     * have several components of a type, each past the first with a name
-     * (world.textproto's `named`), such as a door's "lock" StateMachine.
-     */
-    get<K extends Key>(c: Component<K>, name?: string): Components[K] | undefined
-    /** The names of its components of the type, "" for the one with none, which comes first. */
-    namesOf(c: Component): string[]
-    /**
-     * Attaches a component with its default values, with a name to add
-     * another of a type it has: a named one needs the one without a name.
-     */
-    attach(c: Component, name?: string): void
-    /** Detaches a component; the one without a name only once its named ones are gone. */
-    detach(c: Component, name?: string): void
+    all<K extends Key>(c: Component<K>): Components[K][]
+    /** Attaches a component with its default values, if it has none of the type. */
+    attach(c: Component): void
+    /** Adds another component of the type, even if it has one, and returns it. */
+    add<K extends Key>(c: Component<K>): Components[K]
+    /** Detaches all its components of a type, or one component that all() or add() gave. */
+    detach(c: Component | object): void
     /** Puts it in a holder, or offstage for null. via is the exit used. */
     moveTo(holder: Entity | null, via?: Entity | null): void
     /** Whether it is inside holder, directly or anywhere further in. */

@@ -1,8 +1,8 @@
 # proto-file: ../../../../proto/bellweather/core/v1/world.proto
 # proto-message: bellweather.core.v1.World
 
-# A vault door with two state machines: one for open and closed, and a
-# named one, "lock", for locked and unlocked. Each state carries the
+# A vault door with two state machines: one for open and closed, and one
+# named "lock" for locked and unlocked. Each state carries the
 # Description its door reads while in it. See components/vault/systems.ts
 # for the guards and the door that swings shut on its own.
 
@@ -51,22 +51,20 @@ entity {
       transitions { trigger: "swing" from: ["open"] to: "closed" }
     }
   }
-  named {
-    name: "lock"
-    component {
-      [std.state.StateMachine] {
-        current: "locked"
-        states {
-          name: "locked"
-          data { [std.description.Description] { text: "Its lock is turned." } }
-        }
-        states {
-          name: "unlocked"
-          data { [std.description.Description] { text: "Its lock hangs open." } }
-        }
-        transitions { trigger: "unlock" from: ["locked"] to: "unlocked" }
-        transitions { trigger: "lock" from: ["unlocked"] to: "locked" }
+  component {
+    [std.state.StateMachine] {
+      name: "lock"
+      current: "locked"
+      states {
+        name: "locked"
+        data { [std.description.Description] { text: "Its lock is turned." } }
       }
+      states {
+        name: "unlocked"
+        data { [std.description.Description] { text: "Its lock hangs open." } }
+      }
+      transitions { trigger: "unlock" from: ["locked"] to: "unlocked" }
+      transitions { trigger: "lock" from: ["unlocked"] to: "locked" }
     }
   }
   component { [std.placed.Placed] { in: "hall" } }

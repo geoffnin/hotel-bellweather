@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 // The four operations. They are the only writes, and each raises its
@@ -48,13 +49,13 @@ func (g *Game) move(e, to, via Entity, cause *Signal) error {
 		m := g.holderToChange(to)
 		l := m.Mutable(m.Descriptor().Fields().ByName("contents")).List()
 		l.Append(protoreflect.ValueOfString(e))
-		p := g.comps[e][cPlaced]
+		p := g.comp(e, cPlaced)
 		if p == nil {
 			var err error
 			if p, err = g.newComponent(cPlaced); err != nil {
 				return err
 			}
-			g.put(e, cPlaced, p)
+			g.put(e, p)
 		}
 		g.touch(e, cPlaced)
 		p.Set(p.Descriptor().Fields().ByName("in"), protoreflect.ValueOfString(to))
@@ -128,51 +129,72 @@ func (g *Game) roomOf(e Entity) Entity {
 	return ""
 }
 
-// attach gives e a component, in slot: its type, or "Type:name" for a
-// named one.
-func (g *Game) attach(e Entity, slot string, cause *Signal) error {
-	component, name := splitSlot(slot)
-	if !g.Exists(e) {
-		return fmt.Errorf("attach: no entity %q", e)
-	}
-	if component == cPlaced {
-		return errors.New("attach: only move places things")
-	}
-	if err := checkName(component, name); err != nil {
-		return fmt.Errorf("attach: %w", err)
-	}
-	if g.hasSlot(e, slot) {
+// attach gives e a component of a type, if it has none.
+func (g *Game) attach(e Entity, component string, cause *Signal) error {
+	if g.Has(e, component) {
 		return nil
 	}
-	if name != "" && !g.hasSlot(e, component) {
-		return fmt.Errorf("attach %s named %q to %s: it has no %s without a name, which comes first", component, name, e, component)
+	_, err := g.add(e, component, cause)
+	return err
+}
+
+// add gives e another component of a type, even if it has one, and
+// returns it. The kernel's own components are one per entity.
+func (g *Game) add(e Entity, component string, cause *Signal) (*dynamicpb.Message, error) {
+	m, err := g.addQuietly(e, component)
+	if err != nil {
+		return nil, err
+	}
+	if component == cTimer {
+		g.startTimer(e, m)
+	}
+	g.raise(cause, "attached", e, map[string]any{"component": component})
+	return m, nil
+}
+
+func (g *Game) addQuietly(e Entity, component string) (*dynamicpb.Message, error) {
+	if !g.Exists(e) {
+		return nil, fmt.Errorf("attach: no entity %q", e)
+	}
+	if component == cPlaced {
+		return nil, errors.New("attach: only move places things")
+	}
+	if g.Has(e, component) && slices.Contains(single, component) {
+		return nil, fmt.Errorf("attach %s to %s: it has one, and an entity has only one", component, e)
 	}
 	if component == cLocation && g.Has(e, cInventory) || component == cInventory && g.Has(e, cLocation) {
-		return fmt.Errorf("attach %s to %s: an entity is a Location or an Inventory, not both", component, e)
+		return nil, fmt.Errorf("attach %s to %s: an entity is a Location or an Inventory, not both", component, e)
 	}
 	m, err := g.newComponent(component)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	g.put(e, slot, m)
-	if component == cTimer {
-		g.startTimer(e, slot)
+	g.put(e, m)
+	return m, nil
+}
+
+// detachOne takes one of e's components, of a type it may have several
+// of.
+func (g *Game) detachOne(e Entity, m *dynamicpb.Message, cause *Signal) error {
+	component := string(m.Descriptor().Name())
+	if !g.holds(e, m) {
+		return nil
 	}
-	g.raise(cause, "attached", e, map[string]any{"component": component, "name": name})
+	if len(g.comps[e][component]) == 1 {
+		return g.detach(e, component, cause)
+	}
+	g.removeOne(e, m)
+	g.raise(cause, "detached", e, map[string]any{"component": component})
 	return nil
 }
 
-// detach takes the component in slot from e.
-func (g *Game) detach(e Entity, slot string, cause *Signal) error {
-	component, name := splitSlot(slot)
+// detach takes all of e's components of a type.
+func (g *Game) detach(e Entity, component string, cause *Signal) error {
 	if !g.Exists(e) {
 		return fmt.Errorf("detach: no entity %q", e)
 	}
-	if !g.hasSlot(e, slot) {
+	if !g.Has(e, component) {
 		return nil
-	}
-	if name == "" && len(g.slotsOf(e, component)) > 1 {
-		return fmt.Errorf("detach %s from %s: detach its named ones first, so the first of a type is always the one without a name", component, e)
 	}
 	switch component {
 	case cPlaced:
@@ -182,22 +204,24 @@ func (g *Game) detach(e Entity, slot string, cause *Signal) error {
 			return fmt.Errorf("detach %s from %s: it still holds things", component, e)
 		}
 	}
-	g.remove(e, slot)
-	if component == cTimer {
-		g.timerGen[timerKey(e, slot)]++
-	}
-	g.raise(cause, "detached", e, map[string]any{"component": component, "name": name})
+	g.remove(e, component)
+	g.raise(cause, "detached", e, map[string]any{"component": component})
 	return nil
 }
 
-// set gives a field of the component in slot a new value, and raises
+// set gives a field of e's component of a type a new value, and raises
 // changed only if it differs.
-func (g *Game) set(e Entity, slot, field string, v any, cause *Signal) error {
-	component, name := splitSlot(slot)
-	m := g.comps[e][slot]
+func (g *Game) set(e Entity, component, field string, v any, cause *Signal) error {
+	m := g.comp(e, component)
 	if m == nil {
-		return fmt.Errorf("set: %s has no %s", e, slot)
+		return fmt.Errorf("set: %s has no %s", e, component)
 	}
+	return g.setIn(e, m, field, v, cause)
+}
+
+// setIn sets a field of one of e's components.
+func (g *Game) setIn(e Entity, m *dynamicpb.Message, field string, v any, cause *Signal) error {
+	component := string(m.Descriptor().Name())
 	fd := m.Descriptor().Fields().ByName(protoreflect.Name(field))
 	switch {
 	case fd == nil:
@@ -207,7 +231,7 @@ func (g *Game) set(e Entity, slot, field string, v any, cause *Signal) error {
 	case fd.IsMap() || fd.Message() != nil:
 		return fmt.Errorf("set: %s.%s isn't a value set can write", component, field)
 	case fd.IsList():
-		return g.setList(e, slot, m, fd, v, cause)
+		return g.setList(e, m, fd, v, cause)
 	case component == cNames && field == "name" && text(v) == "":
 		return errors.New("set: Names.name can't be empty: it is what messages call it")
 	}
@@ -219,19 +243,19 @@ func (g *Game) set(e Entity, slot, field string, v any, cause *Signal) error {
 	if m.Has(fd) && m.Get(fd).Equal(pv) || !m.Has(fd) && !fd.HasPresence() && fd.Default().Equal(pv) {
 		return nil
 	}
-	g.touch(e, slot)
+	g.touch(e, component)
 	m.Set(fd, pv)
 	if component == cTimer && field == "every_ms" {
-		g.startTimer(e, slot)
+		g.startTimer(e, m)
 	}
-	g.raise(cause, "changed", e, map[string]any{"component": component, "field": field, "name": name})
+	g.raise(cause, "changed", e, map[string]any{"component": component, "field": field})
 	return nil
 }
 
 // setList gives a repeated field a new list, and raises changed only if
 // it differs.
-func (g *Game) setList(e Entity, slot string, m protoreflect.Message, fd protoreflect.FieldDescriptor, v any, cause *Signal) error {
-	name := slot + "." + string(fd.Name())
+func (g *Game) setList(e Entity, m protoreflect.Message, fd protoreflect.FieldDescriptor, v any, cause *Signal) error {
+	name := string(m.Descriptor().Name()) + "." + string(fd.Name())
 	items, ok := v.([]any)
 	if !ok {
 		return fmt.Errorf("set: %s is a list: give it values", name)
@@ -255,10 +279,9 @@ func (g *Game) setList(e Entity, slot string, m protoreflect.Message, fd protore
 	}() {
 		return nil
 	}
-	g.touch(e, slot)
+	g.touch(e, string(m.Descriptor().Name()))
 	m.Set(fd, protoreflect.ValueOfList(l))
-	typ, compName := splitSlot(slot)
-	g.raise(cause, "changed", e, map[string]any{"component": typ, "field": string(fd.Name()), "name": compName})
+	g.raise(cause, "changed", e, map[string]any{"component": string(m.Descriptor().Name()), "field": string(fd.Name())})
 	return nil
 }
 
@@ -278,7 +301,7 @@ func (g *Game) Join(name string) Entity {
 			g.log.Error("join", "err", err)
 			continue
 		}
-		g.put(e, c, m)
+		g.put(e, m)
 	}
 	g.setQuietly(e, cNames, "name", name)
 	g.setQuietly(e, cPlayer, "connected", true)
@@ -326,7 +349,7 @@ func (g *Game) worldEntity() Entity {
 }
 
 func (g *Game) setQuietly(e Entity, component, field string, v any) {
-	m := g.comps[e][component]
+	m := g.comp(e, component)
 	if m == nil {
 		return
 	}

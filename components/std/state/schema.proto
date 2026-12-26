@@ -9,8 +9,8 @@ import "google/protobuf/any.proto";
 
 // StateMachine is a set of named states, the one its entity is in, and
 // the transitions between them, such as a door's open and closed. An
-// entity can have several, each past the first named (world.textproto's
-// `named`), such as a door's "lock" with locked and unlocked.
+// entity can have several, told apart by name, such as a door's machine
+// for open and closed and its "lock" for locked and unlocked.
 //
 // current changes only through a transition: raise Transition at the
 // entity with the trigger. Systems ahead of std's "transition" in the
@@ -26,6 +26,9 @@ message StateMachine {
   ];
   repeated State states = 2;
   repeated Transition transitions = 3;
+  // Which of the entity's machines it is, as Transition's machine names
+  // it. One machine can leave it empty.
+  string name = 4;
 
   // State is one state, and what goes with it.
   message State {
@@ -47,10 +50,10 @@ message StateMachine {
 }
 
 // Transition asks a StateMachine to take the transition for trigger from
-// its current state. machine is which one, by name: empty for the one
-// with no name. A trigger no transition of the machine has is a mistake
-// in the script that raised it, and fails it; one with no transition from
-// the current state changes nothing.
+// its current state. machine is which one, by its name. A trigger no
+// transition of the machine has is a mistake in the script that raised
+// it, and fails it; one with no transition from the current state changes
+// nothing.
 message Transition {
   option (bellweather.core.v1.signal) = {};
   string machine = 1;

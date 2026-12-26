@@ -9,6 +9,16 @@ import (
 	"testing/fstest"
 )
 
+// machine is the current state of e's StateMachine with that name.
+func machine(g *Game, e Entity, name string) string {
+	for _, m := range g.comps[e]["StateMachine"] {
+		if g.rawMsg(m, "name") == name {
+			return text(g.rawMsg(m, "current"))
+		}
+	}
+	return "no machine " + name
+}
+
 func vault(t *testing.T) (*Game, Entity) {
 	t.Helper()
 	g, _, err := Load(std, "testdata/vault", slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -24,8 +34,8 @@ func vault(t *testing.T) (*Game, Entity) {
 // through the verbs.
 func TestStateMachineVault(t *testing.T) {
 	g, ann := vault(t)
-	door := func() string { return text(g.Get("iron-door", "StateMachine", "current")) }
-	lock := func() string { return text(g.Get("iron-door", "StateMachine:lock", "current")) }
+	door := func() string { return machine(g, "iron-door", "") }
+	lock := func() string { return machine(g, "iron-door", "lock") }
 
 	expect(t, do(g, ann, "open door"), "The iron door is locked.")
 	expect(t, do(g, ann, "unlock door"), "You have nothing that fits the lock.")
@@ -107,22 +117,11 @@ func TestStateMachineVaultFromInside(t *testing.T) {
 	expect(t, do(g2, ann2, "lock door"), "Someone is still in the vault.")
 }
 
-// The world's path syntax and the script API reach a named component.
-func TestNamedComponentPaths(t *testing.T) {
+// A path reads an entity's first component of a type.
+func TestPathReadsTheFirstCopy(t *testing.T) {
 	g, _ := vault(t)
-	if got := g.Path("iron-door", "$self.state_machine:lock.current"); got != "locked" {
-		t.Errorf("$self.state_machine:lock.current = %v, want locked", got)
-	}
 	if got := g.Path("iron-door", "$self.state_machine.current"); got != "closed" {
 		t.Errorf("$self.state_machine.current = %v, want closed", got)
-	}
-	if err := g.reg.checkPath("$self.state_machine:lock.current", map[string]bool{"self": true}); err != nil {
-		t.Error(err)
-	}
-	for _, bad := range []string{"$self.state_machine:bad-name.current", "$self.location:extra.accepts"} {
-		if err := g.reg.checkPath(bad, map[string]bool{"self": true}); err == nil {
-			t.Errorf("%s passed the path check", bad)
-		}
 	}
 }
 
@@ -254,28 +253,20 @@ system("say", { on: StateChanged, at: StateMachine }, (_self, e) => tell(e.by, "
 }
 
 // A world doesn't load with a state or transition that isn't among its
-// machine's states, two unnamed components of a type, a named component
-// of a type the kernel reads one of, or a name that isn't a word.
+// machine's states, in a component of its own or one held as data, or
+// with two of a component the kernel reads one of.
 func TestStateMachineLoadErrors(t *testing.T) {
 	for _, c := range []struct{ lamp, want string }{
 		{`component { [std.state.StateMachine] { current: "ajar" states { name: "off" } } }`,
 			`StateMachine.current is "ajar", which isn't one of states.name (off)`},
 		{`component { [std.state.StateMachine] { states { name: "off" } transitions { trigger: "x" to: "gone" } } }`,
 			`Transition.to is "gone"`},
-		{`named { name: "lock" component { [std.state.StateMachine] { current: "ajar" states { name: "off" } } } }`,
-			`lamp: StateMachine:lock: StateMachine.current is "ajar"`},
-		{`component { [std.state.StateMachine] {} } component { [std.state.StateMachine] {} }`,
-			"it has two StateMachine components: give the second a name, in named"},
-		{`named { name: "a" component { [std.state.StateMachine] {} } } named { name: "a" component { [std.state.StateMachine] {} } }`,
-			`it has two StateMachine components named "a"`},
-		{`named { name: "also" component { [std.names.Names] { name: "x" } } }`,
-			"Names is one per entity: it can't be named"},
-		{`named { name: "Big Lock" component { [std.state.StateMachine] {} } }`,
-			`"Big Lock" isn't a component name`},
+		{`component { [std.state.StateMachine] {} } component { [std.state.StateMachine] { name: "b" current: "ajar" states { name: "off" } } }`,
+			`StateMachine.current is "ajar"`},
+		{`component { [std.names.Names] { name: "x" } }`,
+			"it has two Names components, and an entity has only one"},
 		{`component { [std.state.StateMachine] { states { name: "off" data { [std.state.Transition] {} } } } }`,
 			"[std.state.Transition]: not found"},
-		{`named { name: "lock" component { [std.state.StateMachine] {} } }`,
-			`it has a StateMachine named "lock" but none without a name`},
 		{`component { [std.state.StateMachine] { states { name: "off" data { [std.state.StateMachine] { current: "missing" states { name: "x" } } } } } }`,
 			`StateMachine.current is "missing", which isn't one of states.name (x)`},
 	} {
@@ -286,77 +277,67 @@ func TestStateMachineLoadErrors(t *testing.T) {
 	}
 }
 
-// Any component can be named, not just StateMachine: two Timers tick on
+// Any component can repeat, not just StateMachine: two Timers tick on
 // their own, and detaching one leaves the other.
-func TestNamedTimers(t *testing.T) {
+func TestTwoTimers(t *testing.T) {
 	g, _, ann := stateGame(t, `
   component { [std.timer.Timer] { every_ms: 1000 signal: "poke" } }
-  named { name: "slow" component { [std.timer.Timer] { every_ms: 3000 signal: "poke" } } }`, `
-system("poke", { on: Poke, at: Probe }, () => {})
-system("count", { on: Poke, at: Timer }, self => {
-  tell(entity("player-1"), "tick " + self.namesOf(Timer).join(","))
-})
+  component { [std.timer.Timer] { every_ms: 3000 signal: "poke" } }`, `
 import { entity } from "bellweather"
+system("poke", { on: Poke, at: Probe }, () => {})
+system("count", { on: Poke, at: Timer }, self => tell(entity("player-1"), "tick " + self.all(Timer).length))
 `)
 	g.Advance(3000)
-	if got := strings.Count(said(g, ann), "Tick"); got != 4 {
+	if got := strings.Count(said(g, ann), "Tick 2"); got != 4 {
 		t.Errorf("%d ticks in 3 s, want 4 (3 fast, 1 slow)", got)
 	}
 	g.begin()
-	if err := g.detach("lamp", "Timer:slow", nil); err != nil {
+	if err := g.detachOne("lamp", g.comps["lamp"]["Timer"][1], nil); err != nil {
 		t.Fatal(err)
 	}
 	g.drain()
 	g.Advance(6000)
-	if got := said(g, ann); strings.Count(got, "Tick") != 3 || strings.Contains(got, "slow") {
-		t.Errorf("after detaching slow: %q, want 3 ticks from the fast timer alone", got)
+	if got := said(g, ann); strings.Count(got, "Tick 1") != 3 {
+		t.Errorf("after detaching the slow one: %q, want 3 ticks from the fast timer alone", got)
 	}
 }
 
-// The script API: get, has and namesOf by name, attach and detach a named
-// component, with its name on the signals; and a rollback puts it back.
-func TestNamedComponentScripts(t *testing.T) {
-	g, _, ann := stateGame(t, lampMachine, `
-import { Attached, Changed, Detached } from "bellweather/components"
-system("poke", { on: Poke, at: Probe }, self => {
-  self.attach(StateMachine, "spare")
-  tell(entity("player-1"), [self.namesOf(StateMachine).join("|"), self.has(StateMachine, "spare"),
-    self.has(StateMachine, "other"), self.get(StateMachine, "spare") != undefined,
-    self.get(StateMachine, "other") === undefined, self.stateMachine!.states.length].join(" "))
-  self.detach(StateMachine, "spare")
-})
-system("attached", { on: Attached, at: Probe }, (_s, e) => tell(entity("player-1"), "attached " + e.component + ":" + e.name))
-system("detached", { on: Detached, at: Probe }, (_s, e) => tell(entity("player-1"), "detached " + e.component + ":" + e.name))
+// The script API: self.x reads the only copy and throws with several;
+// all, add and detach of one copy; and a rollback puts the copies back,
+// the same objects, so a script's reference still works.
+func TestSeveralComponentsInScripts(t *testing.T) {
+	g, l, ann := stateGame(t, lampMachine, `
 import { entity } from "bellweather"
+system("poke", { on: Poke, at: Probe }, self => {
+  const spare = self.add(StateMachine)
+  spare.name = "spare"
+  tell(entity("player-1"), self.all(StateMachine).map(m => m.name || "first").join("|"))
+  self.detach(spare)
+  tell(entity("player-1"), "left " + self.all(StateMachine).length + " " + self.stateMachine!.states.length)
+  self.add(StateMachine)
+  self.stateMachine
+})
 `)
 	got := do(g, ann, "poke lamp")
-	for _, want := range []string{"|spare true false true true 2", "Attached StateMachine:spare", "Detached StateMachine:spare"} {
+	for _, want := range []string{"First|spare", "Left 1 2"} {
 		expect(t, got, want)
 	}
-
-	// The first of a type has no name: a named one needs it, and it stays
-	// while named ones remain, so self.stateMachine is there for any
-	// system at StateMachine.
-	g.begin()
-	if err := g.attach("lamp", "Probe:extra", nil); err != nil {
-		t.Errorf("attach a second Probe: %v", err)
-	}
-	if err := g.attach("hall", "StateMachine:x", nil); err == nil || !strings.Contains(err.Error(), "no StateMachine without a name") {
-		t.Errorf("attach named without unnamed: %v", err)
+	if !strings.Contains(l.String(), "lamp has 2 StateMachine components: use all(StateMachine)") {
+		t.Errorf("reading self.stateMachine with two didn't throw:\n%s", l.String())
 	}
 
+	first := g.comps["lamp"]["StateMachine"][0]
 	g.Begin()
-	if err := g.attach("lamp", "StateMachine:spare", nil); err != nil {
+	g.begin()
+	if err := g.setIn("lamp", first, "name", "renamed", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.detach("lamp", "StateMachine", nil); err == nil || !strings.Contains(err.Error(), "detach its named ones first") {
-		t.Errorf("detached the unnamed one under a named one: %v", err)
+	if err := g.detach("lamp", "StateMachine", nil); err != nil {
+		t.Fatal(err)
 	}
 	g.Rollback()
-	if !g.hasSlot("lamp", "StateMachine") || g.hasSlot("lamp", "StateMachine:spare") || !g.Has("lamp", "StateMachine") {
-		t.Errorf("rollback left lamp with %v", g.slotsOf("lamp", "StateMachine"))
-	}
-	if n := g.byComp["StateMachine"]["lamp"]; n != 1 {
-		t.Errorf("index counts %d StateMachines on lamp after rollback, want 1", n)
+	l2 := g.comps["lamp"]["StateMachine"]
+	if len(l2) != 2 || l2[0] != first || g.rawMsg(first, "name") != "" || !g.Has("lamp", "StateMachine") {
+		t.Errorf("rollback left lamp with %d machines, first kept %v, name %v", len(l2), l2[0] == first, g.rawMsg(first, "name"))
 	}
 }

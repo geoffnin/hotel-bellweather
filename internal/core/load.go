@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -59,17 +60,11 @@ type verbDef struct {
 	component string
 }
 
-// componentName turns a path's component, such as exit or
-// state_machine:lock, into a slot: Exit, StateMachine:lock.
 func (r *Registry) componentName(path string) string {
-	typ, name, named := strings.Cut(path, ":")
-	if n, ok := r.paths[typ]; ok {
-		typ = n
+	if n, ok := r.paths[path]; ok {
+		return n
 	}
-	if named {
-		return slotOf(typ, name)
-	}
-	return typ
+	return path
 }
 
 // Load compiles the standard packages in std, a world's own packages in
@@ -567,8 +562,8 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		return nil, fmt.Errorf("world.textproto: %w", err)
 	}
 	g := &Game{
-		reg: reg, log: log, comps: map[Entity]map[string]*dynamicpb.Message{}, seq: map[Entity]int{},
-		byComp: map[string]map[Entity]int{}, timerGen: map[string]int{},
+		reg: reg, log: log, comps: map[Entity]map[string][]*dynamicpb.Message{}, seq: map[Entity]int{},
+		byComp: map[string]map[Entity]struct{}{}, timerGen: map[*dynamicpb.Message]int{},
 	}
 	var errs []error
 	fail := func(e string, f string, a ...any) { errs = append(errs, fmt.Errorf("%s: %s", e, fmt.Sprintf(f, a...))) }
@@ -583,48 +578,18 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 			continue
 		}
 		g.newEntity(id)
-		add := func(name string, a *anypb.Any) {
+		for _, a := range ent.GetComponent() {
 			dm, err := reg.unpack(a)
 			if err != nil {
 				fail(id, "%v", err)
-				return
+				continue
 			}
 			typ := string(dm.Descriptor().Name())
-			if err := checkName(typ, name); err != nil {
-				fail(id, "%v", err)
-				return
-			}
-			slot := slotOf(typ, name)
-			if g.hasSlot(id, slot) {
-				if name == "" {
-					fail(id, "it has two %s components: give the second a name, in named", typ)
-				} else {
-					fail(id, "it has two %s components named %q", typ, name)
-				}
-				return
-			}
-			g.put(id, slot, dm)
-		}
-		for _, a := range ent.GetComponent() {
-			add("", a)
-		}
-		for _, n := range ent.GetNamed() {
-			if n.GetName() == "" {
-				fail(id, "a named component needs a name")
+			if g.Has(id, typ) && slices.Contains(single, typ) {
+				fail(id, "it has two %s components, and an entity has only one", typ)
 				continue
 			}
-			if n.GetComponent() == nil {
-				fail(id, "named %q: give its component", n.GetName())
-				continue
-			}
-			add(n.GetName(), n.GetComponent())
-		}
-		// A name says which of several: the first of a type has none, so
-		// a system at: or for: the type always finds self.<key>.
-		for slot := range g.comps[id] {
-			if typ, name := splitSlot(slot); name != "" && !g.hasSlot(id, typ) {
-				fail(id, "it has a %s named %q but none without a name: the first of a type goes in component", typ, name)
-			}
+			g.put(id, dm)
 		}
 	}
 	// Place things in file order, filling each holder's contents.
@@ -659,9 +624,11 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		m.Mutable(m.Descriptor().Fields().ByName("contents")).List().Append(protoreflect.ValueOfString(id))
 	}
 	for _, ent := range w.GetEntity() {
-		for slot, m := range g.comps[ent.GetId()] {
-			errs = append(errs, g.checkEntityFields(ent.GetId(), m)...)
-			errs = append(errs, checkAmong(fmt.Sprintf("%s: %s", ent.GetId(), slot), m, m)...)
+		for name, l := range g.comps[ent.GetId()] {
+			for _, m := range l {
+				errs = append(errs, g.checkEntityFields(ent.GetId(), m)...)
+				errs = append(errs, checkAmong(fmt.Sprintf("%s: %s", ent.GetId(), name), m, m)...)
+			}
 		}
 		errs = append(errs, g.checkLooks(ent.GetId())...)
 	}
@@ -672,8 +639,8 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		return nil, err
 	}
 	for _, e := range g.With(cTimer) {
-		for _, slot := range g.slotsOf(e, cTimer) {
-			g.startTimer(e, slot)
+		for _, m := range g.comps[e][cTimer] {
+			g.startTimer(e, m)
 		}
 	}
 	return g, nil

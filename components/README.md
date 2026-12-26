@@ -134,17 +134,19 @@ fog and fire.
 
 ### More than one component of a type
 
-An entity can have several components of a type, each past the first with
-a name (`named` in world.textproto, or `attach(StateMachine, "lock")`).
-The first of a type has no name: a named one needs it, and it can't be
-detached while named ones remain. `self.stateMachine` is the one with no
-name, so a system `at:` or `for:` a type can always read it; `self.get(StateMachine,
-"lock")` is a named one, `self.has(StateMachine, "lock")` checks for it,
-and `self.namesOf(StateMachine)` lists them, `""` first. A system `at:` or
-`for:` a component runs once for an entity that has any of that type: the
-signal says which one it is about, as `Transition` and `StateChanged` do
-in `machine`, and `Attached`, `Detached` and `Changed` do in `name`. In a
-path, a named component is `type:name`: `$self.state_machine:lock.current`.
+An entity can have several components of a type: write `component`
+twice in world.textproto, or `self.add(StateMachine)` in a script, which
+returns the new one. The engine gives them no names. `self.stateMachine`
+reads the only one and throws when there are several;
+`self.all(StateMachine)` lists them in the order they were added, and a
+script picks one by its own fields, such as StateMachine's `name`.
+`self.detach(m)` takes one that `all` or `add` gave, and
+`self.detach(StateMachine)` takes them all. A system `at:` or `for:` a type
+runs once for the entity; the signal says which copy it is about where
+that matters, as `Transition` and `StateChanged` do in `machine`. A path
+reads the first. The components the engine reads to place, name and show
+things (Location, Inventory, Placed, Names, Player, Exit, World and the
+panes) are one per entity.
 
 ### State machines
 
@@ -156,8 +158,8 @@ throws. A script asks for a change instead:
 raise(Transition, door, { machine: "lock", trigger: "unlock" })
 ```
 
-std's `transition` system checks the trigger (one the machine has no
-transition for throws), takes the transition from the current state if
+std's `transition` system finds the machine whose `name` is `machine`,
+checks the trigger (one the machine has no transition for throws), takes the transition from the current state if
 there is one, and raises `StateChanged` with `machine`, `was`, `to` and
 `trigger`. Guards are chain systems ahead of it on `transition`, which
 end the chain to refuse; timing is a system on `StateChanged` that waits

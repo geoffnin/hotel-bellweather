@@ -10,6 +10,7 @@ import (
 
 	"github.com/dop251/goja"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 // The "bellweather" and "bellweather/components" modules that scripts
@@ -18,7 +19,7 @@ import (
 
 // entityMembers are the names an entity object answers besides its
 // components. No component's key may be one of them.
-var entityMembers = []string{"id", "name", "holder", "here", "contents", "has", "get", "namesOf", "attach", "detach", "moveTo", "isIn", "toString"}
+var entityMembers = []string{"id", "name", "holder", "here", "contents", "has", "all", "attach", "add", "detach", "moveTo", "isIn", "toString"}
 
 // install sets up the globals: require for the two modules, and no clock
 // or randomness, so a game depends only on its world and its commands.
@@ -600,36 +601,37 @@ func (e *entityObj) Get(key string) goja.Value {
 		}
 		return rt.vm.NewArray(out...)
 	case "has":
-		return rt.vm.ToValue(func(c, name goja.Value) bool {
-			if present(name) {
-				return rt.game().hasSlot(e.id, rt.slot(c, name))
-			}
-			return rt.game().Has(e.id, rt.componentName(c))
-		})
-	case "get":
-		return rt.vm.ToValue(func(c, name goja.Value) goja.Value {
-			slot := rt.slot(c, name)
-			if !rt.game().hasSlot(e.id, slot) {
-				return goja.Undefined()
-			}
-			return rt.component(e.id, slot)
-		})
-	case "namesOf":
+		return rt.vm.ToValue(func(c goja.Value) bool { return rt.game().Has(e.id, rt.componentName(c)) })
+	case "all":
 		return rt.vm.ToValue(func(c goja.Value) goja.Value {
 			var out []any
-			for _, slot := range rt.game().slotsOf(e.id, rt.componentName(c)) {
-				_, name := splitSlot(slot)
-				out = append(out, name)
+			for _, m := range rt.game().comps[e.id][rt.componentName(c)] {
+				out = append(out, rt.component(e.id, m))
 			}
 			return rt.vm.NewArray(out...)
 		})
 	case "attach":
-		return rt.vm.ToValue(func(c, name goja.Value) {
-			rt.check(rt.game().attach(e.id, rt.slot(c, name), rt.cur.sig))
+		return rt.vm.ToValue(func(c goja.Value) {
+			rt.check(rt.game().attach(e.id, rt.componentName(c), rt.cur.sig))
+		})
+	case "add":
+		return rt.vm.ToValue(func(c goja.Value) goja.Value {
+			m, err := rt.game().add(e.id, rt.componentName(c), rt.cur.sig)
+			rt.check(err)
+			return rt.component(e.id, m)
 		})
 	case "detach":
-		return rt.vm.ToValue(func(c, name goja.Value) {
-			rt.check(rt.game().detach(e.id, rt.slot(c, name), rt.cur.sig))
+		return rt.vm.ToValue(func(c goja.Value) {
+			if o, ok := c.(*goja.Object); ok {
+				if co, ok := o.Export().(*componentObj); ok {
+					if co.id != e.id {
+						rt.throw("detach: that %s is on %s, not %s", co.name, co.id, e.id)
+					}
+					rt.check(rt.game().detachOne(e.id, co.m, rt.cur.sig))
+					return
+				}
+			}
+			rt.check(rt.game().detach(e.id, rt.componentName(c), rt.cur.sig))
 		})
 	case "moveTo":
 		return rt.vm.ToValue(func(to, via goja.Value) {
@@ -652,30 +654,23 @@ func (e *entityObj) Get(key string) goja.Value {
 	}
 	g := rt.game()
 	name, ok := rt.reg.keys[key]
-	if !ok || !g.hasSlot(e.id, name) {
+	if !ok {
 		return goja.Undefined()
 	}
-	return rt.component(e.id, name)
+	switch l := g.comps[e.id][name]; len(l) {
+	case 0:
+		return goja.Undefined()
+	case 1:
+		return rt.component(e.id, l[0])
+	default:
+		rt.throw("%s has %d %s components: use all(%s) and pick one", e.id, len(l), name, name)
+	}
+	return goja.Undefined()
 }
 
-// component is the object for the component in one of an entity's slots.
-func (rt *scriptRuntime) component(e Entity, slot string) goja.Value {
-	typ, _ := splitSlot(slot)
-	return rt.vm.NewDynamicObject(&componentObj{rt: rt, id: e, slot: slot, name: typ})
-}
-
-// slot reads a component handle and a name, which may be left out for
-// the component with no name.
-func (rt *scriptRuntime) slot(c, name goja.Value) string {
-	typ := rt.componentName(c)
-	if !present(name) {
-		return typ
-	}
-	n := name.String()
-	if err := checkName(typ, n); err != nil {
-		rt.throw("%v", err)
-	}
-	return slotOf(typ, n)
+// component is the object for one of an entity's components.
+func (rt *scriptRuntime) component(e Entity, m *dynamicpb.Message) goja.Value {
+	return rt.vm.NewDynamicObject(&componentObj{rt: rt, id: e, name: string(m.Descriptor().Name()), m: m})
 }
 
 func (e *entityObj) Set(key string, _ goja.Value) bool {
@@ -688,7 +683,7 @@ func (e *entityObj) Has(key string) bool {
 		return true
 	}
 	name, ok := e.rt.reg.keys[key]
-	return ok && e.rt.g != nil && e.rt.g.hasSlot(e.id, name)
+	return ok && e.rt.g != nil && e.rt.g.Has(e.id, name)
 }
 
 func (e *entityObj) Delete(string) bool { return false }
@@ -696,10 +691,8 @@ func (e *entityObj) Delete(string) bool { return false }
 func (e *entityObj) Keys() []string {
 	var out []string
 	if g := e.rt.g; g != nil {
-		for slot := range g.comps[e.id] {
-			if typ, name := splitSlot(slot); name == "" {
-				out = append(out, componentKey(typ))
-			}
+		for name := range g.comps[e.id] {
+			out = append(out, componentKey(name))
 		}
 	}
 	slices.Sort(out)
@@ -720,8 +713,17 @@ func (rt *scriptRuntime) componentName(v goja.Value) string {
 type componentObj struct {
 	rt *scriptRuntime
 	id Entity
-	// slot is where the entity keeps it, and name its type.
-	slot, name string
+	// name is its type, and m the component itself: one of several the
+	// entity may have.
+	name string
+	m    *dynamicpb.Message
+}
+
+// live checks that the component is still on its entity.
+func (c *componentObj) live() {
+	if !c.rt.game().holds(c.id, c.m) {
+		c.rt.throw("that %s was detached from %s", c.name, c.id)
+	}
 }
 
 func (c *componentObj) field(key string) protoreflect.FieldDescriptor {
@@ -736,8 +738,9 @@ func (c *componentObj) Get(key string) goja.Value {
 	if fd == nil {
 		return goja.Undefined()
 	}
+	c.live()
 	g := c.rt.game()
-	return c.rt.toJS(fd, g.readField(c.id, c.slot, string(fd.Name()), 0))
+	return c.rt.toJS(fd, g.follow(c.id, g.rawMsg(c.m, string(fd.Name())), 0))
 }
 
 func (c *componentObj) Set(key string, v goja.Value) bool {
@@ -751,7 +754,8 @@ func (c *componentObj) Set(key string, v goja.Value) bool {
 			c.rt.throw("%s.%s belongs to the %s package's systems: raise its signals to change it", c.name, key, pkg)
 		}
 	}
-	c.rt.check(g.set(c.id, c.slot, string(fd.Name()), c.rt.toGo(fd, v), c.rt.cur.sig))
+	c.live()
+	c.rt.check(g.setIn(c.id, c.m, string(fd.Name()), c.rt.toGo(fd, v), c.rt.cur.sig))
 	return true
 }
 

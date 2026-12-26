@@ -78,15 +78,15 @@ type Game struct {
 	reg *Registry
 	log *slog.Logger
 
-	// comps holds each entity's components by slot: the component's type,
-	// or "Type:name" for a named one (see slotOf).
-	comps map[Entity]map[string]*dynamicpb.Message
+	// comps holds each entity's components by component name: usually
+	// one, but an entity can have several of a type, such as two
+	// StateMachines, in the order they were added.
+	comps map[Entity]map[string][]*dynamicpb.Message
 	// seq is the order entities were made in, so queries are stable.
 	seq  map[Entity]int
 	next int
-	// byComp indexes entities by component type, with how many components
-	// of the type each has.
-	byComp map[string]map[Entity]int
+	// byComp indexes entities by component name.
+	byComp map[string]map[Entity]struct{}
 
 	// queue holds the signals of the command or timer being handled.
 	queue []*Signal
@@ -94,9 +94,9 @@ type Game struct {
 	// timers are pending waits and Timer ticks, in the order they are due.
 	timers []*timer
 	tseq   int
-	// timerGen counts attaches of each Timer, by timerKey, so a tick from
-	// a detached Timer stops.
-	timerGen map[string]int
+	// timerGen counts starts of each Timer, so a tick from a detached or
+	// restarted Timer stops.
+	timerGen map[*dynamicpb.Message]int
 	now      int64
 	// journal records what the changes since Begin replaced.
 	journal *journal
@@ -128,7 +128,7 @@ func (g *Game) Now() int64 { return g.now }
 func (g *Game) Lines(player Entity) []Line {
 	var out []Line
 	for _, s := range []struct{ component, stream string }{{cCommandStream, "command"}, {cWorldStream, "world"}} {
-		m := g.comps[player][s.component]
+		m := g.comp(player, s.component)
 		if m == nil {
 			continue
 		}
@@ -167,7 +167,7 @@ func (g *Game) Out() []Line {
 // stream doesn't get it.
 func (g *Game) append(player Entity, stream, msg, style string, runs []Run) {
 	c := map[string]string{"command": cCommandStream, "world": cWorldStream}[stream]
-	m := g.comps[player][c]
+	m := g.comp(player, c)
 	if m == nil {
 		return
 	}
@@ -194,68 +194,23 @@ func (g *Game) append(player Entity, stream, msg, style string, runs []Run) {
 	l.Append(line)
 }
 
-// Has reports whether e has a component of a type, named or not.
+// Has reports whether e has a component of a type.
 func (g *Game) Has(e Entity, component string) bool {
-	return g.byComp[component][e] > 0
+	return len(g.comps[e][component]) > 0
 }
 
-// hasSlot reports whether e has the component in one slot: a type for the
-// one with no name, or "Type:name".
-func (g *Game) hasSlot(e Entity, slot string) bool {
-	_, ok := g.comps[e][slot]
-	return ok
-}
-
-// slotOf is where an entity keeps one of its components: its type, or
-// for a named one "Type:name". Names are words, so they hold no colon.
-func slotOf(typ, name string) string {
-	if name == "" {
-		return typ
-	}
-	return typ + ":" + name
-}
-
-// splitSlot is a slot's component type and name.
-func splitSlot(slot string) (typ, name string) {
-	typ, name, _ = strings.Cut(slot, ":")
-	return typ, name
-}
-
-// slotsOf lists e's slots of a component type: the one with no name
-// first, then the named ones in name order.
-func (g *Game) slotsOf(e Entity, typ string) []string {
-	var out []string
-	for slot := range g.comps[e] {
-		if t, _ := splitSlot(slot); t == typ {
-			out = append(out, slot)
-		}
-	}
-	slices.Sort(out) // "Type" sorts before "Type:name"
-	return out
-}
-
-// single are the components the kernel reads one of per entity, to place,
-// name and show things: they can't be named.
-var single = []string{cLocation, cPlaced, cInventory, cNames, cPlayer, cExit, cWorld, cCommandStream, cWorldStream, cRoomView, cMapView}
-
-// checkName checks a component's name: a word in lowerCamelCase, on a
-// component that can have one.
-func checkName(typ, name string) error {
-	if name == "" {
-		return nil
-	}
-	if slices.Contains(single, typ) {
-		return fmt.Errorf("%s is one per entity: it can't be named", typ)
-	}
-	for i, r := range name {
-		lower := r >= 'a' && r <= 'z'
-		later := i > 0 && (r >= 'A' && r <= 'Z' || r >= '0' && r <= '9')
-		if !lower && !later {
-			return fmt.Errorf("%q isn't a component name: use a word in lowerCamelCase, such as \"lock\"", name)
-		}
+// comp is e's component of a type, the first if it has several, or nil.
+// The kernel's own components are one per entity (see single).
+func (g *Game) comp(e Entity, component string) *dynamicpb.Message {
+	if l := g.comps[e][component]; len(l) > 0 {
+		return l[0]
 	}
 	return nil
 }
+
+// single are the components the kernel reads to place, name and show
+// things: an entity has at most one of each.
+var single = []string{cLocation, cPlaced, cInventory, cNames, cPlayer, cExit, cWorld, cCommandStream, cWorldStream, cRoomView, cMapView}
 
 // Exists reports whether e is an entity.
 func (g *Game) Exists(e Entity) bool {
@@ -324,7 +279,7 @@ func (g *Game) sortBySeq(es []Entity) {
 
 // newEntity makes an empty entity.
 func (g *Game) newEntity(id Entity) {
-	g.comps[id] = map[string]*dynamicpb.Message{}
+	g.comps[id] = map[string][]*dynamicpb.Message{}
 	if g.journal != nil {
 		g.journal.made[id] = true
 	}
@@ -332,29 +287,43 @@ func (g *Game) newEntity(id Entity) {
 	g.next++
 }
 
-// put stores a component in a slot without raising a signal: for loading.
-func (g *Game) put(e Entity, slot string, m *dynamicpb.Message) {
-	g.touch(e, slot)
-	if _, had := g.comps[e][slot]; !had {
-		typ, _ := splitSlot(slot)
-		if g.byComp[typ] == nil {
-			g.byComp[typ] = map[Entity]int{}
-		}
-		g.byComp[typ][e]++
+// put adds a component without raising a signal: for loading.
+func (g *Game) put(e Entity, m *dynamicpb.Message) {
+	name := string(m.Descriptor().Name())
+	g.touch(e, name)
+	g.comps[e][name] = append(g.comps[e][name], m)
+	if g.byComp[name] == nil {
+		g.byComp[name] = map[Entity]struct{}{}
 	}
-	g.comps[e][slot] = m
+	g.byComp[name][e] = struct{}{}
 }
 
-func (g *Game) remove(e Entity, slot string) {
-	if _, had := g.comps[e][slot]; !had {
+// remove takes every component of a type from e.
+func (g *Game) remove(e Entity, name string) {
+	g.touch(e, name)
+	delete(g.comps[e], name)
+	delete(g.byComp[name], e)
+}
+
+// removeOne takes one component from e.
+func (g *Game) removeOne(e Entity, m *dynamicpb.Message) {
+	name := string(m.Descriptor().Name())
+	l := g.comps[e][name]
+	i := slices.Index(l, m)
+	if i < 0 {
 		return
 	}
-	g.touch(e, slot)
-	delete(g.comps[e], slot)
-	typ, _ := splitSlot(slot)
-	if g.byComp[typ][e]--; g.byComp[typ][e] <= 0 {
-		delete(g.byComp[typ], e)
+	if len(l) == 1 {
+		g.remove(e, name)
+		return
 	}
+	g.touch(e, name)
+	g.comps[e][name] = slices.Delete(slices.Clone(l), i, i+1)
+}
+
+// holds reports whether m is still one of e's components.
+func (g *Game) holds(e Entity, m *dynamicpb.Message) bool {
+	return slices.Contains(g.comps[e][string(m.Descriptor().Name())], m)
 }
 
 // newComponent makes a component with its default values.
@@ -368,10 +337,10 @@ func (g *Game) newComponent(name string) (*dynamicpb.Message, error) {
 
 // holderMsg is e's Location or Inventory.
 func (g *Game) holderMsg(e Entity) *dynamicpb.Message {
-	if m := g.comps[e][cLocation]; m != nil {
+	if m := g.comp(e, cLocation); m != nil {
 		return m
 	}
-	return g.comps[e][cInventory]
+	return g.comp(e, cInventory)
 }
 
 // holderToChange is e's Location or Inventory, journaled before a change.
@@ -383,10 +352,10 @@ func (g *Game) holderToChange(e Entity) *dynamicpb.Message {
 	return m
 }
 
-// raw reads a field without following references. component is a slot:
-// a type, or "Type:name" for a named one.
+// raw reads a field without following references, from e's first
+// component of the type.
 func (g *Game) raw(e Entity, component, field string) any {
-	m := g.comps[e][component]
+	m := g.comp(e, component)
 	if m == nil {
 		return nil
 	}
