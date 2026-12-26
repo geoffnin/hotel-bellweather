@@ -82,7 +82,8 @@ func (x *Package) GetSynonyms() []*Synonym {
 // Synonym makes a word work wherever another verb does, in any package:
 // "press" for everything that answers "use". A component with a verb of
 // its own for the word keeps it, and the verb that takes text stays as it
-// is ("press clerk about the key").
+// is ("press clerk about the key"). The verb is a declared verb or alias,
+// never another synonym.
 type Synonym struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Word          string                 `protobuf:"bytes,1,opt,name=word,proto3" json:"word,omitempty"`

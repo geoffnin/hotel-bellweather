@@ -241,11 +241,9 @@ func (g *Game) Help() []protocol.Run {
 	for _, l := range lines {
 		rest := l.rest
 		also := l.also
-		if !strings.HasSuffix(rest, "<words>") {
-			for _, w := range g.reg.synonyms[l.verb] {
-				if !slices.Contains(also, w) {
-					also = append(also, w)
-				}
+		for _, w := range g.reg.synonyms[l.verb] {
+			if !slices.Contains(also, w) {
+				also = append(also, w)
 			}
 		}
 		if len(also) > 0 {

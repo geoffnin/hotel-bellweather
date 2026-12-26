@@ -295,6 +295,8 @@ func TestLoaderCatchesMistakes(t *testing.T) {
 			`verbs { verb: "jab" signal: "pressed" component: "Button" } system < name: "x" on: "pressed" >`, "write them in systems.ts"},
 		"a synonym of no verb": {"components/elevator/systems.textproto",
 			`synonyms { word: "jab" verb: "poke" }`, `no verb "poke"`},
+		"a synonym of a synonym": {"components/elevator/systems.textproto",
+			`synonyms { word: "jab" verb: "poke" } synonyms { word: "poke" verb: "press" }`, `"poke" is a synonym itself`},
 		"a synonym of a whole command": {"components/elevator/systems.textproto",
 			`synonyms { word: "jab" verb: "north" }`, "stands for a whole command"},
 		"placed where it isn't accepted": {"world.textproto",
@@ -319,5 +321,38 @@ func TestLoaderCatchesMistakes(t *testing.T) {
 				t.Errorf("got %v, want an error containing %q", err, c.want)
 			}
 		})
+	}
+}
+
+// TestSynonymOfAnAlias checks that a synonym of an alias works, and that
+// help lists it beside each verb the alias belongs to.
+func TestSynonymOfAnAlias(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("testdata/lift")); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "components/elevator/systems.textproto")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(b, "\nsynonyms { word: \"jab\" verb: \"push\" }\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g, _, err := Load(std, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := g.reg
+	// Push is the lift Button's press and the std Switch's use.
+	var comps []string
+	for _, d := range reg.verbs["jab"] {
+		comps = append(comps, d.component)
+	}
+	if !slices.Equal(comps, []string{"Button", "Switch"}) {
+		t.Errorf("jab answers for %v, want [Button Switch]", comps)
+	}
+	if !slices.Contains(reg.synonyms["press"], "jab") || !slices.Contains(reg.synonyms["use"], "jab") {
+		t.Errorf("synonyms %v: want jab listed beside press and use", reg.synonyms)
 	}
 }
