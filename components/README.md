@@ -76,8 +76,10 @@ The systems that run for one entity on a signal form a chain. A system
 that takes only `(self, e)` passes the signal on when it returns, unless
 it returns `stop`. One that also takes `next` passes it on only by calling
 `next()`, so it can do something before the rest of the chain, after it,
-or both, hand the rest a changed event, or end the chain by not calling
-it. `next` has to be a plain third parameter (not one with a default
+or both, or end the chain by not calling it. `next()` takes no event:
+each system gets the signal as it was raised, in its own copy of `e`, so
+anything a system wants the rest to know goes on a component, where they
+can read it. `next` has to be a plain third parameter (not one with a default
 value or `...rest`), because the engine counts the function's parameters
 to tell. Conditions go in the function: when it doesn't apply, it calls
 `next()` and returns.
@@ -89,16 +91,17 @@ system("dark room", { on: Look, at: Dark }, (self, e, next) => {
   tell(e.by, darkText(self))
 })
 
-// A world's fog: changes the event, yields, then adds a line.
+// A world's fog: yields, then adds a line.
 system("fog", { on: Look, at: Fog }, (_self, e, next) => {
-  next({ ...e, veiled: true })
+  next()
   tell(e.by, "Cold fog clings to your skin.")
 })
 
-// A world's fire: yields, then adds a line after whatever the rest showed.
-system("fire", { on: Look, at: Burning }, (_self, e, next) => {
+// A world's fire: yields, then adds a line after whatever the rest showed,
+// reading the room's Fog component to know whether it's foggy.
+system("fire", { on: Look, at: Burning }, (self, e, next) => {
   next()
-  tell(e.by, e.veiled ? "Smoke thickens the fog and stings your eyes." : "Smoke stings your eyes.")
+  tell(e.by, self.has(Fog) ? "Smoke thickens the fog and stings your eyes." : "Smoke stings your eyes.")
 })
 ```
 
@@ -107,7 +110,7 @@ The order is in one place, `chains.textproto`, in the format of
 scripts:
 
 ```textproto
-# Fog first, so the rest read e.veiled; fire before the dark room, so the
+# Fog first, so its line comes last; fire before the dark room, so the
 # dark doesn't hide the smoke.
 chains {
   on: "look"
