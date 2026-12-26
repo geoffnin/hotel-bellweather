@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"hotel-bellweather/internal/core/corepb"
 	"hotel-bellweather/internal/protocol"
 )
 
@@ -218,13 +219,8 @@ func (g *Game) Help() []protocol.Run {
 	var lines []*line
 	byKey := map[string]*line{}
 	for _, v := range g.reg.verbList {
-		rest := ""
-		if v.GetText() {
-			rest = " <words>"
-		} else if v.GetMeans() == "" && v.GetBare() == "" {
-			rest = " <something>"
-		}
-		key := v.GetVerb() + rest
+		rest := helpRest(v.Verb)
+		key := helpKey(v.Verb)
 		l := byKey[key]
 		if l == nil {
 			l = &line{verb: v.GetVerb(), rest: rest}
@@ -241,7 +237,7 @@ func (g *Game) Help() []protocol.Run {
 	for _, l := range lines {
 		rest := l.rest
 		also := l.also
-		for _, w := range g.reg.synonyms[l.verb] {
+		for _, w := range g.reg.synonyms[l.verb+l.rest] {
 			if !slices.Contains(also, w) {
 				also = append(also, w)
 			}
@@ -253,6 +249,21 @@ func (g *Game) Help() []protocol.Run {
 	}
 	return runs
 }
+
+// helpRest is what help shows after a verb: what it takes.
+func helpRest(v *corepb.Verb) string {
+	switch {
+	case v.GetText():
+		return " <words>"
+	case v.GetMeans() == "" && v.GetBare() == "":
+		return " <something>"
+	}
+	return ""
+}
+
+// helpKey names a verb's line in help: "use <something>" and
+// "press <words>" are lines of their own.
+func helpKey(v *corepb.Verb) string { return v.GetVerb() + helpRest(v) }
 
 // place is where a room is drawn: on its floor, which is in a zone, or
 // straight in a zone when it has no floor.

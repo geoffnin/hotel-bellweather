@@ -42,7 +42,8 @@ type Registry struct {
 	verbs map[string][]*verbDef
 	// verbList is every verb once, in the order packages declare them.
 	verbList []*verbDef
-	// synonyms maps a verb to the other words that work wherever it does.
+	// synonyms maps a verb's help line (helpKey) to the other words that
+	// work wherever it does.
 	synonyms map[string][]string
 	types    *protoregistry.Types
 	// scripts are the packages' systems.ts files, in package order.
@@ -483,9 +484,10 @@ func (r *Registry) addSynonyms(pkg string, p *corepb.Package, synWords map[strin
 			r.synonyms = map[string][]string{}
 		}
 		for _, d := range defs {
-			// Help lists it beside the verb itself, even when the synonym
-			// names one of the verb's aliases.
-			if key := d.GetVerb(); !slices.Contains(r.synonyms[key], w) {
+			// Help lists it on the line of the verb itself, even when the
+			// synonym names one of the verb's aliases: "press" with
+			// "use <something>", never with "press <words>".
+			if key := helpKey(d.Verb); !slices.Contains(r.synonyms[key], w) {
 				r.synonyms[key] = append(r.synonyms[key], w)
 			}
 			own := slices.ContainsFunc(r.verbs[w], func(o *verbDef) bool {

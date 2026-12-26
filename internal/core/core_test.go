@@ -352,7 +352,15 @@ func TestSynonymOfAnAlias(t *testing.T) {
 	if !slices.Equal(comps, []string{"Button", "Switch"}) {
 		t.Errorf("jab answers for %v, want [Button Switch]", comps)
 	}
-	if !slices.Contains(reg.synonyms["press"], "jab") || !slices.Contains(reg.synonyms["use"], "jab") {
+	if !slices.Contains(reg.synonyms["press <something>"], "jab") || !slices.Contains(reg.synonyms["use <something>"], "jab") {
 		t.Errorf("synonyms %v: want jab listed beside press and use", reg.synonyms)
+	}
+	// Talk's "press <words>" is another line, which jab isn't.
+	var help strings.Builder
+	for _, r := range g.Help() {
+		help.WriteString(r.Text)
+	}
+	if !strings.Contains(help.String(), "press <words>\n") && !strings.HasSuffix(help.String(), "press <words>") {
+		t.Errorf("jab is listed with press <words>:\n%s", help.String())
 	}
 }
