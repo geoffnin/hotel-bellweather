@@ -1,8 +1,8 @@
 # proto-file: ../../../../proto/bellweather/core/v1/chains.proto
 # proto-message: bellweather.core.v1.Chains
 
-# Winning comes after the trophy is taken.
+# The standard take chain, with winning after the trophy is taken.
 chains {
   on: "take"
-  systems: ["take", "win"]
+  systems: ["dark room", "take", "win"]
 }

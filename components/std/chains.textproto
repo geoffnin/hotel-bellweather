@@ -5,7 +5,8 @@
 # world's own chains.textproto replaces the chain for any signal it lists,
 # so a world that adds a system to one of these lists the whole chain.
 
-# A dark room stands in front of looking, arriving and the room panel.
+# A dark room stands in front of looking, arriving, the room panel and
+# taking.
 chains {
   on: "look"
   systems: ["dark room", "look"]
@@ -20,4 +21,9 @@ chains {
 chains {
   on: "draw_room"
   systems: ["dark room", "room view"]
+}
+
+chains {
+  on: "take"
+  systems: ["dark room", "take"]
 }
