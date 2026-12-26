@@ -14,7 +14,7 @@ ARGS ?=
 WORLD ?= worlds/hotel
 export WORLD_DIR := $(abspath $(WORLD))
 
-.PHONY: relay-test test lint proto build server editor-test check playtest client godot godot-test shell clean
+.PHONY: relay-test test lint proto build server editor-test check add-package playtest client godot godot-test shell clean
 
 test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
@@ -36,6 +36,9 @@ editor-test: ## Type check, test and build the world editor's UI (it has no serv
 
 check: ## Check that a world loads: make check WORLD=path/to/world
 	$(COMPOSE) run --rm --build -T server -world /world -check
+
+add-package: ## Add a component package to a world and put its systems in the world's chains: make add-package WORLD=worlds/mine PACKAGE=path/to/package
+	$(DEV) go run ./cmd/world add-package -world "$(WORLD)" "$(PACKAGE)"
 
 playtest: ## Run LLM bots through a world: make playtest RUN=playtest/runs/quick.textproto ARGS="-groups 4"
 	$(COMPOSE) run --rm -T $(addprefix -e ,$(PLAYTEST_KEYS)) dev go run ./tests/cmd/playtest -run "$(RUN)" $(ARGS)

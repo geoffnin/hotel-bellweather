@@ -28,8 +28,11 @@ const (
 )
 
 type Package struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Verbs         []*Verb                `protobuf:"bytes,1,rep,name=verbs,proto3" json:"verbs,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Verbs []*Verb                `protobuf:"bytes,1,rep,name=verbs,proto3" json:"verbs,omitempty"`
+	// Where the package's chain systems go when the package is added to a
+	// world. Field 3 is left for synonyms.
+	Places        []*Place `protobuf:"bytes,4,rep,name=places,proto3" json:"places,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -71,6 +74,158 @@ func (x *Package) GetVerbs() []*Verb {
 	return nil
 }
 
+func (x *Package) GetPlaces() []*Place {
+	if x != nil {
+		return x.Places
+	}
+	return nil
+}
+
+// Place suggests where one of the package's systems goes in its signal's
+// chain, for the tool that adds the package to a world (`world
+// add-package`). The tool writes the chain into the world's
+// chains.textproto, and from then on that file is the only order: the
+// engine never reads a Place. Without one, a system that takes next goes
+// to the front of its chain. With one, a system that doesn't take next is
+// put in the chain too.
+type Place struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The system, by the name system() gives it.
+	System string `protobuf:"bytes,1,opt,name=system,proto3" json:"system,omitempty"`
+	// The signal, by its name in signals. Empty means every signal the
+	// system is on.
+	On string `protobuf:"bytes,2,opt,name=on,proto3" json:"on,omitempty"`
+	// Types that are valid to be assigned to At:
+	//
+	//	*Place_First
+	//	*Place_Last
+	//	*Place_Before
+	//	*Place_After
+	At            isPlace_At `protobuf_oneof:"at"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Place) Reset() {
+	*x = Place{}
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Place) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Place) ProtoMessage() {}
+
+func (x *Place) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Place.ProtoReflect.Descriptor instead.
+func (*Place) Descriptor() ([]byte, []int) {
+	return file_bellweather_core_v1_package_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Place) GetSystem() string {
+	if x != nil {
+		return x.System
+	}
+	return ""
+}
+
+func (x *Place) GetOn() string {
+	if x != nil {
+		return x.On
+	}
+	return ""
+}
+
+func (x *Place) GetAt() isPlace_At {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *Place) GetFirst() bool {
+	if x != nil {
+		if x, ok := x.At.(*Place_First); ok {
+			return x.First
+		}
+	}
+	return false
+}
+
+func (x *Place) GetLast() bool {
+	if x != nil {
+		if x, ok := x.At.(*Place_Last); ok {
+			return x.Last
+		}
+	}
+	return false
+}
+
+func (x *Place) GetBefore() string {
+	if x != nil {
+		if x, ok := x.At.(*Place_Before); ok {
+			return x.Before
+		}
+	}
+	return ""
+}
+
+func (x *Place) GetAfter() string {
+	if x != nil {
+		if x, ok := x.At.(*Place_After); ok {
+			return x.After
+		}
+	}
+	return ""
+}
+
+type isPlace_At interface {
+	isPlace_At()
+}
+
+type Place_First struct {
+	// The front of the chain.
+	First bool `protobuf:"varint,3,opt,name=first,proto3,oneof"`
+}
+
+type Place_Last struct {
+	// The end of the chain.
+	Last bool `protobuf:"varint,4,opt,name=last,proto3,oneof"`
+}
+
+type Place_Before struct {
+	// Just before the named system; the front if the chain doesn't have
+	// it.
+	Before string `protobuf:"bytes,5,opt,name=before,proto3,oneof"`
+}
+
+type Place_After struct {
+	// Just after the named system; the front if the chain doesn't have it.
+	After string `protobuf:"bytes,6,opt,name=after,proto3,oneof"`
+}
+
+func (*Place_First) isPlace_At() {}
+
+func (*Place_Last) isPlace_At() {}
+
+func (*Place_Before) isPlace_At() {}
+
+func (*Place_After) isPlace_At() {}
+
 // Verb ties a typed word to a signal. The parser raises the signal at the
 // entity in reach that the rest of the line names, if one of its
 // components answers the verb.
@@ -102,7 +257,7 @@ type Verb struct {
 
 func (x *Verb) Reset() {
 	*x = Verb{}
-	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -114,7 +269,7 @@ func (x *Verb) String() string {
 func (*Verb) ProtoMessage() {}
 
 func (x *Verb) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -127,7 +282,7 @@ func (x *Verb) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Verb.ProtoReflect.Descriptor instead.
 func (*Verb) Descriptor() ([]byte, []int) {
-	return file_bellweather_core_v1_package_proto_rawDescGZIP(), []int{1}
+	return file_bellweather_core_v1_package_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Verb) GetVerb() string {
@@ -197,9 +352,18 @@ var File_bellweather_core_v1_package_proto protoreflect.FileDescriptor
 
 const file_bellweather_core_v1_package_proto_rawDesc = "" +
 	"\n" +
-	"!bellweather/core/v1/package.proto\x12\x13bellweather.core.v1\"H\n" +
+	"!bellweather/core/v1/package.proto\x12\x13bellweather.core.v1\"|\n" +
 	"\aPackage\x12/\n" +
-	"\x05verbs\x18\x01 \x03(\v2\x19.bellweather.core.v1.VerbR\x05verbsJ\x04\b\x02\x10\x03R\x06system\"\xda\x01\n" +
+	"\x05verbs\x18\x01 \x03(\v2\x19.bellweather.core.v1.VerbR\x05verbs\x122\n" +
+	"\x06places\x18\x04 \x03(\v2\x1a.bellweather.core.v1.PlaceR\x06placesJ\x04\b\x02\x10\x03R\x06system\"\x95\x01\n" +
+	"\x05Place\x12\x16\n" +
+	"\x06system\x18\x01 \x01(\tR\x06system\x12\x0e\n" +
+	"\x02on\x18\x02 \x01(\tR\x02on\x12\x16\n" +
+	"\x05first\x18\x03 \x01(\bH\x00R\x05first\x12\x14\n" +
+	"\x04last\x18\x04 \x01(\bH\x00R\x04last\x12\x18\n" +
+	"\x06before\x18\x05 \x01(\tH\x00R\x06before\x12\x16\n" +
+	"\x05after\x18\x06 \x01(\tH\x00R\x05afterB\x04\n" +
+	"\x02at\"\xda\x01\n" +
 	"\x04Verb\x12\x12\n" +
 	"\x04verb\x18\x01 \x01(\tR\x04verb\x12\x18\n" +
 	"\aaliases\x18\x02 \x03(\tR\aaliases\x12\x16\n" +
@@ -223,18 +387,20 @@ func file_bellweather_core_v1_package_proto_rawDescGZIP() []byte {
 	return file_bellweather_core_v1_package_proto_rawDescData
 }
 
-var file_bellweather_core_v1_package_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_bellweather_core_v1_package_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_bellweather_core_v1_package_proto_goTypes = []any{
 	(*Package)(nil), // 0: bellweather.core.v1.Package
-	(*Verb)(nil),    // 1: bellweather.core.v1.Verb
+	(*Place)(nil),   // 1: bellweather.core.v1.Place
+	(*Verb)(nil),    // 2: bellweather.core.v1.Verb
 }
 var file_bellweather_core_v1_package_proto_depIdxs = []int32{
-	1, // 0: bellweather.core.v1.Package.verbs:type_name -> bellweather.core.v1.Verb
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 0: bellweather.core.v1.Package.verbs:type_name -> bellweather.core.v1.Verb
+	1, // 1: bellweather.core.v1.Package.places:type_name -> bellweather.core.v1.Place
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_core_v1_package_proto_init() }
@@ -242,13 +408,19 @@ func file_bellweather_core_v1_package_proto_init() {
 	if File_bellweather_core_v1_package_proto != nil {
 		return
 	}
+	file_bellweather_core_v1_package_proto_msgTypes[1].OneofWrappers = []any{
+		(*Place_First)(nil),
+		(*Place_Last)(nil),
+		(*Place_Before)(nil),
+		(*Place_After)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_core_v1_package_proto_rawDesc), len(file_bellweather_core_v1_package_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -3,3 +3,7 @@
 
 # The systems are in systems.ts.
 verbs { verb: "wash" aliases: ["rinse", "scrub"] signal: "wash" component: "Sink" bare: "$by.placed.in" }
+
+# Where `world add-package` puts "stripe" in a world's chain for entered:
+# after the room's entry text, before the visit is remembered.
+places { system: "stripe" on: "entered" before: "remember rooms" }

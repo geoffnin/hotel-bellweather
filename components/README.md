@@ -132,6 +132,37 @@ runs, not after an `await`.
 the example above as a world, and `chain_test.go` plays each mix of dark,
 fog and fire.
 
+#### Adding a package to a world
+
+A package can't know the chains of every world it goes into, so it doesn't
+place itself when the world loads. Adding it is a step you take once:
+
+```sh
+make add-package WORLD=worlds/mine PACKAGE=worlds/playground/components/paint
+```
+
+copies the package into the world's `components/` (give the world's own
+copy to place a package that is already there) and writes its systems into
+the world's `chains.textproto`: each system that takes `next`, at the
+front of its chain, and each system the package has a place for, where
+the place says. A signal the world has no chain for gets one, starting
+from the standard chain. Places go in the package's `systems.textproto`
+(the `Place` message in
+[`package.proto`](../proto/bellweather/core/v1/package.proto)):
+
+```textproto
+places { system: "fog" first: true }
+places { system: "fire" before: "dark room" }
+places { system: "stripe" on: "entered" before: "remember rooms" }
+```
+
+`first`, `last`, `before` and `after` are the choices; `on` narrows a
+place to one signal. A `before` or `after` that names a system the chain
+doesn't have puts it at the front, with a warning. The tool leaves a
+system that is already in its chain where it is, keeps the file's
+comments, and checks that the world loads. From then on the file is the
+order: move anything anywhere, and the engine never reads a place.
+
 ### More than one component of a type
 
 A component whose schema says `option (bellweather.core.v1.component) =

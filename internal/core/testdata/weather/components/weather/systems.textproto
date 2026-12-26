@@ -1,0 +1,8 @@
+# proto-file: ../../../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+# Where `world add-package` puts these systems in a world's chains: fog in
+# front of everything, so the rest read e.veiled, and fire before the dark
+# room, so the dark doesn't hide the smoke.
+places { system: "fog" first: true }
+places { system: "fire" before: "dark room" }
