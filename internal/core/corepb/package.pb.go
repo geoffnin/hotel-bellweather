@@ -30,6 +30,7 @@ const (
 type Package struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Verbs         []*Verb                `protobuf:"bytes,1,rep,name=verbs,proto3" json:"verbs,omitempty"`
+	Synonyms      []*Synonym             `protobuf:"bytes,3,rep,name=synonyms,proto3" json:"synonyms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -71,6 +72,70 @@ func (x *Package) GetVerbs() []*Verb {
 	return nil
 }
 
+func (x *Package) GetSynonyms() []*Synonym {
+	if x != nil {
+		return x.Synonyms
+	}
+	return nil
+}
+
+// Synonym makes a word work wherever another verb does, in any package:
+// "press" for everything that answers "use". A component with a verb of
+// its own for the word keeps it, and the verb that takes text stays as it
+// is ("press clerk about the key"). The verb is a declared verb or alias,
+// never another synonym.
+type Synonym struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Word          string                 `protobuf:"bytes,1,opt,name=word,proto3" json:"word,omitempty"`
+	Verb          string                 `protobuf:"bytes,2,opt,name=verb,proto3" json:"verb,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Synonym) Reset() {
+	*x = Synonym{}
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Synonym) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Synonym) ProtoMessage() {}
+
+func (x *Synonym) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Synonym.ProtoReflect.Descriptor instead.
+func (*Synonym) Descriptor() ([]byte, []int) {
+	return file_bellweather_core_v1_package_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Synonym) GetWord() string {
+	if x != nil {
+		return x.Word
+	}
+	return ""
+}
+
+func (x *Synonym) GetVerb() string {
+	if x != nil {
+		return x.Verb
+	}
+	return ""
+}
+
 // Verb ties a typed word to a signal. The parser raises the signal at the
 // entity in reach that the rest of the line names, if one of its
 // components answers the verb.
@@ -102,7 +167,7 @@ type Verb struct {
 
 func (x *Verb) Reset() {
 	*x = Verb{}
-	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -114,7 +179,7 @@ func (x *Verb) String() string {
 func (*Verb) ProtoMessage() {}
 
 func (x *Verb) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -127,7 +192,7 @@ func (x *Verb) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Verb.ProtoReflect.Descriptor instead.
 func (*Verb) Descriptor() ([]byte, []int) {
-	return file_bellweather_core_v1_package_proto_rawDescGZIP(), []int{1}
+	return file_bellweather_core_v1_package_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Verb) GetVerb() string {
@@ -197,9 +262,13 @@ var File_bellweather_core_v1_package_proto protoreflect.FileDescriptor
 
 const file_bellweather_core_v1_package_proto_rawDesc = "" +
 	"\n" +
-	"!bellweather/core/v1/package.proto\x12\x13bellweather.core.v1\"H\n" +
+	"!bellweather/core/v1/package.proto\x12\x13bellweather.core.v1\"\x82\x01\n" +
 	"\aPackage\x12/\n" +
-	"\x05verbs\x18\x01 \x03(\v2\x19.bellweather.core.v1.VerbR\x05verbsJ\x04\b\x02\x10\x03R\x06system\"\xda\x01\n" +
+	"\x05verbs\x18\x01 \x03(\v2\x19.bellweather.core.v1.VerbR\x05verbs\x128\n" +
+	"\bsynonyms\x18\x03 \x03(\v2\x1c.bellweather.core.v1.SynonymR\bsynonymsJ\x04\b\x02\x10\x03R\x06system\"1\n" +
+	"\aSynonym\x12\x12\n" +
+	"\x04word\x18\x01 \x01(\tR\x04word\x12\x12\n" +
+	"\x04verb\x18\x02 \x01(\tR\x04verb\"\xda\x01\n" +
 	"\x04Verb\x12\x12\n" +
 	"\x04verb\x18\x01 \x01(\tR\x04verb\x12\x18\n" +
 	"\aaliases\x18\x02 \x03(\tR\aaliases\x12\x16\n" +
@@ -223,18 +292,20 @@ func file_bellweather_core_v1_package_proto_rawDescGZIP() []byte {
 	return file_bellweather_core_v1_package_proto_rawDescData
 }
 
-var file_bellweather_core_v1_package_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_bellweather_core_v1_package_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_bellweather_core_v1_package_proto_goTypes = []any{
 	(*Package)(nil), // 0: bellweather.core.v1.Package
-	(*Verb)(nil),    // 1: bellweather.core.v1.Verb
+	(*Synonym)(nil), // 1: bellweather.core.v1.Synonym
+	(*Verb)(nil),    // 2: bellweather.core.v1.Verb
 }
 var file_bellweather_core_v1_package_proto_depIdxs = []int32{
-	1, // 0: bellweather.core.v1.Package.verbs:type_name -> bellweather.core.v1.Verb
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 0: bellweather.core.v1.Package.verbs:type_name -> bellweather.core.v1.Verb
+	1, // 1: bellweather.core.v1.Package.synonyms:type_name -> bellweather.core.v1.Synonym
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_core_v1_package_proto_init() }
@@ -248,7 +319,7 @@ func file_bellweather_core_v1_package_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_core_v1_package_proto_rawDesc), len(file_bellweather_core_v1_package_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

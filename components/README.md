@@ -12,6 +12,9 @@ as a package, a directory with
 - `systems.textproto` (optional): the verbs the package's components
   answer, in the format of
   [`proto/bellweather/core/v1/package.proto`](../proto/bellweather/core/v1/package.proto).
+  A world's thing that should be pressed, pulled or turned on also answers
+  `use`: declare `use` for it, and the standard synonym makes `press` work
+  too.
 - `systems.ts` (optional): the package's systems, in TypeScript.
 
 Behaviour is TypeScript; schemas and entity data are protobuf. A

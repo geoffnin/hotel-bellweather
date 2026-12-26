@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -41,6 +42,9 @@ type Registry struct {
 	verbs map[string][]*verbDef
 	// verbList is every verb once, in the order packages declare them.
 	verbList []*verbDef
+	// synonyms maps a verb's help line (helpKey) to the other words that
+	// work wherever it does.
+	synonyms map[string][]string
 	types    *protoregistry.Types
 	// scripts are the packages' systems.ts files, in package order.
 	scripts []*script
@@ -232,6 +236,17 @@ func loadPackages(dirs ...fs.FS) (*Registry, []*system, []string, error) {
 	}
 	for _, n := range names {
 		errs = append(errs, reg.addVerbs(n, pkgOf[n])...)
+	}
+	// A synonym is of a declared verb, never of another synonym, so the
+	// order packages declare them in doesn't matter.
+	synWords := map[string]bool{}
+	for _, n := range names {
+		for _, s := range pkgOf[n].GetSynonyms() {
+			synWords[s.GetWord()] = true
+		}
+	}
+	for _, n := range names {
+		errs = append(errs, reg.addSynonyms(n, pkgOf[n], synWords)...)
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, nil, nil, err
@@ -435,6 +450,52 @@ func (r *Registry) addVerbs(pkg string, p *corepb.Package) []error {
 				}
 			}
 			r.verbs[w] = append(r.verbs[w], d)
+		}
+	}
+	return errs
+}
+
+// addSynonyms makes each synonym's word answer, for every component that
+// answers its verb, as that verb does. It runs once every package's verbs
+// are in, so a world's own "use" answers "press" too.
+func (r *Registry) addSynonyms(pkg string, p *corepb.Package, synWords map[string]bool) []error {
+	var errs []error
+	for _, s := range p.GetSynonyms() {
+		w, verb := s.GetWord(), s.GetVerb()
+		fail := func(f string, a ...any) {
+			errs = append(errs, fmt.Errorf("%s: synonym %q: %s", pkg, w, fmt.Sprintf(f, a...)))
+		}
+		defs := r.verbs[verb]
+		switch {
+		case w == "" || verb == "" || w == verb:
+			fail("give a word and another verb")
+			continue
+		case synWords[verb]:
+			fail("%q is a synonym itself: name the verb it stands for", verb)
+			continue
+		case len(defs) == 0:
+			fail("no verb %q", verb)
+			continue
+		case slices.ContainsFunc(slices.Concat(defs, r.verbs[w]), func(d *verbDef) bool { return d.GetMeans() != "" }):
+			fail("%q or %q stands for a whole command", w, verb)
+			continue
+		}
+		if r.synonyms == nil {
+			r.synonyms = map[string][]string{}
+		}
+		for _, d := range defs {
+			// Help lists it on the line of the verb itself, even when the
+			// synonym names one of the verb's aliases: "press" with
+			// "use <something>", never with "press <words>".
+			if key := helpKey(d.Verb); !slices.Contains(r.synonyms[key], w) {
+				r.synonyms[key] = append(r.synonyms[key], w)
+			}
+			own := slices.ContainsFunc(r.verbs[w], func(o *verbDef) bool {
+				return o.component == d.component && o.GetText() == d.GetText() || o.GetText() && d.GetText()
+			})
+			if !own {
+				r.verbs[w] = append(r.verbs[w], d)
+			}
 		}
 	}
 	return errs
