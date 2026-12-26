@@ -10,7 +10,6 @@ import (
 
 	"github.com/protocolbuffers/txtpbfmt/ast"
 	"github.com/protocolbuffers/txtpbfmt/parser"
-	"github.com/protocolbuffers/txtpbfmt/unquote"
 	"google.golang.org/protobuf/encoding/prototext"
 
 	"hotel-bellweather/internal/core/corepb"
@@ -103,12 +102,15 @@ func PlaceChains(std, world fs.FS, pkg string) (*Placement, error) {
 		if slices.Contains(list, s.name) {
 			continue
 		}
-		var warn string
-		list, warn = insert(list, s.name, place)
+		list, at, warn := insert(list, s.name, place)
 		if warn != "" {
 			out.Warnings = append(out.Warnings, fmt.Sprintf("%s on %s: %s", s.name, s.on, warn))
 		}
-		doc.set(s.on, list, pkg)
+		if newChain[s.on] && doc.find(s.on) == nil {
+			doc.add(s.on, list, pkg)
+		} else {
+			doc.insert(s.on, at, s.name)
+		}
 		if added[s.on] == nil {
 			signals = append(signals, s.on)
 		}
@@ -191,24 +193,26 @@ func placeFor(places []*corepb.Place, s *system) *corepb.Place {
 	return every
 }
 
-// insert puts name into list where place says, or at the front. It
-// returns a warning when it couldn't follow the place.
-func insert(list []string, name string, place *corepb.Place) ([]string, string) {
+// insert puts name into list where place says, or at the front, and
+// returns the new list and where name went. It warns when it couldn't
+// follow the place.
+func insert(list []string, name string, place *corepb.Place) ([]string, int, string) {
+	i, warn := 0, ""
 	switch at := place.GetAt().(type) {
 	case *corepb.Place_Last:
-		return append(list, name), ""
+		i = len(list)
 	case *corepb.Place_Before:
-		if i := slices.Index(list, at.Before); i >= 0 {
-			return slices.Insert(list, i, name), ""
+		if i = slices.Index(list, at.Before); i < 0 {
+			i, warn = 0, fmt.Sprintf("the chain has no %q to go before, so it went to the front", at.Before)
 		}
-		return slices.Insert(list, 0, name), fmt.Sprintf("the chain has no %q to go before, so it went to the front", at.Before)
 	case *corepb.Place_After:
-		if i := slices.Index(list, at.After); i >= 0 {
-			return slices.Insert(list, i+1, name), ""
+		if i = slices.Index(list, at.After); i < 0 {
+			i, warn = 0, fmt.Sprintf("the chain has no %q to go after, so it went to the front", at.After)
+		} else {
+			i++
 		}
-		return slices.Insert(list, 0, name), fmt.Sprintf("the chain has no %q to go after, so it went to the front", at.After)
 	}
-	return slices.Insert(list, 0, name), ""
+	return slices.Insert(list, i, name), i, warn
 }
 
 // quoteList quotes names for a message.
@@ -232,19 +236,21 @@ func openChains(src []byte) (*chainsDoc, error) {
 	return &chainsDoc{nodes}, nil
 }
 
+// readChain reads one chains block the way the engine does, so escapes and
+// strings written in pieces mean what they mean there.
+func readChain(n *ast.Node) *corepb.Chain {
+	c := &corepb.Chains{}
+	if prototext.Unmarshal(parser.PrettyBytes([]*ast.Node{n}, 0), c) != nil || len(c.GetChains()) != 1 {
+		return nil
+	}
+	return c.GetChains()[0]
+}
+
 // find returns the chains block for a signal.
 func (d *chainsDoc) find(on string) *ast.Node {
 	for _, n := range d.nodes {
-		if n.Name != "chains" || n.Deleted {
-			continue
-		}
-		for _, c := range n.Children {
-			if c.Name != "on" {
-				continue
-			}
-			if v, _, err := unquote.Unquote(c); err == nil && v == on {
-				return n
-			}
+		if n.Name == "chains" && !n.Deleted && readChain(n).GetOn() == on {
+			return n
 		}
 	}
 	return nil
@@ -257,52 +263,60 @@ func (d *chainsDoc) chain(on string) []string {
 	if n == nil {
 		return nil
 	}
-	list := []string{}
-	for _, c := range n.Children {
-		if c.Name != "systems" || c.Deleted {
-			continue
-		}
-		for _, v := range c.Values {
-			if s, _, err := unquote.Unquote(&ast.Node{Values: []*ast.Value{v}}); err == nil {
-				list = append(list, s)
-			}
-		}
-	}
-	return list
+	return append([]string{}, readChain(n).GetSystems()...)
 }
 
-// set writes a signal's systems: into its chain, or into a new chain at
-// the end of the file.
-func (d *chainsDoc) set(on string, list []string, pkg string) {
+// add writes a new chain at the end of the file.
+func (d *chainsDoc) add(on string, list []string, pkg string) {
 	values := make([]*ast.Value, len(list))
 	for i, s := range list {
 		values[i] = &ast.Value{Value: strconv.Quote(s)}
 	}
+	d.nodes = append(d.nodes, &ast.Node{
+		Name:        "chains",
+		SkipColon:   true,
+		PreComments: []string{"", fmt.Sprintf("# Added with the %s package.", pkg)},
+		Children: []*ast.Node{
+			ast.StringNode("on", on),
+			{Name: "systems", Values: values, ValuesAsList: true, ChildrenSameLine: true},
+		},
+	})
+}
+
+// insert puts name at index i of a signal's chain, leaving every other
+// entry, and its comments, as it was.
+func (d *chainsDoc) insert(on string, i int, name string) {
 	n := d.find(on)
-	if n == nil {
-		d.nodes = append(d.nodes, &ast.Node{
-			Name:        "chains",
-			SkipColon:   true,
-			PreComments: []string{"", fmt.Sprintf("# Added with the %s package.", pkg)},
-			Children: []*ast.Node{
-				ast.StringNode("on", on),
-				{Name: "systems", Values: values, ValuesAsList: true, ChildrenSameLine: true},
-			},
-		})
-		return
-	}
-	done := false
-	for _, c := range n.Children {
+	value := &ast.Value{Value: strconv.Quote(name)}
+	// Each systems field holds one name, or a list of them. Find the field
+	// and the place in it that index i falls in.
+	k := 0
+	var last *ast.Node
+	for ci, c := range n.Children {
 		if c.Name != "systems" || c.Deleted {
 			continue
 		}
-		if done {
-			c.Deleted = true
+		last = c
+		if c.ValuesAsList {
+			if i <= k+len(c.Values) {
+				c.Values = slices.Insert(c.Values, i-k, value)
+				return
+			}
+			k += len(c.Values)
 			continue
 		}
-		c.Values, c.ValuesAsList, c.ChildrenSameLine, done = values, true, true, true
+		// One name, perhaps written in pieces: a new field goes before it.
+		if i == k {
+			n.Children = slices.Insert(n.Children, ci, &ast.Node{Name: "systems", Values: []*ast.Value{value}})
+			return
+		}
+		k++
 	}
-	if !done {
-		n.Children = append(n.Children, &ast.Node{Name: "systems", Values: values, ValuesAsList: true, ChildrenSameLine: true})
+	// After every name there is: at the end of a list, or a field of its
+	// own after the last.
+	if last != nil && last.ValuesAsList {
+		last.Values = append(last.Values, value)
+		return
 	}
+	n.Children = append(n.Children, &ast.Node{Name: "systems", Values: []*ast.Value{value}, ValuesAsList: last == nil, ChildrenSameLine: true})
 }

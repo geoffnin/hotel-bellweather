@@ -98,7 +98,7 @@ func addPackage(out io.Writer, world, dir string) error {
 	if len(p.Placed) == 0 {
 		fmt.Fprintf(out, "%s has nothing to add to %s.\n", name, chains)
 	} else if !bytes.Equal(old, p.Chains) {
-		if err := os.WriteFile(chains, p.Chains, 0o644); err != nil {
+		if err := writeFile(chains, p.Chains); err != nil {
 			undo()
 			return err
 		}
@@ -120,4 +120,27 @@ func addPackage(out io.Writer, world, dir string) error {
 func sameDir(st fs.FileInfo, path string) bool {
 	other, err := os.Stat(path)
 	return err == nil && os.SameFile(st, other)
+}
+
+// writeFile replaces a file by writing a new one beside it and renaming it
+// over the old, so a failed write leaves the old file as it was.
+func writeFile(name string, b []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(name), "."+filepath.Base(name)+".*")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.Write(b)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp.Name(), 0o644)
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), name)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return err
 }

@@ -182,3 +182,88 @@ func TestPlaceChainsFallback(t *testing.T) {
 		t.Error("placing a package the world doesn't have worked")
 	}
 }
+
+// Inserting into a chain keeps comments on its entries, works across
+// systems fields written one name each, and reads names the way the
+// engine does: escapes, and strings written in pieces (which the
+// formatter puts one piece a line).
+func TestPlaceChainsEditsInPlace(t *testing.T) {
+	for _, c := range []struct{ name, chain, want string }{
+		{
+			"list with comments",
+			`chains {
+  on: "look"
+  systems: [
+    "fog",  # fog first
+    # the dark hides the rest
+    "dark room",
+    "look"
+  ]
+}
+`,
+			`chains {
+  on: "look"
+  systems: [
+    "fog",  # fog first
+    "fire",
+    # the dark hides the rest
+    "dark room",
+    "look"
+  ]
+}
+`,
+		},
+		{
+			"one name a field",
+			`chains {
+  on: "look"
+  systems: "fog"  # fog first
+  # the dark hides the rest
+  systems: "dark room"
+  systems: "look"
+}
+`,
+			`chains {
+  on: "look"
+  systems: "fog"  # fog first
+  systems: "fire"
+  # the dark hides the rest
+  systems: "dark room"
+  systems: "look"
+}
+`,
+		},
+		{
+			"escapes and pieces",
+			`chains {
+  on: "l\u006fok"
+  systems: "fog"
+  systems: "dark " "room"
+  systems: "look"
+}
+`,
+			`chains {
+  on: "l\u006fok"
+  systems: "fog"
+  systems: "fire"
+  systems:
+    "dark "
+    "room"
+  systems: "look"
+}
+`,
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			world := copyWorld(t, "testdata/weather")
+			head := "# proto-file: ../../proto/bellweather/core/v1/chains.proto\n# proto-message: bellweather.core.v1.Chains\n\n"
+			if err := os.WriteFile(filepath.Join(world, ChainsFile), []byte(head+c.chain), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			p := placeAndLoad(t, world, "weather")
+			if got := strings.TrimPrefix(string(p.Chains), head); got != c.want {
+				t.Errorf("got\n%s\nwant\n%s", got, c.want)
+			}
+		})
+	}
+}
