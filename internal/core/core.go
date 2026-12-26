@@ -200,17 +200,13 @@ func (g *Game) Has(e Entity, component string) bool {
 }
 
 // comp is e's component of a type, the first if it has several, or nil.
-// The kernel's own components are one per entity (see single).
+// The kernel's own components are not marked many, so they are one per entity.
 func (g *Game) comp(e Entity, component string) *dynamicpb.Message {
 	if l := g.comps[e][component]; len(l) > 0 {
 		return l[0]
 	}
 	return nil
 }
-
-// single are the components the kernel reads to place, name and show
-// things: an entity has at most one of each.
-var single = []string{cLocation, cPlaced, cInventory, cNames, cPlayer, cExit, cWorld, cCommandStream, cWorldStream, cRoomView, cMapView}
 
 // Exists reports whether e is an entity.
 func (g *Game) Exists(e Entity) bool {

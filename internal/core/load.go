@@ -10,7 +10,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
@@ -53,6 +52,8 @@ type Registry struct {
 type component struct {
 	name, pkg string
 	desc      protoreflect.MessageDescriptor
+	// many says an entity can have several of it (ComponentOptions.many).
+	many bool
 }
 
 type verbDef struct {
@@ -348,7 +349,7 @@ func (r *Registry) addMessages(pkg string, msgs protoreflect.MessageDescriptors)
 			if old := r.comps[name]; old != nil {
 				return fmt.Errorf("component %s is in both %s and %s", name, old.pkg, pkg)
 			}
-			r.comps[name] = &component{name: name, pkg: pkg, desc: md}
+			r.comps[name] = &component{name: name, pkg: pkg, desc: md, many: componentOptions(md).GetMany()}
 			r.paths[snake(name)] = name
 			if err := r.types.RegisterMessage(dynamicpb.NewMessageType(md)); err != nil {
 				return err
@@ -382,6 +383,20 @@ func messageOption(md protoreflect.MessageDescriptor, ext protoreflect.Extension
 		return false
 	}
 	return proto.HasExtension(opts, ext)
+}
+
+// componentOptions is a component message's ComponentOptions.
+func componentOptions(md protoreflect.MessageDescriptor) *corepb.ComponentOptions {
+	b, err := proto.Marshal(md.Options())
+	if err != nil {
+		return nil
+	}
+	opts := &descriptorpb.MessageOptions{}
+	if (proto.UnmarshalOptions{Resolver: protoregistry.GlobalTypes}).Unmarshal(b, opts) != nil {
+		return nil
+	}
+	o, _ := proto.GetExtension(opts, corepb.E_Component).(*corepb.ComponentOptions)
+	return o
 }
 
 // entityNeeds says whether a field names an entity, and which components
@@ -585,8 +600,8 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 				continue
 			}
 			typ := string(dm.Descriptor().Name())
-			if g.Has(id, typ) && slices.Contains(single, typ) {
-				fail(id, "it has two %s components, and an entity has only one", typ)
+			if g.Has(id, typ) && !reg.comps[typ].many {
+				fail(id, "it has two %s components, and %s isn't marked many", typ, typ)
 				continue
 			}
 			g.put(id, dm)

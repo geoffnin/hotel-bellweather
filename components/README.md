@@ -134,7 +134,9 @@ fog and fire.
 
 ### More than one component of a type
 
-An entity can have several components of a type: write `component`
+A component whose schema says `option (bellweather.core.v1.component) =
+{many: true};` can be on an entity more than once, as StateMachine and
+Timer can: write `component`
 twice in world.textproto, or `self.add(StateMachine)` in a script, which
 returns the new one. The engine gives them no names.
 `self.getComponent(StateMachine)`, or `self.stateMachine`, reads the only
@@ -145,9 +147,8 @@ own fields, such as StateMachine's `name`. `self.detach(m)` takes one that
 `self.detach(StateMachine)` takes them all. A system `at:` or `for:` a type
 runs once for the entity; the signal says which copy it is about where
 that matters, as `Transition` and `StateChanged` do in `machine`. A path
-reads the first. The components the engine reads to place, name and show
-things (Location, Inventory, Placed, Names, Player, Exit, World and the
-panes) are one per entity.
+reads the first. Without `many`, an entity has at most one: two fail to
+load, and `add` throws.
 
 ### State machines
 

@@ -29,7 +29,10 @@ const (
 // ComponentOptions marks a message as a component: typed data an entity can have.
 // A component with no fields is a tag, such as Locked.
 type ComponentOptions struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// An entity can have several components of this type, such as a door's
+	// two StateMachines. Without it an entity has at most one.
+	Many          bool `protobuf:"varint,1,opt,name=many,proto3" json:"many,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -62,6 +65,13 @@ func (x *ComponentOptions) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ComponentOptions.ProtoReflect.Descriptor instead.
 func (*ComponentOptions) Descriptor() ([]byte, []int) {
 	return file_bellweather_core_v1_options_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ComponentOptions) GetMany() bool {
+	if x != nil {
+		return x.Many
+	}
+	return false
 }
 
 // SignalOptions marks a message as a signal. Its name in systems is the message
@@ -304,8 +314,9 @@ var File_bellweather_core_v1_options_proto protoreflect.FileDescriptor
 
 const file_bellweather_core_v1_options_proto_rawDesc = "" +
 	"\n" +
-	"!bellweather/core/v1/options.proto\x12\x13bellweather.core.v1\x1a google/protobuf/descriptor.proto\"\x12\n" +
-	"\x10ComponentOptions\"\x0f\n" +
+	"!bellweather/core/v1/options.proto\x12\x13bellweather.core.v1\x1a google/protobuf/descriptor.proto\"&\n" +
+	"\x10ComponentOptions\x12\x12\n" +
+	"\x04many\x18\x01 \x01(\bR\x04many\"\x0f\n" +
 	"\rSignalOptions\"%\n" +
 	"\rEntityOptions\x12\x14\n" +
 	"\x05needs\x18\x01 \x03(\tR\x05needs\"\x0e\n" +

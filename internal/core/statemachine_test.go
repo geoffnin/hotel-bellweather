@@ -264,7 +264,7 @@ func TestStateMachineLoadErrors(t *testing.T) {
 		{`component { [std.state.StateMachine] {} } component { [std.state.StateMachine] { name: "b" current: "ajar" states { name: "off" } } }`,
 			`StateMachine.current is "ajar"`},
 		{`component { [std.names.Names] { name: "x" } }`,
-			"it has two Names components, and an entity has only one"},
+			"it has two Names components, and Names isn't marked many"},
 		{`component { [std.state.StateMachine] { states { name: "off" data { [std.state.Transition] {} } } } }`,
 			"[std.state.Transition]: not found"},
 		{`component { [std.state.StateMachine] { states { name: "off" data { [std.state.StateMachine] { current: "missing" states { name: "x" } } } } } }`,
@@ -303,7 +303,8 @@ system("count", { on: Poke, at: Timer }, self => tell(entity("player-1"), "tick 
 }
 
 // The script API: self.x reads the only copy and throws with several;
-// all, add and detach of one copy; and a rollback puts the copies back,
+// getComponent, getComponents, add (only for a type marked many) and
+// detach of one copy; and a rollback puts the copies back,
 // the same objects, so a script's reference still works.
 func TestSeveralComponentsInScripts(t *testing.T) {
 	g, l, ann := stateGame(t, lampMachine, `
@@ -315,12 +316,13 @@ system("poke", { on: Poke, at: Probe }, self => {
   self.detach(spare)
   tell(entity("player-1"), "left " + self.getComponents(StateMachine).length + " " + self.stateMachine!.states.length)
   tell(entity("player-1"), "one " + self.getComponent(StateMachine)!.states.length)
+  try { self.add(Probe) } catch (err) { tell(entity("player-1"), "no: " + err) }
   self.add(StateMachine)
   self.getComponent(StateMachine)
 })
 `)
 	got := do(g, ann, "poke lamp")
-	for _, want := range []string{"First|spare", "Left 1 2", "One 2"} {
+	for _, want := range []string{"First|spare", "Left 1 2", "One 2", "isn't marked many"} {
 		expect(t, got, want)
 	}
 	if !strings.Contains(l.String(), "lamp has 2 StateMachine components: use getComponents(StateMachine)") {

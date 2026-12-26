@@ -159,8 +159,8 @@ func (g *Game) addQuietly(e Entity, component string) (*dynamicpb.Message, error
 	if component == cPlaced {
 		return nil, errors.New("attach: only move places things")
 	}
-	if g.Has(e, component) && slices.Contains(single, component) {
-		return nil, fmt.Errorf("attach %s to %s: it has one, and an entity has only one", component, e)
+	if c := g.reg.comps[component]; c != nil && !c.many && g.Has(e, component) {
+		return nil, fmt.Errorf("attach %s to %s: it has one, and %s isn't marked many", component, e, component)
 	}
 	if component == cLocation && g.Has(e, cInventory) || component == cInventory && g.Has(e, cLocation) {
 		return nil, fmt.Errorf("attach %s to %s: an entity is a Location or an Inventory, not both", component, e)

@@ -17,7 +17,7 @@ import "google/protobuf/any.proto";
 // chain for transition (chains.textproto) can refuse it, by not calling
 // next. When it changes, StateChanged is raised at the entity.
 message StateMachine {
-  option (bellweather.core.v1.component) = {};
+  option (bellweather.core.v1.component) = {many: true};
   // The state it is in. Left out, it is in the first state. Only std/state
   // sets it: raise Transition to change it.
   string current = 1 [

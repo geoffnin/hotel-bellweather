@@ -11,7 +11,11 @@ option go_package = "hotel-bellweather/internal/core/corepb";
 
 // ComponentOptions marks a message as a component: typed data an entity can have.
 // A component with no fields is a tag, such as Locked.
-message ComponentOptions {}
+message ComponentOptions {
+  // An entity can have several components of this type, such as a door's
+  // two StateMachines. Without it an entity has at most one.
+  bool many = 1;
+}
 
 // SignalOptions marks a message as a signal. Its name in systems is the message
 // name in snake case (Pressed is "pressed"), and its fields are the
