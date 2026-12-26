@@ -154,7 +154,8 @@ func (x *Entity) GetNamed() []*Named {
 // Named is a component with a name, which says which of an entity's
 // components of that type it is. A name is a word in lowerCamelCase, such
 // as "lock" or "backDoor", unique among the entity's components of the
-// type. Location, Inventory and Placed (where things are), Names, Player,
+// type. An entity with a named component of a type also has one without
+// a name, which comes first. Location, Inventory and Placed (where things are), Names, Player,
 // Exit, World and the panes are one per entity: only Timer of the
 // components the kernel reads can be named.
 type Named struct {
