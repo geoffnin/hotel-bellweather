@@ -2,7 +2,7 @@
 # proto-message: bellweather.core.v1.Package
 
 # Each takes the rest of the line: the person first, then what is said.
-# "press" also presses buttons; a thing in reach that answers it wins.
+# "press" is also use; a thing in reach that answers use wins.
 verbs { verb: "talk" aliases: ["greet"] signal: "talk" component: "Player" text: true }
 verbs { verb: "ask" signal: "ask" component: "Player" text: true }
 verbs { verb: "charm" signal: "charm" component: "Player" text: true }

@@ -1,10 +1,10 @@
 import { type Entity, query, system, tell } from "bellweather"
-import { Dark, DrawRoom, Entered, Lit, Look, Player, RoomView } from "bellweather/components"
+import { Dark, DrawRoom, Entered, Lit, Look, Player, Portable, RoomView, Take } from "bellweather/components"
 
-// A dark room stands in front of the systems that would show it: looking,
-// arriving and the room panel (std/chains.textproto puts it first). Each
-// takes next: with light it hands the signal on, and in the dark it ends
-// the chain.
+// A dark room stands in front of the systems that would show it or let a
+// player pick something out of it: looking, arriving, the room panel and
+// taking (std/chains.textproto puts it first). Each takes next: with light
+// it hands the signal on, and in the dark it ends the chain.
 
 // A room is lit while any Lit thing is in it: lying there, carried by
 // anyone, or inside something that is. query uses the component index, so
@@ -41,4 +41,14 @@ system("dark room", { on: DrawRoom, at: RoomView }, (self, e, next) => {
   }
   self.roomView.title = "Darkness"
   self.roomView.shown = []
+})
+
+// Nobody can pick out a thing in the dark. What a player already carries
+// is in hand, so taking it again still says so.
+system("dark room", { on: Take, at: Portable }, (self, e, next) => {
+  const { by } = e
+  if (self.isIn(by) || !dark(by.here)) {
+    return next()
+  }
+  tell(by, "Your hands find nothing in the dark.")
 })

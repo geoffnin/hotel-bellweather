@@ -28,10 +28,11 @@ const (
 )
 
 type Package struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Verbs []*Verb                `protobuf:"bytes,1,rep,name=verbs,proto3" json:"verbs,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Verbs    []*Verb                `protobuf:"bytes,1,rep,name=verbs,proto3" json:"verbs,omitempty"`
+	Synonyms []*Synonym             `protobuf:"bytes,3,rep,name=synonyms,proto3" json:"synonyms,omitempty"`
 	// Where the package's chain systems go when the package is added to a
-	// world. Field 3 is left for synonyms.
+	// world.
 	Places        []*Place `protobuf:"bytes,4,rep,name=places,proto3" json:"places,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -74,11 +75,75 @@ func (x *Package) GetVerbs() []*Verb {
 	return nil
 }
 
+func (x *Package) GetSynonyms() []*Synonym {
+	if x != nil {
+		return x.Synonyms
+	}
+	return nil
+}
+
 func (x *Package) GetPlaces() []*Place {
 	if x != nil {
 		return x.Places
 	}
 	return nil
+}
+
+// Synonym makes a word work wherever another verb does, in any package:
+// "press" for everything that answers "use". A component with a verb of
+// its own for the word keeps it, and the verb that takes text stays as it
+// is ("press clerk about the key"). The verb is a declared verb or alias,
+// never another synonym.
+type Synonym struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Word          string                 `protobuf:"bytes,1,opt,name=word,proto3" json:"word,omitempty"`
+	Verb          string                 `protobuf:"bytes,2,opt,name=verb,proto3" json:"verb,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Synonym) Reset() {
+	*x = Synonym{}
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Synonym) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Synonym) ProtoMessage() {}
+
+func (x *Synonym) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Synonym.ProtoReflect.Descriptor instead.
+func (*Synonym) Descriptor() ([]byte, []int) {
+	return file_bellweather_core_v1_package_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Synonym) GetWord() string {
+	if x != nil {
+		return x.Word
+	}
+	return ""
+}
+
+func (x *Synonym) GetVerb() string {
+	if x != nil {
+		return x.Verb
+	}
+	return ""
 }
 
 // Place suggests where one of the package's systems goes in its signal's
@@ -108,7 +173,7 @@ type Place struct {
 
 func (x *Place) Reset() {
 	*x = Place{}
-	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -120,7 +185,7 @@ func (x *Place) String() string {
 func (*Place) ProtoMessage() {}
 
 func (x *Place) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_core_v1_package_proto_msgTypes[1]
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -133,7 +198,7 @@ func (x *Place) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Place.ProtoReflect.Descriptor instead.
 func (*Place) Descriptor() ([]byte, []int) {
-	return file_bellweather_core_v1_package_proto_rawDescGZIP(), []int{1}
+	return file_bellweather_core_v1_package_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Place) GetSystem() string {
@@ -257,7 +322,7 @@ type Verb struct {
 
 func (x *Verb) Reset() {
 	*x = Verb{}
-	mi := &file_bellweather_core_v1_package_proto_msgTypes[2]
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -269,7 +334,7 @@ func (x *Verb) String() string {
 func (*Verb) ProtoMessage() {}
 
 func (x *Verb) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_core_v1_package_proto_msgTypes[2]
+	mi := &file_bellweather_core_v1_package_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -282,7 +347,7 @@ func (x *Verb) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Verb.ProtoReflect.Descriptor instead.
 func (*Verb) Descriptor() ([]byte, []int) {
-	return file_bellweather_core_v1_package_proto_rawDescGZIP(), []int{2}
+	return file_bellweather_core_v1_package_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Verb) GetVerb() string {
@@ -352,10 +417,14 @@ var File_bellweather_core_v1_package_proto protoreflect.FileDescriptor
 
 const file_bellweather_core_v1_package_proto_rawDesc = "" +
 	"\n" +
-	"!bellweather/core/v1/package.proto\x12\x13bellweather.core.v1\"|\n" +
+	"!bellweather/core/v1/package.proto\x12\x13bellweather.core.v1\"\xb6\x01\n" +
 	"\aPackage\x12/\n" +
-	"\x05verbs\x18\x01 \x03(\v2\x19.bellweather.core.v1.VerbR\x05verbs\x122\n" +
-	"\x06places\x18\x04 \x03(\v2\x1a.bellweather.core.v1.PlaceR\x06placesJ\x04\b\x02\x10\x03R\x06system\"\x95\x01\n" +
+	"\x05verbs\x18\x01 \x03(\v2\x19.bellweather.core.v1.VerbR\x05verbs\x128\n" +
+	"\bsynonyms\x18\x03 \x03(\v2\x1c.bellweather.core.v1.SynonymR\bsynonyms\x122\n" +
+	"\x06places\x18\x04 \x03(\v2\x1a.bellweather.core.v1.PlaceR\x06placesJ\x04\b\x02\x10\x03R\x06system\"1\n" +
+	"\aSynonym\x12\x12\n" +
+	"\x04word\x18\x01 \x01(\tR\x04word\x12\x12\n" +
+	"\x04verb\x18\x02 \x01(\tR\x04verb\"\x95\x01\n" +
 	"\x05Place\x12\x16\n" +
 	"\x06system\x18\x01 \x01(\tR\x06system\x12\x0e\n" +
 	"\x02on\x18\x02 \x01(\tR\x02on\x12\x16\n" +
@@ -387,20 +456,22 @@ func file_bellweather_core_v1_package_proto_rawDescGZIP() []byte {
 	return file_bellweather_core_v1_package_proto_rawDescData
 }
 
-var file_bellweather_core_v1_package_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_bellweather_core_v1_package_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_bellweather_core_v1_package_proto_goTypes = []any{
 	(*Package)(nil), // 0: bellweather.core.v1.Package
-	(*Place)(nil),   // 1: bellweather.core.v1.Place
-	(*Verb)(nil),    // 2: bellweather.core.v1.Verb
+	(*Synonym)(nil), // 1: bellweather.core.v1.Synonym
+	(*Place)(nil),   // 2: bellweather.core.v1.Place
+	(*Verb)(nil),    // 3: bellweather.core.v1.Verb
 }
 var file_bellweather_core_v1_package_proto_depIdxs = []int32{
-	2, // 0: bellweather.core.v1.Package.verbs:type_name -> bellweather.core.v1.Verb
-	1, // 1: bellweather.core.v1.Package.places:type_name -> bellweather.core.v1.Place
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	3, // 0: bellweather.core.v1.Package.verbs:type_name -> bellweather.core.v1.Verb
+	1, // 1: bellweather.core.v1.Package.synonyms:type_name -> bellweather.core.v1.Synonym
+	2, // 2: bellweather.core.v1.Package.places:type_name -> bellweather.core.v1.Place
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_core_v1_package_proto_init() }
@@ -408,7 +479,7 @@ func file_bellweather_core_v1_package_proto_init() {
 	if File_bellweather_core_v1_package_proto != nil {
 		return
 	}
-	file_bellweather_core_v1_package_proto_msgTypes[1].OneofWrappers = []any{
+	file_bellweather_core_v1_package_proto_msgTypes[2].OneofWrappers = []any{
 		(*Place_First)(nil),
 		(*Place_Last)(nil),
 		(*Place_Before)(nil),
@@ -420,7 +491,7 @@ func file_bellweather_core_v1_package_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_core_v1_package_proto_rawDesc), len(file_bellweather_core_v1_package_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -2,4 +2,4 @@
 # proto-message: bellweather.core.v1.Package
 
 # The systems are in systems.ts.
-verbs { verb: "press" aliases: ["push"] signal: "pressed" component: "Button" }
+verbs { verb: "use" aliases: ["push"] signal: "pressed" component: "Button" }
