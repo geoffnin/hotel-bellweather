@@ -4,4 +4,6 @@
 # The systems are in systems.ts. A world's own component answers use by
 # declaring the verb with its component and signal "use".
 verbs { verb: "open" signal: "open_it" component: "Openable" }
-verbs { verb: "use" aliases: ["press", "push", "switch", "flip"] signal: "use" component: "Switch" }
+verbs { verb: "use" aliases: ["push", "switch", "flip"] signal: "use" component: "Switch" }
+# Press works on everything that answers use, in every package.
+synonyms { word: "press" verb: "use" }

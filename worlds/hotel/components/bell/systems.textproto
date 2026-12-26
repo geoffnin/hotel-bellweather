@@ -3,4 +3,4 @@
 
 # The systems are in systems.ts.
 verbs { verb: "ring" signal: "ring" }
-verbs { verb: "use" aliases: ["press", "push"] signal: "ring" }
+verbs { verb: "use" aliases: ["push"] signal: "ring" }

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"hotel-bellweather/internal/core/corepb"
 	"hotel-bellweather/internal/protocol"
 )
 
@@ -180,6 +181,13 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 			pane.Verbs[w] = style
 		}
 	}
+	for _, words := range g.reg.synonyms {
+		for _, w := range words {
+			if pane.Verbs[w] == "" {
+				pane.Verbs[w] = "verb"
+			}
+		}
+	}
 	for _, e := range g.reach(player) {
 		style := "item"
 		switch {
@@ -200,23 +208,62 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 }
 
 // Help lists the verbs, each with its other words: a heading, then each
-// verb styled as one.
+// verb styled as one. A word several components answer is one line, with
+// the other words of them all, and then its synonyms: "use (also push,
+// press)".
 func (g *Game) Help() []protocol.Run {
-	runs := []protocol.Run{{Text: "You can type:", Style: "panel.heading"}}
+	type line struct {
+		verb, rest string
+		also       []string
+	}
+	var lines []*line
+	byKey := map[string]*line{}
 	for _, v := range g.reg.verbList {
-		rest := ""
-		if v.GetText() {
-			rest = " <words>"
-		} else if v.GetMeans() == "" && v.GetBare() == "" {
-			rest = " <something>"
+		rest := helpRest(v.Verb)
+		key := helpKey(v.Verb)
+		l := byKey[key]
+		if l == nil {
+			l = &line{verb: v.GetVerb(), rest: rest}
+			byKey[key] = l
+			lines = append(lines, l)
 		}
-		if len(v.GetAliases()) > 0 {
-			rest += " (also " + strings.Join(v.GetAliases(), ", ") + ")"
+		for _, a := range v.GetAliases() {
+			if !slices.Contains(l.also, a) {
+				l.also = append(l.also, a)
+			}
 		}
-		runs = append(runs, protocol.Run{Text: "\n  "}, protocol.Run{Text: v.GetVerb(), Style: "verb"}, protocol.Run{Text: rest})
+	}
+	runs := []protocol.Run{{Text: "You can type:", Style: "panel.heading"}}
+	for _, l := range lines {
+		rest := l.rest
+		also := l.also
+		for _, w := range g.reg.synonyms[l.verb+l.rest] {
+			if !slices.Contains(also, w) {
+				also = append(also, w)
+			}
+		}
+		if len(also) > 0 {
+			rest += " (also " + strings.Join(also, ", ") + ")"
+		}
+		runs = append(runs, protocol.Run{Text: "\n  "}, protocol.Run{Text: l.verb, Style: "verb"}, protocol.Run{Text: rest})
 	}
 	return runs
 }
+
+// helpRest is what help shows after a verb: what it takes.
+func helpRest(v *corepb.Verb) string {
+	switch {
+	case v.GetText():
+		return " <words>"
+	case v.GetMeans() == "" && v.GetBare() == "":
+		return " <something>"
+	}
+	return ""
+}
+
+// helpKey names a verb's line in help: "use <something>" and
+// "press <words>" are lines of their own.
+func helpKey(v *corepb.Verb) string { return v.GetVerb() + helpRest(v) }
 
 // place is where a room is drawn: on its floor, which is in a zone, or
 // straight in a zone when it has no floor.
