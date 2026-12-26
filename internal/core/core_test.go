@@ -293,6 +293,10 @@ func TestLoaderCatchesMistakes(t *testing.T) {
 			`system { name: "x" on: "pressed" }`, "write them in systems.ts"},
 		"a system after another field": {"components/elevator/systems.textproto",
 			`verbs { verb: "jab" signal: "pressed" component: "Button" } system < name: "x" on: "pressed" >`, "write them in systems.ts"},
+		"a synonym of no verb": {"components/elevator/systems.textproto",
+			`synonyms { word: "jab" verb: "poke" }`, `no verb "poke"`},
+		"a synonym of a whole command": {"components/elevator/systems.textproto",
+			`synonyms { word: "jab" verb: "north" }`, "stands for a whole command"},
 		"placed where it isn't accepted": {"world.textproto",
 			`entity { id: "b" component { [std.placed.Placed] { in: "ground" } } }`, "doesn't accept THINGS"},
 	}

@@ -180,6 +180,13 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 			pane.Verbs[w] = style
 		}
 	}
+	for _, words := range g.reg.synonyms {
+		for _, w := range words {
+			if pane.Verbs[w] == "" {
+				pane.Verbs[w] = "verb"
+			}
+		}
+	}
 	for _, e := range g.reach(player) {
 		style := "item"
 		switch {
@@ -200,9 +207,16 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 }
 
 // Help lists the verbs, each with its other words: a heading, then each
-// verb styled as one.
+// verb styled as one. A word several components answer is one line, with
+// the other words of them all, and then its synonyms: "use (also push,
+// press)".
 func (g *Game) Help() []protocol.Run {
-	runs := []protocol.Run{{Text: "You can type:", Style: "panel.heading"}}
+	type line struct {
+		verb, rest string
+		also       []string
+	}
+	var lines []*line
+	byKey := map[string]*line{}
 	for _, v := range g.reg.verbList {
 		rest := ""
 		if v.GetText() {
@@ -210,10 +224,34 @@ func (g *Game) Help() []protocol.Run {
 		} else if v.GetMeans() == "" && v.GetBare() == "" {
 			rest = " <something>"
 		}
-		if len(v.GetAliases()) > 0 {
-			rest += " (also " + strings.Join(v.GetAliases(), ", ") + ")"
+		key := v.GetVerb() + rest
+		l := byKey[key]
+		if l == nil {
+			l = &line{verb: v.GetVerb(), rest: rest}
+			byKey[key] = l
+			lines = append(lines, l)
 		}
-		runs = append(runs, protocol.Run{Text: "\n  "}, protocol.Run{Text: v.GetVerb(), Style: "verb"}, protocol.Run{Text: rest})
+		for _, a := range v.GetAliases() {
+			if !slices.Contains(l.also, a) {
+				l.also = append(l.also, a)
+			}
+		}
+	}
+	runs := []protocol.Run{{Text: "You can type:", Style: "panel.heading"}}
+	for _, l := range lines {
+		rest := l.rest
+		also := l.also
+		if !strings.HasSuffix(rest, "<words>") {
+			for _, w := range g.reg.synonyms[l.verb] {
+				if !slices.Contains(also, w) {
+					also = append(also, w)
+				}
+			}
+		}
+		if len(also) > 0 {
+			rest += " (also " + strings.Join(also, ", ") + ")"
+		}
+		runs = append(runs, protocol.Run{Text: "\n  "}, protocol.Run{Text: l.verb, Style: "verb"}, protocol.Run{Text: rest})
 	}
 	return runs
 }

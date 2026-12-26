@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -41,6 +42,8 @@ type Registry struct {
 	verbs map[string][]*verbDef
 	// verbList is every verb once, in the order packages declare them.
 	verbList []*verbDef
+	// synonyms maps a verb to the other words that work wherever it does.
+	synonyms map[string][]string
 	types    *protoregistry.Types
 	// scripts are the packages' systems.ts files, in package order.
 	scripts []*script
@@ -232,6 +235,9 @@ func loadPackages(dirs ...fs.FS) (*Registry, []*system, []string, error) {
 	}
 	for _, n := range names {
 		errs = append(errs, reg.addVerbs(n, pkgOf[n])...)
+	}
+	for _, n := range names {
+		errs = append(errs, reg.addSynonyms(n, pkgOf[n])...)
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, nil, nil, err
@@ -435,6 +441,44 @@ func (r *Registry) addVerbs(pkg string, p *corepb.Package) []error {
 				}
 			}
 			r.verbs[w] = append(r.verbs[w], d)
+		}
+	}
+	return errs
+}
+
+// addSynonyms makes each synonym's word answer, for every component that
+// answers its verb, as that verb does. It runs once every package's verbs
+// are in, so a world's own "use" answers "press" too.
+func (r *Registry) addSynonyms(pkg string, p *corepb.Package) []error {
+	var errs []error
+	for _, s := range p.GetSynonyms() {
+		w, verb := s.GetWord(), s.GetVerb()
+		fail := func(f string, a ...any) {
+			errs = append(errs, fmt.Errorf("%s: synonym %q: %s", pkg, w, fmt.Sprintf(f, a...)))
+		}
+		defs := r.verbs[verb]
+		switch {
+		case w == "" || verb == "" || w == verb:
+			fail("give a word and another verb")
+			continue
+		case len(defs) == 0:
+			fail("no verb %q", verb)
+			continue
+		case slices.ContainsFunc(slices.Concat(defs, r.verbs[w]), func(d *verbDef) bool { return d.GetMeans() != "" }):
+			fail("%q or %q stands for a whole command", w, verb)
+			continue
+		}
+		if r.synonyms == nil {
+			r.synonyms = map[string][]string{}
+		}
+		r.synonyms[verb] = append(r.synonyms[verb], w)
+		for _, d := range defs {
+			own := slices.ContainsFunc(r.verbs[w], func(o *verbDef) bool {
+				return o.component == d.component && o.GetText() == d.GetText() || o.GetText() && d.GetText()
+			})
+			if !own {
+				r.verbs[w] = append(r.verbs[w], d)
+			}
 		}
 	}
 	return errs

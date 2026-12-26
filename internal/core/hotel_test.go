@@ -2,6 +2,7 @@ package core
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -97,6 +98,9 @@ func TestHotelWalkthrough(t *testing.T) {
 	expect(t, h[ann], "beside the cold tea")
 	expect(t, run(ann, "ask clerk who are you")[ann], "Mr. Alder, the night clerk")
 	expect(t, run(bo, "charm alder about the key")[bo], "Mr. Alder: Between us?")
+	// Press is also use, but a person in reach doesn't answer use, so
+	// pressing one is still talk.
+	expect(t, run(bo, "press alder about the key")[bo], "I'll not say it louder.")
 
 	// The bell opens the unnumbered door.
 	h = run(ann, "ring bell")
@@ -107,6 +111,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	expect(t, run(ann, "look")[ann], "An unnumbered door now stands in the east wall.")
 	expect(t, run(ann, "east")[ann], "A chair faces the wall beneath a bare bulb.")
 	expect(t, run(ann, "use phone")[ann], "Only a dial tone.")
+	expect(t, run(ann, "press phone")[ann], "Only a dial tone.")
 	run(ann, "west")
 
 	// The elevator is in the basement, and the B button needs the key.
@@ -170,5 +175,27 @@ func TestHotelWalkthrough(t *testing.T) {
 	}
 	if e, _ := g.Get(g.WorldEntity(), "World", "ending").(string); !strings.HasPrefix(e, "Bo answers the call.") {
 		t.Errorf("ending %q", e)
+	}
+}
+
+// TestPressIsUse checks that in every world, whatever answers use answers
+// press as well, unless it has a press of its own, and that help says so.
+func TestPressIsUse(t *testing.T) {
+	for _, name := range []string{"hotel", "playground", "kings-road"} {
+		t.Run(name, func(t *testing.T) {
+			g := world(t, name)
+			for _, u := range g.reg.verbs["use"] {
+				if !slices.ContainsFunc(g.reg.verbs["press"], func(p *verbDef) bool { return p.component == u.component && !p.GetText() }) {
+					t.Errorf("%s answers use but not press", u.component)
+				}
+			}
+			var help strings.Builder
+			for _, r := range g.Help() {
+				help.WriteString(r.Text)
+			}
+			if strings.Count(help.String(), "\n  use ") != 1 || !strings.Contains(help.String(), "press)") {
+				t.Errorf("help should list use once, with press:\n%s", help.String())
+			}
+		})
 	}
 }

@@ -163,7 +163,7 @@ func TestPlaygroundTour(t *testing.T) {
 
 	// The lift: the grille is shut until the car comes down a floor.
 	expect(t, run(ann, "east")[ann], "The grille is locked.")
-	expect(t, run(ann, "press button")[ann], "You press the call button.")
+	expect(t, run(ann, "use button")[ann], "You press the call button.")
 	g.Advance(g.Now() + 2999)
 	if g.Holder("car") != "" {
 		t.Fatalf("the car arrived early, in %q", g.Holder("car"))

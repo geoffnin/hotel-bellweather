@@ -14,6 +14,16 @@ message Package {
   // Systems were steps here once; they are systems.ts now.
   reserved 2;
   reserved "system";
+  repeated Synonym synonyms = 3;
+}
+
+// Synonym makes a word work wherever another verb does, in any package:
+// "press" for everything that answers "use". A component with a verb of
+// its own for the word keeps it, and the verb that takes text stays as it
+// is ("press clerk about the key").
+message Synonym {
+  string word = 1;
+  string verb = 2;
 }
 
 // Verb ties a typed word to a signal. The parser raises the signal at the
