@@ -7,7 +7,8 @@ import "bellweather/core/v1/options.proto";
 
 // Dark is a room where nobody sees anything unless something Lit is in it:
 // set down there or carried by anyone in the room. Looking and arriving
-// show only its text, and the room panel lists nothing.
+// show only its text, the room panel lists nothing, and nothing in it can
+// be taken.
 message Dark {
   option (bellweather.core.v1.component) = {};
   // What a player reads without light. Empty is "It is too dark to see."

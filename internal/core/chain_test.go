@@ -20,8 +20,8 @@ func weather(t *testing.T) (*Game, Entity) {
 	return g, ann
 }
 
-// Fog, fire and dark stack on Look in the order before gives them: fog
-// adjusts the event and yields, fire yields and adds a line after, and
+// Fog, fire and dark stack on Look in the order chains.textproto gives
+// them: fog and fire yield and add a line after, and
 // the dark ends the chain unless there's a light.
 func TestChainsStack(t *testing.T) {
 	look := "Bare walls."
@@ -108,6 +108,28 @@ func TestDarkRoomPane(t *testing.T) {
 	}
 }
 
+// Nothing can be taken in the dark, but a light lets it be.
+func TestDarkRoomTake(t *testing.T) {
+	g, ann := weather(t)
+	do(g, ann, "north")
+	if got := do(g, ann, "take crate"); got != "Your hands find nothing in the dark." {
+		t.Errorf("taking in the dark: %q", got)
+	}
+	if g.Holder("crate") != "dark" {
+		t.Errorf("the crate moved in the dark: %q", g.Holder("crate"))
+	}
+	if err := g.move("torch", ann, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	g.drain()
+	if got := do(g, ann, "take crate"); got != "You take the crate." {
+		t.Errorf("taking by torchlight: %q", got)
+	}
+	if g.Holder("crate") != ann {
+		t.Errorf("the crate's holder: %q", g.Holder("crate"))
+	}
+}
+
 // chained is the probe world with a chains.textproto.
 func chained(script, chains string) fstest.MapFS {
 	w := probeWorld(header + script)
@@ -169,16 +191,18 @@ system("last", { on: Poke, at: Probe }, (_self, e) => { tell(e.by, "last") })
 }
 
 // A system that doesn't call next ends the chain; one that does can work
-// on either side of it, and hand on a changed event.
+// on either side of it. next takes no event, and each system gets its own
+// copy, so what one writes on e doesn't reach the next.
 func TestNext(t *testing.T) {
 	g, l := chainGame(t, `
 system("outer", { on: Poke, at: Probe }, (_self, e, next) => {
   tell(e.by, "outer before")
-  next({ ...e, word: "changed" })
+  ;(e as any).word = "changed"
+  next()
   tell(e.by, "outer after")
 })
 system("inner", { on: Poke, at: Probe }, (_self, e, next) => {
-  tell(e.by, "inner sees " + e.word)
+  tell(e.by, "inner sees " + (e as any).word)
   if (e.by.name != "Ann") {
     next()
   }
@@ -195,14 +219,31 @@ chains { on: "spin" systems: ["twice"] }
 	ann, bob := g.Join("Ann"), g.Join("Bob")
 	said(g, ann)
 	said(g, bob)
-	if got := do(g, ann, "poke probe"); got != "Outer before\nInner sees changed\nOuter after" {
+	if got := do(g, ann, "poke probe"); got != "Outer before\nInner sees undefined\nOuter after" {
 		t.Errorf("Ann: %q", got)
 	}
-	if got := do(g, bob, "poke probe"); got != "Outer before\nInner sees changed\nLast\nOuter after" {
+	if got := do(g, bob, "poke probe"); got != "Outer before\nInner sees undefined\nLast\nOuter after" {
 		t.Errorf("Bob: %q", got)
 	}
 	do(g, ann, "spin probe")
 	expect(t, l.String(), "called it again")
+}
+
+// next given an event throws: the systems after it get the signal as it
+// was raised, and read anything more from components.
+func TestNextTakesNoEvent(t *testing.T) {
+	g, l := chainGame(t, `
+system("handing", { on: Poke, at: Probe }, (_self, e, next) => {
+  (next as any)({ ...e, word: "changed" })
+})
+system("last", { on: Poke, at: Probe }, (_self, e) => { tell(e.by, "last") })
+`, `chains { on: "poke" systems: ["handing", "last"] }`)
+	ann := g.Join("Ann")
+	said(g, ann)
+	if got := do(g, ann, "poke probe"); got != "" {
+		t.Errorf("the chain went on with an event: %q", got)
+	}
+	expect(t, l.String(), "next() takes no event")
 }
 
 // next after an await throws, even when the await resolves at once and
