@@ -230,23 +230,21 @@ func (rt *scriptRuntime) enter(g *Game, c *scriptCall) func() {
 	}
 }
 
-// runScript runs list[i]'s function for one entity, with ev as its event
-// (nil for the signal's own), and reports whether the entity's chain has
-// ended: the system returned stop, or it took next, which runs the rest
-// of the chain or leaves it unrun. An async function returns a promise
-// instead of stop, so without next it can't end the chain.
-func (g *Game) runScript(list []*system, i int, s *Signal, self Entity, ev goja.Value) bool {
+// runScript runs list[i]'s function for one entity and reports whether
+// the entity's chain has ended: the system returned stop, or it took next,
+// which runs the rest of the chain or leaves it unrun. An async function
+// returns a promise instead of stop, so without next it can't end the
+// chain. Each system gets its own copy of the event, so nothing one system
+// writes on it reaches the next.
+func (g *Game) runScript(list []*system, i int, s *Signal, self Entity) bool {
 	sys := list[i]
 	rt := g.scripts
-	if ev == nil {
-		ev = rt.event(s)
-	}
 	done := rt.enter(g, &scriptCall{sys: sys, sig: s, self: self})
 	defer done()
-	args := []goja.Value{rt.entity(self), ev}
+	args := []goja.Value{rt.entity(self), rt.event(s)}
 	if sys.chain {
 		live := true
-		args = append(args, rt.next(list, i, s, self, ev, &live), rt.vm.ToValue(func() { live = false }))
+		args = append(args, rt.next(list, i, s, self, &live), rt.vm.ToValue(func() { live = false }))
 	}
 	res, err := rt.fns[sys].fn(goja.Undefined(), args...)
 	if err != nil {
@@ -257,49 +255,40 @@ func (g *Game) runScript(list []*system, i int, s *Signal, self Entity, ev goja.
 }
 
 // next is the function a chain system calls to run the rest of its
-// entity's chain, with the event it is given or its own. It runs once,
-// and only while the system's function runs: after an await, the signal
-// has moved on.
+// entity's chain. It takes no arguments: the systems after it get the
+// signal as it was raised. It runs once, and only while the system's
+// function runs: after an await, the signal has moved on.
 //
 // live is whether the function's synchronous part is still running; it
 // goes false when the function returns or reaches its first await.
-func (rt *scriptRuntime) next(list []*system, i int, s *Signal, self Entity, ev goja.Value, live *bool) goja.Value {
+func (rt *scriptRuntime) next(list []*system, i int, s *Signal, self Entity, live *bool) goja.Value {
 	called := false
 	c := rt.cur
 	return rt.vm.ToValue(func(call goja.FunctionCall) goja.Value {
 		switch {
+		case len(call.Arguments) > 0:
+			rt.throw("next() takes no event: the systems after %s get the signal as it was raised", c.sys.name)
 		case called:
 			rt.throw("next() runs the rest of the chain once: %s called it again", c.sys.name)
 		case !*live:
 			rt.throw("next() works only while %s runs, not after an await", c.sys.name)
 		}
 		called = true
-		e := ev
-		if a := call.Argument(0); present(a) {
-			if _, ok := a.(*goja.Object); !ok {
-				rt.throw("next() takes an event, such as { ...e, hazy: true }")
-			}
-			e = a
-		}
-		rt.g.runRest(list, i+1, s, self, e)
+		rt.g.runRest(list, i+1, s, self)
 		return goja.Undefined()
 	})
 }
 
-// scriptWhere runs a system's where filter for one entity, with ev as its
-// event (nil for the signal's own).
-func (g *Game) scriptWhere(sys *system, s *Signal, self Entity, ev goja.Value) bool {
+// scriptWhere runs a system's where filter for one entity.
+func (g *Game) scriptWhere(sys *system, s *Signal, self Entity) bool {
 	rt := g.scripts
 	fns := rt.fns[sys]
 	if fns.where == nil {
 		return true
 	}
-	if ev == nil {
-		ev = rt.event(s)
-	}
 	done := rt.enter(g, &scriptCall{sys: sys, sig: s, self: self})
 	defer done()
-	res, err := fns.where(goja.Undefined(), rt.entity(self), ev)
+	res, err := fns.where(goja.Undefined(), rt.entity(self), rt.event(s))
 	if err != nil {
 		g.log.Error("where failed, system skipped", "system", sys.name, "signal", s.Name, "self", self, "err", scriptError(err))
 		return false

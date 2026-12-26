@@ -3,7 +3,6 @@ package core
 import (
 	"slices"
 
-	"github.com/dop251/goja"
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
@@ -83,7 +82,7 @@ func (g *Game) dispatch(s *Signal) {
 	done := map[Entity]bool{}
 	for i, sys := range list {
 		for _, self := range g.matches(sys, s, done) {
-			if !done[self] && g.runScript(list, i, s, self, nil) {
+			if !done[self] && g.runScript(list, i, s, self) {
 				done[self] = true
 			}
 		}
@@ -99,7 +98,7 @@ func (g *Game) matches(sys *system, s *Signal, done map[Entity]bool) []Entity {
 	}
 	var out []Entity
 	for _, e := range candidates {
-		if !done[e] && g.hasAll(e, sys.has) && g.scriptWhere(sys, s, e, nil) {
+		if !done[e] && g.hasAll(e, sys.has) && g.scriptWhere(sys, s, e) {
 			out = append(out, e)
 		}
 	}
@@ -108,13 +107,13 @@ func (g *Game) matches(sys *system, s *Signal, done map[Entity]bool) []Entity {
 
 // runRest runs the systems from list[i] on for one entity, as next does:
 // those that match it now, until one ends the chain.
-func (g *Game) runRest(list []*system, i int, s *Signal, self Entity, ev goja.Value) {
+func (g *Game) runRest(list []*system, i int, s *Signal, self Entity) {
 	for ; i < len(list); i++ {
 		sys := list[i]
-		if sys.at && self != s.From || !g.hasAll(self, sys.has) || !g.scriptWhere(sys, s, self, ev) {
+		if sys.at && self != s.From || !g.hasAll(self, sys.has) || !g.scriptWhere(sys, s, self) {
 			continue
 		}
-		if g.runScript(list, i, s, self, ev) {
+		if g.runScript(list, i, s, self) {
 			return
 		}
 	}

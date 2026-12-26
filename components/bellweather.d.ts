@@ -80,18 +80,17 @@ declare module "bellweather" {
 
   /**
    * A signal as a system receives it: the entity it is about, who caused
-   * it, and its arguments. A system that takes next can hand the systems
-   * after it an event with more in it, such as next({ ...e, hazy: true }),
-   * which they read as e.hazy.
+   * it, and its arguments. Each system gets its own copy.
    */
-  export type Event<A> = Readonly<A> & { readonly from: Entity; readonly by: Entity; readonly [more: string]: unknown }
+  export type Event<A> = Readonly<A> & { readonly from: Entity; readonly by: Entity }
 
   /**
    * Runs the rest of the entity's chain: the systems after this one on the
-   * signal, given e or, without it, this system's own event. Call it at
-   * most once, and before any await.
+   * signal, which get it as it was raised. Call it at most once, and before
+   * any await. To tell the systems after it something, write it on a
+   * component, where they can read it.
    */
-  export type Next<A> = (e?: Event<A>) => void
+  export type Next = () => void
 
   /** Return stop from a system that doesn't take next to end the signal for this entity: no later system runs for it. */
   export const stop: unique symbol
@@ -149,7 +148,7 @@ declare module "bellweather" {
    * An async function can await wait(), but can't return stop or call next
    * after an await: by then the signal has moved on.
    */
-  export type SystemFn<A, K extends Key> = (self: With<K>, e: Event<A>, next: Next<A>) => void | Stop | Promise<void>
+  export type SystemFn<A, K extends Key> = (self: With<K>, e: Event<A>, next: Next) => void | Stop | Promise<void>
 
   /**
    * Pauses an async system for ms of game time: `await wait(3000)`. The
