@@ -1,0 +1,15 @@
+// Weather in a room: fog and fire, which stack with each other and with
+// std's Dark rooms on Look. See systems.ts for the chain.
+syntax = "proto3";
+
+package weather;
+
+import "bellweather/core/v1/options.proto";
+
+message Fog {
+  option (bellweather.core.v1.component) = {};
+}
+
+message Burning {
+  option (bellweather.core.v1.component) = {};
+}

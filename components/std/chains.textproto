@@ -1,0 +1,23 @@
+# proto-file: ../../proto/bellweather/core/v1/chains.proto
+# proto-message: bellweather.core.v1.Chains
+
+# The order of the standard systems that must run in a set order. A
+# world's own chains.textproto replaces the chain for any signal it lists,
+# so a world that adds a system to one of these lists the whole chain.
+
+# A dark room stands in front of looking, arriving and the room panel.
+chains {
+  on: "look"
+  systems: ["dark room", "look"]
+}
+
+# Arriving reads first_entry only before "remember rooms" marks the visit.
+chains {
+  on: "entered"
+  systems: ["dark room", "arrive", "remember rooms"]
+}
+
+chains {
+  on: "draw_room"
+  systems: ["dark room", "room view"]
+}

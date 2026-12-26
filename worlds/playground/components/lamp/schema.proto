@@ -1,5 +1,4 @@
-// A lamp that can be lit and put out, and rooms too dark to see in
-// without one.
+// A lamp that can be lit and put out. Lit, it lights std's Dark rooms.
 syntax = "proto3";
 
 package playground.lamp;
@@ -11,15 +10,6 @@ message Lamp {
   // What it says when looked at, lit and unlit.
   string lit_text = 1;
   string dark_text = 2;
-}
-
-// A room where only a lit lamp shows anything.
-message Dark {
-  option (bellweather.core.v1.component) = {};
-  // The lamp that lights it.
-  string lamp = 1 [(bellweather.core.v1.entity) = { needs: ["Lamp"] }];
-  // What a player reads without light.
-  string unlit_text = 2;
 }
 
 message Light {

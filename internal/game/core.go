@@ -326,11 +326,12 @@ func (s *State) coreRefresh() []Delivery {
 		}
 		p := s.play.entity[e.clientID()]
 		panes := map[string]any{}
-		if pane := g.MapPane(p); pane != nil {
-			panes["map"] = pane
-		}
+		// The room pane first: drawing it can put the room on the map.
 		if pane := g.RoomPane(p); pane != nil {
 			panes["room"] = pane
+		}
+		if pane := g.MapPane(p); pane != nil {
+			panes["map"] = pane
 		}
 		if pane := g.VocabPane(p); pane != nil {
 			panes["vocab"] = pane

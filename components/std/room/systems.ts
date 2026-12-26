@@ -4,8 +4,8 @@ import { Entered, Left, Player, Room, type std_description_Test } from "bellweat
 // What a player reads on walking into a room: its first_entry the first
 // time, its entry after that, and its Description when either is left out,
 // with the Description's additions that hold. Whether they have been here
-// is their own MapView's visited list, so it runs before "remember rooms"
-// adds this visit to it.
+// is their own MapView's visited list, so std/chains.textproto puts this
+// before "remember rooms" adds the visit.
 function entryText(room: Entity, player: Entity): string {
   const been = player.mapView?.visited.some(r => r.id == room.id) ?? false
   const text = (!been && room.room?.firstEntry) || room.room?.entry || room.description?.text || ""
@@ -29,7 +29,7 @@ function holds(self: Entity, t: std_description_Test): boolean {
     (!t.nowhere || e.holder == null)
 }
 
-system("arrive", { on: Entered, at: Room, before: ["remember rooms"] }, (self, { thing, via }) => {
+system("arrive", { on: Entered, at: Room }, (self, { thing, via }) => {
   if (!thing?.has(Player) || via == null) {
     return
   }

@@ -222,14 +222,12 @@ system("spin", { on: Spin, at: Probe }, (self, { by }) => { tell(by, String(Math
 
 func TestScriptLoadErrors(t *testing.T) {
 	cases := map[string]struct{ script, want string }{
-		"syntax error":         {header + "system(\"x\", {", "components/probe/systems.ts:3:"},
-		"no signal":            {header + `system("x", { at: Probe }, () => {})`, "say which signal"},
-		"neither at nor for":   {header + `system("x", { on: Poke }, () => {})`, "give at"},
-		"unknown module":       {`import { x } from "fs"; x()`, "no module \"fs\""},
-		"world read at load":   {header + `query(Probe)`, "only inside a system"},
-		"two with one name":    {header + `system("x", { on: Poke, at: Probe }, () => {}); system("x", { on: Poke, at: Probe }, () => {})`, "are called \"x\""},
-		"after as a string":    {header + `system("x", { on: Poke, at: Probe, after: "arrive" as any }, () => {})`, "after: give a list"},
-		"after a missing name": {header + `system("x", { on: Poke, at: Probe, after: ["nope"] }, () => {})`, "no system \"nope\""},
+		"syntax error":       {header + "system(\"x\", {", "components/probe/systems.ts:3:"},
+		"no signal":          {header + `system("x", { at: Probe }, () => {})`, "say which signal"},
+		"neither at nor for": {header + `system("x", { on: Poke }, () => {})`, "give at"},
+		"unknown module":     {`import { x } from "fs"; x()`, "no module \"fs\""},
+		"world read at load": {header + `query(Probe)`, "only inside a system"},
+		"two with one name":  {header + `system("x", { on: Poke, at: Probe }, () => {}); system("x", { on: Poke, at: Probe }, () => {})`, "are called \"x\""},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -335,7 +333,7 @@ func TestScriptsTypeCheck(t *testing.T) {
 	tests, _ := filepath.Glob("../../tests/worlds/*")
 	games, _ := filepath.Glob("../game/testdata/*")
 	worlds = append(append(worlds, tests...), games...)
-	for _, dir := range append(worlds, "testdata/lift") {
+	for _, dir := range append(worlds, "testdata/lift", "testdata/weather") {
 		if !IsWorld(dir) {
 			continue
 		}

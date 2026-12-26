@@ -96,8 +96,15 @@ func Compile(std, world fs.FS) (*World, []string, error) {
 	if sub, err := fs.Sub(world, "components"); err == nil {
 		own = sub
 	}
-	reg, warnings, err := loadPackages(std, own)
+	reg, all, warnings, err := loadPackages(std, own)
 	if err != nil {
+		return nil, nil, err
+	}
+	chains, err := readChains(std, world)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := reg.order(all, chains); err != nil {
 		return nil, nil, err
 	}
 	b, err := fs.ReadFile(world, WorldFile)
@@ -133,8 +140,9 @@ func IsWorld(dir string) bool {
 }
 
 // loadPackages compiles every package in the directories; a later
-// directory's package replaces an earlier one with the same name.
-func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
+// directory's package replaces an earlier one with the same name. It
+// returns the systems the scripts register, in package order, for order.
+func loadPackages(dirs ...fs.FS) (*Registry, []*system, []string, error) {
 	where := map[string]pkgDir{} // package name -> its directory
 	rank := map[string]int{}     // later directories' systems run first
 	for i, dir := range dirs {
@@ -146,7 +154,7 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 			continue
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for _, e := range entries {
 			if e.IsDir() {
@@ -172,7 +180,7 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 		verbs: map[string][]*verbDef{}, types: &protoregistry.Types{},
 	}
 	if err := reg.compile(names, where); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	pkgOf := map[string]*corepb.Package{}
 	for _, n := range names {
@@ -181,23 +189,23 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 			continue
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		// The parser skips the reserved field quietly, which would drop
 		// an old package's systems without a word.
 		if hasOldSystems(b) {
-			return nil, nil, fmt.Errorf("%s/systems.textproto: systems aren't steps any more: write them in systems.ts", n)
+			return nil, nil, nil, fmt.Errorf("%s/systems.textproto: systems aren't steps any more: write them in systems.ts", n)
 		}
 		p := &corepb.Package{}
 		if err := prototext.Unmarshal(b, p); err != nil {
-			return nil, nil, fmt.Errorf("%s/systems.textproto: %w", n, err)
+			return nil, nil, nil, fmt.Errorf("%s/systems.textproto: %w", n, err)
 		}
 		pkgOf[n] = p
 	}
 	for _, n := range names {
 		sc, err := compileScript(where[n], n, where[n].label())
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if sc != nil {
 			reg.scripts = append(reg.scripts, sc)
@@ -205,13 +213,13 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 	}
 	if len(reg.scripts) > 0 {
 		if err := reg.checkKeys(); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 	// The scripts run in package order, so their systems come out in it.
 	all, err := reg.declareScripts()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var errs []error
 	seen := map[string]bool{}
@@ -226,9 +234,9 @@ func loadPackages(dirs ...fs.FS) (*Registry, []string, error) {
 		errs = append(errs, reg.addVerbs(n, pkgOf[n])...)
 	}
 	if err := errors.Join(errs...); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return reg, nil, reg.order(all)
+	return reg, all, nil, nil
 }
 
 // oldPackage is a message with only the reserved field `system`, of a
@@ -432,64 +440,112 @@ func (r *Registry) addVerbs(pkg string, p *corepb.Package) []error {
 	return errs
 }
 
+// ChainsFile is the file that orders the systems on each signal: the
+// standard one beside the standard packages, and a world's own beside its
+// world.textproto. See proto/bellweather/core/v1/chains.proto.
+const ChainsFile = "chains.textproto"
+
+// chain is one signal's chain, and the file that gave it.
+type chain struct {
+	systems []string
+	file    string
+}
+
+// readChains reads the standard chains and the world's; a world's chain
+// for a signal replaces the standard one.
+func readChains(std, world fs.FS) (map[string]chain, error) {
+	out := map[string]chain{}
+	for _, src := range []struct {
+		dir   fs.FS
+		label string
+	}{{std, "std/" + ChainsFile}, {world, ChainsFile}} {
+		if src.dir == nil {
+			continue
+		}
+		b, err := fs.ReadFile(src.dir, ChainsFile)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		c := &corepb.Chains{}
+		if err := prototext.Unmarshal(b, c); err != nil {
+			return nil, fmt.Errorf("%s: %w", src.label, err)
+		}
+		seen := map[string]bool{}
+		for _, ch := range c.GetChains() {
+			if seen[ch.GetOn()] {
+				return nil, fmt.Errorf("%s: two chains for %s", src.label, ch.GetOn())
+			}
+			seen[ch.GetOn()] = true
+			out[ch.GetOn()] = chain{ch.GetSystems(), src.label}
+		}
+	}
+	return out, nil
+}
+
 // order sorts each signal's systems: world packages first, then the
-// standard ones, each in file order, then moved to honour before and
-// after.
-func (r *Registry) order(all []*system) error {
+// standard ones, each in file order, except that the systems in the
+// signal's chain run as one block, in the chain's order, where the first
+// of them would have run.
+func (r *Registry) order(all []*system, chains map[string]chain) error {
 	bySignal := map[string][]*system{}
 	for _, s := range all {
 		bySignal[s.on] = append(bySignal[s.on], s)
 	}
+	for sig, ch := range chains {
+		if r.signals[sig] == nil {
+			return fmt.Errorf("%s: no signal %q", ch.file, sig)
+		}
+		// A chain on a signal no system is on still has its names checked.
+		if _, ok := bySignal[sig]; !ok {
+			bySignal[sig] = nil
+		}
+	}
+	var errs []error
 	for sig, list := range bySignal {
+		ch := chains[sig]
 		named := map[string]*system{}
+		twice := map[string]bool{}
 		for _, s := range list {
+			twice[s.name] = named[s.name] != nil
 			named[s.name] = s
 		}
-		after := map[*system][]*system{} // s must run after these
-		for _, s := range list {
-			for _, n := range s.before {
-				if o := named[n]; o != nil {
-					after[o] = append(after[o], s)
-				} else {
-					return fmt.Errorf("system %s: no system %q on %s to run before", s.name, n, sig)
-				}
+		var block []*system
+		in := map[*system]bool{}
+		for _, n := range ch.systems {
+			s := named[n]
+			switch {
+			case s == nil:
+				errs = append(errs, fmt.Errorf("%s: the chain for %s names %q, which isn't a system on %s", ch.file, sig, n, sig))
+				continue
+			case twice[n]:
+				errs = append(errs, fmt.Errorf("%s: the chain for %s names %q, but two packages have a system by that name on %s", ch.file, sig, n, sig))
+				continue
+			case in[s]:
+				errs = append(errs, fmt.Errorf("%s: the chain for %s names %q twice", ch.file, sig, n))
+				continue
 			}
-			for _, n := range s.after {
-				if o := named[n]; o != nil {
-					after[s] = append(after[s], o)
-				} else {
-					return fmt.Errorf("system %s: no system %q on %s to run after", s.name, n, sig)
-				}
-			}
+			in[s] = true
+			block = append(block, s)
 		}
 		var sorted []*system
-		state := map[*system]int{}
-		var visit func(s *system) error
-		visit = func(s *system) error {
-			switch state[s] {
-			case 1:
-				return fmt.Errorf("systems on %s: before and after form a loop at %s", sig, s.name)
-			case 2:
-				return nil
-			}
-			state[s] = 1
-			for _, o := range after[s] {
-				if err := visit(o); err != nil {
-					return err
-				}
-			}
-			state[s] = 2
-			sorted = append(sorted, s)
-			return nil
-		}
 		for _, s := range list {
-			if err := visit(s); err != nil {
-				return err
+			switch {
+			case !in[s]:
+				if s.chain {
+					errs = append(errs, fmt.Errorf("%s: system %q takes next, so it needs a place in the chain for %s in %s", s.file, s.name, sig, ChainsFile))
+				}
+				sorted = append(sorted, s)
+			case block != nil:
+				sorted = append(sorted, block...)
+				block = nil
 			}
 		}
 		r.systems[sig] = sorted
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // newGame makes a game from a world's entities.

@@ -10,10 +10,10 @@ import (
 
 // The views a player's client shows besides the streams: the room they are
 // in (RoomView), the map they know (MapView) and the words they can use.
-// The kernel draws them for players with those components, from the
-// standard room components (Location, Placed, Exit, Names, Mappable, Floor,
-// Hidden, Listed) and the rooms the player's MapView knows, which systems
-// write. No system writes a drawn view.
+// Systems on DrawRoom fill in the RoomView. The kernel draws the map from
+// the standard room components (Location, Placed, Exit, Names, Mappable,
+// Floor, Hidden) and the rooms the player's MapView knows, which systems
+// write.
 
 const (
 	cMappable = "Mappable"
@@ -25,6 +25,8 @@ const (
 	cWorldStream   = "WorldStream"
 	cRoomView      = "RoomView"
 	cMapView       = "MapView"
+
+	sDrawRoom = "draw_room"
 )
 
 // RoomOf is the room an entity is in, or "" when it is offstage.
@@ -114,16 +116,25 @@ func (g *Game) usable(e Entity) bool {
 	return false
 }
 
-// RoomPane is the room a player is in: its visible exits, who and what is
-// there, and where the rest of the players are.
+// RoomPane is the room a player is in: what their RoomView shows, and
+// where the rest of the players are. It raises DrawRoom at the player
+// first, so the systems on it can fill in the RoomView.
 func (g *Game) RoomPane(player Entity) *protocol.RoomPane {
 	room := g.roomOf(player)
 	if room == "" || !g.Has(player, cRoomView) {
 		return nil
 	}
-	pane := &protocol.RoomPane{Type: "room", Name: capitalize(g.nameOf(room)),
+	g.begin()
+	g.raise(nil, sDrawRoom, player, nil)
+	g.drain()
+	// A system on DrawRoom may have moved the player.
+	if room = g.roomOf(player); room == "" || !g.Has(player, cRoomView) {
+		return nil
+	}
+	title := capitalize(text(g.raw(player, cRoomView, "title")))
+	pane := &protocol.RoomPane{Type: "room", Name: title,
 		Exits: []protocol.RoomExit{}, People: []protocol.RoomThing{}, Things: []protocol.RoomThing{}, Party: []protocol.RoomMate{}}
-	for _, e := range g.visible(room) {
+	for _, e := range strs(g.raw(player, cRoomView, "shown")) {
 		switch {
 		case g.Has(e, cExit):
 			x := protocol.RoomExit{Dir: g.nameOf(e)}
@@ -142,7 +153,7 @@ func (g *Game) RoomPane(player Entity) *protocol.RoomPane {
 	for _, p := range g.With(cPlayer) {
 		mate := protocol.RoomMate{Name: g.nameOf(p), Online: g.raw(p, cPlayer, "connected") == true, Self: p == player}
 		if g.roomOf(p) == room {
-			mate.Where = capitalize(g.nameOf(room))
+			mate.Where = title
 		}
 		pane.Party = append(pane.Party, mate)
 	}

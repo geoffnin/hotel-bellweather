@@ -44,6 +44,8 @@ declare module "bellweather" {
     readonly holder: Entity | null
     /** The room it is in: itself if it is a room, or the nearest holder that is. */
     readonly here: Entity | null
+    /** What is placed in it, in the order it was put there. */
+    readonly contents: Entity[]
     has(c: Component): boolean
     /** Attaches a component with its default values. */
     attach(c: Component): void
@@ -61,10 +63,22 @@ declare module "bellweather" {
   /** An entity that certainly has the components K. */
   export type With<K extends Key> = Entity & { readonly [P in K]: Components[P] }
 
-  /** A signal as a system receives it: the entity it is about, who caused it, and its arguments. */
-  export type Event<A> = Readonly<A> & { readonly from: Entity; readonly by: Entity }
+  /**
+   * A signal as a system receives it: the entity it is about, who caused
+   * it, and its arguments. A system that takes next can hand the systems
+   * after it an event with more in it, such as next({ ...e, hazy: true }),
+   * which they read as e.hazy.
+   */
+  export type Event<A> = Readonly<A> & { readonly from: Entity; readonly by: Entity; readonly [more: string]: unknown }
 
-  /** Return stop from a system to end the signal for this entity: no later system runs for it. */
+  /**
+   * Runs the rest of the entity's chain: the systems after this one on the
+   * signal, given e or, without it, this system's own event. Call it at
+   * most once, and before any await.
+   */
+  export type Next<A> = (e?: Event<A>) => void
+
+  /** Return stop from a system that doesn't take next to end the signal for this entity: no later system runs for it. */
   export const stop: unique symbol
   export type Stop = typeof stop
 
@@ -74,9 +88,6 @@ declare module "bellweather" {
     on: Signal<A>
     /** Only the entities this returns true for. */
     where?: (self: With<K>, e: Event<A>) => boolean
-    /** Systems on the same signal this one runs before or after, by name. */
-    before?: string[]
-    after?: string[]
   }
 
   /**
@@ -97,12 +108,33 @@ declare module "bellweather" {
   ): void
 
   /**
-   * A system's function. An async one can await wait(), but can't return
-   * stop: by the time it returns, the signal has moved on.
+   * A system's function. The systems on a signal that run for one entity
+   * form its chain: world packages' first, then the standard ones, each in
+   * file order, except that chains.textproto, beside world.textproto,
+   * puts the ones it lists in its order. A function that
+   * takes only self and e passes the signal on when it returns, unless it
+   * returns stop. One that also takes next passes it on only by calling
+   * next, so it can do something first, afterwards, or both, or end the
+   * chain by not calling it:
+   *
+   *   system("dark room", { on: Look, at: Dark }, (self, e, next) => {
+   *     if (!dark(self, e.by)) return next()
+   *     tell(e.by, "It is too dark to see.")
+   *   })
+   *
+   * The engine tells the two apart by the function's length, so next must
+   * be a plain third parameter: one with a default value, or a rest
+   * parameter, isn't counted, and the system passes on as if it didn't take
+   * next.
+   *
+   * A system that takes next must be in its signal's chain in
+   * chains.textproto, or the world doesn't load: where it wraps the others
+   * is the author's choice, written in one place.
+   *
+   * An async function can await wait(), but can't return stop or call next
+   * after an await: by then the signal has moved on.
    */
-  export type SystemFn<A, K extends Key> =
-    | ((self: With<K>, e: Event<A>) => void | Stop)
-    | ((self: With<K>, e: Event<A>) => Promise<void>)
+  export type SystemFn<A, K extends Key> = (self: With<K>, e: Event<A>, next: Next<A>) => void | Stop | Promise<void>
 
   /**
    * Pauses an async system for ms of game time: `await wait(3000)`. The

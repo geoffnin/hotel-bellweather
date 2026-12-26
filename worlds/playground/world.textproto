@@ -549,7 +549,8 @@ entity {
   component { [std.listed.Listed] {} }
 }
 
-# Dark: without the lit lamp here, looking and arriving show only darkness.
+# Dark: without a lit lamp in reach, looking and arriving show only
+# darkness, and the room panel lists nothing.
 entity {
   id: "cellar"
   component { [std.names.Names] { name: "the Wine Cellar" } }
@@ -561,7 +562,7 @@ entity {
   } }
   component { [std.placed.Placed] { in: "floor-b" } }
   component { [std.mappable.Mappable] { position { x: 0 y: -1 } looks { glyphs: ["glyph-room"] } } }
-  component { [playground.lamp.Dark] { lamp: "lamp" unlit_text: "It is pitch dark. The air smells of cork and cold stone, and somewhere water drips." } }
+  component { [std.dark.Dark] { text: "It is pitch dark. The air smells of cork and cold stone, and somewhere water drips." } }
 }
 
 entity {

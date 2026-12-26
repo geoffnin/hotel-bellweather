@@ -321,6 +321,7 @@ func playground() -> void:
 	await wait(0.4)
 	await type_line("look")
 	await wait(0.4)
+	await shot("playground-lit")
 	await type_line("take bottle")
 	await wait(0.4)
 	await type_line("south")

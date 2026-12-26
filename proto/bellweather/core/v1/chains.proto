@@ -1,0 +1,27 @@
+// The format of chains.textproto: the order of the systems on each
+// signal, in one place. The standard packages have one beside them
+// (components/std/chains.textproto), and a world may have its own beside
+// its world.textproto. A world's chain for a signal replaces the standard
+// one for that signal.
+syntax = "proto3";
+
+package bellweather.core.v1;
+
+option go_package = "hotel-bellweather/internal/core/corepb";
+
+message Chains {
+  repeated Chain chains = 1;
+}
+
+// Chain is the order of the systems on one signal that the author wants
+// in a set order. They run as one block, in this order, where the first
+// of them would have run by default (world packages first, then the
+// standard ones, each in file order). Systems on the signal that aren't
+// listed keep their default places. Every system that takes next must be
+// in its signal's chain.
+message Chain {
+  // The signal, by its name in signals, such as "look" or "entered".
+  string on = 1;
+  // System names, as system() gives them.
+  repeated string systems = 2;
+}

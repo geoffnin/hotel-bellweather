@@ -1,6 +1,10 @@
 package core
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/dop251/goja"
+)
 
 // system is a system a package's systems.ts registered with system().
 type system struct {
@@ -11,11 +15,11 @@ type system struct {
 	// every entity with the components (for:).
 	at  bool
 	has []string
-	// before and after name systems on the same signal it runs before or
-	// after.
-	before, after []string
 	// where is whether it has a where filter.
 	where bool
+	// chain is whether its function takes next: it passes the signal on
+	// to the systems after it only by calling next.
+	chain bool
 	pkg   string
 	// file is its systems.ts, as errors name it.
 	file string
@@ -66,33 +70,51 @@ func (g *Game) drain() {
 
 // dispatch runs each system on the signal, in order, for the entities it
 // matches when its turn comes.
+//
+// The systems that run for one entity form its chain. A system that
+// doesn't take next passes the signal on when it returns, unless it
+// returns stop. One that takes next runs the rest of the chain itself, by
+// calling next, and ends it by not calling it.
 func (g *Game) dispatch(s *Signal) {
-	stopped := map[Entity]bool{}
-	for _, sys := range g.reg.systems[s.Name] {
-		for _, self := range g.matches(sys, s) {
-			if stopped[self] {
-				continue
-			}
-			if g.runScript(sys, s, self) {
-				stopped[self] = true
+	list := g.reg.systems[s.Name]
+	done := map[Entity]bool{}
+	for i, sys := range list {
+		for _, self := range g.matches(sys, s, done) {
+			if !done[self] && g.runScript(list, i, s, self, nil) {
+				done[self] = true
 			}
 		}
 	}
 }
 
-// matches lists the entities a system runs for on a signal.
-func (g *Game) matches(sys *system, s *Signal) []Entity {
+// matches lists the entities a system runs for on a signal, leaving out
+// those whose chain has ended, before running its where filter.
+func (g *Game) matches(sys *system, s *Signal, done map[Entity]bool) []Entity {
 	candidates := []Entity{s.From}
 	if !sys.at {
 		candidates = g.With(sys.has...)
 	}
 	var out []Entity
 	for _, e := range candidates {
-		if g.hasAll(e, sys.has) && g.scriptWhere(sys, s, e) {
+		if !done[e] && g.hasAll(e, sys.has) && g.scriptWhere(sys, s, e, nil) {
 			out = append(out, e)
 		}
 	}
 	return out
+}
+
+// runRest runs the systems from list[i] on for one entity, as next does:
+// those that match it now, until one ends the chain.
+func (g *Game) runRest(list []*system, i int, s *Signal, self Entity, ev goja.Value) {
+	for ; i < len(list); i++ {
+		sys := list[i]
+		if sys.at && self != s.From || !g.hasAll(self, sys.has) || !g.scriptWhere(sys, s, self, ev) {
+			continue
+		}
+		if g.runScript(list, i, s, self, ev) {
+			return
+		}
+	}
 }
 
 func (g *Game) hasAll(e Entity, components []string) bool {

@@ -1,0 +1,10 @@
+# proto-file: ../../../../proto/bellweather/core/v1/chains.proto
+# proto-message: bellweather.core.v1.Chains
+
+# Fog first, so the systems after it read e.veiled; fire before the dark
+# room, so the dark doesn't hide the smoke; the dark room before the
+# standard look, which it ends without light.
+chains {
+  on: "look"
+  systems: ["fog", "fire", "dark room", "look"]
+}
