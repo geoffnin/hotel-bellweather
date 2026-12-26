@@ -1,0 +1,69 @@
+// State machines: named states, one of them current, changed only by
+// transitions.
+syntax = "proto3";
+
+package std.state;
+
+import "bellweather/core/v1/options.proto";
+import "google/protobuf/any.proto";
+
+// StateMachine is a set of named states, the one its entity is in, and
+// the transitions between them, such as a door's open and closed. An
+// entity can have several, each past the first named (world.textproto's
+// `named`), such as a door's "lock" with locked and unlocked.
+//
+// current changes only through a transition: raise Transition at the
+// entity with the trigger. Systems ahead of std's "transition" in the
+// chain for transition (chains.textproto) can refuse it, by not calling
+// next. When it changes, StateChanged is raised at the entity.
+message StateMachine {
+  option (bellweather.core.v1.component) = {};
+  // The state it is in. Left out, it is in the first state. Only std/state
+  // sets it: raise Transition to change it.
+  string current = 1 [
+    (bellweather.core.v1.owned) = {},
+    (bellweather.core.v1.among) = { list: "states.name" }
+  ];
+  repeated State states = 2;
+  repeated Transition transitions = 3;
+
+  // State is one state, and what goes with it.
+  message State {
+    string name = 1;
+    // Components that go with the state, such as the Description its
+    // entity reads while in it. They are data: nothing attaches them;
+    // a system reads them with unpack(state.data, Description).
+    repeated google.protobuf.Any data = 2;
+  }
+
+  // Transition is a way from some states to another.
+  message Transition {
+    // What a Transition signal names to take it, such as "open".
+    string trigger = 1;
+    // The states it leaves from. Left out, it leaves from any state.
+    repeated string from = 2 [(bellweather.core.v1.among) = { list: "states.name" }];
+    string to = 3 [(bellweather.core.v1.among) = { list: "states.name" }];
+  }
+}
+
+// Transition asks a StateMachine to take the transition for trigger from
+// its current state. machine is which one, by name: empty for the one
+// with no name. A trigger no transition of the machine has is a mistake
+// in the script that raised it, and fails it; one with no transition from
+// the current state changes nothing.
+message Transition {
+  option (bellweather.core.v1.signal) = {};
+  string machine = 1;
+  string trigger = 2;
+}
+
+// StateChanged is raised at an entity when one of its StateMachines
+// changed state: machine is which one, was and to the states, and
+// trigger the transition's. by is whoever caused the Transition.
+message StateChanged {
+  option (bellweather.core.v1.signal) = {};
+  string machine = 1;
+  string was = 2;
+  string to = 3;
+  string trigger = 4;
+}

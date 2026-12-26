@@ -19,7 +19,8 @@ func (r *Registry) checkPath(path string, scope map[string]bool) error {
 		return fmt.Errorf("%s: a path is a variable, then pairs of component and field", path)
 	}
 	for i := 0; i < len(rest); i += 2 {
-		comp := r.comps[r.componentName(rest[i])]
+		typ, _ := splitSlot(r.componentName(rest[i]))
+		comp := r.comps[typ]
 		if comp == nil {
 			return fmt.Errorf("%s: no component %q", path, rest[i])
 		}

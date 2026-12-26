@@ -54,7 +54,7 @@ func (g *Game) move(e, to, via Entity, cause *Signal) error {
 			if p, err = g.newComponent(cPlaced); err != nil {
 				return err
 			}
-			g.put(e, p)
+			g.put(e, cPlaced, p)
 		}
 		g.touch(e, cPlaced)
 		p.Set(p.Descriptor().Fields().ByName("in"), protoreflect.ValueOfString(to))
@@ -128,14 +128,20 @@ func (g *Game) roomOf(e Entity) Entity {
 	return ""
 }
 
-func (g *Game) attach(e Entity, component string, cause *Signal) error {
+// attach gives e a component, in slot: its type, or "Type:name" for a
+// named one.
+func (g *Game) attach(e Entity, slot string, cause *Signal) error {
+	component, name := splitSlot(slot)
 	if !g.Exists(e) {
 		return fmt.Errorf("attach: no entity %q", e)
 	}
 	if component == cPlaced {
 		return errors.New("attach: only move places things")
 	}
-	if g.Has(e, component) {
+	if err := checkName(component, name); err != nil {
+		return fmt.Errorf("attach: %w", err)
+	}
+	if g.hasSlot(e, slot) {
 		return nil
 	}
 	if component == cLocation && g.Has(e, cInventory) || component == cInventory && g.Has(e, cLocation) {
@@ -145,19 +151,21 @@ func (g *Game) attach(e Entity, component string, cause *Signal) error {
 	if err != nil {
 		return err
 	}
-	g.put(e, m)
+	g.put(e, slot, m)
 	if component == cTimer {
-		g.startTimer(e)
+		g.startTimer(e, slot)
 	}
-	g.raise(cause, "attached", e, map[string]any{"component": component})
+	g.raise(cause, "attached", e, map[string]any{"component": component, "name": name})
 	return nil
 }
 
-func (g *Game) detach(e Entity, component string, cause *Signal) error {
+// detach takes the component in slot from e.
+func (g *Game) detach(e Entity, slot string, cause *Signal) error {
+	component, name := splitSlot(slot)
 	if !g.Exists(e) {
 		return fmt.Errorf("detach: no entity %q", e)
 	}
-	if !g.Has(e, component) {
+	if !g.hasSlot(e, slot) {
 		return nil
 	}
 	switch component {
@@ -168,19 +176,21 @@ func (g *Game) detach(e Entity, component string, cause *Signal) error {
 			return fmt.Errorf("detach %s from %s: it still holds things", component, e)
 		}
 	}
-	g.remove(e, component)
+	g.remove(e, slot)
 	if component == cTimer {
-		g.timerGen[e]++
+		g.timerGen[timerKey(e, slot)]++
 	}
-	g.raise(cause, "detached", e, map[string]any{"component": component})
+	g.raise(cause, "detached", e, map[string]any{"component": component, "name": name})
 	return nil
 }
 
-// set gives a field a new value, and raises changed only if it differs.
-func (g *Game) set(e Entity, component, field string, v any, cause *Signal) error {
-	m := g.comps[e][component]
+// set gives a field of the component in slot a new value, and raises
+// changed only if it differs.
+func (g *Game) set(e Entity, slot, field string, v any, cause *Signal) error {
+	component, name := splitSlot(slot)
+	m := g.comps[e][slot]
 	if m == nil {
-		return fmt.Errorf("set: %s has no %s", e, component)
+		return fmt.Errorf("set: %s has no %s", e, slot)
 	}
 	fd := m.Descriptor().Fields().ByName(protoreflect.Name(field))
 	switch {
@@ -191,7 +201,7 @@ func (g *Game) set(e Entity, component, field string, v any, cause *Signal) erro
 	case fd.IsMap() || fd.Message() != nil:
 		return fmt.Errorf("set: %s.%s isn't a value set can write", component, field)
 	case fd.IsList():
-		return g.setList(e, m, fd, v, cause)
+		return g.setList(e, slot, m, fd, v, cause)
 	case component == cNames && field == "name" && text(v) == "":
 		return errors.New("set: Names.name can't be empty: it is what messages call it")
 	}
@@ -203,19 +213,19 @@ func (g *Game) set(e Entity, component, field string, v any, cause *Signal) erro
 	if m.Has(fd) && m.Get(fd).Equal(pv) || !m.Has(fd) && !fd.HasPresence() && fd.Default().Equal(pv) {
 		return nil
 	}
-	g.touch(e, component)
+	g.touch(e, slot)
 	m.Set(fd, pv)
 	if component == cTimer && field == "every_ms" {
-		g.startTimer(e)
+		g.startTimer(e, slot)
 	}
-	g.raise(cause, "changed", e, map[string]any{"component": component, "field": field})
+	g.raise(cause, "changed", e, map[string]any{"component": component, "field": field, "name": name})
 	return nil
 }
 
 // setList gives a repeated field a new list, and raises changed only if
 // it differs.
-func (g *Game) setList(e Entity, m protoreflect.Message, fd protoreflect.FieldDescriptor, v any, cause *Signal) error {
-	name := string(m.Descriptor().Name()) + "." + string(fd.Name())
+func (g *Game) setList(e Entity, slot string, m protoreflect.Message, fd protoreflect.FieldDescriptor, v any, cause *Signal) error {
+	name := slot + "." + string(fd.Name())
 	items, ok := v.([]any)
 	if !ok {
 		return fmt.Errorf("set: %s is a list: give it values", name)
@@ -239,9 +249,10 @@ func (g *Game) setList(e Entity, m protoreflect.Message, fd protoreflect.FieldDe
 	}() {
 		return nil
 	}
-	g.touch(e, string(m.Descriptor().Name()))
+	g.touch(e, slot)
 	m.Set(fd, protoreflect.ValueOfList(l))
-	g.raise(cause, "changed", e, map[string]any{"component": string(m.Descriptor().Name()), "field": string(fd.Name())})
+	typ, compName := splitSlot(slot)
+	g.raise(cause, "changed", e, map[string]any{"component": typ, "field": string(fd.Name()), "name": compName})
 	return nil
 }
 
@@ -261,7 +272,7 @@ func (g *Game) Join(name string) Entity {
 			g.log.Error("join", "err", err)
 			continue
 		}
-		g.put(e, m)
+		g.put(e, c, m)
 	}
 	g.setQuietly(e, cNames, "name", name)
 	g.setQuietly(e, cPlayer, "connected", true)

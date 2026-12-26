@@ -21,3 +21,10 @@ chains {
   on: "draw_room"
   systems: ["dark room", "room view"]
 }
+
+# A world's guards go ahead of "transition", which changes the state:
+#   chains { on: "transition" systems: ["locked door", "transition"] }
+chains {
+  on: "transition"
+  systems: ["transition"]
+}

@@ -27,7 +27,7 @@ type journal struct {
 	next, ids, tseq int
 	now             int64
 	timers          []*timer
-	timerGen        map[Entity]int
+	timerGen        map[string]int
 }
 
 // Begin starts journaling changes, for Rollback or Commit. Begin while a
@@ -52,18 +52,19 @@ func (g *Game) Rollback() {
 	}
 	g.journal = nil
 	for e := range j.made {
-		for name := range g.comps[e] {
-			delete(g.byComp[name], e)
+		for slot := range g.comps[e] {
+			typ, _ := splitSlot(slot)
+			delete(g.byComp[typ], e)
 		}
 		delete(g.comps, e)
 		delete(g.seq, e)
 	}
 	for e, cs := range j.comps {
-		for name, m := range cs {
+		for slot, m := range cs {
 			if m == nil {
-				g.remove(e, name)
+				g.remove(e, slot)
 			} else {
-				g.put(e, m)
+				g.put(e, slot, m)
 			}
 		}
 	}
@@ -72,7 +73,8 @@ func (g *Game) Rollback() {
 	g.queue = nil
 }
 
-// touch records a component before its first change since Begin.
+// touch records the component in a slot before its first change since
+// Begin.
 func (g *Game) touch(e Entity, name string) {
 	j := g.journal
 	if j == nil || j.made[e] {

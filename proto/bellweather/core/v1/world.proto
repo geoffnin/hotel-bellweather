@@ -9,6 +9,17 @@
 //
 // Where a thing is goes in its Placed component; a holder's contents are
 // worked out from those, in file order.
+//
+// An entity can have more than one component of a type, such as a door
+// with one StateMachine for open and closed and another for locked and
+// unlocked. Each one past the first goes in `named`, with a name of its
+// own:
+//
+//   entity {
+//     id: "vault-door"
+//     component { [std.state.StateMachine] { current: "closed" ... } }
+//     named { name: "lock" component { [std.state.StateMachine] { current: "locked" ... } } }
+//   }
 syntax = "proto3";
 
 package bellweather.core.v1;
@@ -23,5 +34,19 @@ message World {
 
 message Entity {
   string id = 1;
+  // Its components with no name: at most one of each type.
   repeated google.protobuf.Any component = 2;
+  // Its named components.
+  repeated Named named = 3;
+}
+
+// Named is a component with a name, which says which of an entity's
+// components of that type it is. A name is a word in lowerCamelCase, such
+// as "lock" or "backDoor", unique among the entity's components of the
+// type. Location, Inventory and Placed (where things are), Names, Player,
+// Exit, World and the panes are one per entity: only Timer of the
+// components the kernel reads can be named.
+message Named {
+  string name = 1;
+  google.protobuf.Any component = 2;
 }

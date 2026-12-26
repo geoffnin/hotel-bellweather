@@ -269,10 +269,13 @@ func (x *Transited) GetTo() string {
 	return ""
 }
 
-// Attached is raised at an entity that gained a component.
+// Attached is raised at an entity that gained a component. component is
+// its type, such as "Locked".
 type Attached struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Component     string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Component string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
+	// Which of the entity's components of that type, for a named one.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -314,10 +317,19 @@ func (x *Attached) GetComponent() string {
 	return ""
 }
 
+func (x *Attached) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 // Detached is raised at an entity that lost a component.
 type Detached struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Component     string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Component string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
+	// Which of the entity's components of that type, for a named one.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -359,12 +371,21 @@ func (x *Detached) GetComponent() string {
 	return ""
 }
 
+func (x *Detached) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 // Changed is raised at an entity when set gave one of its fields a new
 // value.
 type Changed struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Component     string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
-	Field         string                 `protobuf:"bytes,2,opt,name=field,proto3" json:"field,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Component string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
+	Field     string                 `protobuf:"bytes,2,opt,name=field,proto3" json:"field,omitempty"`
+	// Which of the entity's components of that type, for a named one.
+	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -409,6 +430,13 @@ func (x *Changed) GetComponent() string {
 func (x *Changed) GetField() string {
 	if x != nil {
 		return x.Field
+	}
+	return ""
+}
+
+func (x *Changed) GetName() string {
+	if x != nil {
+		return x.Name
 	}
 	return ""
 }
@@ -545,14 +573,17 @@ const file_bellweather_core_v1_signals_proto_rawDesc = "" +
 	"\tTransited\x12\x1a\n" +
 	"\x05thing\x18\x01 \x01(\tB\x04\xc2\xf3\x18\x00R\x05thing\x12\x16\n" +
 	"\x03was\x18\x02 \x01(\tB\x04\xc2\xf3\x18\x00R\x03was\x12\x14\n" +
-	"\x02to\x18\x03 \x01(\tB\x04\xc2\xf3\x18\x00R\x02to:\x04\xca\xf3\x18\x00\".\n" +
+	"\x02to\x18\x03 \x01(\tB\x04\xc2\xf3\x18\x00R\x02to:\x04\xca\xf3\x18\x00\"B\n" +
 	"\bAttached\x12\x1c\n" +
-	"\tcomponent\x18\x01 \x01(\tR\tcomponent:\x04\xca\xf3\x18\x00\".\n" +
+	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name:\x04\xca\xf3\x18\x00\"B\n" +
 	"\bDetached\x12\x1c\n" +
-	"\tcomponent\x18\x01 \x01(\tR\tcomponent:\x04\xca\xf3\x18\x00\"C\n" +
+	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name:\x04\xca\xf3\x18\x00\"W\n" +
 	"\aChanged\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x14\n" +
-	"\x05field\x18\x02 \x01(\tR\x05field:\x04\xca\xf3\x18\x00\"\x0e\n" +
+	"\x05field\x18\x02 \x01(\tR\x05field\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name:\x04\xca\xf3\x18\x00\"\x0e\n" +
 	"\x06Joined:\x04\xca\xf3\x18\x00\"\x0f\n" +
 	"\aStarted:\x04\xca\xf3\x18\x00\"\f\n" +
 	"\x04Quit:\x04\xca\xf3\x18\x00B(Z&hotel-bellweather/internal/core/corepbb\x06proto3"

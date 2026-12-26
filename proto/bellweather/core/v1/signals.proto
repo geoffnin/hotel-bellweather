@@ -41,16 +41,21 @@ message Transited {
   string to = 3 [(entity) = {}];
 }
 
-// Attached is raised at an entity that gained a component.
+// Attached is raised at an entity that gained a component. component is
+// its type, such as "Locked".
 message Attached {
   option (signal) = {};
   string component = 1;
+  // Which of the entity's components of that type, for a named one.
+  string name = 2;
 }
 
 // Detached is raised at an entity that lost a component.
 message Detached {
   option (signal) = {};
   string component = 1;
+  // Which of the entity's components of that type, for a named one.
+  string name = 2;
 }
 
 // Changed is raised at an entity when set gave one of its fields a new
@@ -59,6 +64,8 @@ message Changed {
   option (signal) = {};
   string component = 1;
   string field = 2;
+  // Which of the entity's components of that type, for a named one.
+  string name = 3;
 }
 
 // Joined is raised at the world entity when a player first takes a seat;

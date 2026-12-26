@@ -132,6 +132,46 @@ runs, not after an `await`.
 the example above as a world, and `chain_test.go` plays each mix of dark,
 fog and fire.
 
+### More than one component of a type
+
+An entity can have several components of a type, each past the first with
+a name (`named` in world.textproto, or `attach(StateMachine, "lock")`).
+`self.stateMachine` is the one with no name; `self.get(StateMachine,
+"lock")` is a named one, `self.has(StateMachine, "lock")` checks for it,
+and `self.namesOf(StateMachine)` lists them, `""` first. A system `at:` or
+`for:` a component runs once for an entity that has any of that type: the
+signal says which one it is about, as `Transition` and `StateChanged` do
+in `machine`, and `Attached`, `Detached` and `Changed` do in `name`. In a
+path, a named component is `type:name`: `$self.state_machine:lock.current`.
+
+### State machines
+
+[`std/state`](std/state) has `StateMachine`. Its `current` is marked
+`owned`: only std/state's systems set it, so a script that writes it
+throws. A script asks for a change instead:
+
+```typescript
+raise(Transition, door, { machine: "lock", trigger: "unlock" })
+```
+
+std's `transition` system checks the trigger (one the machine has no
+transition for throws), takes the transition from the current state if
+there is one, and raises `StateChanged` with `machine`, `was`, `to` and
+`trigger`. Guards are chain systems ahead of it on `transition`, which
+end the chain to refuse; timing is a system on `StateChanged` that waits
+and raises the next `Transition`. A state's `data` holds components, read
+with `unpack(state.data, Description)`.
+[`internal/core/testdata/vault`](../internal/core/testdata/vault) is a
+door with an open/closed machine and a lock machine, guards, per-state
+descriptions and a swing shut, and `statemachine_test.go` plays it.
+
+Two field annotations keep a component's data honest:
+`[(bellweather.core.v1.owned) = {}]` lets only the component's own
+package's systems set a field, and
+`[(bellweather.core.v1.among) = { list: "states.name" }]` makes the world
+fail to load when a value isn't one of the values at that place in the
+same component.
+
 The server tries each command on the live game with a journal of what it
 changes (`Game.Begin`, `Commit`, `Rollback`), and undoes it if the command
 fails. A rolled-back command's waits are dropped with it.
