@@ -46,10 +46,25 @@ declare module "bellweather" {
     readonly here: Entity | null
     /** What is placed in it, in the order it was put there. */
     readonly contents: Entity[]
+    /** Whether it has a component of the type. */
     has(c: Component): boolean
-    /** Attaches a component with its default values. */
+    /**
+     * Its component of the type, or undefined if it has none. It throws if
+     * the entity has several: use getComponents. entity.<key> is the same.
+     */
+    getComponent<K extends Key>(c: Component<K>): Components[K] | undefined
+    /**
+     * All its components of the type, in the order they were added. An
+     * entity can have several of a type, such as a door's two
+     * StateMachines. Tell them apart by their fields, such as a name.
+     */
+    getComponents<K extends Key>(c: Component<K>): Components[K][]
+    /** Attaches a component with its default values, if it has none of the type. */
     attach(c: Component): void
-    detach(c: Component): void
+    /** Adds another component of the type, even if it has one, and returns it. */
+    add<K extends Key>(c: Component<K>): Components[K]
+    /** Detaches all its components of a type, or one component that all() or add() gave. */
+    detach(c: Component | object): void
     /** Puts it in a holder, or offstage for null. via is the exit used. */
     moveTo(holder: Entity | null, via?: Entity | null): void
     /** Whether it is inside holder, directly or anywhere further in. */
@@ -178,6 +193,22 @@ declare module "bellweather" {
 
   /** The component with this name, such as "Locked", or null: for component names kept in data. */
   export function component(name: string): Component | null
+
+  /**
+   * A component held as data in a field of google.protobuf.Any, such as a
+   * state's data in a StateMachine: its fields, read as plain data, and its
+   * type's name in "@type". unpack reads it as the component.
+   */
+  export interface Data {
+    readonly "@type": string
+  }
+
+  /**
+   * The first component of type c among data, read as that component
+   * (entity fields as entities), or null:
+   * `unpack(state.data, Description)?.text`.
+   */
+  export function unpack<K extends Key>(data: Data | readonly Data[] | null | undefined, c: Component<K>): Readonly<Components[K]> | null
 
   /** The entity with this id, or null. Entities in a field's message, such as a line's topic, are ids. */
   export function entity(id: string): Entity | null

@@ -135,6 +135,52 @@ runs, not after an `await`.
 the example above as a world, and `chain_test.go` plays each mix of dark,
 fog and fire.
 
+### More than one component of a type
+
+A component whose schema says `option (bellweather.core.v1.component) =
+{many: true};` can be on an entity more than once, as StateMachine and
+Timer can: write `component`
+twice in world.textproto, or `self.add(StateMachine)` in a script, which
+returns the new one. The engine gives them no names.
+`self.getComponent(StateMachine)`, or `self.stateMachine`, reads the only
+one and throws when there are several; `self.getComponents(StateMachine)`
+lists them in the order they were added, and a script picks one by its
+own fields, such as StateMachine's `name`. `self.detach(m)` takes one that
+`getComponents` or `add` gave, and
+`self.detach(StateMachine)` takes them all. A system `at:` or `for:` a type
+runs once for the entity; the signal says which copy it is about where
+that matters, as `Transition` and `StateChanged` do in `machine`. A path
+reads the first. Without `many`, an entity has at most one: two fail to
+load, and `add` throws.
+
+### State machines
+
+[`std/state`](std/state) has `StateMachine`. Its `current` is marked
+`owned`: only std/state's systems set it, so a script that writes it
+throws. A script asks for a change instead:
+
+```typescript
+raise(Transition, door, { machine: "lock", trigger: "unlock" })
+```
+
+std's `transition` system finds the machine whose `name` is `machine`,
+checks the trigger (one the machine has no transition for throws), takes the transition from the current state if
+there is one, and raises `StateChanged` with `machine`, `was`, `to` and
+`trigger`. Guards are chain systems ahead of it on `transition`, which
+end the chain to refuse; timing is a system on `StateChanged` that waits
+and raises the next `Transition`. A state's `data` holds components, read
+with `unpack(state.data, Description)`.
+[`internal/core/testdata/vault`](../internal/core/testdata/vault) is a
+door with an open/closed machine and a lock machine, guards, per-state
+descriptions and a swing shut, and `statemachine_test.go` plays it.
+
+Two field annotations keep a component's data honest:
+`[(bellweather.core.v1.owned) = {}]` lets only the component's own
+package's systems set a field, and
+`[(bellweather.core.v1.among) = { list: "states.name" }]` makes the world
+fail to load when a value isn't one of the values at that place in the
+same component.
+
 The server tries each command on the live game with a journal of what it
 changes (`Game.Begin`, `Commit`, `Rollback`), and undoes it if the command
 fails. A rolled-back command's waits are dropped with it.

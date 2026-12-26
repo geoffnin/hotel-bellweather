@@ -44,6 +44,8 @@ entity {
 
 A field that names an entity takes its id, and the loader checks that the entity exists and has what the field needs (an Exit's `to` needs a Location). A string field can also be a reference path that the loader follows, such as an exit alias `$self.exit.to.names.name`, which answers to the name of the room it leads to.
 
+A component whose schema is marked `many` can be on an entity more than once, such as a door with one `StateMachine` for open and closed and another for locked and unlocked: write `component` twice. The engine doesn't name them; a component that needs telling apart has a field for it, such as StateMachine's `name`. Scripts read the only one with `self.getComponent(StateMachine)` (or `self.stateMachine`), or all of them with `self.getComponents(StateMachine)`, and a path reads the first. Std marks `StateMachine` and `Timer` `many`; any other type is one per entity.
+
 What an entity is follows from its components. The engine knows only two kinds: people have an Inventory, and rooms are Locations that accept people. Everything else is data the systems read.
 
 ## The standard packages
@@ -64,6 +66,7 @@ The packages in [components/std](../components/std) are built into the server, a
 | `player` | `Player` marks a player | say, shout |
 | `world` | `World`: entry, player counts, phase and ending; `Opening`: the lobby and the start | |
 | `timer` | `Timer` raises a signal at its entity every interval | |
+| `state` | `StateMachine`: named states, each with data such as a `Description`, the current one, and transitions by trigger; changed only by raising `Transition`, which raises `StateChanged` | |
 | `mappable`, `floor`, `listed` | how rooms, exits and things are drawn on the map and listed in the room pane | |
 | `panes` | the four panes on each player's entity; the server copies them to the client | |
 | `story` | `Beat`: the author's plan of the story, which no system reads | |
@@ -81,6 +84,8 @@ A room is a Location that accepts people, placed in a floor or zone. An exit is 
 Things are placed in rooms, in containers, or on people. Only `Portable` things can be taken. `Listed` puts a thing in its room's list; other things in a room are still in reach, to look at or use, but players find them through the room's text.
 
 A room with `std.dark.Dark` is too dark to see in unless something `Lit` is in it, set down there or carried by anyone in the room, so one lamp lights the room for everyone. Looking and arriving show only the Dark's `text`, the room panel lists nothing, nothing in the room can be taken (what a player already carries stays in hand), and the room goes on a player's map only once they see it lit.
+
+A door, a switch or anything else with states has a `std.state.StateMachine`: its `states`, each with `data` (components that go with the state, such as the `Description` to read while in it), its `current` state, and its `transitions`, each a `trigger` such as `open` with the states it leaves `from` and the one it goes `to`. A script changes the state only by raising `Transition` with the trigger, never by setting `current`: std's `transition` system changes it and raises `StateChanged`. A world refuses a transition with a system ahead of `transition` in its `chains.textproto` that doesn't call `next`, and times one (a door that swings shut) with a system on `StateChanged` that waits and raises another. [internal/core/testdata/vault](../internal/core/testdata/vault) is a door with both.
 
 ## Dialogue
 

@@ -27,3 +27,10 @@ chains {
   on: "take"
   systems: ["dark room", "take"]
 }
+
+# A world's guards go ahead of "transition", which changes the state:
+#   chains { on: "transition" systems: ["locked door", "transition"] }
+chains {
+  on: "transition"
+  systems: ["transition"]
+}

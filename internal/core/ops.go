@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 // The four operations. They are the only writes, and each raises its
@@ -48,7 +49,7 @@ func (g *Game) move(e, to, via Entity, cause *Signal) error {
 		m := g.holderToChange(to)
 		l := m.Mutable(m.Descriptor().Fields().ByName("contents")).List()
 		l.Append(protoreflect.ValueOfString(e))
-		p := g.comps[e][cPlaced]
+		p := g.comp(e, cPlaced)
 		if p == nil {
 			var err error
 			if p, err = g.newComponent(cPlaced); err != nil {
@@ -128,31 +129,66 @@ func (g *Game) roomOf(e Entity) Entity {
 	return ""
 }
 
+// attach gives e a component of a type, if it has none.
 func (g *Game) attach(e Entity, component string, cause *Signal) error {
-	if !g.Exists(e) {
-		return fmt.Errorf("attach: no entity %q", e)
-	}
-	if component == cPlaced {
-		return errors.New("attach: only move places things")
-	}
 	if g.Has(e, component) {
 		return nil
 	}
+	_, err := g.add(e, component, cause)
+	return err
+}
+
+// add gives e another component of a type, even if it has one, and
+// returns it. The kernel's own components are one per entity.
+func (g *Game) add(e Entity, component string, cause *Signal) (*dynamicpb.Message, error) {
+	m, err := g.addQuietly(e, component)
+	if err != nil {
+		return nil, err
+	}
+	if component == cTimer {
+		g.startTimer(e, m)
+	}
+	g.raise(cause, "attached", e, map[string]any{"component": component})
+	return m, nil
+}
+
+func (g *Game) addQuietly(e Entity, component string) (*dynamicpb.Message, error) {
+	if !g.Exists(e) {
+		return nil, fmt.Errorf("attach: no entity %q", e)
+	}
+	if component == cPlaced {
+		return nil, errors.New("attach: only move places things")
+	}
+	if c := g.reg.comps[component]; c != nil && !c.many && g.Has(e, component) {
+		return nil, fmt.Errorf("attach %s to %s: it has one, and %s isn't marked many", component, e, component)
+	}
 	if component == cLocation && g.Has(e, cInventory) || component == cInventory && g.Has(e, cLocation) {
-		return fmt.Errorf("attach %s to %s: an entity is a Location or an Inventory, not both", component, e)
+		return nil, fmt.Errorf("attach %s to %s: an entity is a Location or an Inventory, not both", component, e)
 	}
 	m, err := g.newComponent(component)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	g.put(e, m)
-	if component == cTimer {
-		g.startTimer(e)
+	return m, nil
+}
+
+// detachOne takes one of e's components, of a type it may have several
+// of.
+func (g *Game) detachOne(e Entity, m *dynamicpb.Message, cause *Signal) error {
+	component := string(m.Descriptor().Name())
+	if !g.holds(e, m) {
+		return nil
 	}
-	g.raise(cause, "attached", e, map[string]any{"component": component})
+	if len(g.comps[e][component]) == 1 {
+		return g.detach(e, component, cause)
+	}
+	g.removeOne(e, m)
+	g.raise(cause, "detached", e, map[string]any{"component": component})
 	return nil
 }
 
+// detach takes all of e's components of a type.
 func (g *Game) detach(e Entity, component string, cause *Signal) error {
 	if !g.Exists(e) {
 		return fmt.Errorf("detach: no entity %q", e)
@@ -169,19 +205,23 @@ func (g *Game) detach(e Entity, component string, cause *Signal) error {
 		}
 	}
 	g.remove(e, component)
-	if component == cTimer {
-		g.timerGen[e]++
-	}
 	g.raise(cause, "detached", e, map[string]any{"component": component})
 	return nil
 }
 
-// set gives a field a new value, and raises changed only if it differs.
+// set gives a field of e's component of a type a new value, and raises
+// changed only if it differs.
 func (g *Game) set(e Entity, component, field string, v any, cause *Signal) error {
-	m := g.comps[e][component]
+	m := g.comp(e, component)
 	if m == nil {
 		return fmt.Errorf("set: %s has no %s", e, component)
 	}
+	return g.setIn(e, m, field, v, cause)
+}
+
+// setIn sets a field of one of e's components.
+func (g *Game) setIn(e Entity, m *dynamicpb.Message, field string, v any, cause *Signal) error {
+	component := string(m.Descriptor().Name())
 	fd := m.Descriptor().Fields().ByName(protoreflect.Name(field))
 	switch {
 	case fd == nil:
@@ -206,7 +246,7 @@ func (g *Game) set(e Entity, component, field string, v any, cause *Signal) erro
 	g.touch(e, component)
 	m.Set(fd, pv)
 	if component == cTimer && field == "every_ms" {
-		g.startTimer(e)
+		g.startTimer(e, m)
 	}
 	g.raise(cause, "changed", e, map[string]any{"component": component, "field": field})
 	return nil
@@ -309,7 +349,7 @@ func (g *Game) worldEntity() Entity {
 }
 
 func (g *Game) setQuietly(e Entity, component, field string, v any) {
-	m := g.comps[e][component]
+	m := g.comp(e, component)
 	if m == nil {
 		return
 	}

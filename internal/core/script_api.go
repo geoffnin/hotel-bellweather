@@ -10,6 +10,7 @@ import (
 
 	"github.com/dop251/goja"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 // The "bellweather" and "bellweather/components" modules that scripts
@@ -18,7 +19,7 @@ import (
 
 // entityMembers are the names an entity object answers besides its
 // components. No component's key may be one of them.
-var entityMembers = []string{"id", "name", "holder", "here", "contents", "has", "attach", "detach", "moveTo", "isIn", "toString"}
+var entityMembers = []string{"id", "name", "holder", "here", "contents", "has", "getComponent", "getComponents", "attach", "add", "detach", "moveTo", "isIn", "toString"}
 
 // install sets up the globals: require for the two modules, and no clock
 // or randomness, so a game depends only on its world and its commands.
@@ -52,6 +53,7 @@ func (rt *scriptRuntime) install() {
 		return rt.entity(id)
 	})
 	_ = api.Set("now", func() int64 { return rt.game().now })
+	_ = api.Set("unpack", rt.unpack)
 	_ = api.Set("reach", func(player goja.Value) goja.Value {
 		var out []any
 		for _, e := range rt.game().reach(rt.entityID(player)) {
@@ -411,7 +413,7 @@ func (rt *scriptRuntime) toJS(fd protoreflect.FieldDescriptor, v any) goja.Value
 			}
 			return rt.vm.ToValue(x)
 		case protoreflect.Message, map[string]any:
-			return rt.vm.ToValue(plain(x))
+			return rt.vm.ToValue(rt.reg.plain(x))
 		}
 		return rt.vm.ToValue(v)
 	}
@@ -427,9 +429,19 @@ func (rt *scriptRuntime) toJS(fd protoreflect.FieldDescriptor, v any) goja.Value
 	return one(v)
 }
 
-// messageMap is a message field's value as plain data, for reading.
-func messageMap(m protoreflect.Message) map[string]any {
+// messageMap is a message field's value as plain data, for reading. An
+// Any holding a component is its fields, with its type in "@type".
+func (r *Registry) messageMap(m protoreflect.Message) map[string]any {
 	out := map[string]any{}
+	if isAny(m.Descriptor()) {
+		c, err := r.unpack(anyOf(m))
+		if err != nil {
+			return out
+		}
+		out = r.messageMap(c)
+		out["@type"] = string(c.Descriptor().Name())
+		return out
+	}
 	fields := m.Descriptor().Fields()
 	for i := range fields.Len() {
 		fd := fields.Get(i)
@@ -440,27 +452,85 @@ func messageMap(m protoreflect.Message) map[string]any {
 			out[fd.JSONName()] = nil
 			continue
 		}
-		out[fd.JSONName()] = plain(fromProto(fd, m.Get(fd)))
+		out[fd.JSONName()] = r.plain(fromProto(fd, m.Get(fd)))
 	}
 	return out
 }
 
 // plain replaces the messages in a value read by fromProto with plain
 // data.
-func plain(v any) any {
+func (r *Registry) plain(v any) any {
 	switch x := v.(type) {
 	case protoreflect.Message:
-		return messageMap(x)
+		return r.messageMap(x)
 	case []any:
 		for i, item := range x {
-			x[i] = plain(item)
+			x[i] = r.plain(item)
 		}
 	case map[string]any:
 		for k, item := range x {
-			x[k] = plain(item)
+			x[k] = r.plain(item)
 		}
 	}
 	return v
+}
+
+// unpack(data, component) is the first component of that type among
+// data, a field of Any read as plain data, such as a state's data: its
+// fields as a component's are read, entity fields as entities. Or null.
+func (rt *scriptRuntime) unpack(data, c goja.Value) goja.Value {
+	typ := rt.componentName(c)
+	var items []goja.Value
+	if o, ok := data.(*goja.Object); ok && o.ClassName() == "Array" {
+		for _, k := range o.Keys() {
+			items = append(items, o.Get(k))
+		}
+	} else if present(data) {
+		items = []goja.Value{data}
+	}
+	for _, item := range items {
+		o, ok := item.(*goja.Object)
+		if !ok {
+			continue
+		}
+		if t := o.Get("@type"); t == nil || t.String() != typ {
+			continue
+		}
+		out := rt.vm.NewObject()
+		fields := rt.reg.comps[typ].desc.Fields()
+		for i := range fields.Len() {
+			fd := fields.Get(i)
+			v := o.Get(fd.JSONName())
+			if _, isEntity := entityNeeds(fd); isEntity {
+				v = rt.entities1(v)
+			}
+			_ = out.Set(fd.JSONName(), v)
+		}
+		return out
+	}
+	return goja.Null()
+}
+
+// entities1 turns an entity id, or a list of them, into entities.
+func (rt *scriptRuntime) entities1(v goja.Value) goja.Value {
+	g := rt.game()
+	one := func(v goja.Value) goja.Value {
+		if !present(v) || v.String() == "" || !g.Exists(v.String()) {
+			return goja.Null()
+		}
+		return rt.entity(v.String())
+	}
+	o, ok := v.(*goja.Object)
+	if !ok || o.ClassName() != "Array" {
+		return one(v)
+	}
+	var out []any
+	for _, k := range o.Keys() {
+		if e := one(o.Get(k)); !goja.IsNull(e) {
+			out = append(out, e)
+		}
+	}
+	return rt.vm.NewArray(out...)
 }
 
 // toGo turns a script value into one set and raise take: a string,
@@ -532,12 +602,37 @@ func (e *entityObj) Get(key string) goja.Value {
 		return rt.vm.NewArray(out...)
 	case "has":
 		return rt.vm.ToValue(func(c goja.Value) bool { return rt.game().Has(e.id, rt.componentName(c)) })
+	case "getComponent":
+		return rt.vm.ToValue(func(c goja.Value) goja.Value { return rt.one(e.id, rt.componentName(c)) })
+	case "getComponents":
+		return rt.vm.ToValue(func(c goja.Value) goja.Value {
+			var out []any
+			for _, m := range rt.game().comps[e.id][rt.componentName(c)] {
+				out = append(out, rt.component(e.id, m))
+			}
+			return rt.vm.NewArray(out...)
+		})
 	case "attach":
 		return rt.vm.ToValue(func(c goja.Value) {
 			rt.check(rt.game().attach(e.id, rt.componentName(c), rt.cur.sig))
 		})
+	case "add":
+		return rt.vm.ToValue(func(c goja.Value) goja.Value {
+			m, err := rt.game().add(e.id, rt.componentName(c), rt.cur.sig)
+			rt.check(err)
+			return rt.component(e.id, m)
+		})
 	case "detach":
 		return rt.vm.ToValue(func(c goja.Value) {
+			if o, ok := c.(*goja.Object); ok {
+				if co, ok := o.Export().(*componentObj); ok {
+					if co.id != e.id {
+						rt.throw("detach: that %s is on %s, not %s", co.name, co.id, e.id)
+					}
+					rt.check(rt.game().detachOne(e.id, co.m, rt.cur.sig))
+					return
+				}
+			}
 			rt.check(rt.game().detach(e.id, rt.componentName(c), rt.cur.sig))
 		})
 	case "moveTo":
@@ -559,12 +654,31 @@ func (e *entityObj) Get(key string) goja.Value {
 			return false
 		})
 	}
-	g := rt.game()
 	name, ok := rt.reg.keys[key]
-	if !ok || !g.Has(e.id, name) {
+	if !ok {
 		return goja.Undefined()
 	}
-	return rt.vm.NewDynamicObject(&componentObj{rt: rt, id: e.id, name: name})
+	return rt.one(e.id, name)
+}
+
+// one is an entity's only component of a type, as getComponent and
+// entity.<key> read it: undefined if it has none, and an error if it has
+// several, which getComponents lists.
+func (rt *scriptRuntime) one(e Entity, name string) goja.Value {
+	switch l := rt.game().comps[e][name]; len(l) {
+	case 0:
+		return goja.Undefined()
+	case 1:
+		return rt.component(e, l[0])
+	default:
+		rt.throw("%s has %d %s components: use getComponents(%s) and pick one", e, len(l), name, name)
+	}
+	return goja.Undefined()
+}
+
+// component is the object for one of an entity's components.
+func (rt *scriptRuntime) component(e Entity, m *dynamicpb.Message) goja.Value {
+	return rt.vm.NewDynamicObject(&componentObj{rt: rt, id: e, name: string(m.Descriptor().Name()), m: m})
 }
 
 func (e *entityObj) Set(key string, _ goja.Value) bool {
@@ -605,9 +719,19 @@ func (rt *scriptRuntime) componentName(v goja.Value) string {
 // componentObj is one of an entity's components: reading a field reads
 // it, references followed; writing one is the set operation.
 type componentObj struct {
-	rt   *scriptRuntime
-	id   Entity
+	rt *scriptRuntime
+	id Entity
+	// name is its type, and m the component itself: one of several the
+	// entity may have.
 	name string
+	m    *dynamicpb.Message
+}
+
+// live checks that the component is still on its entity.
+func (c *componentObj) live() {
+	if !c.rt.game().holds(c.id, c.m) {
+		c.rt.throw("that %s was detached from %s", c.name, c.id)
+	}
 }
 
 func (c *componentObj) field(key string) protoreflect.FieldDescriptor {
@@ -622,8 +746,9 @@ func (c *componentObj) Get(key string) goja.Value {
 	if fd == nil {
 		return goja.Undefined()
 	}
+	c.live()
 	g := c.rt.game()
-	return c.rt.toJS(fd, g.readField(c.id, c.name, string(fd.Name()), 0))
+	return c.rt.toJS(fd, g.follow(c.id, g.rawMsg(c.m, string(fd.Name())), 0))
 }
 
 func (c *componentObj) Set(key string, v goja.Value) bool {
@@ -632,7 +757,13 @@ func (c *componentObj) Set(key string, v goja.Value) bool {
 		c.rt.throw("%s has no field %q", c.name, key)
 	}
 	g := c.rt.game()
-	c.rt.check(g.set(c.id, c.name, string(fd.Name()), c.rt.toGo(fd, v), c.rt.cur.sig))
+	if owned(fd) {
+		if pkg := c.rt.reg.comps[c.name].pkg; c.rt.cur.sys.pkg != pkg {
+			c.rt.throw("%s.%s belongs to the %s package's systems: raise its signals to change it", c.name, key, pkg)
+		}
+	}
+	c.live()
+	c.rt.check(g.setIn(c.id, c.m, string(fd.Name()), c.rt.toGo(fd, v), c.rt.cur.sig))
 	return true
 }
 
