@@ -23,6 +23,16 @@ func TestTables(t *testing.T) {
 	expect(t, do(g, ann, "kick other goblin"), "The other goblin drops a ruby (one of 3).")
 	expect(t, do(g, ann, "search hoard"), "In the hoard you find a golden crown.")
 	expect(t, do(g, ann, "open chest"), "In the chest you find a ruby.")
+	// bellweather/rng picks a row by its weight field.
+	got := map[string]bool{}
+	for range 200 {
+		got[do(g, ann, "shake goblin")] = true
+	}
+	for _, want := range []string{"The goblin drops some copper coins.", "The goblin drops a rusty dagger.", "The goblin drops gem_loot."} {
+		if !got[want] {
+			t.Errorf("200 shakes never gave %q; got %v", want, got)
+		}
+	}
 }
 
 // lootWorld is the loot world with its world file changed.

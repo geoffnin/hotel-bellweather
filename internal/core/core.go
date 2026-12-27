@@ -102,6 +102,8 @@ type Game struct {
 	journal *journal
 
 	ids int
+	// rng is the random number generator's state (see rng.go).
+	rng uint64
 
 	// scripts runs the systems from systems.ts files, if there are any.
 	scripts *scriptRuntime

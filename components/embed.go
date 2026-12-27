@@ -24,3 +24,9 @@ func Std() fs.FS {
 //
 //go:embed bellweather.d.ts
 var API string
+
+// RNG is the JavaScript of the "bellweather/rng" module: a function the
+// engine calls with the game's generator.
+//
+//go:embed rng.js
+var RNG string

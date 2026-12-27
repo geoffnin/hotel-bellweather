@@ -11,18 +11,23 @@ import (
 	"github.com/dop251/goja"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
+
+	"hotel-bellweather/components"
 )
 
-// The "bellweather" and "bellweather/components" modules that scripts
-// import. Their types are in components/bellweather.d.ts and the
-// declarations TypeScript generates for each world.
+// The "bellweather", "bellweather/components" and "bellweather/rng"
+// modules that scripts import. Their types are in
+// components/bellweather.d.ts and the declarations TypeScript generates
+// for each world.
 
 // entityMembers are the names an entity object answers besides its
 // components. No component's key may be one of them.
 var entityMembers = []string{"id", "name", "holder", "here", "contents", "has", "getComponent", "getComponents", "attach", "add", "detach", "moveTo", "isIn", "toString"}
 
-// install sets up the globals: require for the two modules, and no clock
-// or randomness, so a game depends only on its world and its commands.
+// install sets up the globals: require for the modules, and no clock or
+// Math.random, so a game depends only on its world, its seed and its
+// commands. Random numbers come from the game's own generator, through
+// bellweather/rng.
 func (rt *scriptRuntime) install() {
 	vm := rt.vm
 	stop := vm.NewObject()
@@ -85,12 +90,12 @@ func (rt *scriptRuntime) install() {
 		_ = h.Set("name", snakeName)
 		_ = comps.Set(string(md.Name()), h)
 	}
-	modules := map[string]*goja.Object{"bellweather": api, "bellweather/components": comps}
+	modules := map[string]*goja.Object{"bellweather": api, "bellweather/components": comps, "bellweather/rng": rt.rngModule()}
 	_ = vm.Set("require", func(name string) *goja.Object {
 		if m := modules[name]; m != nil {
 			return m
 		}
-		panic(vm.NewGoError(fmt.Errorf("no module %q: scripts can import bellweather and bellweather/components", name)))
+		panic(vm.NewGoError(fmt.Errorf("no module %q: scripts can import bellweather, bellweather/components and bellweather/rng", name)))
 	})
 
 	// A system that throws after a wait rejects the promise its async
@@ -569,6 +574,21 @@ func (rt *scriptRuntime) toGo(fd protoreflect.FieldDescriptor, v goja.Value) any
 		return out
 	}
 	return one(v)
+}
+
+// rngModule is bellweather/rng: components/rng.js, given the game's
+// generator.
+func (rt *scriptRuntime) rngModule() *goja.Object {
+	f, err := rt.vm.RunScript("bellweather/rng", components.RNG)
+	if err != nil {
+		panic(err) // the module is built in, and its tests run it
+	}
+	call, _ := goja.AssertFunction(f)
+	m, err := call(goja.Undefined(), rt.vm.ToValue(func() float64 { return rt.game().random() }))
+	if err != nil {
+		panic(err)
+	}
+	return m.ToObject(rt.vm)
 }
 
 // entityObj is an entity as a script sees it: its id, a few helpers, and

@@ -8,7 +8,7 @@
 entity {
   id: "world"
   component { [std.names.Names] { name: "The Cave" } }
-  component { [std.world.World] { entry: "cave" max_players: 4 } }
+  component { [std.world.World] { entry: "cave" max_players: 4 seed: 1 } }
 }
 
 entity {

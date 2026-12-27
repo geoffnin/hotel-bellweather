@@ -748,6 +748,7 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	g.seedRNG()
 	if err := g.newGameScripts(); err != nil {
 		return nil, err
 	}

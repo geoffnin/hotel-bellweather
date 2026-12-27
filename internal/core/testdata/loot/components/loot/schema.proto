@@ -30,6 +30,10 @@ message Chest {
   option (bellweather.core.v1.component) = {};
 }
 
+message Shake {
+  option (bellweather.core.v1.signal) = {};
+}
+
 message Kick {
   option (bellweather.core.v1.signal) = {};
 }

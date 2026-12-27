@@ -13,7 +13,8 @@ import (
 // before each change; Rollback puts all of it back, and Commit drops it.
 //
 // The journal keeps whole components, copied the first time something
-// changes them, and the game's few counters and its timers. It is not a
+// changes them, the game's few counters, its random number generator's
+// state and its timers. It is not a
 // copy of the game: a script paused in `await wait()` lives in the
 // JavaScript engine, which can't be copied, and stays where it is. A
 // rolled-back operation's own waits go with its timers, so they never
@@ -26,6 +27,7 @@ type journal struct {
 
 	next, ids, tseq int
 	now             int64
+	rng             uint64
 	timers          []*timer
 	timerGen        map[*dynamicpb.Message]int
 }
@@ -42,7 +44,7 @@ type saved struct {
 func (g *Game) Begin() {
 	g.journal = &journal{
 		comps: map[Entity]map[string]*saved{}, made: map[Entity]bool{},
-		next: g.next, ids: g.ids, tseq: g.tseq, now: g.now,
+		next: g.next, ids: g.ids, tseq: g.tseq, now: g.now, rng: g.rng,
 		timers: slices.Clone(g.timers), timerGen: maps.Clone(g.timerGen),
 	}
 }
@@ -82,7 +84,7 @@ func (g *Game) Rollback() {
 			g.byComp[name][e] = struct{}{}
 		}
 	}
-	g.next, g.ids, g.tseq, g.now = j.next, j.ids, j.tseq, j.now
+	g.next, g.ids, g.tseq, g.now, g.rng = j.next, j.ids, j.tseq, j.now, j.rng
 	g.timers, g.timerGen = j.timers, j.timerGen
 	g.queue = nil
 }

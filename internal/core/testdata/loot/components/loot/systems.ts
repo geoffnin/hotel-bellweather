@@ -1,5 +1,6 @@
 import { entity, system, tell, unpack } from "bellweather"
-import { Chest, Drops, Hoard, Kick, StateMachine, type loot_Drop } from "bellweather/components"
+import { Chest, Drops, Hoard, Kick, Shake, StateMachine, type loot_Drop } from "bellweather/components"
+import { weighted } from "bellweather/rng"
 
 // With no dice yet, a kicked goblin drops its table's rarest row: the
 // lowest weight. A row that names another table looks in that one.
@@ -26,4 +27,12 @@ system("search", { on: Kick, at: Hoard }, (self, { by }) => {
 system("open", { on: Kick, at: [Chest, StateMachine] }, (self, { by }) => {
   const drops = unpack(self.stateMachine.states[0]?.data, Drops)
   tell(by, `In ${self} you find ${rarest(drops?.from?.rows ?? [])}.`)
+})
+
+// Shaken, a goblin drops a row picked by weight from its table.
+system("shake", { on: Shake, at: Drops }, (self, { by }) => {
+  const table = self.drops.from
+  const drop = table && weighted(table, "weight")
+  if (!drop) return tell(by, `${self} has nothing.`)
+  tell(by, `${self} drops ${entity(drop.pick)?.name ?? drop.pick}.`)
 })
