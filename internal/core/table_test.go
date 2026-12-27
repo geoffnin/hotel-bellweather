@@ -22,6 +22,7 @@ func TestTables(t *testing.T) {
 	expect(t, do(g, ann, "kick goblin"), "The goblin drops a ruby (one of 3).")
 	expect(t, do(g, ann, "kick other goblin"), "The other goblin drops a ruby (one of 3).")
 	expect(t, do(g, ann, "search hoard"), "In the hoard you find a golden crown.")
+	expect(t, do(g, ann, "open chest"), "In the chest you find a ruby.")
 }
 
 // lootWorld is the loot world with its world file changed.

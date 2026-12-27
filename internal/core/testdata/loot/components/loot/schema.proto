@@ -25,6 +25,11 @@ message Hoard {
   string from = 1 [(bellweather.core.v1.table) = { of: "loot.Drop" name: "loot" }];
 }
 
+// Chest keeps its loot in its StateMachine's state data, read with unpack.
+message Chest {
+  option (bellweather.core.v1.component) = {};
+}
+
 message Kick {
   option (bellweather.core.v1.signal) = {};
 }

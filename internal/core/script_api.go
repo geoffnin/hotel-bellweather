@@ -515,35 +515,19 @@ func (rt *scriptRuntime) unpack(data, c goja.Value) goja.Value {
 			fd := fields.Get(i)
 			v := o.Get(fd.JSONName())
 			if _, isEntity := entityNeeds(fd); isEntity {
-				v = rt.entities1(v)
+				// As the component's own field reads: entities, or the
+				// table a table field names.
+				var x any
+				if present(v) {
+					x = v.Export()
+				}
+				v = rt.toJS(fd, x)
 			}
 			_ = out.Set(fd.JSONName(), v)
 		}
 		return out
 	}
 	return goja.Null()
-}
-
-// entities1 turns an entity id, or a list of them, into entities.
-func (rt *scriptRuntime) entities1(v goja.Value) goja.Value {
-	g := rt.game()
-	one := func(v goja.Value) goja.Value {
-		if !present(v) || v.String() == "" || !g.Exists(v.String()) {
-			return goja.Null()
-		}
-		return rt.entity(v.String())
-	}
-	o, ok := v.(*goja.Object)
-	if !ok || o.ClassName() != "Array" {
-		return one(v)
-	}
-	var out []any
-	for _, k := range o.Keys() {
-		if e := one(o.Get(k)); !goja.IsNull(e) {
-			out = append(out, e)
-		}
-	}
-	return rt.vm.NewArray(out...)
 }
 
 // toGo turns a script value into one set and raise take: a string,

@@ -1,5 +1,5 @@
-import { entity, system, tell } from "bellweather"
-import { Drops, Hoard, Kick, type loot_Drop } from "bellweather/components"
+import { entity, system, tell, unpack } from "bellweather"
+import { Chest, Drops, Hoard, Kick, StateMachine, type loot_Drop } from "bellweather/components"
 
 // With no dice yet, a kicked goblin drops its table's rarest row: the
 // lowest weight. A row that names another table looks in that one.
@@ -20,4 +20,10 @@ system("kick", { on: Kick, at: Drops }, (self, { by }) => {
 
 system("search", { on: Kick, at: Hoard }, (self, { by }) => {
   tell(by, `In ${self} you find ${rarest(self.hoard.from?.rows ?? [])}.`)
+})
+
+// A table field inside unpacked data reads as the table, as on a component.
+system("open", { on: Kick, at: [Chest, StateMachine] }, (self, { by }) => {
+  const drops = unpack(self.stateMachine.states[0]?.data, Drops)
+  tell(by, `In ${self} you find ${rarest(drops?.from?.rows ?? [])}.`)
 })

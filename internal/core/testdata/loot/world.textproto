@@ -93,3 +93,11 @@ entity {
   component { [loot.Hoard] { from: "dragon_tables" } }
   component { [std.placed.Placed] { in: "cave" } }
 }
+
+entity {
+  id: "chest"
+  component { [std.names.Names] { name: "the chest" aliases: ["chest"] } }
+  component { [loot.Chest] {} }
+  component { [std.state.StateMachine] { current: "shut" states { name: "shut" data { [loot.Drops] { from: "goblin_loot" } } } } }
+  component { [std.placed.Placed] { in: "cave" } }
+}
