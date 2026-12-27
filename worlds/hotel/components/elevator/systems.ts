@@ -28,7 +28,13 @@ system("call", { on: Pressed, for: Elevator, where: (self, { from }) => from.but
     tell.here(self, self.elevator.called)
   }
   const floors = Math.abs((self.holder?.floor?.order ?? 0) - (floor.floor?.order ?? 0))
-  self.elevator.out?.exit?.door?.attach(Locked)
+  // While it rides, the car's way out leads nowhere: no exit joins it to
+  // a floor, so the map draws the car alone.
+  const out = self.elevator.out?.exit
+  out?.door?.attach(Locked)
+  if (out != null) {
+    out.to = null
+  }
   self.elevator.moving = true
   self.moveTo(null)
   await wait(floors * self.elevator.msPerFloor)
