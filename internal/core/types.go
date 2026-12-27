@@ -88,18 +88,17 @@ func nestedMessages(r *Registry) []protoreflect.MessageDescriptor {
 	}
 	for _, c := range r.comps {
 		walk(c.desc)
-		// The rows of the tables its fields name.
-		walkFields(c.desc, func(_ protoreflect.MessageDescriptor, fd protoreflect.FieldDescriptor) {
-			if o := tableOption(fd); o != nil {
-				if m := r.rowType(o.GetOf()); m != nil && seen[m.FullName()] == nil {
-					seen[m.FullName()] = m
-					walk(m)
-				}
-			}
-		})
 	}
 	for _, md := range r.signals {
 		walk(md)
+	}
+	// The rows of the tables fields name, which nothing else may reach.
+	_, rows := r.tableHolders()
+	for _, md := range rows {
+		if seen[md.FullName()] == nil {
+			seen[md.FullName()] = md
+			walk(md)
+		}
 	}
 	out := make([]protoreflect.MessageDescriptor, 0, len(seen))
 	for _, md := range seen {

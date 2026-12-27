@@ -38,6 +38,18 @@ func (r *Registry) unpackMessage(a *anypb.Any) (*dynamicpb.Message, error) {
 	return dm, nil
 }
 
+// isComponent reports whether md is a component: the message itself, not
+// another package's message with the same short name.
+func (r *Registry) isComponent(md protoreflect.MessageDescriptor) bool {
+	c := r.comps[string(md.Name())]
+	return c != nil && c.desc.FullName() == md.FullName()
+}
+
+// isTable reports whether md is std/table's Table.
+func (r *Registry) isTable(md protoreflect.MessageDescriptor) bool {
+	return md.Name() == cTable && r.isComponent(md)
+}
+
 // rowType is the message a table's rows are, by its full name, or nil.
 func (r *Registry) rowType(of string) protoreflect.MessageDescriptor {
 	mt, err := r.types.FindMessageByName(protoreflect.FullName(of))
@@ -52,8 +64,9 @@ func (r *Registry) rowType(of string) protoreflect.MessageDescriptor {
 // message the packages define.
 func (r *Registry) checkTableFields() error {
 	var errs []error
-	for _, c := range r.comps {
-		walkFields(c.desc, func(md protoreflect.MessageDescriptor, fd protoreflect.FieldDescriptor) {
+	holders, _ := r.tableHolders()
+	for _, md := range holders {
+		walkFields(md, func(md protoreflect.MessageDescriptor, fd protoreflect.FieldDescriptor) {
 			o := tableOption(fd)
 			switch {
 			case o == nil:
@@ -67,6 +80,38 @@ func (r *Registry) checkTableFields() error {
 		})
 	}
 	return joinSorted(errs)
+}
+
+// tableHolders are the messages whose fields may name tables:
+// components, signals, and the rows those tables are of, in turn. rows
+// is the last of these.
+func (r *Registry) tableHolders() (holders, rows []protoreflect.MessageDescriptor) {
+	seen := map[protoreflect.FullName]bool{}
+	var add func(md protoreflect.MessageDescriptor, row bool)
+	add = func(md protoreflect.MessageDescriptor, row bool) {
+		if row {
+			rows = append(rows, md)
+		}
+		if seen[md.FullName()] {
+			return
+		}
+		seen[md.FullName()] = true
+		holders = append(holders, md)
+		walkFields(md, func(_ protoreflect.MessageDescriptor, fd protoreflect.FieldDescriptor) {
+			if o := tableOption(fd); o != nil {
+				if m := r.rowType(o.GetOf()); m != nil {
+					add(m, true)
+				}
+			}
+		})
+	}
+	for _, c := range r.comps {
+		add(c.desc, false)
+	}
+	for _, md := range r.signals {
+		add(md, false)
+	}
+	return holders, rows
 }
 
 // walkFields calls fn for every field of md and of the messages inside

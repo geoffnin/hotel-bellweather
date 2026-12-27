@@ -81,6 +81,59 @@ func TestTableOptionErrors(t *testing.T) {
 	expect(t, errString(err), `Drops.from: table of "loot.Row": no such message in the world's packages`)
 }
 
+// The loader's guards go by full names and reach every message.
+func TestTableSchemaCases(t *testing.T) {
+	schema := "components/loot/schema.proto"
+	edit := func(w fstest.MapFS, file, old, new string) {
+		if !strings.Contains(string(w[file].Data), old) {
+			t.Fatalf("%s has no %q", file, old)
+		}
+		w[file] = &fstest.MapFile{Data: []byte(strings.Replace(string(w[file].Data), old, new, 1))}
+	}
+
+	// A message nested in another can be a table's row.
+	w := lootWorld(t, `entity {
+  id: "copper"`, `entity {
+  id: "purse"
+  component { [std.table.Table] { of: "loot.Bag.Coin" row { [loot.Bag.Coin] { weight: 2 } } } }
+}
+entity {
+  id: "copper"`)
+	edit(w, schema, "message Kick {", "message Bag {\n  message Coin { int32 weight = 1; }\n}\n\nmessage Kick {")
+	if _, _, err := Compile(os.DirFS(std), w); err != nil {
+		t.Errorf("a nested row: %v", err)
+	}
+
+	// A plain message with a component's short name isn't that component.
+	w = lootWorld(t, `[std.table.Table] {
+    of: "loot.Drop"
+    row { [loot.Drop] { pick: "ruby" weight: 1 } }
+    row { [loot.Drop] { pick: "copper" weight: 9 } }`, `[loot.Table] {
+    of: "loot.Drop"`)
+	edit(w, schema, "message Kick {", "message Table { string of = 1; }\n\nmessage Kick {")
+	_, _, err := Compile(os.DirFS(std), w)
+	expect(t, errString(err), "loot.Table isn't a component")
+
+	// A table inside a component's Any is checked like any other.
+	w = lootWorld(t, `entity {
+  id: "copper"`, `entity {
+  id: "lamp"
+  component { [std.state.StateMachine] { states { name: "off" data {
+    [std.table.Table] { of: "loot.Drop" row { [std.names.Names] { name: "x" } } }
+  } } } }
+}
+entity {
+  id: "copper"`)
+	_, _, err = Compile(os.DirFS(std), w)
+	expect(t, errString(err), `lamp: Table "": row 1 is a std.names.Names, not a loot.Drop`)
+
+	// Rows' own fields are checked for the option too.
+	w = lootWorld(t, "", "")
+	edit(w, schema, "int32 weight = 2;", `int32 weight = 2 [(bellweather.core.v1.table) = { of: "loot.Drop" }];`)
+	_, _, err = Compile(os.DirFS(std), w)
+	expect(t, errString(err), "Drop.weight: table is for strings")
+}
+
 func errString(err error) string {
 	if err == nil {
 		return "<nil>"

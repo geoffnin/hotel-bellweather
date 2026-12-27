@@ -379,6 +379,9 @@ func (r *Registry) addMessages(pkg string, msgs protoreflect.MessageDescriptors)
 				return err
 			}
 		}
+		if err := r.addNested(md.Messages()); err != nil {
+			return err
+		}
 		if isSignal {
 			for _, reserved := range []protoreflect.Name{"self", "from", "by"} {
 				if md.Fields().ByName(reserved) != nil {
@@ -389,6 +392,24 @@ func (r *Registry) addMessages(pkg string, msgs protoreflect.MessageDescriptors)
 				return fmt.Errorf("signal %s is declared twice (in %s)", snake(name), pkg)
 			}
 			r.signals[snake(name)] = md
+		}
+	}
+	return nil
+}
+
+// addNested registers the messages declared inside a message, at every
+// depth, so a nested one can be a table's row too.
+func (r *Registry) addNested(msgs protoreflect.MessageDescriptors) error {
+	for i := range msgs.Len() {
+		md := msgs.Get(i)
+		if md.IsMapEntry() {
+			continue
+		}
+		if err := r.types.RegisterMessage(dynamicpb.NewMessageType(md)); err != nil {
+			return err
+		}
+		if err := r.addNested(md.Messages()); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -746,7 +767,7 @@ func (r *Registry) unpack(a *anypb.Any) (*dynamicpb.Message, error) {
 		return nil, err
 	}
 	dm, ok := m.(*dynamicpb.Message)
-	if !ok || r.comps[string(dm.Descriptor().Name())] == nil {
+	if !ok || !r.isComponent(dm.Descriptor()) {
 		return nil, fmt.Errorf("%s isn't a component", a.GetTypeUrl())
 	}
 	return dm, nil
@@ -777,9 +798,12 @@ func (g *Game) checkEntityFields(id Entity, m protoreflect.Message) []error {
 					sub = c
 					where := fmt.Sprintf("%s: %s.%s", id, m.Descriptor().Name(), fd.Name())
 					switch {
-					case g.reg.comps[string(c.Descriptor().Name())] != nil:
+					case g.reg.isComponent(c.Descriptor()):
 						errs = append(errs, checkAmong(where, c, c)...)
-					case m.Descriptor().Name() != cTable:
+						if g.reg.isTable(c.Descriptor()) {
+							errs = append(errs, g.checkTable(id, c)...)
+						}
+					case !g.reg.isTable(m.Descriptor()):
 						// Only a table's rows may be other messages.
 						errs = append(errs, fmt.Errorf("%s: %s isn't a component", where, c.Descriptor().FullName()))
 						continue
