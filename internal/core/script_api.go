@@ -374,6 +374,10 @@ func (rt *scriptRuntime) entityID(v goja.Value) Entity {
 		if eo, ok := o.Export().(*entityObj); ok {
 			return eo.id
 		}
+		// A table, as a field naming one reads, stands for its entity.
+		if co, ok := o.Export().(*componentObj); ok && co.name == cTable {
+			return co.id
+		}
 	}
 	rt.throw("%s isn't an entity", v.String())
 	return ""
@@ -400,6 +404,7 @@ func (rt *scriptRuntime) entityList(v goja.Value) []Entity {
 // value: entity fields give entity objects or null.
 func (rt *scriptRuntime) toJS(fd protoreflect.FieldDescriptor, v any) goja.Value {
 	_, isEntity := entityNeeds(fd)
+	tableOf := tableOption(fd)
 	one := func(v any) goja.Value {
 		switch x := v.(type) {
 		case nil:
@@ -408,6 +413,14 @@ func (rt *scriptRuntime) toJS(fd protoreflect.FieldDescriptor, v any) goja.Value
 			if isEntity {
 				if x == "" || !rt.g.Exists(x) {
 					return goja.Null()
+				}
+				if tableOf != nil {
+					// A field naming a table reads as the table.
+					m, err := rt.g.table(x, tableOf)
+					if err != nil {
+						return goja.Null()
+					}
+					return rt.component(x, m)
 				}
 				return rt.entity(x)
 			}
@@ -434,7 +447,7 @@ func (rt *scriptRuntime) toJS(fd protoreflect.FieldDescriptor, v any) goja.Value
 func (r *Registry) messageMap(m protoreflect.Message) map[string]any {
 	out := map[string]any{}
 	if isAny(m.Descriptor()) {
-		c, err := r.unpack(anyOf(m))
+		c, err := r.unpackMessage(anyOf(m))
 		if err != nil {
 			return out
 		}
@@ -742,6 +755,10 @@ func (c *componentObj) Get(key string) goja.Value {
 	if key == "toString" {
 		return c.rt.vm.ToValue(func() string { return c.name })
 	}
+	if c.name == cTable && key == "rows" {
+		c.live()
+		return c.rt.rows(c.m)
+	}
 	fd := c.field(key)
 	if fd == nil {
 		return goja.Undefined()
@@ -749,6 +766,16 @@ func (c *componentObj) Get(key string) goja.Value {
 	c.live()
 	g := c.rt.game()
 	return c.rt.toJS(fd, g.follow(c.id, g.rawMsg(c.m, string(fd.Name())), 0))
+}
+
+// rows is a table's rows as plain data, like any message a field holds:
+// read-only, with entities as ids.
+func (rt *scriptRuntime) rows(m protoreflect.Message) goja.Value {
+	var out []any
+	for _, row := range rt.game().rows(m) {
+		out = append(out, rt.reg.messageMap(row))
+	}
+	return rt.vm.NewArray(out...)
 }
 
 func (c *componentObj) Set(key string, v goja.Value) bool {
@@ -767,7 +794,9 @@ func (c *componentObj) Set(key string, v goja.Value) bool {
 	return true
 }
 
-func (c *componentObj) Has(key string) bool { return c.field(key) != nil }
+func (c *componentObj) Has(key string) bool {
+	return c.field(key) != nil || (c.name == cTable && key == "rows")
+}
 
 func (c *componentObj) Delete(key string) bool {
 	c.rt.throw("can't delete %s.%s", c.name, key)
@@ -779,6 +808,9 @@ func (c *componentObj) Keys() []string {
 	out := make([]string, fields.Len())
 	for i := range out {
 		out[i] = fields.Get(i).JSONName()
+	}
+	if c.name == cTable {
+		out = append(out, "rows")
 	}
 	return out
 }
