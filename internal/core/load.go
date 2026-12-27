@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -186,6 +187,9 @@ func loadPackages(dirs ...fs.FS) (*Registry, []*system, []string, error) {
 		verbs: map[string][]*verbDef{}, types: &protoregistry.Types{},
 	}
 	if err := reg.compile(names, where); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := reg.checkGroupFields(); err != nil {
 		return nil, nil, nil, err
 	}
 	if err := reg.checkAmongPaths(); err != nil {
@@ -699,14 +703,23 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 		m := g.holderMsg(in)
 		m.Mutable(m.Descriptor().Fields().ByName("contents")).List().Append(protoreflect.ValueOfString(id))
 	}
+	joined, named := map[string]bool{}, map[string][]string{}
 	for _, ent := range w.GetEntity() {
 		for name, l := range g.comps[ent.GetId()] {
 			for _, m := range l {
 				errs = append(errs, g.checkEntityFields(ent.GetId(), m)...)
 				errs = append(errs, checkAmong(fmt.Sprintf("%s: %s", ent.GetId(), name), m, m)...)
+				groupNames(ent.GetId(), m, joined, named)
 			}
 		}
 		errs = append(errs, g.checkLooks(ent.GetId())...)
+	}
+	for _, group := range slices.Sorted(maps.Keys(named)) {
+		if !joined[group] {
+			for _, where := range named[group] {
+				errs = append(errs, fmt.Errorf("%s: no entity is in the group %q", where, group))
+			}
+		}
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err

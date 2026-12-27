@@ -1,0 +1,17 @@
+// Groups: entities named together, so a panel, a map or an alarm can act
+// on all of them by one name, across rooms and floors.
+syntax = "proto3";
+
+package std.group;
+
+import "bellweather/core/v1/options.proto";
+
+// Groups names the groups an entity is in. A group has no entity of its
+// own: its members are the entities whose Groups lists it, found with
+// query(Groups).filter(e => e.groups.in.includes("east-wing")), in file
+// order. A component that acts on a group names it in a string field
+// marked (bellweather.core.v1.group) = {}.
+message Groups {
+  option (bellweather.core.v1.component) = {};
+  repeated string in = 1 [(bellweather.core.v1.group) = { joins: true }];
+}

@@ -167,3 +167,78 @@ func joinSorted(errs []error) error {
 	slices.SortFunc(errs, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
 	return errors.Join(errs...)
 }
+
+// groupOpt is a field's group annotation: whether it names groups, and
+// whether its entity joins them.
+func groupOpt(fd protoreflect.FieldDescriptor) (names, joins bool) {
+	o, ok := fieldOption(fd, corepb.E_Group).(*corepb.GroupOptions)
+	if !ok {
+		return false, false
+	}
+	return true, o.GetJoins()
+}
+
+// checkGroupFields checks that every group annotation is on strings.
+func (r *Registry) checkGroupFields() error {
+	var errs []error
+	for _, c := range r.comps {
+		walkFields(c.desc, func(md protoreflect.MessageDescriptor, fd protoreflect.FieldDescriptor) {
+			if names, _ := groupOpt(fd); names && fd.Kind() != protoreflect.StringKind {
+				errs = append(errs, fmt.Errorf("%s.%s: group is for strings", md.Name(), fd.Name()))
+			}
+		})
+	}
+	return joinSorted(errs)
+}
+
+// walkFields calls f for each field of md and of the messages inside it,
+// each message once.
+func walkFields(md protoreflect.MessageDescriptor, f func(protoreflect.MessageDescriptor, protoreflect.FieldDescriptor)) {
+	seen := map[protoreflect.FullName]bool{}
+	var walk func(md protoreflect.MessageDescriptor)
+	walk = func(md protoreflect.MessageDescriptor) {
+		if seen[md.FullName()] {
+			return
+		}
+		seen[md.FullName()] = true
+		fields := md.Fields()
+		for i := range fields.Len() {
+			fd := fields.Get(i)
+			f(md, fd)
+			if m := fd.Message(); m != nil && !fd.IsMap() && !isAny(m) {
+				walk(m)
+			}
+		}
+	}
+	walk(md)
+}
+
+// groupNames collects the group names in m and the messages inside it:
+// those its entity joins, and those it only names, with where each was
+// named.
+func groupNames(where string, m protoreflect.Message, joined map[string]bool, named map[string][]string) {
+	fields := m.Descriptor().Fields()
+	for i := range fields.Len() {
+		fd := fields.Get(i)
+		if names, joins := groupOpt(fd); names {
+			for _, v := range strs(anyList(fromProto(fd, m.Get(fd)))) {
+				if v == "" {
+					continue
+				}
+				if joins {
+					joined[v] = true
+				} else {
+					named[v] = append(named[v], fmt.Sprintf("%s: %s.%s", where, m.Descriptor().Name(), fd.Name()))
+				}
+			}
+		}
+		if fd.Message() == nil || fd.IsMap() || isAny(fd.Message()) {
+			continue
+		}
+		for _, v := range list(fromProto(fd, m.Get(fd))) {
+			if sub, ok := v.(protoreflect.Message); ok && sub.IsValid() {
+				groupNames(where, sub, joined, named)
+			}
+		}
+	}
+}
