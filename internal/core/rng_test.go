@@ -11,8 +11,8 @@ import (
 func rngGame(t *testing.T, seed, script string) *Game {
 	t.Helper()
 	w := probeWorld(`import { system, tell } from "bellweather"
-import { Poke, Probe, Spin } from "bellweather/components"
-import { chance, dice, int, pick, random, roll, sample, shuffle, weighted } from "bellweather/rng"
+import { Poke, Probe, Spin, type Table } from "bellweather/components"
+import { chance, dice, int, pick, random, roll, rollTable, sample, shuffle } from "bellweather/rng"
 ` + script)
 	if seed != "" {
 		w[WorldFile].Data = []byte(strings.Replace(string(w[WorldFile].Data), "max_players: 4", "max_players: 4 seed: "+seed, 1))
@@ -55,17 +55,19 @@ system("poke", { on: Poke, at: Probe }, (_self, { by }) => {
   if (shuffle(items).slice().sort().join("") !== "abcd") fail("shuffle")
   if (sample(items, 2).length !== 2 || new Set(sample(items, 4)).size !== 4 || sample(items, 9).length !== 4) fail("sample")
 
-  const rows = [{ name: "never", w: 0 }, { name: "rare", w: 1 }, { name: "common", w: 9 }]
+  const table = <Row,>(rows: Row[]) => ({ rows }) as unknown as Table<Row>
+  const rows = table([{ name: "never", w: 0 }, { name: "rare", w: 1 }, { name: "common", w: 9 }])
   const counts: Record<string, number> = {}
   for (let i = 0; i < 300; i++) {
-    const r = weighted(rows, "w")!
+    const r = rollTable(rows, "w")!
     counts[r.name] = (counts[r.name] ?? 0) + 1
   }
   if (counts.never) fail("a weight of 0 was picked")
   if (!(counts.common > counts.rare * 4)) fail("weights ignored: " + JSON.stringify(counts))
-  if (weighted([{ weight: 0 }]) !== undefined) fail("all weights 0")
-  if (weighted([{ weight: 2, x: 1 }])?.x !== 1) fail("default field")
-  if (weighted(rows, r => (r.name === "rare" ? 1 : 0))?.name !== "rare") fail("weight function")
+  if (rollTable(table([{ weight: 0 }])) !== undefined) fail("all weights 0")
+  if (rollTable(table([{ weight: 2, x: 1 }]))?.x !== 1) fail("default field")
+  if (rollTable(rows, r => (r.name === "rare" ? 1 : 0))?.name !== "rare") fail("weight function")
+  try { rollTable(rows.rows as any); fail("an array is not a table") } catch (e) { if (!String(e).includes("needs a table")) throw e }
   tell(by, "ok")
 })
 `)

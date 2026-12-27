@@ -60,19 +60,19 @@ takes its rolls back too. `World.seed` fixes the seed, as tests want; 0
 draws a new one for each game.
 
 ```typescript
-import { chance, dice, weighted } from "bellweather/rng"
+import { chance, dice, rollTable } from "bellweather/rng"
 
 if (dice("1d20+2") >= 12 && chance(0.5)) {
-  const drop = weighted(self.drops.from!, "weight")
+  const drop = rollTable(self.drops.from!, "weight")
 }
 ```
 
 `random()` is a number in [0, 1); `int(min, max)` includes both ends;
 `roll(sides)`; `dice("2d6+1")`; `chance(p)`; `pick(items)`;
-`shuffle(items)`; `sample(items, n)`; and `weighted(items, weight)`, which
-picks an item as likely as its weight: a number field by name (`"weight"`
-by default, and tsc checks that it is a number field) or a function of the
-item. A table's rows are its items. The module is
+`shuffle(items)` and `sample(items, n)`. `rollTable(table, weight)`
+picks a row of a table as likely as its weight: a number field of the row
+by name (`"weight"` by default, and tsc checks that it is a number field)
+or a function of the row. The module is
 [`rng.js`](rng.js); its types are in `bellweather.d.ts`.
 
 A system can be `async` and wait on the game's clock:

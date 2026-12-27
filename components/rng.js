@@ -63,8 +63,9 @@
   // One item, each as likely as its weight: a field's name ("weight" by
   // default) or a function of the item. Weights that aren't positive
   // numbers count as 0. A Table's rows are its items.
-  function weighted(items, weight) {
-    if (items && !Array.isArray(items) && items.rows !== undefined) items = items.rows
+  function rollTable(table, weight) {
+    const items = table && table.rows
+    if (!Array.isArray(items)) throw new Error("rollTable needs a table")
     const w =
       typeof weight === "function" ? weight :
       (item) => item[weight === undefined ? "weight" : weight]
@@ -82,10 +83,10 @@
       r -= weights[i]
       if (r < 0) return items[i]
     }
-    // Rounding can leave r a hair above 0: the last weighted item.
+    // Rounding can leave r a hair above 0: the last row with a weight.
     for (let i = items.length - 1; i >= 0; i--) if (weights[i] > 0) return items[i]
     return undefined
   }
 
-  return { random, int, roll, dice, chance, pick, shuffle, sample, weighted }
+  return { random, int, roll, dice, chance, pick, shuffle, sample, rollTable }
 })

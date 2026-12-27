@@ -245,10 +245,10 @@ declare module "bellweather" {
  * command that is rolled back takes its rolls back too. Call these only
  * inside a system.
  *
- *   import { chance, dice, weighted } from "bellweather/rng"
+ *   import { chance, dice, rollTable } from "bellweather/rng"
  *
  *   const hit = dice("1d20+2") >= 12
- *   const drop = weighted(self.drops.from!, "weight")
+ *   const drop = rollTable(self.drops.from!, "weight")
  */
 declare module "bellweather/rng" {
   import type { Table } from "bellweather/components"
@@ -274,10 +274,10 @@ declare module "bellweather/rng" {
   export type NumberField<T> = { [K in keyof T]-?: T[K] extends number ? K : never }[keyof T] & string
 
   /**
-   * One item, each as likely as its weight: the number in a field, by name
-   * ("weight" if none is given), or a function of the item. Weights that
-   * aren't positive count as 0; undefined if every weight is 0. A table's
-   * rows are its items: weighted(self.drops.from!, "chance").
+   * One row of a table, each as likely as its weight: the number in a
+   * field of the row, by name ("weight" if none is given), or a function of
+   * the row. Weights that aren't positive count as 0; undefined if every
+   * weight is 0: rollTable(self.drops.from!, "chance").
    */
-  export function weighted<T>(items: readonly T[] | Table<T>, weight?: NumberField<T> | ((item: T) => number)): T | undefined
+  export function rollTable<Row>(table: Table<Row>, weight?: NumberField<Row> | ((row: Row) => number)): Row | undefined
 }
