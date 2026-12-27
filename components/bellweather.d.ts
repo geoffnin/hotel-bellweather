@@ -271,7 +271,7 @@ declare module "bellweather/rng" {
   export function sample<T>(items: readonly T[], n: number): T[]
 
   /** The names of T's number fields. */
-  export type NumberField<T> = { [K in keyof T]-?: T[K] extends number ? K : never }[keyof T] & string
+  export type NumberField<T> = { [K in keyof T]-?: T[K] extends number | null | undefined ? K : never }[keyof T] & string
 
   /**
    * One row of a table, each as likely as its weight: the number in a
