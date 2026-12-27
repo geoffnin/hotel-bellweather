@@ -116,6 +116,20 @@ func TestHotelWalkthrough(t *testing.T) {
 
 	// The elevator is in the basement, and the B button needs the key.
 	expect(t, run(ann, "west")[ann], "The grille won't budge.")
+	// The map draws only rooms linked to Ann's: cut the grille, and the
+	// shaft behind it drops off the ground floor's map.
+	if _, ok := g.MapPane(ann).Nodes["shaft-g"]; !ok {
+		t.Fatal("the shaft behind the hallway grille isn't on the map")
+	}
+	if err := g.set("hallway-west", "Exit", "to", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := g.MapPane(ann).Nodes["shaft-g"]; ok {
+		t.Fatal("the shaft is on the map with nothing linking it")
+	}
+	if err := g.set("hallway-west", "Exit", "to", "shaft-g", nil); err != nil {
+		t.Fatal(err)
+	}
 	h = run(ann, "press button")
 	expect(t, h[ann], "Somewhere in the shaft, chains clatter.")
 	tick(3999)
@@ -130,7 +144,15 @@ func TestHotelWalkthrough(t *testing.T) {
 	h = run(ann, "press b")
 	expect(t, h[ann], "The grille rattles shut, and the car starts to move.")
 	expect(t, run(ann, "out")[ann], "The grille is shut while the car rides.")
+	// Between floors nothing links the car to a floor, so its map is the
+	// car alone.
+	if m := g.MapPane(ann); m == nil || m.Map != "elevator" || m.Here != "elevator" || len(m.Nodes) != 1 || m.Zone != nil || m.Floor != "" {
+		t.Fatalf("map while riding: %+v", m)
+	}
 	expect(t, tick(4000)[ann], "settles with a bump")
+	if m := g.MapPane(ann); m == nil || m.Map != "cellar-floor" || m.Zone == nil {
+		t.Fatalf("map on arriving: %+v", m)
+	}
 	expect(t, run(ann, "west")[ann], "A duckboard runs over black water")
 
 	// The board needs Kit registered at the press first.

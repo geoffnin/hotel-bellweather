@@ -266,19 +266,28 @@ func helpRest(v *corepb.Verb) string {
 func helpKey(v *corepb.Verb) string { return v.GetVerb() + helpRest(v) }
 
 // place is where a room is drawn: on its floor, which is in a zone, or
-// straight in a zone when it has no floor.
+// straight in a zone when it has no floor, or alone when it is nowhere.
 type place struct {
-	floor, zone Entity
-	x, y        int
+	floor, zone, alone Entity
+	x, y               int
 }
 
 func (g *Game) placeOf(room Entity) (place, bool) {
+	at := g.Holder(room)
+	if at == "" && g.roomOf(room) == room {
+		// A room nowhere, such as a lift between floors, has no floor or
+		// zone. Its map is named for it, and holds what it links to.
+		p := place{alone: room}
+		if pos, ok := g.position(room); ok {
+			p.x, p.y = int(num(g.rawMsg(pos, "x"))), int(num(g.rawMsg(pos, "y")))
+		}
+		return p, true
+	}
 	pos, ok := g.position(room)
 	if !ok {
 		return place{}, false
 	}
 	p := place{x: int(num(g.rawMsg(pos, "x"))), y: int(num(g.rawMsg(pos, "y")))}
-	at := g.Holder(room)
 	if at == "" || !g.holdsRooms(at) {
 		return place{}, false // offstage, or a thing in a room: drawn in its cell
 	}
@@ -292,7 +301,7 @@ func (g *Game) placeOf(room Entity) (place, bool) {
 	return p, true
 }
 
-func (p place) mapID() Entity { return cmp.Or(p.floor, p.zone) }
+func (p place) mapID() Entity { return cmp.Or(p.floor, p.zone, p.alone) }
 
 func num(v any) int64 {
 	switch n := v.(type) {
@@ -307,7 +316,7 @@ func num(v any) int64 {
 var sides = map[string]string{"north": "n", "east": "e", "south": "s", "west": "w"}
 
 // MapPane is what a player knows of the map they are on: the visible
-// rooms their MapView has revealed. Rooms they have been in are
+// rooms their MapView has revealed that their room's exits link it to. Rooms they have been in are
 // "visited"; the rest are "remembered" and nameless. Edges and links come
 // from the exits of visited rooms; Hidden exits are left out.
 func (g *Game) MapPane(player Entity) *protocol.MapPane {
@@ -318,7 +327,11 @@ func (g *Game) MapPane(player Entity) *protocol.MapPane {
 	}
 	current := hp.mapID()
 	pane := &protocol.MapPane{Type: "map", Map: current, Here: here, Nodes: map[string]protocol.MapNode{}, Edges: [][]string{}}
-	pane.Floor = capitalize(g.nameOf(current))
+	if hp.alone == "" {
+		// A room alone has no floor to title its map: the room's own name
+		// says where you are.
+		pane.Floor = capitalize(g.nameOf(current))
+	}
 	if hp.zone != "" {
 		pane.Zone = &protocol.MapZone{ID: hp.zone, Name: capitalize(g.nameOf(hp.zone))}
 		var floors []Entity
@@ -342,7 +355,11 @@ func (g *Game) MapPane(player Entity) *protocol.MapPane {
 				Label: text(g.raw(f, cFloor, "label")), State: state})
 		}
 	}
-	onMap := func(r Entity) bool { p, ok := g.placeOf(r); return ok && p.mapID() == current && g.mapVisible(r) }
+	linked := g.linkedTo(here)
+	onMap := func(r Entity) bool {
+		p, ok := g.placeOf(r)
+		return ok && linked[r] && p.mapID() == current && g.mapVisible(r)
+	}
 	node := func(r Entity) protocol.MapNode {
 		n, ok := pane.Nodes[r]
 		if !ok {
@@ -428,6 +445,34 @@ func (g *Game) MapPane(player Entity) *protocol.MapPane {
 		g.mirrorDoorways(player, pane, ids)
 	}
 	return pane
+}
+
+// linkedTo is the rooms joined to a room by exits, followed either way
+// and Hidden or not: the part of the world it belongs to. A map draws only
+// these, so a room cut off from the rest, such as a lift between floors,
+// is drawn alone, and the floor it left isn't.
+func (g *Game) linkedTo(room Entity) map[Entity]bool {
+	next := map[Entity][]Entity{}
+	for _, x := range g.With(cExit) {
+		from, to := g.roomOf(x), text(g.raw(x, cExit, "to"))
+		if from == "" || to == "" || g.roomOf(to) != to {
+			continue
+		}
+		next[from] = append(next[from], to)
+		next[to] = append(next[to], from)
+	}
+	seen := map[Entity]bool{room: true}
+	for todo := []Entity{room}; len(todo) > 0; {
+		r := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		for _, n := range next[r] {
+			if !seen[n] {
+				seen[n] = true
+				todo = append(todo, n)
+			}
+		}
+	}
+	return seen
 }
 
 // mirrorDoorways shows a room you haven't been in with the doorways you

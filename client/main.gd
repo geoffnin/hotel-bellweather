@@ -501,7 +501,7 @@ func _on_room(r: Dictionary) -> void:
 func _update_map_title() -> void:
 	var m := map_view.data
 	var parts := []
-	if m.has("floor"):
+	if str(m.get("floor", "")) != "":
 		parts.append(str(m.floor).to_upper())
 	var here: Variant = m.get("here")
 	if here != null and m.get("nodes", {}).has(here):
