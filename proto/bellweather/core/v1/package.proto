@@ -15,6 +15,9 @@ message Package {
   reserved 2;
   reserved "system";
   repeated Synonym synonyms = 3;
+  // Where the package's chain systems go when the package is added to a
+  // world.
+  repeated Place places = 4;
 }
 
 // Synonym makes a word work wherever another verb does, in any package:
@@ -25,6 +28,32 @@ message Package {
 message Synonym {
   string word = 1;
   string verb = 2;
+}
+
+// Place suggests where one of the package's systems goes in its signal's
+// chain, for the tool that adds the package to a world (`world
+// add-package`). The tool writes the chain into the world's
+// chains.textproto, and from then on that file is the only order: the
+// engine never reads a Place. Without one, a system that takes next goes
+// to the front of its chain. With one, a system that doesn't take next is
+// put in the chain too.
+message Place {
+  // The system, by the name system() gives it.
+  string system = 1;
+  // The signal, by its name in signals. Empty means every signal the
+  // system is on.
+  string on = 2;
+  oneof at {
+    // The front of the chain.
+    bool first = 3;
+    // The end of the chain.
+    bool last = 4;
+    // Just before the named system; the front if the chain doesn't have
+    // it.
+    string before = 5;
+    // Just after the named system; the front if the chain doesn't have it.
+    string after = 6;
+  }
 }
 
 // Verb ties a typed word to a signal. The parser raises the signal at the
