@@ -249,7 +249,9 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 // Help lists the verbs, each with its other words: a heading, then each
 // verb styled as one. A word several components answer is one line, with
 // the other words of them all, and then its synonyms: "use (also push,
-// press)".
+// press)". A shortcut for a whole command has no line of its own: its words
+// join the line of the verb it stands for, "go <something> (also move,
+// walk, north, n, ...)".
 func (g *Game) Help() []protocol.Run {
 	type line struct {
 		verb, rest string
@@ -257,32 +259,48 @@ func (g *Game) Help() []protocol.Run {
 	}
 	var lines []*line
 	byKey := map[string]*line{}
+	add := func(l *line, words ...string) {
+		for _, w := range words {
+			if w != l.verb && !slices.Contains(l.also, w) {
+				l.also = append(l.also, w)
+			}
+		}
+	}
+	var shortcuts []*verbDef
 	for _, v := range g.reg.verbList {
-		rest := helpRest(v.Verb)
+		if v.GetMeans() != "" {
+			shortcuts = append(shortcuts, v)
+			continue
+		}
 		key := helpKey(v.Verb)
 		l := byKey[key]
 		if l == nil {
-			l = &line{verb: v.GetVerb(), rest: rest}
+			l = &line{verb: v.GetVerb(), rest: helpRest(v.Verb)}
 			byKey[key] = l
 			lines = append(lines, l)
 		}
-		for _, a := range v.GetAliases() {
-			if !slices.Contains(l.also, a) {
-				l.also = append(l.also, a)
-			}
+		add(l, v.GetAliases()...)
+	}
+	for _, l := range lines {
+		add(l, g.reg.synonyms[l.verb+l.rest]...)
+	}
+	for _, v := range shortcuts {
+		words := append([]string{v.GetVerb()}, v.GetAliases()...)
+		meant := strings.Fields(v.GetMeans())[0]
+		if i := slices.IndexFunc(lines, func(l *line) bool { return l.verb == meant && l.rest != " <words>" }); i >= 0 {
+			add(lines[i], words...)
+			continue
 		}
+		// Nothing to join: the shortcut is a line after all.
+		l := &line{verb: v.GetVerb()}
+		add(l, v.GetAliases()...)
+		lines = append(lines, l)
 	}
 	runs := []protocol.Run{{Text: "You can type:", Style: "panel.heading"}}
 	for _, l := range lines {
 		rest := l.rest
-		also := l.also
-		for _, w := range g.reg.synonyms[l.verb+l.rest] {
-			if !slices.Contains(also, w) {
-				also = append(also, w)
-			}
-		}
-		if len(also) > 0 {
-			rest += " (also " + strings.Join(also, ", ") + ")"
+		if len(l.also) > 0 {
+			rest += " (also " + strings.Join(l.also, ", ") + ")"
 		}
 		runs = append(runs, protocol.Run{Text: "\n  "}, protocol.Run{Text: l.verb, Style: "verb"}, protocol.Run{Text: rest})
 	}

@@ -19,7 +19,7 @@ and the server only copies them to the client.
 | Library | `secret`: a lever that detaches `Hidden` from the exits it owns, sets `Mappable.visible` on the doorways it keeps off the map, and with `reveal_room` puts the cellar on the finder's map if they have been in a room adjacent to it (`adjacentTo`, in `systems.ts`); `lamp`: `Lit` as a tag | `pull candlestick`, `take lamp`, `light lamp` |
 | Wine Cellar | `Dark`: look and arrive stop before the standard systems unless the lamp is lit there | go down the hidden stair |
 | Laundry | `Sink` on the room, answering a verb with no object | `wash` |
-| Lift | `elevator`: the car is a room that moves between floors; `await wait()`, a `moving` field that refuses a press while it travels, and grilles that follow the car | `press button`, `press 1`, `out` |
+| Lift | `elevator`: the car is a room that moves between floors; `await wait()`, a `moving` field that refuses a press while it travels, and grilles that follow the car | `press button`, `press 1`, `go out` |
 | Gallery | `clock`: a `Timer` that strikes every 90 seconds of play | wait |
 | Room 101 | `keyhole`: one Door shared by the exits on both sides; `musicbox`: a tune played out with `await wait()` | `unlock door`, `wind box` |
 

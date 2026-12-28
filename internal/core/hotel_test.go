@@ -59,7 +59,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	if phase(g) != "LOBBY" {
 		t.Fatalf("phase %q, want LOBBY", phase(g))
 	}
-	expect(t, run(ann, "out")[ann], "You can't go that way.") // Hidden until the start
+	expect(t, run(ann, "go out")[ann], "You can't go that way.") // Hidden until the start
 	expect(t, run(ann, "open glove compartment")[ann], "Inside: the registration")
 	expect(t, run(bo, "look glove box")[bo], "It hangs open.")
 	expect(t, run(bo, "use radio")[ann], "Bo switches the radio on.")
@@ -75,8 +75,8 @@ func TestHotelWalkthrough(t *testing.T) {
 	}
 	// Ann slips into the foyer early and back; the opening takes her there
 	// again with its short entry.
-	run(ann, "out")
-	run(ann, "out")
+	run(ann, "go out")
+	run(ann, "go out")
 	tick(3000)
 	tick(3000)
 	tick(3000)
@@ -108,7 +108,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	}
 
 	// The bell opens the unnumbered door.
-	h = run(ann, "ring bell")
+	h = run(ann, "use bell")
 	expect(t, h[ann], "Its note hangs in the air.")
 	expect(t, h[bo], "Ann rings the reception bell.")
 	expect(t, run(ann, "ask alder about the bell")[ann], "Something answered from the hallway")
@@ -175,10 +175,10 @@ func TestHotelWalkthrough(t *testing.T) {
 	run(ann, "north")
 	expect(t, run(ann, "west")[ann], "Through the grille, the hallway's faded roses.")
 	expect(t, run(ann, "press b")[ann], "The button clicks, but nothing changes.")
-	expect(t, run(ann, "turn keyhole")[ann], "a motor hums awake")
+	expect(t, run(ann, "use keyhole")[ann], "a motor hums awake")
 	h = run(ann, "press b")
 	expect(t, h[ann], "The grille rattles shut, and the car starts to move.")
-	expect(t, run(ann, "out")[ann], "The grille is shut while the car rides.")
+	expect(t, run(ann, "go out")[ann], "The grille is shut while the car rides.")
 	// Between floors nothing links the car to a floor, so its map is the
 	// car alone.
 	if m := g.MapPane(ann); m == nil || m.Map != "elevator" || m.Here != "elevator" || len(m.Nodes) != 1 || m.Zone != nil || m.Floor != "" {
@@ -193,7 +193,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	// The board needs Kit registered at the press first.
 	run(ann, "use moon")
 	run(ann, "use crown")
-	expect(t, run(ann, "pull lever")[ann], "The lever clunks, and nothing connects.")
+	expect(t, run(ann, "use lever")[ann], "The lever clunks, and nothing connects.")
 	run(ann, "east")
 	run(ann, "press g")
 	tick(4000)
@@ -218,14 +218,14 @@ func TestHotelWalkthrough(t *testing.T) {
 	tick(4000)
 	run(ann, "west")
 	expect(t, run(ann, "look")[ann], "The register reads KIT / 12.")
-	h = run(ann, "pull lever")
+	h = run(ann, "use lever")
 	expect(t, h[ann], "a telephone starts to ring")
 	expect(t, run(ann, "use pine")[ann], "The switches are locked for the call.")
 
 	// Bo answers the telephone, and the game is won.
 	run(bo, "north")
 	run(bo, "east")
-	h = run(bo, "answer phone")
+	h = run(bo, "use phone")
 	expect(t, h[bo], "You’ve won")
 	if phase(g) != "FINISHED" || g.Get(g.WorldEntity(), "World", "won") != true {
 		t.Errorf("after the call, phase %q won %v", phase(g), g.Get(g.WorldEntity(), "World", "won"))
@@ -254,5 +254,19 @@ func TestPressIsUse(t *testing.T) {
 				t.Errorf("help should list use once, with press:\n%s", help.String())
 			}
 		})
+	}
+}
+
+// TestHelpFoldsShortcuts checks that a shortcut for a whole command, like
+// north for "go north", has no help line of its own but joins go's.
+func TestHelpFoldsShortcuts(t *testing.T) {
+	g := world(t, "hotel")
+	var help strings.Builder
+	for _, r := range g.Help() {
+		help.WriteString(r.Text)
+	}
+	h := help.String()
+	if strings.Contains(h, "\n  north") || !strings.Contains(h, "\n  go <something> (also move, walk, north, n, south, s,") {
+		t.Errorf("north should be on go's line:\n%s", h)
 	}
 }

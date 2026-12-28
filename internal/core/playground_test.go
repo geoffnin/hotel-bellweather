@@ -173,10 +173,10 @@ func TestPlaygroundTour(t *testing.T) {
 	run(ann, "east")
 	expect(t, run(ann, "press 1")[ann], "The car shudders and begins to move.")
 	expect(t, run(ann, "press g")[ann], "The car is already on its way somewhere.")
-	expect(t, run(ann, "out")[ann], "The car's grille is locked.")
+	expect(t, run(ann, "go out")[ann], "The car's grille is locked.")
 	g.Advance(g.Now() + 6000)
 	expect(t, heard(g)[ann], "rattles open on the First-Floor Landing.")
-	run(ann, "out")
+	run(ann, "go out")
 	if g.RoomOf(ann) != "landing" {
 		t.Fatalf("Ann is in %q, want the landing", g.RoomOf(ann))
 	}

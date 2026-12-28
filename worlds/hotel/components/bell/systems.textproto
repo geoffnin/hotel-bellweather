@@ -2,5 +2,4 @@
 # proto-message: bellweather.core.v1.Package
 
 # The systems are in systems.ts.
-verbs { verb: "ring" signal: "ring" }
 verbs { verb: "use" aliases: ["push"] signal: "ring" }
