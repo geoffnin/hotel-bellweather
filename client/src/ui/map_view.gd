@@ -303,7 +303,7 @@ func _draw() -> void:
 		var fill: Variant = HERE if id == here else _color(n.get("fill"), SPECIAL, SPECIAL if st == "special" else null)
 		if from_glyphs:
 			if n.box:
-				_draw_box(p, Vector2(r, r), col, fill, doors.get(id, {}))
+				_draw_box(p, Vector2(r, r), col, fill, doors.get(id, {}), n.get("empty", false))
 			elif fill != null:
 				var f := r - ring - gap
 				draw_rect(Rect2(p - Vector2(f, f), Vector2(f, f) * 2), fill)
@@ -370,7 +370,8 @@ func _draw_floors() -> void:
 
 ## A room as a box: each side is a rule, broken in the middle where a way
 ## leads out, and a filled square sits inside with a dark gap around it.
-func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dictionary) -> void:
+## An empty room (a lift shaft with the car away) has a dotted outline.
+func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dictionary, empty := false) -> void:
 	draw_rect(Rect2(p - half, half * 2), BG)
 	var h := half - Vector2(ring, ring) * 0.5
 	var r := minf(half.x, half.y)
@@ -383,13 +384,18 @@ func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dicti
 		var d := (b - a).normalized() * ring * 0.5
 		a -= d
 		b += d
+		var line := func(from: Vector2, to: Vector2) -> void:
+			if empty:
+				draw_dashed_line(from, to, col, ring, ring * 1.5, true, true)
+			else:
+				draw_line(from, to, col, ring)
 		if open.has(side):
 			var mid := (a + b) / 2.0
 			var dh := (b - a).normalized() * (r * door)
-			draw_line(a, mid - dh, col, ring)
-			draw_line(mid + dh, b, col, ring)
+			line.call(a, mid - dh)
+			line.call(mid + dh, b)
 		else:
-			draw_line(a, b, col, ring)
+			line.call(a, b)
 	if fill != null:
 		# A square in the middle, the size it is in the small box style.
 		var f := r - ring - gap
@@ -651,7 +657,8 @@ const ANCHORS := {"c": Vector2.ZERO, "n": Vector2(0, -1), "ne": Vector2(1, -1), 
 ## A world with a glyph library sends each room's stack of glyphs, bottom
 ## first ("glyphs": true on the map). The stack says everything the box
 ## shows, so this turns it into what the drawing reads, and nothing is
-## worked out from the edges: "box" draws the outline, "doorway" and
+## worked out from the edges: "box" draws the outline ("empty" a dotted
+## one, for a room with nothing in it to stand on), "doorway" and
 ## "locked" open a side (locked adds the bar), "fill" the square (its
 ## colour, or blue), "icon" a symbol inside (all of them replace the
 ## automatic marks), "stairs_up" and "stairs_down" the dotted way out of a
@@ -682,6 +689,9 @@ static func _glyph_nodes(nodes: Dictionary) -> Dictionary:
 			match shape:
 				"box":
 					n.box = true
+				"empty":
+					n.box = true
+					n.empty = true
 				"doorway":
 					if SIDES.has(side) and not sides.has(side):
 						sides[side] = true

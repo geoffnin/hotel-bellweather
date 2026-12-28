@@ -602,7 +602,7 @@ entity {
   component { [std.location.Location] { accepts: [PEOPLE] } }
   component { [std.room.Room] {} }
   component { [std.placed.Placed] { in: "ground" } }
-  component { [std.mappable.Mappable] { position { x: -1 y: -1 } looks { glyphs: ["glyph-room", "glyph-shaft"] } } }
+  component { [std.mappable.Mappable] { position { x: -1 y: -1 } looks { glyphs: ["glyph-shaft"] } } }
 }
 
 # ---- The cellar ----
@@ -830,7 +830,7 @@ entity {
   component { [hotel.elevator.Shaft] { car: "elevator" floor: "cellar-floor" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
   component { [std.room.Room] {} }
-  component { [std.mappable.Mappable] { position { x: -1 y: -1 } looks { glyphs: ["glyph-room", "glyph-shaft"] } } }
+  component { [std.mappable.Mappable] { position { x: -1 y: -1 } looks { glyphs: ["glyph-shaft"] } } }
 }
 
 # ---- First floor ----
@@ -918,7 +918,7 @@ entity {
   component { [std.location.Location] { accepts: [PEOPLE] } }
   component { [std.room.Room] {} }
   component { [std.placed.Placed] { in: "first-floor" } }
-  component { [std.mappable.Mappable] { position { x: -1 y: -1 } looks { glyphs: ["glyph-room", "glyph-shaft"] } } }
+  component { [std.mappable.Mappable] { position { x: -1 y: -1 } looks { glyphs: ["glyph-shaft"] } } }
 }
 
 # ---- The service elevator ----
@@ -1402,7 +1402,7 @@ entity {
 
 entity {
   id: "glyph-shaft"
-  component { [std.mappable.Glyph] { shape: ICON symbol: "lift-away" } }
+  component { [std.mappable.Glyph] { shape: EMPTY } }
 }
 
 entity {

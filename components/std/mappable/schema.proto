@@ -112,6 +112,9 @@ enum Shape {
   STAIRS_DOWN = 7;
   // A dot in the top corner.
   MARK = 8;
+  // The room's outline when there is nothing in it to stand on, such as a
+  // lift shaft with the car away. Drawn dotted, in place of BOX.
+  EMPTY = 9;
 }
 
 enum Side {

@@ -80,10 +80,9 @@ func _ready() -> void:
 	command_log.add_child(prompt)
 	suggest = SuggestLine.new()
 	suggest.resolver = resolver
+	# The history above gives up what the suggestions take (StreamView
+	# watches its children's sizes).
 	command_log.add_child(suggest)
-	# The history above gives up what the suggestions take.
-	suggest.minimum_size_changed.connect(command_log._queue_fit)
-	suggest.visibility_changed.connect(command_log._queue_fit)
 	room_info.resolver = resolver
 	world_log.attention.connect(func(_m): world_pane.pulse())
 	command_log.attention.connect(func(_m): command_pane.pulse(0.6))

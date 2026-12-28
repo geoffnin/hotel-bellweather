@@ -7,3 +7,8 @@ verbs { verb: "open" signal: "open_it" component: "Openable" }
 verbs { verb: "use" aliases: ["push", "switch", "flip"] signal: "use" component: "Switch" }
 # Press works on everything that answers use, in every package.
 synonyms { word: "press" verb: "use" }
+# Open and read work on everything that answers use as well: "open the
+# switchboard", "read the plan". A component's own open or read still
+# answers first.
+synonyms { word: "open" verb: "use" }
+synonyms { word: "read" verb: "use" }
