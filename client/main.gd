@@ -205,7 +205,8 @@ func _on_logged_in(player_name: String) -> void:
 		return  # Logged out (or in again) while the server was starting.
 	if not resolved:
 		var why := local_server.error if local_server else "The game server isn't running."
-		title.print_line("%s Start the client with --server=HOST, or set BELLWEATHER_SERVER to a server binary." % why, TerminalScreen.ERR)
+		var can := "You can still join a friend's game with join CODE." if _options.is_online() else "Start the client with --server=HOST, or set BELLWEATHER_SERVER to a server binary."
+		title.print_line("%s %s" % [why, can], TerminalScreen.ERR)
 		return
 	var src := source_from_flags(_options) as NetServer
 	var h := src.host().get_slice(":", 0)
@@ -235,10 +236,10 @@ func _on_run_world(world_id: String) -> void:
 
 
 func _on_join_game(code: String) -> void:
-	if not source:
-		title.print_line("join: still starting the game server; try again in a moment.", TerminalScreen.ERR)
-		title.busy = false
-	elif _options and _options.is_online():
+	if _options and _options.is_online():
+		# Before the check for this computer's server below: a friend's game
+		# needs only the relay, so it joins even while the server here is
+		# still starting, or when it couldn't start at all.
 		# Games on this computer are only yours, so a code is a friend's
 		# online one: connect to their game through the relay.
 		var o := LaunchOptions.new()
@@ -257,7 +258,10 @@ func _on_join_game(code: String) -> void:
 			_on_logged_in(_options.name))
 		src.game_left.connect(_back_home.bind(o), CONNECT_DEFERRED)
 		use_source(src)
-	elif source:
+	elif not source:
+		title.print_line("join: still starting the game server; try again in a moment.", TerminalScreen.ERR)
+		title.busy = false
+	else:
 		source.join_game(code)
 
 

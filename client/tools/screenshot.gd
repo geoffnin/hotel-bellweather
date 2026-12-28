@@ -9,19 +9,18 @@ extends SceneTree
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
-<<<<<<< HEAD
-## plays the "worlds" scenario on it; "logs" starts it and shows where its
-## games write their logs.
-=======
 ## plays the "worlds" scenario on it, through to the report and leaving.
-## "leave" starts it too, and has the host leave a game under way.
->>>>>>> origin/main
-## "host" and "guest" play one game on two clients through a relay, each
-## with its own bundled server; run host first, then guest, in two processes:
+## "leave" starts it too, and has the host leave a game under way; "logs"
+## starts it and shows where its games write their logs.
+## "host" and "guest" play one game on two clients through a relay; run host
+## first, then guest, in two processes:
 ##   ... -- OUT_DIR host http://127.0.0.1:8787
 ##   ... -- OUT_DIR guest http://127.0.0.1:8787
 ## The host writes the online code to OUT_DIR/online-code.txt for the guest,
-## after deleting any left from an earlier run (start the host first).
+## after deleting any left from an earlier run (start the host first). The
+## host needs a bundled server; the guest joins with or without one. Each
+## exits non-zero unless they hear each other (tests/networks runs them on
+## networks that can't reach each other).
 
 var main: Control
 var settings: Node
@@ -67,23 +66,16 @@ func _initialize() -> void:
 		await call("live" if scenario == "tour" else scenario)
 		quit(1 if failed else 0)
 		return
-<<<<<<< HEAD
-	if scenario in ["local", "logs"]:
-=======
-	if scenario in ["local", "leave"]:
->>>>>>> origin/main
+	if scenario in ["local", "leave", "logs"]:
 		main.local_server = LocalServer.new()
 		main.add_child(main.local_server)
 		main.local_server.start()
 		main.show_title(LaunchOptions.parse(["--server=local", "--name=Geoff"]))
 		await main.local_server.wait_url()
-<<<<<<< HEAD
 		if scenario == "logs":
 			await logs()
-=======
-		if scenario == "leave":
+		elif scenario == "leave":
 			await host_leaves()
->>>>>>> origin/main
 		else:
 			await worlds(true)
 		quit()
@@ -100,7 +92,7 @@ func _initialize() -> void:
 		main.show_title(o)
 		await main.local_server.wait_url()
 		await call(scenario)
-		quit()
+		quit(1 if failed else 0)
 		return
 	if scenario == "worlds":
 		main.show_title(LaunchOptions.parse(["--server=" + (args[2] if args.size() > 2 else "ws://127.0.0.1:3000/ws"), "--name=Geoff"]))
@@ -261,7 +253,7 @@ func hotel() -> void:
 	await type_line("start")
 	# Four arrival lines, three seconds apart.
 	await wait(13.0)
-	await type_line("ring bell")
+	await type_line("use bell")
 	await wait(0.5)
 	await type_line("ask clerk about the bell")
 	await wait(0.6)
@@ -278,7 +270,7 @@ func hotel() -> void:
 	await wait(0.5)
 	await type_line("west")
 	await wait(0.5)
-	await type_line("turn keyhole")
+	await type_line("use keyhole")
 	await wait(0.4)
 	await type_line("press b")
 	await wait(1.0)
@@ -290,7 +282,7 @@ func hotel() -> void:
 	await wait(0.4)
 	await type_line("use crown")
 	await wait(0.4)
-	await type_line("pull lever")
+	await type_line("use lever")
 	await wait(0.6)
 	await shot("hotel-exchange")
 	await type_line("east")
@@ -327,13 +319,13 @@ func hotel() -> void:
 	await wait(4.6)
 	await type_line("west")
 	await wait(0.5)
-	await type_line("pull lever")
+	await type_line("use lever")
 	await wait(1.0)
 	maya.send_intent(1, "north")
 	await wait(0.5)
 	maya.send_intent(2, "east")
 	await wait(0.5)
-	maya.send_intent(3, "answer phone")
+	maya.send_intent(3, "use phone")
 	await wait(1.5)
 	await shot("hotel-report")
 
@@ -401,7 +393,7 @@ func playground() -> void:
 	await wait(0.5)
 	await type_line("press 1")
 	await wait(6.6)
-	await type_line("out")
+	await type_line("go out")
 	await wait(0.8)
 	await shot("playground-lift")
 
@@ -682,7 +674,9 @@ func host() -> void:
 		return
 	await wait(1.0)
 	await type_line("say Welcome to the castle, Maya!")
-	await wait(4.0)
+	if not await until(func(): return heard("Thanks, Geoff"), "reply from the guest"):
+		return
+	await wait(1.0)
 	await shot("online-host-together")
 	await wait(3.0)
 
@@ -701,11 +695,24 @@ func guest() -> void:
 	main.title.blink_on = true
 	await shot("online-guest-join")
 	await press(KEY_ENTER)
-	await wait(3.0)
-	await type_line("look")
-	await wait(3.0)
+	if not await until(func(): return not main.title.visible, "game joined through the relay"):
+		return
+	if not await until(func(): return heard("Welcome to the castle"), "welcome from the host"):
+		return
+	await type_line("say Thanks, Geoff!")
+	await wait(2.0)
 	await shot("online-guest-joined")
 	await wait(8.0)  # Stay while the host takes its picture.
+
+
+## Whether any stream has a message containing `text`.
+func heard(text: String) -> bool:
+	var router: Node = root.get_node("StreamRouter")
+	for stream in router.lists:
+		for m in router.messages(stream):
+			if text in str(m.get("text", "")):
+				return true
+	return false
 
 
 func press(keycode: Key, unicode := 0) -> void:

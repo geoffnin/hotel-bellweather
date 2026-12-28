@@ -2,5 +2,4 @@
 # proto-message: bellweather.core.v1.Package
 
 # The systems are in systems.ts.
-verbs { verb: "pull" signal: "connect" component: "Switchboard" }
 verbs { verb: "use" aliases: ["connect"] signal: "connect" component: "Switchboard" }

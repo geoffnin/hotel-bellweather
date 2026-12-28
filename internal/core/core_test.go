@@ -73,7 +73,7 @@ func TestFirstEntryThenDescription(t *testing.T) {
 	maya := g.Join("Maya")
 	g.Out()
 	expect(t, do(g, maya, "go grille"), "The cage rocks as you step in.")
-	do(g, maya, "out")
+	do(g, maya, "go out")
 	h := do(g, maya, "go grille")
 	expect(t, h, "A brass cage with two buttons.")
 	if strings.Contains(h, "The cage rocks") {

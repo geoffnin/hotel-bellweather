@@ -10,8 +10,10 @@ name: Client release
 # Each build is made on its own kind of computer, using GitHub's free runners:
 # Linux (in client/Dockerfile, which also exports the update packs), macOS and
 # Windows. Every build carries the game server for its platform, with the
-# worlds, under server/ (in Contents/Resources/ on a Mac),
-# and is started once there to check that it runs. A last job writes and
+# worlds, under server/ (in Contents/Resources/ on a Mac; inside the
+# executable on Windows, which unpacks it on first use, so the game still
+# plays when started straight from its zip), and is started once there to
+# check that it runs. A last job writes and
 # signs one manifest naming the packs and every platform's server, and
 # publishes the release.
 #
@@ -219,6 +221,27 @@ jobs:
           "$godot" --headless --version
           echo "GODOT=$godot" >> "$GITHUB_ENV"
 
+      - name: Build the game server for Windows
+        # Before the export, which puts the server zip inside the executable
+        # (the Windows preset's include_filter; LocalServer.EMBEDDED):
+        # Explorer runs an executable started from inside a zip without the
+        # files beside it.
+        if: runner.os == 'Windows'
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          dir="$RUNNER_TEMP/winserver"
+          mkdir -p "$dir" "$RUNNER_TEMP/out" client/server
+          go build -trimpath -ldflags=-s -o "$dir/bellweather-server.exe" ./cmd/server
+          cp -r worlds "$dir/worlds"
+          "$dir/bellweather-server.exe" -worlds "$dir/worlds" -check
+          # It starts, says it's ready, and exits when its input closes.
+          "$dir/bellweather-server.exe" -worlds "$dir/worlds" -addr 127.0.0.1:0 -exit-with-stdin \
+            < /dev/null | grep -q '"type":"ready"'
+          # The same zip is the update's server and the one inside the build.
+          (cd "$dir" && 7z a -bd -tzip "$(cygpath -w "$RUNNER_TEMP/out/server-windows-x86_64.zip")" bellweather-server.exe worlds > /dev/null)
+          cp "$RUNNER_TEMP/out/server-windows-x86_64.zip" client/server/bundled.zip
+
       - name: Export the client
         working-directory: client
         run: |
@@ -235,45 +258,34 @@ jobs:
             echo "CLIENT=$app/Contents/MacOS/$(basename "$app" .app)" >> "$GITHUB_ENV"
           else
             "$GODOT" --headless --export-release Windows "$RUNNER_TEMP/build/hotel-bellweather.exe"
-            echo "SERVER_DIR=$RUNNER_TEMP/build/server" >> "$GITHUB_ENV"
             echo "CLIENT=$RUNNER_TEMP/build/hotel-bellweather.console.exe" >> "$GITHUB_ENV"
           fi
 
       - name: Bundle the game server
+        if: runner.os == 'macOS'
         env:
           CGO_ENABLED: "0"
         run: |
           mkdir -p "$SERVER_DIR" "$RUNNER_TEMP/out" "$RUNNER_TEMP/thin"
-          build() { go build -trimpath -ldflags=-s -o "$@" ./cmd/server; }
-          if [ "$RUNNER_OS" = macOS ]; then
-            # One server for both kinds of Mac in the app, like the client;
-            # updates carry one per kind, as clients ask by architecture.
-            for arch in arm64 amd64; do
-              mkdir -p "$RUNNER_TEMP/thin/$arch"
-              GOARCH=$arch build "$RUNNER_TEMP/thin/$arch/bellweather-server"
-            done
-            lipo -create -output "$SERVER_DIR/bellweather-server" \
-              "$RUNNER_TEMP/thin/arm64/bellweather-server" "$RUNNER_TEMP/thin/amd64/bellweather-server"
-            binary="$SERVER_DIR/bellweather-server"
-          else
-            build "$SERVER_DIR/bellweather-server.exe"
-            binary="$SERVER_DIR/bellweather-server.exe"
-          fi
+          # One server for both kinds of Mac in the app, like the client;
+          # updates carry one per kind, as clients ask by architecture.
+          for arch in arm64 amd64; do
+            mkdir -p "$RUNNER_TEMP/thin/$arch"
+            GOARCH=$arch go build -trimpath -ldflags=-s -o "$RUNNER_TEMP/thin/$arch/bellweather-server" ./cmd/server
+          done
+          lipo -create -output "$SERVER_DIR/bellweather-server" \
+            "$RUNNER_TEMP/thin/arm64/bellweather-server" "$RUNNER_TEMP/thin/amd64/bellweather-server"
           cp -r worlds "$SERVER_DIR/worlds"
-          "$binary" -worlds "$SERVER_DIR/worlds" -check
+          "$SERVER_DIR/bellweather-server" -worlds "$SERVER_DIR/worlds" -check
           # It starts, says it's ready, and exits when its input closes.
-          "$binary" -worlds "$SERVER_DIR/worlds" -addr 127.0.0.1:0 -exit-with-stdin \
+          "$SERVER_DIR/bellweather-server" -worlds "$SERVER_DIR/worlds" -addr 127.0.0.1:0 -exit-with-stdin \
             < /dev/null | grep -q '"type":"ready"'
           # The update zips: the server and worlds.
-          if [ "$RUNNER_OS" = macOS ]; then
-            for pair in arm64:arm64 amd64:x86_64; do
-              arch=${pair%%:*} platform=macos-${pair##*:}
-              cp -r worlds "$RUNNER_TEMP/thin/$arch/worlds"
-              (cd "$RUNNER_TEMP/thin/$arch" && zip -q -r "$RUNNER_TEMP/out/server-$platform.zip" bellweather-server worlds)
-            done
-          else
-            (cd "$SERVER_DIR" && 7z a -bd -tzip "$(cygpath -w "$RUNNER_TEMP/out/server-windows-x86_64.zip")" bellweather-server.exe worlds > /dev/null)
-          fi
+          for pair in arm64:arm64 amd64:x86_64; do
+            arch=${pair%%:*} platform=macos-${pair##*:}
+            cp -r worlds "$RUNNER_TEMP/thin/$arch/worlds"
+            (cd "$RUNNER_TEMP/thin/$arch" && zip -q -r "$RUNNER_TEMP/out/server-$platform.zip" bellweather-server worlds)
+          done
 
       - name: Sign the Mac app
         if: runner.os == 'macOS'
@@ -290,6 +302,18 @@ jobs:
         run: |
           "$CLIENT" --headless --quit-after 10 -- --no-update | tee "$RUNNER_TEMP/run.log"
           grep -q " client ready" "$RUNNER_TEMP/run.log"
+
+      - name: Check the Windows client finds its server alone
+        # As Explorer runs it from inside the zip: the executable alone in a
+        # folder of its own. It unpacks the server it carries to user data.
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p "$RUNNER_TEMP/alone"
+          cp "$RUNNER_TEMP/build/hotel-bellweather.exe" "$RUNNER_TEMP/build/hotel-bellweather.console.exe" "$RUNNER_TEMP/alone/"
+          "$RUNNER_TEMP/alone/hotel-bellweather.console.exe" --headless --quit-after 10 -- --no-update | tee "$RUNNER_TEMP/alone.log"
+          grep -q " client ready" "$RUNNER_TEMP/alone.log"
+          if grep -q "isn't bundled" "$RUNNER_TEMP/alone.log"; then exit 1; fi
+          test -f "$(cygpath -u "$APPDATA")/Godot/app_userdata/Bells/bundled-server/servers/$VERSION/bellweather-server.exe"
 
       - name: Zip the build
         run: |

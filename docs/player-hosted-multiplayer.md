@@ -42,6 +42,9 @@ risks, is in the owner's planning doc.
     - Test it end to end with `cd relay && npx wrangler dev`, then
       `HOTEL_RELAY_URL=http://127.0.0.1:8787 go test ./tests/e2e -run TestRelay`,
       or the client's `host` and `guest` screenshot scenarios.
+      `make e2e-networks` (tests/networks/) plays those two scenarios in
+      containers on two networks that reach only the relay, the guest with
+      no server of its own; CI runs it (networks.yml).
 4. **Switch off the VMs.** The `deploy/` scripts, the Deploy workflow and the
    drain reconnect path (only the blue/green proxy used it) are removed.
 

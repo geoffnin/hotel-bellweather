@@ -2,5 +2,4 @@
 # proto-message: bellweather.core.v1.Package
 
 # The systems are in systems.ts.
-verbs { verb: "answer" signal: "answer" component: "Phone" }
 verbs { verb: "use" signal: "answer" component: "Phone" }

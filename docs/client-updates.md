@@ -133,7 +133,8 @@ system asks once before the first run:
 - **Mac:** unzip, move the app to Applications, and open it. macOS refuses
   it; open System Settings > Privacy & Security and click Open Anyway. Or in
   Terminal: `xattr -dr com.apple.quarantine /Applications/Bells.app`.
-- **Windows:** unzip and run `hotel-bellweather.exe`. If SmartScreen says
+- **Windows:** run `hotel-bellweather.exe` (unzipping first is best, but it
+  also plays when opened straight from the zip). If SmartScreen says
   it protected your PC, click More info, then Run anyway.
 
 Updates after that arrive inside the client and don't ask again.

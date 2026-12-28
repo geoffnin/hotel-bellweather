@@ -498,7 +498,7 @@ func TestShippingHotelContent(t *testing.T) {
 		}
 	}
 	command(t, s, a[1], "north")
-	command(t, s, a[0], "ring bell")
+	command(t, s, a[0], "use bell")
 	answers := make(chan error, 2)
 	for _, c := range []*client.Client{a[0], b[0]} {
 		go func() {

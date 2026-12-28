@@ -9,4 +9,3 @@ verbs { verb: "east" aliases: ["e"] means: "go east" }
 verbs { verb: "west" aliases: ["w"] means: "go west" }
 verbs { verb: "up" aliases: ["u"] means: "go up" }
 verbs { verb: "down" aliases: ["d"] means: "go down" }
-verbs { verb: "out" aliases: ["exit"] means: "go out" }

@@ -13,6 +13,10 @@
 #   release A release: the Linux build and the update packs, with
 #           CLIENT_VERSION as the build number (see client-release.yml).
 #   release-out  Those files alone, for `--output`.
+#   play    Runs a scripted session (tools/screenshot.gd) under Xvfb: the
+#           scenario and the relay URL are the arguments. With the server
+#           and worlds build contexts as for test; the server is used only
+#           when $BELLWEATHER_SERVER names it. See tests/networks/.
 #
 # To move to another Godot release, change GODOT_VERSION and the SHA-512
 # values, copied from that release's SHA512-SUMS.txt on GitHub. The macOS and
@@ -68,6 +72,16 @@ COPY --from=worlds . /opt/bells/worlds/
 ENV BELLWEATHER_SERVER=/opt/bells/bellweather-server
 # GUT exits non-zero when any test fails.
 RUN godot --headless -s addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json < /dev/null
+
+FROM import AS play
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends xvfb xauth libgl1 libgl1-mesa-dri libglx-mesa0 \
+      libx11-6 libxcursor1 libxext6 libxi6 libxinerama1 libxkbcommon0 libxrandr2 libxrender1 && \
+    rm -rf /var/lib/apt/lists/*
+COPY --from=server hotel-server /opt/bells/bellweather-server
+COPY --from=worlds . /opt/bells/worlds/
+# Screenshots and the online code the host writes for the guest go to /out.
+ENTRYPOINT ["sh", "-c", "exec timeout 300 xvfb-run -a -s '-screen 0 1280x800x24' godot --path /project --rendering-driver opengl3 --audio-driver Dummy --script res://tools/screenshot.gd -- /out \"$0\" \"$1\" < /dev/null"]
 
 FROM import AS export
 RUN mkdir -p build/linux && \

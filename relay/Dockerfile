@@ -5,6 +5,8 @@
 #   test    Type checks and runs the tests on the local Workers runtime.
 #   deploy  Runs `wrangler deploy`; needs CLOUDFLARE_API_TOKEN in the
 #           environment at run time (the account is in wrangler.jsonc).
+#   dev     Runs the relay on the local Workers runtime on port 8787, for
+#           tests that play through it (tests/networks/).
 
 ARG NODE_VERSION=24
 
@@ -24,3 +26,7 @@ RUN npm run check && npm test
 
 FROM deps AS deploy
 CMD ["npx", "wrangler", "deploy"]
+
+FROM deps AS dev
+EXPOSE 8787
+CMD ["npx", "wrangler", "dev", "--ip", "0.0.0.0", "--port", "8787"]
