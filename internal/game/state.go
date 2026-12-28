@@ -29,6 +29,9 @@ type Definitions struct {
 	world      protocol.WorldInfo
 	maxPlayers int
 	dir        string
+	// LogDir, if set, is where each game of the world writes its log
+	// file (see log.go).
+	LogDir string
 }
 
 // World says which world these are, as players pick it.
@@ -90,6 +93,7 @@ type State struct {
 	EmptySince *int64
 	Paused     bool
 	play       *corePlay
+	log        *gameLog
 }
 
 // Delivery is a message and the players it goes to.

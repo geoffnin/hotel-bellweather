@@ -26,7 +26,17 @@ func main() {
 	_ = flag.String("model", "", "Ignored: NPCs no longer use an embedding model")
 	relayURL := flag.String("relay", "", "Relay base URL (https://…) for sharing games with friends online; default off")
 	withStdin := flag.Bool("exit-with-stdin", false, "Close at once when standard input closes, so a server started by the desktop client never outlives it")
+	// The desktop client sets the log directory through the environment,
+	// which an older bundled server ignores, where a flag would stop it.
+	logDir := flag.String("log-dir", os.Getenv("BELLWEATHER_LOG_DIR"), "Directory where each game writes a log of everything that happens in it, one file per game; default $BELLWEATHER_LOG_DIR, or off")
+	readLog := flag.String("read-log", "", "Print a game's log file as text, and exit")
 	flag.Parse()
+	if *readLog != "" {
+		if err := printLog(os.Stdout, *readLog); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	more, err := worldDirs(*worlds, *world)
 	if err != nil {
 		log.Fatal(err)
@@ -47,7 +57,7 @@ func main() {
 	// Register before startup so a stop request at any point after "ready" drains.
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	config := app.Config{WorldDirectory: *world, Worlds: more, Address: *addr, Relay: *relayURL}
+	config := app.Config{WorldDirectory: *world, Worlds: more, Address: *addr, Relay: *relayURL, LogDirectory: *logDir}
 	server, err := app.Start(config)
 	if err != nil {
 		log.Fatal(err)

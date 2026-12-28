@@ -82,14 +82,18 @@ func (d *Definitions) newCore(code, id, name string, now int64) (*State, error) 
 		players: map[entity]player{}, sent: map[entity]map[string]string{},
 		play: &corePlay{game: g, entity: map[string]core.Entity{}, client: map[core.Entity]string{}},
 	}
+	s.openLog(now)
 	// A world with a lobby waits for its host to type start.
 	if corePhase(g) != "lobby" {
 		g.Start("")
 	}
 	g.Out()
+	s.writeLog(nil)
 	if err := s.Add(id, name); err != nil {
+		s.closeLog()
 		return nil, err
 	}
+	s.writeLog(nil)
 	return s, nil
 }
 
@@ -171,6 +175,7 @@ func (s *State) coreApply(id, input string) ([]Delivery, error) {
 		return nil, protocol.Fail("NOT_IN_GAME", "Join a game first.")
 	}
 	g := s.play.game
+	g.TraceCommand(p, input)
 	verb := strings.ToLower(strings.Join(strings.Fields(input), " "))
 	if first, _, _ := strings.Cut(verb, " "); first != "" {
 		verb = first

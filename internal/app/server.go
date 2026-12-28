@@ -32,6 +32,9 @@ type Config struct {
 	// Relay, if set, is the relay's base URL (https://…); the share
 	// operation puts a game online through it.
 	Relay string
+	// LogDirectory, if set, is where each game writes a log of everything
+	// that happens in it, one file per game.
+	LogDirectory string
 }
 type Server struct {
 	URL string
@@ -68,6 +71,7 @@ func Start(config Config) (*Server, error) {
 			return nil, fmt.Errorf("two worlds are named %s; each world's directory needs its own name", id)
 		}
 		seen[id] = true
+		d.LogDir = config.LogDirectory
 		worlds = append(worlds, d)
 	}
 	if len(worlds) == 0 {

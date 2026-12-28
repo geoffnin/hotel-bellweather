@@ -165,6 +165,14 @@ func test_history_and_clear():
 	assert_eq(t.lines, [])
 
 
+func test_logs_names_the_folder_of_game_logs():
+	shell()
+	command("logs")
+	assert_string_contains(screen(), "Game logs are in %s" % LocalServer.log_dir())
+	assert_string_ends_with(LocalServer.log_dir(), "game-logs")
+	assert_true(DirAccess.dir_exists_absolute(LocalServer.log_dir()), "the folder is made if it isn't there")
+
+
 func test_logout_goes_back_to_the_login_line():
 	shell()
 	command("logout")

@@ -107,6 +107,10 @@ type Game struct {
 
 	// scripts runs the systems from systems.ts files, if there are any.
 	scripts *scriptRuntime
+
+	// tracing is whether trace records what happens (see trace.go).
+	tracing bool
+	trace   []Trace
 }
 
 // Signal is something that happened: name, the entity it is about (from),
@@ -174,6 +178,7 @@ func (g *Game) append(player Entity, stream, msg, style string, runs []Run) {
 		return
 	}
 	g.touch(player, c)
+	g.record(Trace{Kind: TraceLine, Entity: player, Stream: stream, Text: msg, Style: style})
 	l := m.Mutable(m.Descriptor().Fields().ByName("lines")).List()
 	line := l.NewElement()
 	fs := line.Message().Descriptor().Fields()

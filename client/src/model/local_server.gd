@@ -6,6 +6,11 @@ extends Node
 ## port the system picks, and closes when the client does: it exits when its
 ## standard input closes, which happens even if the client crashes.
 ##
+## Each game the server runs writes a log of everything that happens in it
+## to game-logs/ in the client's user data folder (log_dir), for reading the
+## game back afterwards. The folder reaches the server as
+## $BELLWEATHER_LOG_DIR, which an older server ignores.
+##
 ## Where the server is: $BELLWEATHER_SERVER if set (for development), else
 ## the one an update delivered for the build running now (ServerBundle), else
 ## server/bellweather-server next to the client's executable (in
@@ -18,6 +23,8 @@ signal failed(why: String)
 signal settled
 
 const DIR := "server"
+## The folder in user data where games write their logs.
+const LOG_DIR := "user://game-logs"
 ## How long the server has to say it's ready.
 const START_TIMEOUT_S := 20.0
 
@@ -65,6 +72,11 @@ static func bundled_dir_for(executable: String, os_name: String) -> String:
 	return dir.path_join(DIR)
 
 
+## Where the server writes each game's log, as a path on this computer.
+static func log_dir() -> String:
+	return ProjectSettings.globalize_path(LOG_DIR)
+
+
 ## The arguments the server runs with, given its executable.
 static func arguments(binary: String, relay_url := "") -> PackedStringArray:
 	var dir := binary.get_base_dir()
@@ -81,6 +93,8 @@ func start() -> void:
 	if binary == "":
 		_fail("The game server isn't bundled with this client.")
 		return
+	if OS.get_environment("BELLWEATHER_LOG_DIR") == "":
+		OS.set_environment("BELLWEATHER_LOG_DIR", log_dir())
 	var info := OS.execute_with_pipe(binary, arguments(binary, relay))
 	if info.is_empty() or int(info.get("pid", -1)) <= 0:
 		_fail("Couldn't start the game server at %s." % binary)

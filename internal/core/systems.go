@@ -51,10 +51,12 @@ func (g *Game) raise(cause *Signal, name string, from Entity, args map[string]an
 	}
 	if s.depth > maxDepth {
 		g.log.Error("signal chain too deep, dropped", "signal", name, "at", from)
+		g.record(Trace{Kind: TraceProblem, Signal: name, Entity: from, Text: "signal chain too deep, dropped"})
 		return
 	}
 	if g.count >= maxSignals {
 		g.log.Error("too many signals for one command, dropped", "signal", name, "at", from)
+		g.record(Trace{Kind: TraceProblem, Signal: name, Entity: from, Text: "too many signals for one command, dropped"})
 		return
 	}
 	g.count++
@@ -78,6 +80,7 @@ func (g *Game) drain() {
 // returns stop. One that takes next runs the rest of the chain itself, by
 // calling next, and ends it by not calling it.
 func (g *Game) dispatch(s *Signal) {
+	g.record(Trace{Kind: TraceSignal, Signal: s.Name, Entity: s.From, By: s.By, Depth: s.depth, Args: traceArgs(s.Args)})
 	list := g.reg.systems[s.Name]
 	done := map[Entity]bool{}
 	for i, sys := range list {
