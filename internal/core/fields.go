@@ -65,29 +65,15 @@ func anyOf(m protoreflect.Message) *anypb.Any {
 func (r *Registry) checkAmongPaths() error {
 	var errs []error
 	for _, c := range r.comps {
-		seen := map[protoreflect.FullName]bool{}
-		var walk func(md protoreflect.MessageDescriptor)
-		walk = func(md protoreflect.MessageDescriptor) {
-			if seen[md.FullName()] {
-				return
-			}
-			seen[md.FullName()] = true
-			fields := md.Fields()
-			for i := range fields.Len() {
-				fd := fields.Get(i)
-				if p := among(fd); p != "" {
-					if fd.Kind() != protoreflect.StringKind {
-						errs = append(errs, fmt.Errorf("%s.%s: among is for strings", md.Name(), fd.Name()))
-					} else if err := amongPath(c.desc, p); err != nil {
-						errs = append(errs, fmt.Errorf("%s.%s: among %q: %w", md.Name(), fd.Name(), p, err))
-					}
-				}
-				if m := fd.Message(); m != nil && !fd.IsMap() && !isAny(m) {
-					walk(m)
+		walkFields(c.desc, func(md protoreflect.MessageDescriptor, fd protoreflect.FieldDescriptor) {
+			if p := among(fd); p != "" {
+				if fd.Kind() != protoreflect.StringKind {
+					errs = append(errs, fmt.Errorf("%s.%s: among is for strings", md.Name(), fd.Name()))
+				} else if err := amongPath(c.desc, p); err != nil {
+					errs = append(errs, fmt.Errorf("%s.%s: among %q: %w", md.Name(), fd.Name(), p, err))
 				}
 			}
-		}
-		walk(c.desc)
+		})
 	}
 	return joinSorted(errs)
 }
@@ -189,31 +175,6 @@ func (r *Registry) checkGroupFields() error {
 		})
 	}
 	return joinSorted(errs)
-}
-
-// walkFields calls f for each field of md and of the messages inside it,
-// map values included, each message once.
-func walkFields(md protoreflect.MessageDescriptor, f func(protoreflect.MessageDescriptor, protoreflect.FieldDescriptor)) {
-	seen := map[protoreflect.FullName]bool{}
-	var walk func(md protoreflect.MessageDescriptor)
-	walk = func(md protoreflect.MessageDescriptor) {
-		if seen[md.FullName()] {
-			return
-		}
-		seen[md.FullName()] = true
-		fields := md.Fields()
-		for i := range fields.Len() {
-			fd := fields.Get(i)
-			f(md, fd)
-			if fd.IsMap() {
-				fd = fd.MapValue()
-			}
-			if m := fd.Message(); m != nil && !isAny(m) {
-				walk(m)
-			}
-		}
-	}
-	walk(md)
 }
 
 // groupNames collects the group names in m and the messages inside it,

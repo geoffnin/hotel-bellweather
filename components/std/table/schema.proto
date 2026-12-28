@@ -1,0 +1,24 @@
+// Table: rows of data that many entities share, such as a loot table
+// for every goblin. A table lives on an entity of its own, usually with
+// no Placed, and fields name that entity with the table option:
+//
+//   string from = 1 [(bellweather.core.v1.table) = { of: "crypt.loot.Drop" }];
+//
+// The rows are of a message the world defines, named in `of`. A table
+// only holds rows: what a system does with them is up to the system.
+syntax = "proto3";
+
+package std.table;
+
+import "bellweather/core/v1/options.proto";
+import "google/protobuf/any.proto";
+
+message Table {
+  option (bellweather.core.v1.component) = { many: true };
+  // Tells an entity's tables apart when it has several.
+  string name = 1;
+  // The rows' message, by its full name, such as "crypt.loot.Drop".
+  string of = 2;
+  // Each of type `of`. In scripts, read them unpacked as `rows`.
+  repeated google.protobuf.Any row = 3;
+}

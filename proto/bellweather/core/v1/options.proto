@@ -55,6 +55,18 @@ message GroupOptions {
   bool joins = 1;
 }
 
+// TableOptions marks a string field as naming a table: an entity with a
+// std Table component whose rows are of type `of`. The world doesn't load
+// if the entity has no such table. In scripts the field reads as that
+// Table, its rows already unpacked: `self.drops.from.rows`.
+message TableOptions {
+  // The rows' message, by its full name, such as "crypt.loot.Drop".
+  string of = 1;
+  // Which of the entity's tables of that type, by its name, when it has
+  // several. Empty means its only one.
+  string name = 2;
+}
+
 extend google.protobuf.MessageOptions {
   ComponentOptions component = 51000;
   SignalOptions signal = 51001;
@@ -64,5 +76,6 @@ extend google.protobuf.FieldOptions {
   EntityOptions entity = 51000;
   OwnedOptions owned = 51001;
   AmongOptions among = 51002;
-  GroupOptions group = 51003;
+  TableOptions table = 51003;
+  GroupOptions group = 51004;
 }

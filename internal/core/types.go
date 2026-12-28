@@ -92,6 +92,14 @@ func nestedMessages(r *Registry) []protoreflect.MessageDescriptor {
 	for _, md := range r.signals {
 		walk(md)
 	}
+	// The rows of the tables fields name, which nothing else may reach.
+	_, rows := r.tableHolders()
+	for _, md := range rows {
+		if seen[md.FullName()] == nil {
+			seen[md.FullName()] = md
+			walk(md)
+		}
+	}
 	out := make([]protoreflect.MessageDescriptor, 0, len(seen))
 	for _, md := range seen {
 		out = append(out, md)
@@ -138,7 +146,15 @@ func writeInterface(b *strings.Builder, md protoreflect.MessageDescriptor, reado
 		fmt.Fprintf(b, "  export interface %s {}\n", md.Name())
 		return
 	}
-	fmt.Fprintf(b, "  export interface %s {\n", md.Name())
+	if md.Name() == cTable {
+		// A table's rows are of the message its `of` names, which the
+		// field naming the table gives: Table<Row>.
+		b.WriteString("  export interface Table<Row = unknown> {\n")
+		b.WriteString("    /** The rows, each of the message `of` names, read as plain data. */\n")
+		b.WriteString("    readonly rows: readonly Row[]\n")
+	} else {
+		fmt.Fprintf(b, "  export interface %s {\n", md.Name())
+	}
 	for i := range fields.Len() {
 		fd := fields.Get(i)
 		writeDoc(b, "    ", fd)
@@ -163,6 +179,9 @@ func tsType(fd protoreflect.FieldDescriptor) string {
 		t = "string"
 		if isEntity {
 			t = "Entity"
+		}
+		if o := tableOption(fd); o != nil {
+			t = "Table<" + strings.ReplaceAll(o.GetOf(), ".", "_") + ">"
 		}
 	case protoreflect.BoolKind:
 		t = "boolean"

@@ -238,3 +238,46 @@ declare module "bellweather" {
    */
   export function query<K extends Key>(...components: Component<K>[]): IteratorObject<With<K>, undefined, unknown>
 }
+
+/**
+ * Random numbers from the game's own generator. A game plays the same from
+ * its seed (World.seed, or one drawn for each game) and its commands, and a
+ * command that is rolled back takes its rolls back too. Call these only
+ * inside a system.
+ *
+ *   import { chance, dice, rollTable } from "bellweather/rng"
+ *
+ *   const hit = dice("1d20+2") >= 12
+ *   const drop = rollTable(self.drops.from!, "weight")
+ */
+declare module "bellweather/rng" {
+  import type { Table } from "bellweather/components"
+
+  /** A number from 0 up to, but not including, 1. */
+  export function random(): number
+  /** A whole number from min to max, both included. */
+  export function int(min: number, max: number): number
+  /** A die with this many sides: 1 to sides. */
+  export function roll(sides: number): number
+  /** The total of dice notation: "d20", "2d6", "3d8+2", "1d4-1". */
+  export function dice(spec: string): number
+  /** True with probability p, from 0 (never) to 1 (always). */
+  export function chance(p: number): boolean
+  /** One of the items, each as likely, or undefined if there are none. */
+  export function pick<T>(items: readonly T[]): T | undefined
+  /** The items in a random order, as a new array. */
+  export function shuffle<T>(items: readonly T[]): T[]
+  /** n different items in a random order; all of them if there are fewer. */
+  export function sample<T>(items: readonly T[], n: number): T[]
+
+  /** The names of T's number fields. */
+  export type NumberField<T> = { [K in keyof T]-?: T[K] extends number | null | undefined ? K : never }[keyof T] & string
+
+  /**
+   * One row of a table, each as likely as its weight: the number in a
+   * field of the row, by name ("weight" if none is given), or a function of
+   * the row. Weights that aren't positive count as 0; undefined if every
+   * weight is 0: rollTable(self.drops.from!, "chance").
+   */
+  export function rollTable<Row>(table: Table<Row>, weight?: NumberField<Row> | ((row: Row) => number)): Row | undefined
+}
