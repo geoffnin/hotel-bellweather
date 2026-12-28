@@ -39,6 +39,11 @@ const ERR := Color("#e98a78")
 const PROGRAM := Color("#a8d08a")
 const HEAD := Color("#f3d48b")
 
+## The command the update screen typed to start the game, with its prompt,
+## shown once above the banner so the terminal carries on from there.
+static var launched_by := ""
+static var launched_by_prompt := ""
+
 ## "login" (typing a name) or "shell" (typing commands).
 var phase := "login"
 var player_name := ""
@@ -84,10 +89,22 @@ func open(default_name: String) -> void:
 	busy = false
 	worlds = []
 	line = clean_name(default_name)
-	_say([["%s 1.0  tty1" % ENGINE_NAME, HEAD, true]])
+	if launched_by != "":
+		_say([[launched_by_prompt, HEAD, true], [launched_by, OUT, false]])
+		launched_by = ""
+	_say([["%s %s  tty1" % [ENGINE_NAME, version()], HEAD, true]])
 	_say([])
 	visible = true
 	queue_redraw()
+
+
+## The client build running: the downloaded one, or the one in the
+## executable.
+static func version() -> String:
+	var up: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Updater")
+	if up != null:
+		return up.build()
+	return str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 
 
 ## The prompt before the typed line.
