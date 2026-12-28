@@ -192,7 +192,7 @@ func (r *Registry) checkGroupFields() error {
 }
 
 // walkFields calls f for each field of md and of the messages inside it,
-// each message once.
+// map values included, each message once.
 func walkFields(md protoreflect.MessageDescriptor, f func(protoreflect.MessageDescriptor, protoreflect.FieldDescriptor)) {
 	seen := map[protoreflect.FullName]bool{}
 	var walk func(md protoreflect.MessageDescriptor)
@@ -205,7 +205,10 @@ func walkFields(md protoreflect.MessageDescriptor, f func(protoreflect.MessageDe
 		for i := range fields.Len() {
 			fd := fields.Get(i)
 			f(md, fd)
-			if m := fd.Message(); m != nil && !fd.IsMap() && !isAny(m) {
+			if fd.IsMap() {
+				fd = fd.MapValue()
+			}
+			if m := fd.Message(); m != nil && !isAny(m) {
 				walk(m)
 			}
 		}
@@ -213,32 +216,58 @@ func walkFields(md protoreflect.MessageDescriptor, f func(protoreflect.MessageDe
 	walk(md)
 }
 
-// groupNames collects the group names in m and the messages inside it:
-// those its entity joins, and those it only names, with where each was
-// named.
-func groupNames(where string, m protoreflect.Message, joined map[string]bool, named map[string][]string) {
+// groupNames collects the group names in m and the messages inside it,
+// map values and components held in Any fields included: those its
+// entity joins, and those it only names, with where each was named. A
+// group name is written out in full: a reference path is an error.
+func (g *Game) groupNames(where string, m protoreflect.Message, joined map[string]bool, named map[string][]string) []error {
+	var errs []error
 	fields := m.Descriptor().Fields()
 	for i := range fields.Len() {
 		fd := fields.Get(i)
-		if names, joins := groupOpt(fd); names {
+		at := fmt.Sprintf("%s: %s.%s", where, m.Descriptor().Name(), fd.Name())
+		if names, joins := groupOpt(fd); names && !fd.IsMap() {
 			for _, v := range strs(anyList(fromProto(fd, m.Get(fd)))) {
-				if v == "" {
-					continue
-				}
-				if joins {
+				switch {
+				case v == "":
+				case isPath(v):
+					errs = append(errs, fmt.Errorf("%s: %q: a group is named in full, not by a reference path", at, v))
+				case joins:
 					joined[v] = true
-				} else {
-					named[v] = append(named[v], fmt.Sprintf("%s: %s.%s", where, m.Descriptor().Name(), fd.Name()))
+				default:
+					named[v] = append(named[v], at)
 				}
 			}
 		}
-		if fd.Message() == nil || fd.IsMap() || isAny(fd.Message()) {
-			continue
-		}
-		for _, v := range list(fromProto(fd, m.Get(fd))) {
-			if sub, ok := v.(protoreflect.Message); ok && sub.IsValid() {
-				groupNames(where, sub, joined, named)
+		var subs []protoreflect.Message
+		switch {
+		case fd.IsMap():
+			if fd.MapValue().Message() != nil {
+				m.Get(fd).Map().Range(func(_ protoreflect.MapKey, v protoreflect.Value) bool {
+					subs = append(subs, v.Message())
+					return true
+				})
 			}
+		case fd.Message() != nil:
+			for _, v := range list(fromProto(fd, m.Get(fd))) {
+				if sub, ok := v.(protoreflect.Message); ok {
+					subs = append(subs, sub)
+				}
+			}
+		}
+		for _, sub := range subs {
+			if !sub.IsValid() {
+				continue
+			}
+			if isAny(sub.Descriptor()) {
+				c, err := g.reg.unpack(anyOf(sub))
+				if err != nil {
+					continue // checkEntityFields reports it
+				}
+				sub = c
+			}
+			errs = append(errs, g.groupNames(where, sub, joined, named)...)
 		}
 	}
+	return errs
 }

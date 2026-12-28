@@ -709,7 +709,7 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 			for _, m := range l {
 				errs = append(errs, g.checkEntityFields(ent.GetId(), m)...)
 				errs = append(errs, checkAmong(fmt.Sprintf("%s: %s", ent.GetId(), name), m, m)...)
-				groupNames(ent.GetId(), m, joined, named)
+				errs = append(errs, g.groupNames(ent.GetId(), m, joined, named)...)
 			}
 		}
 		errs = append(errs, g.checkLooks(ent.GetId())...)

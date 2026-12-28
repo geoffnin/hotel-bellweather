@@ -108,23 +108,43 @@ func TestLightsOnACircuit(t *testing.T) {
 	})
 }
 
-// A field that names a group must name one that some entity is in.
+// A field that names a group must name one that some entity is in,
+// written out in full, wherever the field is: in a component or in a
+// component a StateMachine state holds.
 func TestGroupNameMustHaveMembers(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("testdata/lights")); err != nil {
-		t.Fatal(err)
-	}
-	world := filepath.Join(dir, "world.textproto")
-	b, err := os.ReadFile(world)
-	if err != nil {
-		t.Fatal(err)
-	}
-	typo := strings.Replace(string(b), `circuit: "east-wing"`, `circuit: "east-wnig"`, 1)
-	if err := os.WriteFile(world, []byte(typo), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_, _, err = Load(std, dir, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), `breaker: Breaker.circuit: no entity is in the group "east-wnig"`) {
-		t.Errorf("load with a mistyped group: %v", err)
+	inState := `states { name: "off" data { [lights.Breaker] { circuit: "cellar" } } }`
+	for _, c := range []struct{ name, from, to, want string }{
+		{"typo", `circuit: "east-wing"`, `circuit: "east-wnig"`,
+			`breaker: Breaker.circuit: no entity is in the group "east-wnig"`},
+		{"path", `circuit: "east-wing"`, `circuit: "$self.names.name"`,
+			`breaker: Breaker.circuit: "$self.names.name": a group is named in full, not by a reference path`},
+		{"in a state", `states { name: "off" }
+      states { name: "on" }
+      transitions { trigger: "throw"`, inState + `
+      states { name: "on" }
+      transitions { trigger: "throw"`,
+			`breaker: Breaker.circuit: no entity is in the group "cellar"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.CopyFS(dir, os.DirFS("testdata/lights")); err != nil {
+				t.Fatal(err)
+			}
+			world := filepath.Join(dir, "world.textproto")
+			b, err := os.ReadFile(world)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(b), c.from) {
+				t.Fatalf("the world has no %q", c.from)
+			}
+			if err := os.WriteFile(world, []byte(strings.Replace(string(b), c.from, c.to, 1)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err = Load(std, dir, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("load: %v\nwant an error containing %q", err, c.want)
+			}
+		})
 	}
 }

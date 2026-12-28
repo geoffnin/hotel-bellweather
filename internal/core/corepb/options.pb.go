@@ -253,7 +253,8 @@ func (x *AmongOptions) GetList() string {
 // groups. A group is only a name: the entities in it are those whose
 // joins field lists it, such as std's Groups.in. A field that names a
 // group without joining it must name one that some entity joins, or the
-// world doesn't load, so a mistyped group name is caught.
+// world doesn't load, so a mistyped group name is caught. A group is
+// written out in full, never as a reference path.
 type GroupOptions struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Whether the entity with this field is in the groups it names.
