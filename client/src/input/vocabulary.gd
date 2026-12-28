@@ -13,6 +13,9 @@ var targets := {}
 ## Each target word to the name of the thing it names.
 var names := {}
 var speech: Array = DEFAULT_SPEECH.duplicate()
+## Counts each apply, so what was offered from an older vocabulary is
+## worked out again.
+var revision := 0
 
 
 func _init() -> void:
@@ -20,6 +23,7 @@ func _init() -> void:
 
 
 func apply(msg: Dictionary) -> void:
+	revision += 1
 	if msg.get("verbs") is Dictionary:
 		verbs = msg.verbs.duplicate()
 	if msg.get("targets") is Dictionary:

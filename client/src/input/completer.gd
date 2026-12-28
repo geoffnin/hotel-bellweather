@@ -22,6 +22,7 @@ var _offer: Array = []
 var _sel := 0
 var _offer_line := ""
 var _offer_caret := -1
+var _offer_rev := -1
 
 
 ## Returns {text, caret} for the line after one Tab press.
@@ -97,11 +98,12 @@ func ghost(line: String, caret: int, vocab: Vocabulary) -> String:
 
 
 func _refresh_offer(line: String, caret: int, vocab: Vocabulary) -> void:
-	if line == _offer_line and caret == _offer_caret:
+	if line == _offer_line and caret == _offer_caret and vocab.revision == _offer_rev:
 		return
 	var keep: String = str(_offer[_sel].text) if _sel < _offer.size() else ""
 	_offer_line = line
 	_offer_caret = caret
+	_offer_rev = vocab.revision
 	var before := line.substr(0, caret)
 	_offer = [] if before.strip_edges().is_empty() else _find(before, vocab)
 	# A word typed in full isn't offered again: "l" for "l", "look".
@@ -134,11 +136,14 @@ static func _find(before: String, vocab: Vocabulary) -> Array:
 			if str(v).to_lower().begins_with(prefix):
 				out.append({"start": word_start, "text": str(v), "style": str(vocab.verbs[v])})
 	else:
-		var verb := before.substr(0, before.find(" ")).to_lower()
+		# Spaces before the verb are allowed: the server drops them.
+		var lead := before.length() - before.lstrip(" ").length()
+		var verb_end := before.find(" ", lead)
+		var verb := before.substr(lead, verb_end - lead).to_lower()
 		var starts := []
 		if _takes_words(verb, vocab):
 			# Only the person spoken to, right after the verb or "to".
-			var s := verb.length() + 1
+			var s := verb_end + 1
 			while s < before.length() and before[s] == " ":
 				s += 1
 			if before.substr(s).to_lower().begins_with("to "):
@@ -147,7 +152,7 @@ static func _find(before: String, vocab: Vocabulary) -> Array:
 		else:
 			# Word starts after the verb, earliest first, so "glove com"
 			# matches "glove compartment" from "glove".
-			var k := before.find(" ") + 1
+			var k := verb_end + 1
 			while k > 0:
 				if k <= before.length() and before[k - 1] == " ":
 					starts.append(k)

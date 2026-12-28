@@ -147,3 +147,19 @@ func test_each_thing_is_offered_once_by_its_longest_name():
 	assert_eq(c.suggestions("ring b", 6, vocab).items, ["book", "brass bell"], "one bell, not two")
 	assert_eq(c.ghost("ring be", 7, vocab), "ll", "the short name when only it fits")
 	assert_eq(c.ghost("ring r", 6, vocab), "eception bell")
+
+
+func test_a_new_vocabulary_replaces_what_was_offered():
+	vocab.apply({"verbs": {"look": "verb"}, "targets": {"bell": "item"}})
+	var c := Completer.new()
+	assert_eq(c.ghost("look b", 6, vocab), "ell")
+	vocab.apply({"verbs": {"look": "verb"}, "targets": {"book": "item"}})
+	assert_eq(c.ghost("look b", 6, vocab), "ook")
+	assert_eq(c.complete("look b", 6, vocab).text, "look book")
+
+
+func test_spaces_before_the_verb_change_nothing():
+	vocab.apply({"verbs": {"ask": "verb.social"}, "targets": {"clerk": "name.npc", "key": "item"}, "speech": ["ask"]})
+	var c := Completer.new()
+	assert_eq(c.ghost("  ask cl", 8, vocab), "erk")
+	assert_eq(c.ghost("  ask clerk about the k", 23, vocab), "", "what is said is free")
