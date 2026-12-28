@@ -97,10 +97,12 @@ func TestHotelWalkthrough(t *testing.T) {
 	h = run(ann, "ask clerk about the key")
 	expect(t, h[ann], "beside the cold tea")
 	expect(t, run(ann, "ask clerk who are you")[ann], "Mr. Alder, the night clerk")
-	expect(t, run(bo, "charm alder about the key")[bo], "Mr. Alder: Between us?")
-	// Press is also use, but a person in reach doesn't answer use, so
-	// pressing one is still talk.
-	expect(t, run(bo, "press alder about the key")[bo], "I'll not say it louder.")
+	expect(t, run(bo, "ask alder about the key")[bo], "Mr. Alder: The lounge, as I said.")
+	// The vocabulary marks who can be spoken to, so completion offers
+	// the clerk after "say to" and not the bell.
+	if v := g.VocabPane(bo).Targets; v["mr. alder"] != "name.npc" || v["ann"] != "name.player" || v["bell"] != "item.usable" {
+		t.Errorf("vocab targets %v", v)
+	}
 
 	// The bell opens the unnumbered door.
 	h = run(ann, "ring bell")

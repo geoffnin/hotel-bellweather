@@ -167,7 +167,7 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 	if g.roomOf(player) == "" {
 		return nil
 	}
-	pane := &protocol.VocabPane{Type: "vocab", Verbs: map[string]string{"help": "verb"}, Targets: map[string]string{}, Speech: []string{}}
+	pane := &protocol.VocabPane{Type: "vocab", Verbs: map[string]string{"help": "verb"}, Targets: map[string]string{}, Names: map[string]string{}, Speech: []string{}}
 	for _, v := range g.reg.verbList {
 		style := "verb"
 		if v.GetText() {
@@ -195,13 +195,17 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 			style = "exit"
 		case g.Has(e, cPlayer):
 			style = "name.player"
+		case g.kind(e) == "PEOPLE":
+			style = "name.npc"
 		case g.kind(e) == "ROOMS":
 			style = "room"
 		case g.usable(e):
 			style = "item.usable"
 		}
+		name := object(g.nameOf(e))
 		for _, w := range g.words(e) {
 			pane.Targets[w] = style
+			pane.Names[w] = name
 		}
 	}
 	return pane

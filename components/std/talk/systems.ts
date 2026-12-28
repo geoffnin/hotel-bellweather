@@ -1,15 +1,13 @@
 import { component, type Entity, entity, named, query, reach, type Run, system, tell, type With } from "bellweather"
 import {
-  Ask, Charm, Exit, Names, Player, Press, Show, Speaker, Talk, Topics, World,
+  Ask, Exit, Names, Player, Show, Speaker, Talk, Topics, World,
   type std_description_Test, type std_talk_Line,
 } from "bellweather/components"
 
-type Tone = "ASK" | "CHARM" | "PRESS" | "SHOW"
+type Tone = "ASK" | "SHOW"
 
 system("talk", { on: Talk, at: Player }, (self, { text }) => converse(self, text, "ASK", true))
 system("ask", { on: Ask, at: Player }, (self, { text }) => converse(self, text, "ASK", false))
-system("charm", { on: Charm, at: Player }, (self, { text }) => converse(self, text, "CHARM", false))
-system("press", { on: Press, at: Player }, (self, { text }) => converse(self, text, "PRESS", false))
 
 // show <thing> to <person>
 system("show", { on: Show, at: Player }, (self, { text }) => {

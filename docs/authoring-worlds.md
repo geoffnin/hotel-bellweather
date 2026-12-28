@@ -62,7 +62,7 @@ The packages in [components/std](../components/std) are built into the server, a
 | `tags` | `Hidden`, `Locked`, `Open`, `On`, `Lit`: no fields; attaching or detaching one changes behaviour | |
 | `portable`, `inventory` | `Portable` things can be taken and dropped; `Inventory` is what a person carries | take, drop, inventory |
 | `fixtures` | `Openable` opens once and can reveal Hidden things; `Switch` turns on and off. Press is a synonym of use for every package: whatever answers use answers press | open, use, press |
-| `talk` | `Speaker`: a person's lines by topic, with greetings and a line for anything else | talk, ask, charm, press, show |
+| `talk` | `Speaker`: a person's lines by topic, with greetings and a line for anything else | talk, ask, show |
 | `player` | `Player` marks a player | say, shout |
 | `world` | `World`: entry, player counts, phase and ending; `Opening`: the lobby and the start | |
 | `timer` | `Timer` raises a signal at its entity every interval | |
