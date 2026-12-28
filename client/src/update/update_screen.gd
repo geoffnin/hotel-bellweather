@@ -123,7 +123,7 @@ func show_update(m: Dictionary) -> void:
 			say([[p.name.rpad(width + 2), OUT, true], [client.updater.build(), DIM, false], [" -> ", OUT, false], [str(m.build), OK_COLOR, true], ["  %s" % megabytes(p.size) + ("  " + ServerBundle.platform() if p.name == "server" else ""), DIM, false]])
 	for p in pkgs:
 		if p.have:
-			say([["Warning: ", HEAD, true], ["%s is already up-to-date, skipping" % p.name, DIM, false]])
+			say([["Notice: ", ARROW, true], ["%s is already up-to-date, skipping" % p.name, DIM, false]])
 
 
 ## Prints what's new in `m`.
