@@ -149,7 +149,7 @@ func test_leave_asks_the_server_and_closes_the_report():
 	got.clear()
 	_reply(net.sent.size() - 1, {"name": "Geoff", "game": null})
 	assert_true(got.has({"type": "report"}))
-	assert_true(got.any(func(m): return str(m.get("text", "")).begins_with("You left the game")))
+	assert_false(net.hosting(), "out of the game")
 
 
 func test_a_successful_leave_says_so_once():

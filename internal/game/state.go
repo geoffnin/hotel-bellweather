@@ -169,6 +169,16 @@ func (s *State) Event(ids []string, stream, kind, text string) Delivery {
 	return Delivery{ids, protocol.Message{Type: "event", Game: s.Code, Stream: stream, Kind: kind, Text: text, Style: style}}
 }
 
+// Leave takes a player out of the game for good: the world's systems on
+// quit hear of it (std's end the game when its host leaves), and their
+// seat stays, offline, so the others' reports don't change.
+func (s *State) Leave(id string, now int64) {
+	if p, ok := s.play.entity[id]; ok {
+		s.play.game.Quit(p)
+	}
+	s.SetConnected(id, false, now)
+}
+
 // SetConnected keeps the player's place in the game, location and inventory on disconnect.
 func (s *State) SetConnected(id string, connected bool, now int64) bool {
 	e := playerID(id)

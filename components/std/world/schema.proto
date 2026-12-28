@@ -31,6 +31,9 @@ message World {
   // answers the call." Set with phase FINISHED.
   string ending = 8;
   bool won = 9;
+  // What the final report's headline says. Empty is "Victory" when won,
+  // else "Defeat".
+  string outcome = 13;
   // The game's clock when it started, so the report counts the time
   // played and not the time in the lobby.
   int64 started_ms = 10;

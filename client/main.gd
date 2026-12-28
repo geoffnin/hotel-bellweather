@@ -213,6 +213,7 @@ func _on_logged_in(player_name: String) -> void:
 	src.quiet_login = true
 	src.worlds_changed.connect(func(): title.set_worlds(src.worlds))
 	src.game_joined.connect(_leave_terminal)
+	src.game_left.connect(_back_to_terminal, CONNECT_DEFERRED)
 	use_source(src)
 
 
@@ -279,6 +280,19 @@ func _back_home(o: LaunchOptions) -> void:
 			source = null
 		show_title(o)
 		title.print_line("You left your friend's game.", TerminalScreen.DIM)
+
+
+## Left a game on this computer: back to the terminal, still logged in,
+## to run another world or join one.
+func _back_to_terminal() -> void:
+	if title.visible:
+		return
+	menu.close()
+	_close_report()
+	title.visible = true
+	root_box.visible = false
+	title.busy = false
+	title.print_line("You left the game.", TerminalScreen.DIM)
 
 
 ## logout on the terminal: drop the connection so the next login is fresh.
@@ -406,6 +420,7 @@ func _input(event: InputEvent) -> void:
 	if not title.visible and event is InputEventKey and event.pressed and not event.echo \
 			and event.keycode == KEY_ESCAPE:
 		menu.finished = finished
+		menu.hosting = source != null and source.hosting()
 		menu.open()
 		get_viewport().set_input_as_handled()
 		return
@@ -672,19 +687,18 @@ func _on_report(data: Dictionary) -> void:
 	_show_report(true)
 	report.clear()
 	var won := bool(data.get("won", false))
-	var seconds := int(float(data.get("elapsed_ms", 0)) / 1000.0)
 	report.push_paragraph(HORIZONTAL_ALIGNMENT_CENTER)
 	report.add_text("\n\n%s   /   FINAL REPORT\n\n" % data.get("world", ""))
 	report.push_color(Color("#9ff0b2") if won else Color("#ff988a"))
 	report.push_font_size(Cell.font_size * 2)
-	report.add_text("VICTORY" if won else "DEFEAT")
+	report.add_text(str(data.get("title", "")).to_upper())
 	report.pop()
 	report.pop()
 	report.add_text("\n\n%s\n\n" % data.get("summary", ""))
-	report.add_text("Party size   %d     •     Time   %02d:%02d\n" % [
-		data.get("party_size", 0), floori(seconds / 60.0), seconds % 60])
-	report.add_text("Rooms on your map   %d     •     Items carried   %d\n\n" % [
-		data.get("rooms", 0), data.get("carried", 0)])
-	report.add_text("[Tab]  Switch between report and transcript\n")
+	# The figures the world's report system chose, two to a line.
+	var stats: Array = data.get("stats", []) if data.get("stats") is Array else []
+	for i in range(0, stats.size(), 2):
+		report.add_text("     •     ".join(stats.slice(i, i + 2).map(func(x): return str(x))) + "\n")
+	report.add_text("\n[Tab]  Switch between report and transcript\n")
 	report.add_text("[Esc]  Menu, to leave the game")
 	report.pop()

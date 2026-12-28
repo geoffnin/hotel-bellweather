@@ -450,8 +450,9 @@ func (m *Manager) Offline(online string) {
 	delete(m.shared, online)
 }
 
-// leave takes a player out of a finished game and back to the lobby. Their
-// seat stays in the game, offline, so the others' reports don't change.
+// leave takes a player out of their game, at any time, and back to the
+// start. Their seat stays in the game, offline, so the others' reports
+// don't change. A host who leaves early ends the game for everyone.
 func (m *Manager) leave(ctx context.Context, peer Peer, c connection, session *game.Session) (protocol.SessionView, error) {
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
@@ -462,10 +463,7 @@ func (m *Manager) leave(ctx context.Context, peer Peer, c connection, session *g
 		if current == nil || current.ID() != peer.ID() {
 			return nil, nil, protocol.Fail("SESSION_REPLACED", "Reconnect on the active connection.")
 		}
-		if !s.Finished() {
-			return nil, nil, protocol.Fail("GAME_IN_PROGRESS", "You can leave once the game is over.")
-		}
-		s.SetConnected(c.identity.ID, false, now)
+		s.Leave(c.identity.ID, now)
 		return nil, nil, nil
 	})
 	if err != nil {

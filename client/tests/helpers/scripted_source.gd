@@ -12,6 +12,12 @@ var replies := {}
 ## Holds answers until flush(), as a slow server would.
 var hold := false
 var _held: Array = []
+## What hosting() answers.
+var host := false
+
+
+func hosting() -> bool:
+	return host
 
 
 func status() -> String:

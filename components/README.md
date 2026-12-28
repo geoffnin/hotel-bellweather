@@ -290,8 +290,9 @@ A world's `world.textproto` starts with
 `# proto-message: bellweather.core.v1.World`. The standard packages are
 built into the server (`components/embed.go`).
 
-What a player sees is four components on their entity, from
-[`std/panes`](std/panes/schema.proto), which `Join` gives every player:
+What a player sees is components on their entity, from
+[`std/panes`](std/panes/schema.proto). `Join` gives every player the
+first four; the game's end gives them the last:
 
 - `CommandStream` and `WorldStream` gather the lines `tell` sends them. The
   server sends each new line once and empties the stream.
@@ -306,8 +307,20 @@ What a player sees is four components on their entity, from
   `visited` rooms are what that player knows: the standard
   `remember rooms` system adds a room on entering it, and any system may
   add more.
+- `ReportView` is the final report. std/world's `game over` system
+  attaches it to every player when `World.phase` becomes `FINISHED`, and
+  detaching it closes the report on the client. Before the server sends
+  it, the kernel raises `DrawReport` at the player, and std's
+  `report view` system fills it in: a title from `World.outcome` (else
+  Victory or Defeat by `World.won`), `World.ending` as its summary, and
+  figures such as the time played and the rooms on the player's map. A
+  system ahead of `report view` in the chain can change any of it.
 
-Both are sent again when their drawing changes.
+The views are sent again when their drawing changes.
+
+Leaving a game raises `quit` at the world. std/world's `leave` system
+tells the others, and if the leaver is the host (`Player.host`) and the
+game isn't over, it ends the game with the outcome "Game over".
 
 The server does nothing else with them. The word pane (verbs and targets in
 reach) is worked out from reach each time, not stored.

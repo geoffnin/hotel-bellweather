@@ -318,6 +318,9 @@ func (g *Game) Join(name string) Entity {
 	return e
 }
 
+// SetHost marks the player who hosts the game, quietly: nothing raises.
+func (g *Game) SetHost(player Entity) { g.setQuietly(player, cPlayer, "host", true) }
+
 // Start raises started at the world, by the player who started the game,
 // or by nobody ("") when the server starts it as it is made. What it tells
 // that player goes to their command stream.

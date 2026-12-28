@@ -1,5 +1,5 @@
-import { adjacentTo, type Entity, system } from "bellweather"
-import { DrawRoom, Entered, Hidden, Room, RoomView } from "bellweather/components"
+import { adjacentTo, type Entity, now, query, system } from "bellweather"
+import { DrawReport, DrawRoom, Entered, Hidden, Player, ReportView, Room, RoomView, World } from "bellweather/components"
 
 // A player has visited every room they have been in, and it is on their
 // map. So are the rooms adjacent to it, unless their Mappable says
@@ -41,3 +41,24 @@ system("room view", { on: DrawRoom, at: RoomView }, self => {
   self.roomView.title = room?.name ?? ""
   self.roomView.shown = room?.contents.filter(e => !e.has(Hidden)) ?? []
 })
+
+// The final report: the World's verdict, then figures about the game and
+// the player. A system before this one can add to them or change them.
+system("report view", { on: DrawReport, at: ReportView }, self => {
+  const w = [...query(World)][0]?.world
+  const r = self.reportView
+  r.won = w?.won ?? false
+  r.title = w?.outcome || (r.won ? "Victory" : "Defeat")
+  r.summary = w?.ending ?? ""
+  const seconds = Math.floor(Math.max(0, now() - (w?.startedMs ?? 0)) / 1000)
+  r.stats = [
+    `Party size   ${[...query(Player)].length}`,
+    `Time   ${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`,
+    `Rooms on your map   ${self.mapView?.visited.length ?? 0}`,
+    `Items carried   ${self.contents.filter(e => !e.has(Hidden)).length}`,
+  ]
+})
+
+function pad(n: number): string {
+  return String(n).padStart(2, "0")
+}
