@@ -117,6 +117,8 @@ func TestHotelWalkthrough(t *testing.T) {
 	expect(t, run(ann, "east")[ann], "A chair faces the wall beneath a bare bulb.")
 	expect(t, run(ann, "use phone")[ann], "Only a dial tone.")
 	expect(t, run(ann, "press phone")[ann], "Only a dial tone.")
+	expect(t, run(ann, "open phone")[ann], "Only a dial tone.")
+	expect(t, run(ann, "read phone")[ann], "Only a dial tone.")
 	run(ann, "west")
 
 	// The elevator is in the basement, and the B button needs the key.
@@ -236,21 +238,24 @@ func TestHotelWalkthrough(t *testing.T) {
 }
 
 // TestPressIsUse checks that in every world, whatever answers use answers
-// press as well, unless it has a press of its own, and that help says so.
+// press, open and read as well, unless it has one of its own, and that help
+// says so.
 func TestPressIsUse(t *testing.T) {
 	for _, name := range []string{"hotel", "playground", "kings-road"} {
 		t.Run(name, func(t *testing.T) {
 			g := world(t, name)
 			for _, u := range g.reg.verbs["use"] {
-				if !slices.ContainsFunc(g.reg.verbs["press"], func(p *verbDef) bool { return p.component == u.component && !p.GetText() }) {
-					t.Errorf("%s answers use but not press", u.component)
+				for _, w := range []string{"press", "open", "read"} {
+					if !slices.ContainsFunc(g.reg.verbs[w], func(p *verbDef) bool { return p.component == u.component && !p.GetText() }) {
+						t.Errorf("%s answers use but not %s", u.component, w)
+					}
 				}
 			}
 			var help strings.Builder
 			for _, r := range g.Help() {
 				help.WriteString(r.Text)
 			}
-			if strings.Count(help.String(), "\n  use ") != 1 || !strings.Contains(help.String(), "press)") {
+			if strings.Count(help.String(), "\n  use ") != 1 || !strings.Contains(help.String(), "press, open, read)") {
 				t.Errorf("help should list use once, with press:\n%s", help.String())
 			}
 		})

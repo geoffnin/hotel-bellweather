@@ -132,6 +132,22 @@ func test_prompt_stays_last_after_output():
 	assert_eq(log.get_child(log.get_child_count() - 1), main.suggest)
 
 
+## A full command pane keeps the prompt and the suggestions under it on
+## screen, also when the suggestions appear after the last line came in.
+func test_a_full_command_pane_keeps_the_prompt_on_screen():
+	for i in 30:
+		send("look")
+	await wait_seconds(2.0)  # Lines settle out of Recent.
+	var pane: Rect2 = main.command_pane.get_global_rect()
+	main.input.text = "examine "
+	main.input.caret_column = 8
+	main._process(0.0)
+	assert_true(main.suggest.visible, "something to suggest")
+	await wait_process_frames(3)
+	assert_true(main.suggest.get_global_rect().end.y <= pane.end.y + 1.0,
+		"the suggestions end at %.0f, below the pane's %.0f" % [main.suggest.get_global_rect().end.y, pane.end.y])
+	assert_true(main.prompt.get_global_rect().end.y <= pane.end.y + 1.0, "the prompt is inside the pane")
+
 func test_restyle_rerenders_without_rerouting():
 	send("look")
 	var before_world: Array = StreamRouter.messages("world").duplicate()

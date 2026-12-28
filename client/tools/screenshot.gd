@@ -260,6 +260,8 @@ func hotel() -> void:
 	await shot("hotel-bell")
 	await type_line("north")
 	await wait(0.5)
+	# The car is upstairs: the shaft beside the hallway is a dotted outline.
+	await shot("hotel-shaft")
 	await type_line("press button")
 	await wait(4.6)
 	await type_line("north")
@@ -285,6 +287,12 @@ func hotel() -> void:
 	await type_line("use lever")
 	await wait(0.6)
 	await shot("hotel-exchange")
+	# A full command pane with suggestions open: the prompt and the
+	# suggestion line stay on screen, and the history gives up the room.
+	await type_line("read ", false)
+	await wait(0.4)
+	await shot("hotel-full")
+	main.input.clear()
 	await type_line("east")
 	await wait(0.5)
 	await type_line("press g")

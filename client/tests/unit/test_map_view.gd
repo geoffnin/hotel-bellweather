@@ -225,6 +225,14 @@ func test_glyph_stack_says_what_a_cell_shows():
 	assert_false(out.bare.has("fill"))
 
 
+func test_an_empty_room_is_a_dotted_outline():
+	var out := MapView._glyph_nodes({"shaft": {"at": [0, 0], "state": "visited", "glyphs": [
+		{"glyph": "shaft", "owner": "shaft", "shape": "empty"}]}})
+	assert_true(out.shaft.box, "it still has an outline")
+	assert_true(out.shaft.get("empty", false), "drawn dotted")
+	assert_eq(out.shaft.draw, [], "with nothing inside")
+
+
 func test_draws_a_glyph_map():
 	map.set_data({"nodes": {"hall": {"at": [0, 0], "state": "visited", "glyphs": [
 		{"glyph": "box", "owner": "hall", "shape": "box"},

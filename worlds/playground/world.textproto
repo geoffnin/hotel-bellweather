@@ -319,7 +319,7 @@ entity {
   component { [playground.elevator.Shaft] { car: "car" floor: "floor-b" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
   component { [std.room.Room] {} }
-  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { visited: true glyphs: ["glyph-room", "glyph-shaft"] } } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { visited: true glyphs: ["glyph-shaft"] } } }
   component { [std.placed.Placed] { in: "floor-b" } }
 }
 
@@ -330,7 +330,7 @@ entity {
   component { [playground.elevator.Shaft] { car: "car" floor: "floor-g" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
   component { [std.room.Room] {} }
-  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { visited: true glyphs: ["glyph-room", "glyph-shaft"] } } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { visited: true glyphs: ["glyph-shaft"] } } }
 }
 
 entity {
@@ -340,7 +340,7 @@ entity {
   component { [playground.elevator.Shaft] { car: "car" floor: "floor-1" } }
   component { [std.location.Location] { accepts: [PEOPLE] } }
   component { [std.room.Room] {} }
-  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { visited: true glyphs: ["glyph-room", "glyph-shaft"] } } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 0 } looks { visited: true glyphs: ["glyph-shaft"] } } }
   component { [std.placed.Placed] { in: "floor-1" } }
 }
 
@@ -785,7 +785,7 @@ entity {
 # An empty lift shaft.
 entity {
   id: "glyph-shaft"
-  component { [std.mappable.Glyph] { shape: ICON symbol: "lift-away" } }
+  component { [std.mappable.Glyph] { shape: EMPTY } }
 }
 
 # The desk bell, pinned to the lobby's top-left corner and nudged out

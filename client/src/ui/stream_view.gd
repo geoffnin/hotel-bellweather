@@ -68,6 +68,25 @@ func _init() -> void:
 	recent = _make_label("Recent")
 	recent.visible = false
 	resized.connect(_queue_fit)
+	# History gets what the others leave, so fit again whenever one of them
+	# grows, shrinks, shows or hides: Recent once its new text is laid out,
+	# the prompt and the suggestion line below it as you type. Otherwise the
+	# pane runs past the bottom of the screen until the next line arrives.
+	child_entered_tree.connect(_watch)
+
+
+func _enter_tree() -> void:
+	var p := get_parent()
+	if p is Control and not p.resized.is_connected(_queue_fit):
+		p.resized.connect(_queue_fit)
+
+
+func _watch(child: Node) -> void:
+	if child == history or not child is Control:
+		return
+	for sig in [child.minimum_size_changed, child.visibility_changed]:
+		if not sig.is_connected(_queue_fit):
+			sig.connect(_queue_fit)
 
 
 func _make_label(label_name: String) -> RichTextLabel:
@@ -248,6 +267,16 @@ func _queue_fit() -> void:
 		_fit.call_deferred()
 
 
+## The height the pane gives this view. Not size.y: once the lines below
+## History grow, the view's minimum runs past the pane and size.y with it,
+## so History would never shrink back.
+func _height() -> float:
+	var p := get_parent()
+	if p != null and p.has_method("inner_rect"):
+		return p.inner_rect().size.y
+	return size.y
+
+
 ## History takes the height of its content, up to what the pane has left
 ## after Recent and anything below it (the prompt).
 func _fit() -> void:
@@ -256,7 +285,7 @@ func _fit() -> void:
 	for c in get_children():
 		if c != history and c != _spacer and c is Control and c.visible:
 			others += c.get_combined_minimum_size().y
-	var room := maxf(size.y - others, 0.0)
+	var room := maxf(_height() - others, 0.0)
 	var want: float = 0.0 if _history_empty else float(history.get_content_height())
 	history.custom_minimum_size.y = minf(want, room)
 
