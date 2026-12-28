@@ -329,13 +329,18 @@ func _on_result(m: Dictionary) -> void:
 	# What a game's start, join or share means is the server's to say (it
 	# sends a lobby notice); leaving puts you back at the client's own words.
 	if req.op == "leave":
-		_system("You left the game. Type create to start a game, or join CODE to join a friend's.")
+		# The screen goes back to the terminal, which says so.
 		game_left.emit()
 	if req.op in ["create", "join"]:
 		_joining = false
 		game_joined.emit()
 	if intent >= 0:
 		_emit({"re": intent})
+
+
+func hosting() -> bool:
+	return not _view.is_empty() and str(_view.get("host", "")) != "" \
+		and _view.get("host") == (_view.get("self", {}) as Dictionary).get("id")
 
 
 func _on_event(m: Dictionary) -> void:

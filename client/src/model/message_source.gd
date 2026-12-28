@@ -39,3 +39,9 @@ func create_game_of(_world_id: String) -> void:
 ## Joins a friend's game by its invite code once connected.
 func join_game(_code: String) -> void:
 	pass
+
+
+## Whether this player hosts the game they are in: leaving it before the
+## end ends it for everyone.
+func hosting() -> bool:
+	return false

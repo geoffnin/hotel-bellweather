@@ -160,6 +160,18 @@ type MapLink struct {
 	Locked bool   `json:"locked,omitempty"`
 }
 
+// ReportPane is a {"type":"report"} message: the final report a player
+// reads once the game is over. A {"type":"report"} message without a title
+// closes it.
+type ReportPane struct {
+	Type    string   `json:"type"`
+	World   string   `json:"world"`
+	Title   string   `json:"title"`
+	Won     bool     `json:"won"`
+	Summary string   `json:"summary"`
+	Stats   []string `json:"stats"`
+}
+
 // RoomPane is a {"type":"room"} message: the room a player is in.
 type RoomPane struct {
 	Type   string      `json:"type"`

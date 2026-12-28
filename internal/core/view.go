@@ -27,8 +27,10 @@ const (
 	cWorldStream   = "WorldStream"
 	cRoomView      = "RoomView"
 	cMapView       = "MapView"
+	cReportView    = "ReportView"
 
-	sDrawRoom = "draw_room"
+	sDrawRoom   = "draw_room"
+	sDrawReport = "draw_report"
 )
 
 // RoomOf is the room an entity is in, or "" when it is offstage.
@@ -160,6 +162,28 @@ func (g *Game) RoomPane(player Entity) *protocol.RoomPane {
 		pane.Party = append(pane.Party, mate)
 	}
 	return pane
+}
+
+// ReportPane is the final report a player reads once the game is over:
+// what their ReportView says, or nil while they have none. It raises
+// DrawReport at the player first, so the systems on it can fill it in.
+func (g *Game) ReportPane(player Entity) *protocol.ReportPane {
+	if !g.Has(player, cReportView) {
+		return nil
+	}
+	g.begin()
+	g.raise(nil, sDrawReport, player, nil)
+	g.drain()
+	if !g.Has(player, cReportView) {
+		return nil
+	}
+	return &protocol.ReportPane{
+		Type:    "report",
+		Title:   text(g.raw(player, cReportView, "title")),
+		Won:     g.raw(player, cReportView, "won") == true,
+		Summary: text(g.raw(player, cReportView, "summary")),
+		Stats:   append([]string{}, strs(g.raw(player, cReportView, "stats"))...),
+	}
 }
 
 // VocabPane is the words a player can use now: every verb, and the names

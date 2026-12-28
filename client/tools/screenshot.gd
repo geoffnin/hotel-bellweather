@@ -9,7 +9,8 @@ extends SceneTree
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
-## plays the "worlds" scenario on it.
+## plays the "worlds" scenario on it, through to the report and leaving.
+## "leave" starts it too, and has the host leave a game under way.
 ## "host" and "guest" play one game on two clients through a relay, each
 ## with its own bundled server; run host first, then guest, in two processes:
 ##   ... -- OUT_DIR host http://127.0.0.1:8787
@@ -61,13 +62,16 @@ func _initialize() -> void:
 		await call("live" if scenario == "tour" else scenario)
 		quit(1 if failed else 0)
 		return
-	if scenario == "local":
+	if scenario in ["local", "leave"]:
 		main.local_server = LocalServer.new()
 		main.add_child(main.local_server)
 		main.local_server.start()
 		main.show_title(LaunchOptions.parse(["--server=local", "--name=Geoff"]))
 		await main.local_server.wait_url()
-		await worlds(true)
+		if scenario == "leave":
+			await host_leaves()
+		else:
+			await worlds(true)
 		quit()
 		return
 	if scenario in ["host", "guest"]:
@@ -504,6 +508,54 @@ func worlds(wait_for_worlds := false) -> void:
 	await wait(0.6)
 	await wait(1.0)
 	await shot("worlds-report")
+	await leave_by_menu("worlds-menu-leave")
+	await shot("worlds-left")
+
+
+## Esc, then Leave game: back to the terminal.
+func leave_by_menu(file: String) -> void:
+	await game_key(KEY_ESCAPE)
+	main.menu.selected = main.menu.items.map(func(i): return i.id).find("leave")
+	main.menu.queue_redraw()
+	await wait(0.3)
+	await shot(file)
+	await game_key(KEY_ENTER)
+	await wait(1.5)
+
+
+## A key pressed in the game, where the menu and the prompt take it.
+func game_key(keycode: Key) -> void:
+	var k := InputEventKey.new()
+	k.pressed = true
+	k.keycode = keycode
+	root.push_input(k)
+	await wait(0.05)
+
+
+## The host leaves a game under way from the terminal's start: the menu
+## warns that it ends the game for everyone, and leaving goes back to the
+## terminal.
+func host_leaves() -> void:
+	settings.effects_enabled = true
+	settings.screen_shader = false
+	settings.changed.emit()
+	await wait(0.3)
+	await press(KEY_ENTER)
+	var deadline := Time.get_ticks_msec() + 10000
+	while main.title.worlds.is_empty() and Time.get_ticks_msec() < deadline:
+		await wait(0.1)
+	await type_title("start hotel")
+	await press(KEY_ENTER)
+	await wait(1.5)
+	await type_line("look")
+	await wait(0.6)
+	await leave_by_menu("host-menu-leave")
+	await shot("host-left")
+	# And straight into another game.
+	await type_title("start kings-road")
+	await press(KEY_ENTER)
+	await wait(1.5)
+	await shot("host-again")
 
 
 func grid() -> void:
@@ -687,8 +739,8 @@ func menu() -> void:
 	await shot("menu-playing")
 	main.menu.close()
 	root.get_node("StreamRouter").receive({"type": "report", "won": true, "world": "Hotel Bellweather",
-		"summary": "Geoff rings the bell. Room 12 answers at last.", "elapsed_ms": 754000,
-		"party_size": 2, "rooms": 9, "carried": 3})
+		"title": "Victory", "summary": "Geoff rings the bell. Room 12 answers at last.",
+		"stats": ["Party size   2", "Time   12:34", "Rooms on your map   9", "Items carried   3"]})
 	main.menu.finished = true
 	main.menu.open()
 	main.menu.selected = 4

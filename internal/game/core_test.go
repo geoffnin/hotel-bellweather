@@ -360,13 +360,14 @@ func TestCorePhases(t *testing.T) {
 	if _, err := s.Apply("bo", "take trophy", 5000); err != nil {
 		t.Fatal(err)
 	}
-	var report map[string]any
+	var report *protocol.ReportPane
 	for _, d := range s.Refresh() {
 		if d.Message.Type == "report" && d.Recipients[0] == "bo" {
-			report, _ = d.Message.Pane.(map[string]any)
+			report, _ = d.Message.Pane.(*protocol.ReportPane)
 		}
 	}
-	if report == nil || report["won"] != true || report["summary"] != "Bo lifts the trophy." || report["carried"] != 1 {
+	if report == nil || !report.Won || report.Title != "Victory" || report.Summary != "Bo lifts the trophy." ||
+		!slices.Equal(report.Stats, []string{"Party size   2", "Time   00:03", "Rooms on your map   2", "Items carried   1"}) {
 		t.Fatalf("report %+v", report)
 	}
 	if v := s.View("ann"); v.Phase != "finished" {
@@ -383,6 +384,50 @@ func TestCorePhases(t *testing.T) {
 	}
 	if after := s.View("ann").ElapsedMS; after != before {
 		t.Errorf("the game's time moved after the end: %d, then %d", before, after)
+	}
+}
+
+// TestHostLeaves: a guest who leaves early is gone and the game goes on;
+// the host leaving early ends it for everyone, who read a report.
+func TestHostLeaves(t *testing.T) {
+	d, _, err := Compile("testdata/finale")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := d.New("GAME", "ann", "Ann", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []struct{ id, name string }{{"bo", "Bo"}, {"cy", "Cy"}} {
+		if err := s.Add(p.id, p.name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Apply("ann", "start", 2000); err != nil {
+		t.Fatal(err)
+	}
+	s.Advance(4000)
+	s.Refresh()
+	s.Leave("cy", 4500)
+	out := s.Refresh()
+	if !slices.ContainsFunc(out, func(d Delivery) bool { return d.Recipients[0] == "bo" && d.Message.Text == "Cy has left the game." }) {
+		t.Errorf("Cy's leaving told Bo %+v", out)
+	}
+	if s.Finished() {
+		t.Fatal("a guest's leaving ended the game")
+	}
+	s.Leave("ann", 5000)
+	if !s.Finished() {
+		t.Fatal("the host left and the game went on")
+	}
+	var report *protocol.ReportPane
+	for _, d := range s.Refresh() {
+		if d.Message.Type == "report" && d.Recipients[0] == "bo" {
+			report, _ = d.Message.Pane.(*protocol.ReportPane)
+		}
+	}
+	if report == nil || report.Won || report.Title != "Game over" || report.Summary != "Ann left, so the game is over." {
+		t.Fatalf("report %+v", report)
 	}
 }
 

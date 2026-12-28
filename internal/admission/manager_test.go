@@ -293,7 +293,6 @@ func TestLeaveAFinishedGame(t *testing.T) {
 	bob := handle(t, m, b, protocol.Request{Op: "login", Name: "Bob"})
 	v := handle(t, m, a, protocol.Request{Op: "create"})
 	handle(t, m, b, protocol.Request{Op: "join", Code: v.Game.Code})
-	fails(t, m, a, protocol.Request{Op: "leave"}, "GAME_IN_PROGRESS")
 	handle(t, m, a, protocol.Request{Op: "command", Text: "start"})
 	c.ms.Add(60_000) // the opening plays out
 	for _, step := range kingsRoadWin {

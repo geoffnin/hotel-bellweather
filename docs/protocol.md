@@ -10,7 +10,7 @@ Connect to `/ws` using WebSocket text frames. Send one JSON object per frame. Ve
 | `join` | `code` | Joins the invited game in its lobby, if it hasn't started and isn't full |
 | `command` | `text` | Runs a typed command within the player's game |
 | `sync` | | Returns the current authorized view |
-| `leave` | | Leaves a finished game for the lobby; fails with `GAME_IN_PROGRESS` before the game ends |
+| `leave` | | Leaves the game, at any time, for the start. The seat stays, offline. A host who leaves before the end ends the game for everyone |
 | `share` | | Puts your game online through the relay (the server's `-relay`) and returns the view with `game.online`, the code friends join with; sharing again returns the same code. Fails with `NO_RELAY` when the server has no relay |
 
 ```json
@@ -51,7 +51,7 @@ Panes are messages of their own type, sent to one player whenever what they show
 
 `{"type":"vocab"}` is what the player can type now, for highlighting and completion: `verbs` (command words, this world's own included, each mapped to the style `verb` or `verb.social`), `targets` (every name of the exits, things and people in reach, mapped to `exit`, `item`, `item.usable`, `name.npc` or `name.player`), `names` (each of those words mapped to the name of the thing it names, lower case without its article, so a list shows a thing once) and `speech` (verbs whose following words are the player's own).
 
-`{"type":"report"}` is sent to every player when the game ends, and again on reconnect: `world` (its name), `won`, `summary` (the ending action's actor and observation), `elapsed_ms`, `party_size`, and the player's own `rooms` (visited) and `carried` (item count).
+`{"type":"report"}` is the final report, drawn from the player's `ReportView` component (std/panes), which std/world attaches to every player when the game ends; it is sent again on reconnect. `world` is the world's name, `title` the headline ("Victory", "Defeat", "Game over"), `won` whether it reads as a win, `summary` how the game ended, and `stats` figures written whole, such as `"Time   12:40"`, in order. A `{"type":"report"}` with no `title` closes the report, as when the player leaves.
 
 Dialogue events include `data.npc`. Inline dialogue also includes `data.topics` with IDs that work as exact ask commands. Scripted dialogue offers example questions in its display text.
 
