@@ -397,7 +397,8 @@ func _logs() -> void:
 	var dir := LocalServer.log_dir()
 	DirAccess.make_dir_recursive_absolute(dir)
 	print_line("Game logs are in %s" % dir)
-	print_line("A game you start with run WORLD --log writes one file there, named after its world, time and code.", DIM)
+	print_line("A game this computer hosts, started with run WORLD --log, writes one file there.", DIM)
+	print_line("A game on another server keeps its log on that server.", DIM)
 	if OS.has_feature("pc") and DisplayServer.get_name() != "headless":
 		OS.shell_open(dir)
 
