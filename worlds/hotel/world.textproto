@@ -279,17 +279,17 @@ entity {
   component { [std.listed.Listed] {} }
 }
 
-# The night clerk answers by topic: talk to him, ask him about something,
-# or show him a thing. Asked his name, he becomes Mr.
-# Alder.
+# The night clerk answers what is said to him by topic, or a thing shown
+# to him. Asked his name, he becomes Mr. Alder. Shown the brass key, he
+# trusts the party (wary to warm) and says more about the hotel and its
+# manager.
 entity {
   id: "clerk"
   component { [std.names.Names] { name: "a clerk" aliases: ["clerk", "night clerk"] revealed: "Mr. Alder" } }
   component { [std.description.Description] { text: "A thin man in a pressed burgundy vest. He watches the door as if expecting someone else, and his name tag has been left blank." } }
   component { [std.talk.Speaker] {
     lines { on: GREETING text: "Evening. Looking for the {key}, or trying to find the {lounge}? Go ahead and ask." }
-    lines { on: GREETING text: "You again. What is it now?" when { rapport_at_most: -1 } }
-    lines { on: GREETING text: "Ah, you're back. Quietly now, it's late." when { rapport_at_least: 2 } }
+    lines { on: GREETING text: "Ah, you're back. Quietly now, it's late." when { state: "warm" } }
     lines { on: ANYTHING text: "Couldn't say. I can tell you about the {key}, the {bell}, or the {hotel} itself." }
     lines { topic: "bell" text: "It calls me to the desk. That's what it's supposed to do." }
     lines { topic: "bell" text: "It rang here. Something answered from the {hallway}." when { holds { on: "hallway-east" lacks: ["Hidden"] } } }
@@ -298,10 +298,15 @@ entity {
     lines { topic: "key" text: "I left the brass key in the {lounge}, beside the cold tea." again: "The {lounge}, as I said. Beside the tea." }
     lines { topic: "clerk" text: "Alder. Mr. Alder, the night clerk. I've kept this desk longer than I care to count." introduces: true again: "Alder. The name hasn't changed." }
     lines { topic: "hotel" text: "This is the Hotel Bellweather. It has stood here a very long time. I'd keep to the lit rooms tonight." }
-    lines { topic: "hotel" text: "Older than it looks, and it looks old. The {manager} keeps the upper rooms locked these days." when { rapport_at_least: 2 } }
+    lines { topic: "hotel" text: "Older than it looks, and it looks old. The {manager} keeps the upper rooms locked these days." when { state: "warm" } }
     lines { topic: "manager" text: "The manager is not available to guests." }
-    lines { topic: "manager" text: "We don't speak of him after dark. Ask me in the morning, if there is one." when { rapport_at_least: 2 } }
-    lines { topic: "key" text: "That's the one. Mind you put it back where you found it." when { tones: SHOW } }
+    lines { topic: "manager" text: "We don't speak of him after dark. Ask me in the morning, if there is one." when { state: "warm" } }
+    lines { topic: "key" text: "That's the one. You went and fetched it yourself, then. Not many guests bother. Ask me about the {hotel} sometime." when { tones: SHOW } then: "trust" again: "That's the one. Mind you put it back where you found it." }
+  } }
+  component { [std.state.StateMachine] {
+    states { name: "wary" }
+    states { name: "warm" }
+    transitions { trigger: "trust" to: "warm" }
   } }
   component { [std.inventory.Inventory] {} }
   component { [std.placed.Placed] { in: "foyer" } }

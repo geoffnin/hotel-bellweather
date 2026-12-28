@@ -1,6 +1,12 @@
-// Talk: people who answer by topic. Players talk to them, ask them about
-// a topic, or show them a thing they carry. Of the lines
-// about that topic whose conditions hold, the most specific is said.
+// Talk: people who answer by topic. Players greet them (talk), say
+// something to them (say, or ask, tell or discuss, which mean the same), or
+// show them a thing they carry. Of the lines about that topic whose
+// conditions hold, the most specific is said.
+//
+// A speaker changes how they talk through their StateMachine, the one with
+// no name: a line can hold only in one of its states (When.state), and
+// saying a line can move it on (Line.then). So showing someone the right
+// thing can open them up, and every later answer follows from it.
 //
 // In a line's text, {id} names an entity as a topic: players read its
 // name in the topic style, and the party learns it as a topic it can ask
@@ -19,8 +25,8 @@ message Speaker {
   // Whether the others in the room hear the replies too. Otherwise they
   // hear only a line's overheard.
   bool public_replies = 2;
-  // The party's rapport with them, which lines change.
-  int32 rapport = 3;
+  reserved 3;
+  reserved "rapport";
   // How many times the party has heard each line, by its place in lines.
   repeated int32 heard = 4;
 }
@@ -37,8 +43,8 @@ message Line {
   // All must hold for the line to be said. Each one set makes the line
   // more specific, and the most specific line wins.
   When when = 4;
-  // How the party's rapport changes the first time it hears the line.
-  int32 rapport = 5;
+  reserved 5;
+  reserved "rapport";
   // The speaker gives their name: their Names.revealed becomes their name.
   bool introduces = 6;
   // Said instead of text when the party has heard the line before.
@@ -46,6 +52,9 @@ message Line {
   // What the others in the room hear, such as "He murmurs something to
   // {asker}." Empty: the line itself if replies are public, else nothing.
   string overheard = 8;
+  // A trigger raised at the speaker's StateMachine (the one with no name)
+  // once the line is said, such as "trust" to move them from wary to warm.
+  string then = 9;
 }
 
 enum On {
@@ -58,16 +67,20 @@ enum On {
 }
 
 message When {
-  optional int32 rapport_at_least = 1;
-  optional int32 rapport_at_most = 2;
+  reserved 1, 2;
+  reserved "rapport_at_least", "rapport_at_most";
   // Only when the player speaks in one of these tones. Empty is any.
   repeated Tone tones = 3;
   // Questions about the world, as in a Description's additions.
   repeated std.description.Test holds = 4;
+  // Only while the speaker's StateMachine (the one with no name) is in
+  // this state.
+  string state = 5;
 }
 
 enum Tone {
   TONE_UNSPECIFIED = 0;
+  // Said to them: say, or a word for it such as ask.
   ASK = 1;
   reserved 2, 3;
   reserved "CHARM", "PRESS";
@@ -82,11 +95,6 @@ message Topics {
 }
 
 message Talk {
-  option (bellweather.core.v1.signal) = {};
-  string text = 1;
-}
-
-message Ask {
   option (bellweather.core.v1.signal) = {};
   string text = 1;
 }

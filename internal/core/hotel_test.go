@@ -103,6 +103,9 @@ func TestHotelWalkthrough(t *testing.T) {
 	if v := g.VocabPane(bo).Targets; v["mr. alder"] != "name.npc" || v["ann"] != "name.player" || v["bell"] != "item.usable" {
 		t.Errorf("vocab targets %v", v)
 	}
+	if v := g.VocabPane(bo); v.Verbs["ask"] != "verb.social" || !slices.Contains(v.Speech, "ask") || !slices.Contains(v.Speech, "discuss") {
+		t.Errorf("ask and discuss should read as say: %v %v", v.Verbs["ask"], v.Speech)
+	}
 
 	// The bell opens the unnumbered door.
 	h = run(ann, "ring bell")
@@ -140,6 +143,36 @@ func TestHotelWalkthrough(t *testing.T) {
 	run(ann, "north")
 	expect(t, run(ann, "take key")[ann], "You take the brass key.")
 	run(ann, "south")
+
+	// Speech: say to a person (or ask, tell or discuss) is heard by the
+	// room and answered; said to no one, it is only heard. Shown the key,
+	// the clerk warms (his state machine goes from wary to warm), and his
+	// answers about the hotel and the manager change.
+	run(ann, "south")
+	h = run(ann, "ask alder about the hotel")
+	expect(t, h[ann], "You ask Mr. Alder about the hotel.")
+	expect(t, h[ann], "keep to the lit rooms")
+	expect(t, h[bo], "Ann asks Mr. Alder about the hotel.")
+	h = run(bo, "say to alder where is the lounge?")
+	expect(t, h[bo], `You say to Mr. Alder, "where is the lounge?"`)
+	expect(t, h[bo], "through the hallway to the north")
+	expect(t, h[ann], `Bo says to Mr. Alder, "where is the lounge?"`)
+	expect(t, run(ann, "say good evening, everyone")[bo], `Ann says, "good evening, everyone"`)
+	expect(t, run(bo, "say good evening to alder")[bo], `You say to Mr. Alder, "good evening"`)
+	expect(t, run(bo, "tell alder your name, please")[bo], "Alder. The name hasn't changed.")
+	h = run(ann, "discuss the manager with alder")
+	expect(t, h[ann], "You ask Mr. Alder about the manager.")
+	expect(t, h[ann], "not available to guests")
+	expect(t, run(ann, "tell alder about the manager")[ann], "not available to guests")
+	h = run(ann, "show alder key")
+	expect(t, h[ann], "You show Mr. Alder the brass key.")
+	expect(t, h[ann], "Not many guests bother.")
+	expect(t, h[bo], "Ann shows Mr. Alder the brass key.")
+	expect(t, run(ann, "show key to alder")[ann], "Mind you put it back where you found it.")
+	expect(t, run(bo, "ask alder about the hotel")[bo], "The manager keeps the upper rooms locked")
+	expect(t, run(bo, "ask alder about the manager")[bo], "We don't speak of him after dark.")
+	expect(t, run(bo, "talk alder")[bo], "Quietly now, it's late.")
+	run(ann, "north")
 	expect(t, run(ann, "west")[ann], "Through the grille, the hallway's faded roses.")
 	expect(t, run(ann, "press b")[ann], "The button clicks, but nothing changes.")
 	expect(t, run(ann, "turn keyhole")[ann], "a motor hums awake")

@@ -5,7 +5,7 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
 ##     --rendering-driver opengl3 --audio-driver Dummy \
 ##     --script res://tools/screenshot.gd -- OUT_DIR [scenario] [ws://URL]
-## "tour" (the default), "small", "menu", "hotel", "suggest", "playground" and "glyphs" start the bundled server
+## "tour" (the default), "small", "menu", "hotel", "suggest", "talk", "playground" and "glyphs" start the bundled server
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
@@ -47,7 +47,7 @@ func _initialize() -> void:
 	main.use_saved_settings = false
 	main.autostart = false
 	root.add_child(main)
-	if scenario in ["tour", "live", "small", "menu", "hotel", "suggest", "playground", "glyphs"]:
+	if scenario in ["tour", "live", "small", "menu", "hotel", "suggest", "talk", "playground", "glyphs"]:
 		var url: String = args[2] if args.size() > 2 else ""
 		if url == "":
 			var server := LocalServer.new()
@@ -207,6 +207,26 @@ func suggest() -> void:
 	await type_line("ask clerk about the b", false)
 	await wait(0.3)
 	await shot("suggest-free")
+
+
+## Talking to the clerk with say and the words for it: asked, told and
+## discussed, each heard by the room, and something said to no one.
+func talk() -> void:
+	settings.effects_enabled = false
+	settings.changed.emit()
+	var code := await create_game("hotel")
+	if code == "":
+		return
+	await wait(1.0)
+	await type_line("start")
+	await wait(13.0)
+	await type_line("say good evening")
+	await type_line("say to clerk where is the lounge?")
+	await type_line("ask clerk about the bell")
+	await type_line("discuss the hotel with the clerk")
+	await type_line("tell clerk your name, please")
+	await wait(0.5)
+	await shot("talk-say")
 
 
 func hotel() -> void:
