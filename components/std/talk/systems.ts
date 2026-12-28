@@ -151,8 +151,16 @@ function speak(by: Entity, npc: With<"speaker">, topic: Entity | "?" | null, ton
   }
   const learned: Entity[] = []
   tell(by, [{ text: `${speaker}: ` }, ...topicRuns(text, by, learned)], { style: "npc" })
+  const heardOf = line.names.map(id => reveal(entity(id), world())).filter(s => s != "")
+  const notes: string[] = []
   if (learned.length > 0) {
-    tell(by, `New topic: ${learned.map(topicName).join(", ")}.`, { style: "topics" })
+    notes.push(`New topic: ${learned.map(topicName).join(", ")}.`)
+  }
+  if (heardOf.length > 0) {
+    notes.push(`New name: ${heardOf.join(", ")}.`)
+  }
+  if (notes.length > 0) {
+    tell(by, notes.join(" "), { style: "topics" })
   }
   const overheard = line.overheard || (sp.publicReplies ? text : "")
   if (overheard != "") {
@@ -184,6 +192,34 @@ function lineHolds(l: std_talk_Line, tone: Tone, state: string): boolean {
   return (w.state == "" || w.state == state) &&
     (w.tones.length == 0 || w.tones.includes(tone)) &&
     w.holds.every(t => holds(null, t))
+}
+
+// The party learns what someone is called from another person's line: the
+// revealed name becomes an alias, and they become a known topic. Returns
+// "Mr. Voss (the manager)" for the note, or "" when nothing is new.
+function reveal(e: Entity | null, w: Entity | null): string {
+  const n = e?.names
+  if (e == null || n == null || n.revealed == "") {
+    return ""
+  }
+  const known = [n.name, ...n.aliases].map(s => s.toLowerCase())
+  if (known.includes(n.revealed.toLowerCase())) {
+    return ""
+  }
+  n.aliases = [...n.aliases, n.revealed]
+  if (w != null) {
+    if (!w.has(Topics)) {
+      w.attach(Topics)
+    }
+    if (!w.topics!.known.some(k => k.id == e.id)) {
+      w.topics!.known = [...w.topics!.known, e]
+    }
+  }
+  return `${n.revealed} (${n.name})`
+}
+
+function world(): Entity | null {
+  return query(World).next().value ?? null
 }
 
 // The state of the speaker's StateMachine with no name, or "" without one.
