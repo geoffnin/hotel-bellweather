@@ -20,8 +20,10 @@ const SHADE := Color(0.04, 0.035, 0.03, 0.78)
 ## [{id, label, value, enabled, hint}], rebuilt by refresh().
 var items: Array = []
 var selected := 0
-## Whether the game has ended, so leave is allowed.
+## Whether the game has ended.
 var finished := false
+## Whether this player hosts the game: leaving before the end ends it.
+var hosting := false
 
 var _box := Rect2()
 
@@ -59,8 +61,8 @@ func refresh() -> void:
 		{"id": "effects", "label": "Text effects", "value": on.call(Settings.effects_enabled)},
 		{"id": "screen", "label": "Screen effect", "value": on.call(Settings.screen_shader)},
 		{"id": "size", "label": "Text size", "value": "◂ %d ▸" % Settings.text_size},
-		{"id": "leave", "label": "Leave game", "enabled": finished,
-			"hint": "" if finished else "when the game ends"},
+		{"id": "leave", "label": "Leave game",
+			"hint": "ends it for everyone" if hosting and not finished else ""},
 		{"id": "quit", "label": "Quit"},
 	]
 	queue_redraw()

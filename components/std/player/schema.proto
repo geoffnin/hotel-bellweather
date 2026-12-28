@@ -10,6 +10,9 @@ message Player {
   // Whether their client is connected. The server sets it, which raises
   // changed, so a world can show or log a dropped connection.
   bool connected = 1;
+  // Whether they host the game: they made it, and it ends if they leave
+  // before the end. The server sets it.
+  bool host = 2;
 }
 
 message Say {

@@ -1,5 +1,5 @@
 import { type Entity, now, query, system, tell, wait } from "bellweather"
-import { Description, Hidden, Joined, Opening, Player, Started, Timer, Waiting, World } from "bellweather/components"
+import { Changed, Description, Hidden, Joined, Opening, Player, Quit, ReportView, Started, Timer, Waiting, World } from "bellweather/components"
 
 // A new player starts at the world's entry. A world system on Joined at
 // World that returns stop replaces this one: a world's systems run first,
@@ -90,6 +90,31 @@ system("waiting", { on: Waiting, at: [World, Opening] }, (self) => {
   self.opening.nextWaiting = (self.opening.nextWaiting + 1) % lines.length
   for (const p of query(Player)) {
     tell(p, line, { stream: "world", style: "scenery" })
+  }
+})
+
+// Once the game is over, every player reads the final report.
+system("game over", {
+  on: Changed, at: World,
+  where: (self, e) => e.component == "World" && e.field == "phase" && self.world.phase == "FINISHED",
+}, () => {
+  for (const p of query(Player)) {
+    if (!p.has(ReportView)) {
+      p.attach(ReportView)
+    }
+  }
+})
+
+// A player who leaves is gone for good. The game can't go on without its
+// host, so their leaving ends it for everyone.
+system("leave", { on: Quit, at: World }, (self, { by }) => {
+  tell.here(by, `${by} has left the game.`, { except: by })
+  const w = self.world
+  if (by?.player?.host && w.phase != "FINISHED") {
+    w.phase = "FINISHED"
+    w.won = false
+    w.outcome = "Game over"
+    w.ending = `${by} left, so the game is over.`
   }
 })
 

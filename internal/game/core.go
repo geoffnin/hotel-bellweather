@@ -90,6 +90,7 @@ func (d *Definitions) newCore(code, id, name string, now int64) (*State, error) 
 	if err := s.Add(id, name); err != nil {
 		return nil, err
 	}
+	g.SetHost(s.play.entity[id])
 	return s, nil
 }
 
@@ -199,7 +200,7 @@ func (s *State) coreApply(id, input string) ([]Delivery, error) {
 	case corePhase(g) == "finished" && !afterEnd[verb]:
 		// After the end the party can still look around and talk it
 		// over, but nothing in the world changes.
-		return nil, protocol.Fail("FINISHED", "This game is over. Type leave to go back to the lobby.")
+		return nil, protocol.Fail("FINISHED", "This game is over. Type leave to go back to the start.")
 	}
 	// What the command told stays in the game until Refresh, which the
 	// session calls only once the whole operation has succeeded.
@@ -310,9 +311,10 @@ func (s *State) coreNotice(id string, created, sharing bool) string {
 // clearPane empties a pane on the client, as the client does itself when
 // it leaves a game.
 var clearPane = map[string]any{
-	"map":   map[string]any{"type": "map", "nodes": map[string]any{}, "edges": []any{}},
-	"room":  map[string]any{"type": "room"},
-	"vocab": map[string]any{"type": "vocab", "targets": map[string]any{}},
+	"map":    map[string]any{"type": "map", "nodes": map[string]any{}, "edges": []any{}},
+	"room":   map[string]any{"type": "room"},
+	"vocab":  map[string]any{"type": "vocab", "targets": map[string]any{}},
+	"report": map[string]any{"type": "report"},
 }
 
 // coreRefresh sends what the game told since the last flush, then the
@@ -336,15 +338,9 @@ func (s *State) coreRefresh() []Delivery {
 		if pane := g.VocabPane(p); pane != nil {
 			panes["vocab"] = pane
 		}
-		if corePhase(g) == "finished" {
-			world := g.WorldEntity()
-			ending, _ := g.Get(world, "World", "ending").(string)
-			visited, _ := g.Get(p, "MapView", "visited").([]any)
-			panes["report"] = map[string]any{
-				"type": "report", "world": s.world.Name, "won": g.Get(world, "World", "won") == true,
-				"summary": ending, "elapsed_ms": s.coreElapsed(), "party_size": len(s.party),
-				"rooms": len(visited), "carried": len(g.Contents(p)),
-			}
+		if pane := g.ReportPane(p); pane != nil {
+			pane.World = s.world.Name
+			panes["report"] = pane
 		}
 		for _, kind := range []string{"map", "room", "vocab", "report"} {
 			pane, ok := panes[kind]

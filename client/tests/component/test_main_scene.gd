@@ -316,14 +316,14 @@ func test_keys_on_the_title_never_reach_the_prompt():
 
 func test_final_report():
 	for won in [true, false]:
-		StreamRouter.receive({"type": "report", "won": won, "world": "Castle",
-			"summary": "The seal breaks.", "elapsed_ms": 65000, "rooms": 4})
+		StreamRouter.receive({"type": "report", "won": won, "world": "Castle", "title": "Victory" if won else "Game over",
+			"summary": "The seal breaks.", "stats": ["Party size   2", "Time   01:05", "Rooms on your map   4"]})
 		assert_true(main.report.visible)
 		assert_false(main.input.editable)
 		var text: String = main.report.get_parsed_text()
-		assert_string_contains(text, "VICTORY" if won else "DEFEAT")
+		assert_string_contains(text, "VICTORY" if won else "GAME OVER")
 		assert_string_contains(text, "The seal breaks.")
-		assert_string_contains(text, "01:05")
+		assert_string_contains(text, "Party size   2     •     Time   01:05")
 		assert_string_contains(text, "Rooms on your map   4")
 
 
@@ -371,7 +371,7 @@ func test_escape_opens_the_game_menu_over_the_game():
 	var text := _menu_text()
 	assert_string_contains(text, "GAME MENU")
 	assert_string_contains(text, "Leave game")
-	assert_string_contains(text, "when the game ends")
+	assert_false(text.contains("ends it for everyone"), "a guest's leaving ends nothing")
 	# Keys go to the menu, not the prompt.
 	await _key(KEY_S)
 	assert_eq(main.input.text, "")
@@ -398,17 +398,17 @@ func test_menu_changes_settings_in_place():
 	await _key(KEY_ESCAPE)
 
 
-func test_leave_is_only_offered_once_the_game_is_over():
-	await _key(KEY_ESCAPE)
-	for i in 6:
-		await _key(KEY_DOWN)
-	assert_ne(main.menu.items[main.menu.selected].id, "leave", "skipped while disabled")
-	await _key(KEY_ESCAPE)
-	StreamRouter.receive({"type": "report", "won": true, "world": "Castle", "summary": "Done."})
+func test_leave_is_offered_at_any_time_and_warns_the_host():
+	src.host = true
 	await _key(KEY_ESCAPE)
 	assert_true(main.menu.visible)
-	assert_false(_menu_text().contains("when the game ends"))
+	assert_string_contains(_menu_text(), "ends it for everyone")
+	await _key(KEY_ESCAPE)
+	StreamRouter.receive({"type": "report", "won": true, "world": "Castle", "title": "Victory", "summary": "Done."})
+	await _key(KEY_ESCAPE)
+	assert_false(_menu_text().contains("ends it for everyone"), "the game is over already")
 	main.menu.selected = 4
+	assert_eq(main.menu.items[main.menu.selected].id, "leave")
 	await _key(KEY_ENTER)
 	assert_false(main.menu.visible)
 	var echoes := StreamRouter.messages("command").filter(func(m): return m.get("kind") == "echo")
