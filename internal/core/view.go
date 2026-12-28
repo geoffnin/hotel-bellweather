@@ -286,7 +286,7 @@ func (g *Game) Help() []protocol.Run {
 	}
 	for _, v := range shortcuts {
 		words := append([]string{v.GetVerb()}, v.GetAliases()...)
-		meant := strings.Fields(v.GetMeans())[0]
+		meant, _, _ := strings.Cut(strings.TrimSpace(v.GetMeans())+" ", " ")
 		if i := slices.IndexFunc(lines, func(l *line) bool { return l.verb == meant && l.rest != " <words>" }); i >= 0 {
 			add(lines[i], words...)
 			continue

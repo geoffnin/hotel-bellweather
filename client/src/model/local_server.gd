@@ -123,7 +123,10 @@ func start() -> void:
 		return
 	var binary := find_binary()
 	if binary == "":
-		_fail("The game server isn't bundled with this client.")
+		if FileAccess.file_exists(EMBEDDED):
+			_fail("The game server inside this client couldn't be unpacked to %s." % ProjectSettings.globalize_path(UNPACKED))
+		else:
+			_fail("The game server isn't bundled with this client.")
 		return
 	if OS.get_environment("BELLWEATHER_LOG_DIR") == "":
 		OS.set_environment("BELLWEATHER_LOG_DIR", log_dir())

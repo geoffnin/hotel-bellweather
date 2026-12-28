@@ -312,7 +312,7 @@ jobs:
           cp "$RUNNER_TEMP/build/hotel-bellweather.exe" "$RUNNER_TEMP/build/hotel-bellweather.console.exe" "$RUNNER_TEMP/alone/"
           "$RUNNER_TEMP/alone/hotel-bellweather.console.exe" --headless --quit-after 10 -- --no-update | tee "$RUNNER_TEMP/alone.log"
           grep -q " client ready" "$RUNNER_TEMP/alone.log"
-          ! grep -q "isn't bundled" "$RUNNER_TEMP/alone.log"
+          if grep -q "isn't bundled" "$RUNNER_TEMP/alone.log"; then exit 1; fi
           test -f "$(cygpath -u "$APPDATA")/Godot/app_userdata/Bells/bundled-server/servers/$VERSION/bellweather-server.exe"
 
       - name: Zip the build

@@ -81,7 +81,7 @@ RUN apt-get update && \
 COPY --from=server hotel-server /opt/bells/bellweather-server
 COPY --from=worlds . /opt/bells/worlds/
 # Screenshots and the online code the host writes for the guest go to /out.
-ENTRYPOINT ["sh", "-c", "exec xvfb-run -a -s '-screen 0 1280x800x24' godot --path /project --rendering-driver opengl3 --audio-driver Dummy --script res://tools/screenshot.gd -- /out \"$0\" \"$1\" < /dev/null"]
+ENTRYPOINT ["sh", "-c", "exec timeout 300 xvfb-run -a -s '-screen 0 1280x800x24' godot --path /project --rendering-driver opengl3 --audio-driver Dummy --script res://tools/screenshot.gd -- /out \"$0\" \"$1\" < /dev/null"]
 
 FROM import AS export
 RUN mkdir -p build/linux && \
