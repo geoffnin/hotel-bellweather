@@ -1,0 +1,62 @@
+# Two players on networks that can't reach each other or the internet, with
+# only the relay between them, as when friends play from their own homes.
+# run.sh drives it (make e2e-networks): the host's client starts a game on
+# its bundled server and shares it; the guest's client, which has no server
+# of its own (like the Windows build started from inside its zip), joins by
+# the online code, and each must hear the other. The code reaches the guest
+# through out/, the way a player would paste it in a chat; screenshots land
+# there too.
+name: bellweather-networks
+
+networks:
+  home-a:
+    internal: true
+  home-b:
+    internal: true
+
+x-client: &client
+  image: bellweather-networks-client
+  # xvfb-run hangs as process 1, waiting for a signal it never gets.
+  init: true
+  build:
+    context: ../../client
+    target: play
+    additional_contexts:
+      # `docker build --target bin --output bin .` writes the server here.
+      server: ../../bin
+      worlds: ../../worlds
+  volumes:
+    - ./out:/out
+
+services:
+  relay:
+    image: bellweather-networks-relay
+    build:
+      context: ../../relay
+      target: dev
+    environment:
+      WRANGLER_SEND_METRICS: "false"
+    # The relay is the one place both homes can reach.
+    networks: [home-a, home-b]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/').then(() => process.exit(0), () => process.exit(1))"]
+      interval: 2s
+      retries: 30
+
+  host:
+    <<: *client
+    networks: [home-a]
+    environment:
+      BELLWEATHER_SERVER: /opt/bells/bellweather-server
+    command: ["host", "http://relay:8787"]
+    depends_on:
+      relay:
+        condition: service_healthy
+
+  guest:
+    <<: *client
+    networks: [home-b]
+    command: ["guest", "http://relay:8787"]
+    depends_on:
+      relay:
+        condition: service_healthy

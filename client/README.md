@@ -17,11 +17,13 @@ implements the "MUD terminal client — Godot development plan" (milestones
 
 A release build (Linux, Windows or Mac; see docs/client-updates.md) carries
 the real game server under `server/` (in `Contents/Resources/` of the Mac
-app) and runs it on
+app; inside the executable on Windows, unpacked to user data on first use,
+so it plays even when started straight from its zip) and runs it on
 your computer (`LocalServer`): the real game, with no internet and nothing
 hosted. It listens on 127.0.0.1 only and closes with the client, even if the
 client crashes. There is no offline stand-in: without a server the terminal
-says how to get one. Flags point the client at another server instead.
+says how to get one, and `join CODE` still joins a friend's game through the
+relay. Flags point the client at another server instead.
 
 The server says everything about the game. Events arrive with their style
 and styled runs (a room's name as a title, help headings), and it pushes the

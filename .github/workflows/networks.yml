@@ -1,0 +1,71 @@
+name: Isolated networks
+
+# Plays one game between two real clients on networks that can reach only
+# the relay (tests/networks, the same as `make e2e-networks`): the host's
+# client on its bundled server, the guest's with no server of its own.
+
+on:
+  pull_request:
+    paths: ["client/**", "relay/**", "cmd/server/**", "internal/**", "components/**", "worlds/**", "go.mod", "go.sum", "Dockerfile", "tests/networks/**", ".github/workflows/networks.yml"]
+  push:
+    branches: [main]
+    paths: ["client/**", "relay/**", "cmd/server/**", "internal/**", "components/**", "worlds/**", "go.mod", "go.sum", "Dockerfile", "tests/networks/**", ".github/workflows/networks.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  play:
+    name: Host and guest through the relay
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the game server
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: bin
+          outputs: type=local,dest=bin
+
+      # The Godot stages come from the cache godot.yml saves on main.
+      - name: Build the client
+        uses: docker/build-push-action@v7
+        with:
+          context: client
+          target: play
+          build-contexts: |
+            server=bin
+            worlds=worlds
+          tags: bellweather-networks-client
+          load: true
+          cache-from: type=gha,scope=godot
+
+      - name: Build the relay
+        uses: docker/build-push-action@v7
+        with:
+          context: relay
+          target: dev
+          tags: bellweather-networks-relay
+          load: true
+
+      - name: Play
+        run: SKIP_BUILD=1 tests/networks/run.sh
+
+      - name: Upload the screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: networks
+          path: tests/networks/out/
+          retention-days: 7

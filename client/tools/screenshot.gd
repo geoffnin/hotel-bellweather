@@ -12,12 +12,15 @@ extends SceneTree
 ## plays the "worlds" scenario on it, through to the report and leaving.
 ## "leave" starts it too, and has the host leave a game under way; "logs"
 ## starts it and shows where its games write their logs.
-## "host" and "guest" play one game on two clients through a relay, each
-## with its own bundled server; run host first, then guest, in two processes:
+## "host" and "guest" play one game on two clients through a relay; run host
+## first, then guest, in two processes:
 ##   ... -- OUT_DIR host http://127.0.0.1:8787
 ##   ... -- OUT_DIR guest http://127.0.0.1:8787
 ## The host writes the online code to OUT_DIR/online-code.txt for the guest,
-## after deleting any left from an earlier run (start the host first).
+## after deleting any left from an earlier run (start the host first). The
+## host needs a bundled server; the guest joins with or without one. Each
+## exits non-zero unless they hear each other (tests/networks runs them on
+## networks that can't reach each other).
 
 var main: Control
 var settings: Node
@@ -89,7 +92,7 @@ func _initialize() -> void:
 		main.show_title(o)
 		await main.local_server.wait_url()
 		await call(scenario)
-		quit()
+		quit(1 if failed else 0)
 		return
 	if scenario == "worlds":
 		main.show_title(LaunchOptions.parse(["--server=" + (args[2] if args.size() > 2 else "ws://127.0.0.1:3000/ws"), "--name=Geoff"]))
@@ -671,7 +674,9 @@ func host() -> void:
 		return
 	await wait(1.0)
 	await type_line("say Welcome to the castle, Maya!")
-	await wait(4.0)
+	if not await until(func(): return heard("Thanks, Geoff"), "reply from the guest"):
+		return
+	await wait(1.0)
 	await shot("online-host-together")
 	await wait(3.0)
 
@@ -690,11 +695,24 @@ func guest() -> void:
 	main.title.blink_on = true
 	await shot("online-guest-join")
 	await press(KEY_ENTER)
-	await wait(3.0)
-	await type_line("look")
-	await wait(3.0)
+	if not await until(func(): return not main.title.visible, "game joined through the relay"):
+		return
+	if not await until(func(): return heard("Welcome to the castle"), "welcome from the host"):
+		return
+	await type_line("say Thanks, Geoff!")
+	await wait(2.0)
 	await shot("online-guest-joined")
 	await wait(8.0)  # Stay while the host takes its picture.
+
+
+## Whether any stream has a message containing `text`.
+func heard(text: String) -> bool:
+	var router: Node = root.get_node("StreamRouter")
+	for stream in router.lists:
+		for m in router.messages(stream):
+			if text in str(m.get("text", "")):
+				return true
+	return false
 
 
 func press(keycode: Key, unicode := 0) -> void:

@@ -14,7 +14,7 @@ ARGS ?=
 WORLD ?= worlds/hotel
 export WORLD_DIR := $(abspath $(WORLD))
 
-.PHONY: relay-test test lint proto build server editor-test check add-package playtest client godot godot-test shell clean
+.PHONY: e2e-networks relay-test test lint proto build server editor-test check add-package playtest client godot godot-test shell clean
 
 test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
@@ -48,6 +48,10 @@ client: ## Start a playtest client: make client NAME=Driver
 
 relay-test: ## Type check and test the relay (Cloudflare Worker) on the local Workers runtime
 	docker build --target test relay
+
+e2e-networks: ## Play one game between two real clients on networks that can reach only the relay (tests/networks)
+	docker build --target bin --output bin .
+	tests/networks/run.sh
 
 godot: ## Export the Godot client to client/build/ and check that it starts
 	docker build --target out --output client/build client
