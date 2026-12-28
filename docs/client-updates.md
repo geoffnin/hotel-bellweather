@@ -27,7 +27,8 @@ A release exports the client as two packs, `fonts.pck` and `app.pck`
    like a terminal running a package manager (`bells update`): `==>` steps,
    the outdated packages (each pack, named without its hash, and the
    server) with old and new build, a bar of `#`s per download, then the
-   release notes.
+   release notes. Before the game starts it types `clear` at a fresh prompt
+   and empties the screen, so the game's terminal opens at the top.
 3. **The main screen** calls `Updater.confirm()` once it's up. A build that
    fails to get there twice is dropped, and the client goes back to the build
    before it (or to the one in the executable).

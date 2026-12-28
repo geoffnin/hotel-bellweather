@@ -40,7 +40,8 @@ func _initialize() -> void:
 		var same := m.duplicate()
 		same.build = "0.4.1"
 		s.show_checked(same)
-		s.say([["Already up-to-date: ", s.OUT, false], ["0.4.1", s.HEAD, true]]))
+		s.say([["Already up-to-date: ", s.OUT, false], ["0.4.1", s.HEAD, true]])
+		s.say([[s.prompt, s.HEAD, true], ["clear", s.OUT, false]]))
 	await shot("update-downloading", func(s):
 		s.step("Checking for updates")
 		s.show_checked(m)

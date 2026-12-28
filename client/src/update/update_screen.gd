@@ -40,6 +40,8 @@ var _font: Font = load("res://fonts/JetBrainsMonoNL-Regular.ttf")
 var _bold: Font = load("res://fonts/JetBrainsMonoNL-Bold.ttf")
 ## The bar of the file downloading now.
 var _bar: Label
+## The shell prompt before a typed command.
+var prompt := "guest@bells:~$ "
 ## Bytes downloaded by this run, for the summary line.
 var _downloaded := 0
 
@@ -74,7 +76,10 @@ func run() -> String:
 	if not client.is_newer(m):
 		phase = "current"
 		say([["Already up-to-date: ", OUT, false], [client.updater.build(), HEAD, true]])
-		_go_main()
+		if autostart:
+			await get_tree().create_timer(0.6).timeout
+			await clear_screen()
+			_go_main()
 		return phase
 	show_update(m)
 	if client.needs_new_download(m):
@@ -211,6 +216,7 @@ func _fail(message: String) -> String:
 	say([["Playing %s." % client.updater.build(), DIM, false]])
 	if autostart:
 		await get_tree().create_timer(2.0).timeout
+		await clear_screen()
 		_go_main()
 	return phase
 
@@ -222,6 +228,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		OS.shell_open(ProjectSettings.get_setting("bellweather/updates/download_page", ""))
 	if event.is_action("ui_accept") or event.is_action("ui_cancel"):
 		_go_main()
+
+
+## Types `clear` at a fresh prompt and empties the screen, as you would
+## before starting something in a terminal. The game's terminal then opens
+## at the top.
+func clear_screen(key_delay := 0.07) -> void:
+	var line := say([[prompt, HEAD, true], ["", OUT, false]])
+	var typed: Label = line.get_child(1)
+	await get_tree().create_timer(0.35).timeout
+	for ch in "clear":
+		typed.text += ch
+		await get_tree().create_timer(key_delay).timeout
+	await get_tree().create_timer(0.25).timeout
+	for h in log_box.get_children():
+		log_box.remove_child(h)
+		h.queue_free()
+	await get_tree().create_timer(0.2).timeout
 
 
 func _go_main() -> void:
@@ -259,7 +282,8 @@ func _build_ui() -> void:
 	var who := "guest"
 	if settings != null and str(settings.player_name) != "":
 		who = str(settings.player_name).to_lower().replace(" ", "-")
-	say([["%s@bells:~$ " % who, HEAD, true], ["bells update", OUT, false]])
+	prompt = "%s@bells:~$ " % who
+	say([[prompt, HEAD, true], ["bells update", OUT, false]])
 
 
 func _label(text: String, color: Color, font: Font, parent: Control) -> Label:

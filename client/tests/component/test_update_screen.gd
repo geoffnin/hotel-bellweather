@@ -102,6 +102,16 @@ func test_up_to_date():
 	assert_string_contains(screen.text(), "Already up-to-date: 0.4.0")
 
 
+func test_clear_screen_types_clear_then_empties_the_log():
+	screen.say([["Already up-to-date", screen.OUT, false]])
+	var gone := []
+	screen.log_box.child_exiting_tree.connect(func(h):
+		gone.append("".join(h.get_children().map(func(l): return l.text))))
+	await screen.clear_screen(0.0)
+	assert_eq(gone, ["guest@bells:~$ bells update", "Already up-to-date", "guest@bells:~$ clear"])
+	assert_eq(screen.text(), "")
+
+
 func test_package_names_drop_the_content_hash():
 	assert_eq(UpdateClient.package_name("app-1a2b3c4d5e6f.pck"), "app")
 	assert_eq(UpdateClient.package_name("server-linux-x86_64-0123456789ab.zip"), "server-linux-x86_64")
