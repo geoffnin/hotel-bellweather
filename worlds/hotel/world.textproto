@@ -300,7 +300,7 @@ entity {
     lines { topic: "hotel" text: "This is the Hotel Bellweather. It has stood here a very long time. I'd keep to the lit rooms tonight." }
     lines { topic: "hotel" text: "Older than it looks, and it looks old. The {manager} keeps the upper rooms locked these days." when { state: "warm" } }
     lines { topic: "manager" text: "The manager is not available to guests." }
-    lines { topic: "manager" text: "We don't speak of him after dark. Ask me in the morning, if there is one." when { state: "warm" } }
+    lines { topic: "manager" text: "His name is Mr. Voss. We don't speak of him after dark. Ask me in the morning, if there is one." when { state: "warm" } names: ["manager"] }
     lines { topic: "key" text: "That's the one. You went and fetched it yourself, then. Not many guests bother. Ask me about the {hotel} sometime." when { tones: SHOW } then: "trust" again: "That's the one. Mind you put it back where you found it." }
   } }
   component { [std.state.StateMachine] {
@@ -316,7 +316,7 @@ entity {
 # A topic the clerk talks about, and nothing more: nobody meets him.
 entity {
   id: "manager"
-  component { [std.names.Names] { name: "the manager" } }
+  component { [std.names.Names] { name: "the manager" revealed: "Mr. Voss" } }
 }
 
 entity {
