@@ -34,6 +34,8 @@ const DIR := "server"
 const EMBEDDED := "res://server/bundled.zip"
 ## Where the embedded server is unpacked, one folder per client build.
 const UNPACKED := "user://bundled-server"
+## Why the last unpack_embedded call found no server in a zip that exists.
+static var unpack_error := ""
 ## The folder in user data where games write their logs.
 const LOG_DIR := "user://game-logs"
 ## How long the server has to say it's ready.
@@ -75,6 +77,7 @@ static func find_binary() -> String:
 ## as an OS path, unpacking it first if this build hasn't yet and removing
 ## other builds' copies. "" when there is no zip or it won't unpack.
 static func unpack_embedded(zip_path: String, into: String, build: String) -> String:
+	unpack_error = ""
 	if not FileAccess.file_exists(zip_path):
 		return ""
 	var server := {"file": build + ".zip"}
@@ -82,6 +85,7 @@ static func unpack_embedded(zip_path: String, into: String, build: String) -> St
 		var err := ServerBundle.unpack(into, server, zip_path)
 		if err != "":
 			push_warning("the bundled game server: " + err)
+			unpack_error = err
 			return ""
 		var root := ServerBundle.root(into)
 		for d in DirAccess.get_directories_at(root):
@@ -124,7 +128,7 @@ func start() -> void:
 	var binary := find_binary()
 	if binary == "":
 		if FileAccess.file_exists(EMBEDDED):
-			_fail("The game server inside this client couldn't be unpacked to %s." % ProjectSettings.globalize_path(UNPACKED))
+			_fail("The game server inside this client couldn't be unpacked to %s: %s." % [ProjectSettings.globalize_path(UNPACKED), unpack_error])
 		else:
 			_fail("The game server isn't bundled with this client.")
 		return
