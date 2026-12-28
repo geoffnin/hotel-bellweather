@@ -3,6 +3,7 @@ package core
 import (
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -44,6 +45,16 @@ func TestNamesHeardFromOthers(t *testing.T) {
 	expect(t, run(ann, "show glove to maid")[ann], "That's Mr. Voss's.")
 	if s := run(ann, "show glove to maid")[ann]; strings.Contains(s, "New name") {
 		t.Errorf("the name was taught twice: %q", s)
+	}
+	// A line that names someone already known by that name still makes
+	// them a topic, without a "New name" note.
+	h = run(ann, "ask maid about the cook")
+	expect(t, h[ann], "Mrs. Hale feeds us all.")
+	if strings.Contains(h[ann], "New name") {
+		t.Errorf("a name already known was taught: %q", h[ann])
+	}
+	if known, _ := g.Get("world", "Topics", "known").([]any); !slices.Contains(known, any("cook")) {
+		t.Errorf("the cook isn't a topic: %v", known)
 	}
 	// He takes the name only when he gives it.
 	expect(t, run(bo, "ask voss who are you")[bo], "The manager: Voss. I run this house.")

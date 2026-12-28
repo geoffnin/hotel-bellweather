@@ -202,11 +202,7 @@ function reveal(e: Entity | null, w: Entity | null): string {
   if (e == null || n == null || n.revealed == "") {
     return ""
   }
-  const known = [n.name, ...n.aliases].map(s => s.toLowerCase())
-  if (known.includes(n.revealed.toLowerCase())) {
-    return ""
-  }
-  n.aliases = [...n.aliases, n.revealed]
+  // A topic even when the name was known already.
   if (w != null) {
     if (!w.has(Topics)) {
       w.attach(Topics)
@@ -215,6 +211,11 @@ function reveal(e: Entity | null, w: Entity | null): string {
       w.topics!.known = [...w.topics!.known, e]
     }
   }
+  const known = [n.name, ...n.aliases].map(s => s.toLowerCase())
+  if (known.includes(n.revealed.toLowerCase())) {
+    return ""
+  }
+  n.aliases = [...n.aliases, n.revealed]
   return `${n.revealed} (${n.name})`
 }
 

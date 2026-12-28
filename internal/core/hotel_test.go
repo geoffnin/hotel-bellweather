@@ -173,7 +173,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	h = run(bo, "ask alder about the manager")
 	expect(t, h[bo], "We don't speak of him after dark.")
 	expect(t, h[bo], "New name: Mr. Voss (the manager).")
-	expect(t, run(ann, "ask alder about voss")[ann], "Mr. Voss. We don't speak of him")
+	expect(t, run(ann, "ask alder about voss")[ann], "His name is Mr. Voss. We don't speak of him")
 	expect(t, run(bo, "talk alder")[bo], "Quietly now, it's late.")
 	run(ann, "north")
 	expect(t, run(ann, "west")[ann], "Through the grille, the hallway's faded roses.")

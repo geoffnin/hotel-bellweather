@@ -36,6 +36,7 @@ entity {
     lines { on: ANYTHING text: "I just do the linen." }
     lines { topic: "glove" when { tones: SHOW } text: "That's Mr. Voss's. The {manager} wears them to walk the grounds." names: ["manager"] }
     lines { topic: "manager" text: "He keeps to his office. Mostly." }
+    lines { topic: "cook" text: "Mrs. Hale feeds us all. She has a temper." names: ["cook"] }
   } }
   component { [std.inventory.Inventory] {} }
   component { [std.placed.Placed] { in: "parlour" } }
@@ -53,4 +54,10 @@ entity {
   } }
   component { [std.inventory.Inventory] {} }
   component { [std.placed.Placed] { in: "parlour" } }
+}
+
+# Known by her name from the start, but not a topic until someone names her.
+entity {
+  id: "cook"
+  component { [std.names.Names] { name: "the cook" aliases: ["mrs. hale"] revealed: "Mrs. Hale" } }
 }
