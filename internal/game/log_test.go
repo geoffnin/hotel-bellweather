@@ -22,7 +22,7 @@ func TestGameWritesItsLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.LogDir = t.TempDir()
-	s, err := d.New("GAME", "ann", "Ann", 1000)
+	s, err := d.NewLogged("GAME", "ann", "Ann", 1000)
 	if err != nil {
 		t.Fatal(err)
 	}

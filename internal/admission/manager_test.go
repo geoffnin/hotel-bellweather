@@ -7,6 +7,7 @@ import (
 	"errors"
 	"hotel-bellweather/internal/game"
 	"hotel-bellweather/internal/protocol"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -575,5 +576,23 @@ func TestJoinersGetTheirPanesAndFailedJoinsLeaveNoSeat(t *testing.T) {
 	}
 	if v := handle(t, m, c, protocol.Request{Op: "create"}); v.Game == nil {
 		t.Fatal("couldn't start a game after a refused join")
+	}
+}
+
+func TestOnlyGamesCreatedWithLogWriteOne(t *testing.T) {
+	m, _ := setup(t)
+	a, b := &testPeer{id: "a"}, &testPeer{id: "b"}
+	handle(t, m, a, protocol.Request{Op: "login", Name: "Alice"})
+	fails(t, m, a, protocol.Request{Op: "create", Log: true}, "NO_LOGS")
+	dir := t.TempDir()
+	m.worlds[0].LogDir = dir
+	handle(t, m, a, protocol.Request{Op: "create"})
+	if files, _ := filepath.Glob(filepath.Join(dir, "*.binpb")); len(files) != 0 {
+		t.Fatalf("a game created without log wrote %v", files)
+	}
+	handle(t, m, b, protocol.Request{Op: "login", Name: "Bob"})
+	v := handle(t, m, b, protocol.Request{Op: "create", Log: true})
+	if files, _ := filepath.Glob(filepath.Join(dir, "*-"+v.Game.Code+".binpb")); len(files) != 1 {
+		t.Fatalf("a game created with log wrote %v", files)
 	}
 }

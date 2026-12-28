@@ -15,7 +15,7 @@ extends Control
 ## Enter on the login line.
 signal logged_in(player_name: String)
 ## run WORLD, with the world's id.
-signal run_world(world_id: String)
+signal run_world(world_id: String, log: bool)
 ## join CODE, with a full code.
 signal join_game(code: String)
 ## logout: back to the login line.
@@ -316,7 +316,7 @@ func run_command(text: String) -> void:
 			_list()
 		"run", "start":
 			if rest == "":
-				print_line("usage: %s WORLD   (ls lists them)" % verb, ERR)
+				print_line("usage: %s WORLD [--log]   (ls lists them)" % verb, ERR)
 			else:
 				_run(verb, rest)
 		"join":
@@ -354,7 +354,16 @@ func _list() -> void:
 		_say([[id.rpad(w + 4), PROGRAM, true], [str(x.get("name", id)), DIM, false]])
 
 
-func _run(verb: String, name: String) -> void:
+## run WORLD starts a game; run WORLD --log starts one that writes a log
+## of everything that happens in it (see logs).
+func _run(verb: String, rest: String) -> void:
+	var words := Array(rest.split(" ", false))
+	var log := words.has("--log")
+	words.erase("--log")
+	var name := " ".join(words)
+	if name == "":
+		print_line("usage: %s WORLD [--log]   (ls lists them)" % verb, ERR)
+		return
 	if worlds.is_empty():
 		print_line("%s: still connecting to %s…" % [verb, host], ERR)
 		return
@@ -364,9 +373,9 @@ func _run(verb: String, name: String) -> void:
 		return
 	for x in worlds:
 		if str(x.get("id", "")) == id:
-			print_line("Starting %s…" % str(x.get("name", id)), DIM)
+			print_line(("Starting %s, with a game log…" if log else "Starting %s…") % str(x.get("name", id)), DIM)
 	busy = true
-	run_world.emit(id)
+	run_world.emit(id, log)
 
 
 func _join(rest: String) -> void:
@@ -388,7 +397,7 @@ func _logs() -> void:
 	var dir := LocalServer.log_dir()
 	DirAccess.make_dir_recursive_absolute(dir)
 	print_line("Game logs are in %s" % dir)
-	print_line("Each game you host here writes one file, named after its world, time and code.", DIM)
+	print_line("A game you start with run WORLD --log writes one file there, named after its world, time and code.", DIM)
 	if OS.has_feature("pc") and DisplayServer.get_name() != "headless":
 		OS.shell_open(dir)
 
@@ -397,6 +406,7 @@ func _help() -> void:
 	for row in [
 		["ls, list", "list the worlds"],
 		["run WORLD", "start a new game of a world (or start WORLD, or ./WORLD)"],
+		["  --log", "and have the game write a log (see logs)"],
 		["join CODE", "join a friend's game with their invite code"],
 		["whoami", "your name"],
 		["logs", "open the folder of game logs"],
