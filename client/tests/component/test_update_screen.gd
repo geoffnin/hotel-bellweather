@@ -129,7 +129,7 @@ func test_build_newer_than_rolled_back_one_installs():
 func test_unsigned_manifest_is_refused():
 	_publish("0.4.2", {"app-bbb.pck": "app"}, "", false)
 	assert_eq(await screen.run(), "failed")
-	assert_string_contains(screen.text(), "isn't signed")
+	assert_string_contains(screen.text(), "didn't pass its safety check, so it was skipped (the update isn't signed)")
 	assert_false(up.read_state().has("current"))
 
 
@@ -177,7 +177,7 @@ func test_other_frozen_version_needs_new_download():
 func test_unreachable_server():
 	screen.client.manifest_urls = PackedStringArray(["http://127.0.0.1:1/manifest.textproto"])
 	assert_eq(await screen.run(), "failed")
-	assert_string_contains(screen.text(), "Couldn't check")
+	assert_string_contains(screen.text(), "Couldn't reach the update server")
 
 
 func test_falls_back_when_the_first_address_is_unreachable():
@@ -198,7 +198,7 @@ func test_falls_back_when_the_first_copy_is_unsigned():
 func test_reports_the_first_address_error_when_all_fail():
 	screen.client.manifest_urls = PackedStringArray(["http://127.0.0.1:1/manifest.textproto", server.url("/none/manifest.textproto")])
 	assert_eq(await screen.run(), "failed")
-	assert_string_contains(screen.text(), "Couldn't check")
+	assert_string_contains(screen.text(), "Couldn't reach the update server")
 
 
 func test_default_addresses_try_the_relay_first():

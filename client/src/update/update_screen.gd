@@ -68,7 +68,7 @@ func run() -> String:
 	step("Checking for updates")
 	var checked := await client.check()
 	if checked.has("error"):
-		return await _fail("Couldn't check for updates: %s." % checked.error)
+		return await _fail(check_failure(checked.error))
 	var m: Dictionary = checked.manifest
 	show_checked(m)
 	if not client.is_newer(m):
@@ -193,6 +193,15 @@ func _on_file_progress(done: int, total: int) -> void:
 func _on_verified(_file: String, sha256: String, size: int) -> void:
 	_downloaded += size
 	say([["✓ ", OK_COLOR, true], ["sha256 %s… %s" % [sha256.left(12), megabytes(size)], DIM, false]])
+
+
+## What a failed check means to a player. Network trouble says so; any
+## other error means the update itself didn't check out, so it's skipped,
+## with the reason after it in brackets.
+static func check_failure(error: String) -> String:
+	if error.begins_with("couldn't reach") or error.begins_with("no update"):
+		return error.left(1).to_upper() + error.substr(1) + "."
+	return "This update didn't pass its safety check, so it was skipped (%s)." % error
 
 
 func _fail(message: String) -> String:

@@ -72,7 +72,7 @@ func _initialize() -> void:
 		s.say([["Press Enter to open the download page, or Esc to play 0.4.1.", s.DIM, false]]))
 	await shot("update-failed", func(s):
 		s.step("Checking for updates")
-		s.say([["Error: ", s.ERROR_COLOR, true], ["Couldn't check for updates: the update's signature doesn't match.", s.OUT, false]])
+		s.say([["Error: ", s.ERROR_COLOR, true], [s.check_failure("the update's signature doesn't match"), s.OUT, false]])
 		s.say([["Playing 0.4.1.", s.DIM, false]]))
 	quit()
 
