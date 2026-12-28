@@ -52,7 +52,7 @@ func test_stub_verbs_before_any_vocab():
 
 func test_offers_matches_with_the_first_as_gray_text():
 	var c := Completer.new()
-	assert_eq(c.suggestions("e", 1, vocab), {"items": ["east", "examine"], "selected": 0})
+	assert_eq(c.suggestions("e", 1, vocab), {"items": ["east", "examine"], "styles": ["verb", "verb"], "selected": 0})
 	assert_eq(c.ghost("e", 1, vocab), "ast")
 	assert_eq(c.suggestions("examine g", 9, vocab).items, ["glove compartment", "guest book"])
 
@@ -89,7 +89,8 @@ func test_up_and_down_step_through_the_tab_cycle():
 	var c := Completer.new()
 	var r := c.complete("e", 1, vocab)
 	assert_eq(r.text, "east")
-	assert_eq(c.suggestions(r.text, r.caret, vocab), {"items": ["east", "examine"], "selected": 0})
+	assert_eq(c.suggestions(r.text, r.caret, vocab).items, ["east", "examine"])
+	assert_eq(c.suggestions(r.text, r.caret, vocab).selected, 0)
 	r = c.move(1, r.text, r.caret, vocab)
 	assert_eq(r.text, "examine")
 	assert_eq(c.suggestions(r.text, r.caret, vocab).selected, 1)
@@ -113,3 +114,23 @@ func test_leaves_out_a_word_typed_in_full():
 	assert_eq(c.ghost("l", 1, vocab), "ook")
 	assert_eq(c.suggestions("talk clerk", 10, vocab).items, [])
 	assert_eq(c.ghost("talk clerk", 10, vocab), "")
+
+
+func test_each_word_keeps_the_style_of_where_it_came_from():
+	var c := Completer.new()
+	var s := c.suggestions("examine ", 8, vocab)
+	assert_eq(s.styles[s.items.find("east")], "exit", "east the exit, not the verb")
+	assert_eq(c.suggestions("e", 1, vocab).styles, ["verb", "verb"])
+
+
+func test_an_article_name_is_dropped_only_when_its_bare_name_is_offered():
+	vocab.apply({"verbs": {"look": "verb"}, "targets": {"manager": "name.npc", "the manager": "name.npc", "map": "item"}})
+	var c := Completer.new()
+	assert_eq(c.ghost("look th", 7, vocab), "e manager")
+	assert_eq(c.suggestions("look m", 6, vocab).items, ["manager", "map"])
+
+
+func test_tab_takes_the_offered_word_not_one_typed_in_full():
+	vocab.apply({"verbs": {"l": "verb", "look": "verb"}})
+	var c := Completer.new()
+	assert_eq(c.complete("l", 1, vocab).text, "look")

@@ -67,19 +67,20 @@ func reset() -> void:
 	_offer_caret = -1
 
 
-## What to list under the prompt: {items, selected}. While Tab cycles, the
+## What to list under the prompt: {items, styles, selected}, each item's
+## style from where it came, a verb or a name in reach. While Tab cycles, the
 ## matches it cycles through with the one on the line selected; otherwise
 ## what is offered for the word at the caret. Empty when there is only one
 ## choice: the gray text says it.
 func suggestions(line: String, caret: int, vocab: Vocabulary) -> Dictionary:
 	if cycling(line):
 		if _matches.size() < 2:
-			return {"items": [], "selected": -1}
-		return {"items": _matches.map(func(m): return m.text), "selected": _i}
+			return {"items": [], "styles": [], "selected": -1}
+		return {"items": _matches.map(func(m): return m.text), "styles": _matches.map(func(m): return m.style), "selected": _i}
 	_refresh_offer(line, caret, vocab)
 	if _offer.size() < 2:
-		return {"items": [], "selected": -1}
-	return {"items": _offer.map(func(m): return m.text), "selected": _sel}
+		return {"items": [], "styles": [], "selected": -1}
+	return {"items": _offer.map(func(m): return m.text), "styles": _offer.map(func(m): return m.style), "selected": _sel}
 
 
 ## The rest of the selected match after what is typed, shown in gray after
@@ -131,7 +132,7 @@ static func _find(before: String, vocab: Vocabulary) -> Array:
 		var prefix := before.substr(word_start).to_lower()
 		for v in vocab.verbs.keys():
 			if str(v).to_lower().begins_with(prefix):
-				out.append({"start": word_start, "text": str(v)})
+				out.append({"start": word_start, "text": str(v), "style": str(vocab.verbs[v])})
 	else:
 		var verb := before.substr(0, before.find(" ")).to_lower()
 		var starts := []
@@ -153,16 +154,18 @@ static func _find(before: String, vocab: Vocabulary) -> Array:
 				k = before.find(" ", k) + 1
 		for t in vocab.targets.keys():
 			var tl := str(t).to_lower()
-			# "the clerk" when "clerk" is offered too: one is enough.
-			if _bare(tl) != tl and vocab.targets.has(_bare(tl)):
-				continue
 			for s in starts:
 				var frag := before.substr(s).to_lower()
 				if frag.is_empty() and s != word_start:
 					continue
 				if tl.begins_with(frag):
-					out.append({"start": s, "text": str(t)})
+					out.append({"start": s, "text": str(t), "style": str(vocab.targets[t])})
 					break
+		# "the clerk" when "clerk" is offered too: one is enough.
+		var offered := out.map(func(m): return str(m.text).to_lower())
+		out = out.filter(func(m):
+			var tl := str(m.text).to_lower()
+			return _bare(tl) == tl or not offered.has(_bare(tl)))
 	# People first after a verb of speech, then A to Z.
 	var speaking: bool = not out.is_empty() and out[0].start > 0 and _takes_words(before.substr(0, before.find(" ")).to_lower(), vocab)
 	out.sort_custom(func(a, b):

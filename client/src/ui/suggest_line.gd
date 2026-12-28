@@ -23,9 +23,9 @@ func _init() -> void:
 	visible = false
 
 
-## items are the words offered; selected is the one Tab put on the line,
-## or -1. styles maps a word (lower case) to its style rule name.
-func show_items(items: Array, selected: int, styles: Dictionary) -> void:
+## items are the words offered, styles their style rule names; selected
+## is the one chosen, or -1.
+func show_items(items: Array, selected: int, styles: Array) -> void:
 	visible = not items.is_empty() and resolver != null
 	if not visible:
 		text = ""
@@ -35,7 +35,7 @@ func show_items(items: Array, selected: int, styles: Dictionary) -> void:
 		first = selected - MAX_SHOWN + 1
 	var parts := PackedStringArray()
 	for i in range(first, mini(items.size(), first + MAX_SHOWN)):
-		parts.append(_item(str(items[i]), i == selected, str(styles.get(str(items[i]).to_lower(), ""))))
+		parts.append(_item(str(items[i]), i == selected, str(styles[i]) if i < styles.size() else ""))
 	var out := "   ".join(parts)
 	var rest := items.size() - first - parts.size()
 	if rest > 0:

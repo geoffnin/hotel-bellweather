@@ -336,7 +336,7 @@ func _render_prompt() -> void:
 	prompt.show_line(input.text, input.caret_column, PromptTokenizer.tokenize(input.text, vocab),
 		completer.ghost(input.text, input.caret_column, vocab))
 	var s := completer.suggestions(input.text, input.caret_column, vocab)
-	suggest.show_items(s.items, s.selected, vocab.verbs.merged(vocab.targets))
+	suggest.show_items(s.items, s.selected, s.styles)
 
 
 func _on_submit(text: String) -> void:
