@@ -249,6 +249,57 @@ func (x *AmongOptions) GetList() string {
 	return ""
 }
 
+// GroupOptions marks a string field, or a list of strings, as naming
+// groups. A group is only a name: the entities in it are those whose
+// joins field lists it, such as std's Groups.in. A field that names a
+// group without joining it must name one that some entity joins, or the
+// world doesn't load, so a mistyped group name is caught. A group is
+// written out in full, never as a reference path.
+type GroupOptions struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether the entity with this field is in the groups it names.
+	Joins         bool `protobuf:"varint,1,opt,name=joins,proto3" json:"joins,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GroupOptions) Reset() {
+	*x = GroupOptions{}
+	mi := &file_bellweather_core_v1_options_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GroupOptions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GroupOptions) ProtoMessage() {}
+
+func (x *GroupOptions) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_core_v1_options_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GroupOptions.ProtoReflect.Descriptor instead.
+func (*GroupOptions) Descriptor() ([]byte, []int) {
+	return file_bellweather_core_v1_options_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GroupOptions) GetJoins() bool {
+	if x != nil {
+		return x.Joins
+	}
+	return false
+}
+
 // TableOptions marks a string field as naming a table: an entity with a
 // std Table component whose rows are of type `of`. The world doesn't load
 // if the entity has no such table. In scripts the field reads as that
@@ -266,7 +317,7 @@ type TableOptions struct {
 
 func (x *TableOptions) Reset() {
 	*x = TableOptions{}
-	mi := &file_bellweather_core_v1_options_proto_msgTypes[5]
+	mi := &file_bellweather_core_v1_options_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -278,7 +329,7 @@ func (x *TableOptions) String() string {
 func (*TableOptions) ProtoMessage() {}
 
 func (x *TableOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_core_v1_options_proto_msgTypes[5]
+	mi := &file_bellweather_core_v1_options_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -291,7 +342,7 @@ func (x *TableOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TableOptions.ProtoReflect.Descriptor instead.
 func (*TableOptions) Descriptor() ([]byte, []int) {
-	return file_bellweather_core_v1_options_proto_rawDescGZIP(), []int{5}
+	return file_bellweather_core_v1_options_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *TableOptions) GetOf() string {
@@ -357,6 +408,14 @@ var file_bellweather_core_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 		Tag:           "bytes,51003,opt,name=table",
 		Filename:      "bellweather/core/v1/options.proto",
 	},
+	{
+		ExtendedType:  (*descriptorpb.FieldOptions)(nil),
+		ExtensionType: (*GroupOptions)(nil),
+		Field:         51004,
+		Name:          "bellweather.core.v1.group",
+		Tag:           "bytes,51004,opt,name=group",
+		Filename:      "bellweather/core/v1/options.proto",
+	},
 }
 
 // Extension fields to descriptorpb.MessageOptions.
@@ -377,6 +436,8 @@ var (
 	E_Among = &file_bellweather_core_v1_options_proto_extTypes[4]
 	// optional bellweather.core.v1.TableOptions table = 51003;
 	E_Table = &file_bellweather_core_v1_options_proto_extTypes[5]
+	// optional bellweather.core.v1.GroupOptions group = 51004;
+	E_Group = &file_bellweather_core_v1_options_proto_extTypes[6]
 )
 
 var File_bellweather_core_v1_options_proto protoreflect.FileDescriptor
@@ -391,7 +452,9 @@ const file_bellweather_core_v1_options_proto_rawDesc = "" +
 	"\x05needs\x18\x01 \x03(\tR\x05needs\"\x0e\n" +
 	"\fOwnedOptions\"\"\n" +
 	"\fAmongOptions\x12\x12\n" +
-	"\x04list\x18\x01 \x01(\tR\x04list\"2\n" +
+	"\x04list\x18\x01 \x01(\tR\x04list\"$\n" +
+	"\fGroupOptions\x12\x14\n" +
+	"\x05joins\x18\x01 \x01(\bR\x05joins\"2\n" +
 	"\fTableOptions\x12\x0e\n" +
 	"\x02of\x18\x01 \x01(\tR\x02of\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name:f\n" +
@@ -400,7 +463,8 @@ const file_bellweather_core_v1_options_proto_rawDesc = "" +
 	"\x06entity\x12\x1d.google.protobuf.FieldOptions\x18\xb8\x8e\x03 \x01(\v2\".bellweather.core.v1.EntityOptionsR\x06entity:X\n" +
 	"\x05owned\x12\x1d.google.protobuf.FieldOptions\x18\xb9\x8e\x03 \x01(\v2!.bellweather.core.v1.OwnedOptionsR\x05owned:X\n" +
 	"\x05among\x12\x1d.google.protobuf.FieldOptions\x18\xba\x8e\x03 \x01(\v2!.bellweather.core.v1.AmongOptionsR\x05among:X\n" +
-	"\x05table\x12\x1d.google.protobuf.FieldOptions\x18\xbb\x8e\x03 \x01(\v2!.bellweather.core.v1.TableOptionsR\x05tableB(Z&hotel-bellweather/internal/core/corepbb\x06proto3"
+	"\x05table\x12\x1d.google.protobuf.FieldOptions\x18\xbb\x8e\x03 \x01(\v2!.bellweather.core.v1.TableOptionsR\x05table:X\n" +
+	"\x05group\x12\x1d.google.protobuf.FieldOptions\x18\xbc\x8e\x03 \x01(\v2!.bellweather.core.v1.GroupOptionsR\x05groupB(Z&hotel-bellweather/internal/core/corepbb\x06proto3"
 
 var (
 	file_bellweather_core_v1_options_proto_rawDescOnce sync.Once
@@ -414,34 +478,37 @@ func file_bellweather_core_v1_options_proto_rawDescGZIP() []byte {
 	return file_bellweather_core_v1_options_proto_rawDescData
 }
 
-var file_bellweather_core_v1_options_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_bellweather_core_v1_options_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_bellweather_core_v1_options_proto_goTypes = []any{
 	(*ComponentOptions)(nil),            // 0: bellweather.core.v1.ComponentOptions
 	(*SignalOptions)(nil),               // 1: bellweather.core.v1.SignalOptions
 	(*EntityOptions)(nil),               // 2: bellweather.core.v1.EntityOptions
 	(*OwnedOptions)(nil),                // 3: bellweather.core.v1.OwnedOptions
 	(*AmongOptions)(nil),                // 4: bellweather.core.v1.AmongOptions
-	(*TableOptions)(nil),                // 5: bellweather.core.v1.TableOptions
-	(*descriptorpb.MessageOptions)(nil), // 6: google.protobuf.MessageOptions
-	(*descriptorpb.FieldOptions)(nil),   // 7: google.protobuf.FieldOptions
+	(*GroupOptions)(nil),                // 5: bellweather.core.v1.GroupOptions
+	(*TableOptions)(nil),                // 6: bellweather.core.v1.TableOptions
+	(*descriptorpb.MessageOptions)(nil), // 7: google.protobuf.MessageOptions
+	(*descriptorpb.FieldOptions)(nil),   // 8: google.protobuf.FieldOptions
 }
 var file_bellweather_core_v1_options_proto_depIdxs = []int32{
-	6,  // 0: bellweather.core.v1.component:extendee -> google.protobuf.MessageOptions
-	6,  // 1: bellweather.core.v1.signal:extendee -> google.protobuf.MessageOptions
-	7,  // 2: bellweather.core.v1.entity:extendee -> google.protobuf.FieldOptions
-	7,  // 3: bellweather.core.v1.owned:extendee -> google.protobuf.FieldOptions
-	7,  // 4: bellweather.core.v1.among:extendee -> google.protobuf.FieldOptions
-	7,  // 5: bellweather.core.v1.table:extendee -> google.protobuf.FieldOptions
-	0,  // 6: bellweather.core.v1.component:type_name -> bellweather.core.v1.ComponentOptions
-	1,  // 7: bellweather.core.v1.signal:type_name -> bellweather.core.v1.SignalOptions
-	2,  // 8: bellweather.core.v1.entity:type_name -> bellweather.core.v1.EntityOptions
-	3,  // 9: bellweather.core.v1.owned:type_name -> bellweather.core.v1.OwnedOptions
-	4,  // 10: bellweather.core.v1.among:type_name -> bellweather.core.v1.AmongOptions
-	5,  // 11: bellweather.core.v1.table:type_name -> bellweather.core.v1.TableOptions
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	6,  // [6:12] is the sub-list for extension type_name
-	0,  // [0:6] is the sub-list for extension extendee
+	7,  // 0: bellweather.core.v1.component:extendee -> google.protobuf.MessageOptions
+	7,  // 1: bellweather.core.v1.signal:extendee -> google.protobuf.MessageOptions
+	8,  // 2: bellweather.core.v1.entity:extendee -> google.protobuf.FieldOptions
+	8,  // 3: bellweather.core.v1.owned:extendee -> google.protobuf.FieldOptions
+	8,  // 4: bellweather.core.v1.among:extendee -> google.protobuf.FieldOptions
+	8,  // 5: bellweather.core.v1.table:extendee -> google.protobuf.FieldOptions
+	8,  // 6: bellweather.core.v1.group:extendee -> google.protobuf.FieldOptions
+	0,  // 7: bellweather.core.v1.component:type_name -> bellweather.core.v1.ComponentOptions
+	1,  // 8: bellweather.core.v1.signal:type_name -> bellweather.core.v1.SignalOptions
+	2,  // 9: bellweather.core.v1.entity:type_name -> bellweather.core.v1.EntityOptions
+	3,  // 10: bellweather.core.v1.owned:type_name -> bellweather.core.v1.OwnedOptions
+	4,  // 11: bellweather.core.v1.among:type_name -> bellweather.core.v1.AmongOptions
+	6,  // 12: bellweather.core.v1.table:type_name -> bellweather.core.v1.TableOptions
+	5,  // 13: bellweather.core.v1.group:type_name -> bellweather.core.v1.GroupOptions
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	7,  // [7:14] is the sub-list for extension type_name
+	0,  // [0:7] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name
 }
 
@@ -456,8 +523,8 @@ func file_bellweather_core_v1_options_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_core_v1_options_proto_rawDesc), len(file_bellweather_core_v1_options_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
-			NumExtensions: 6,
+			NumMessages:   7,
+			NumExtensions: 7,
 			NumServices:   0,
 		},
 		GoTypes:           file_bellweather_core_v1_options_proto_goTypes,

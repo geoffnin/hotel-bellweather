@@ -67,6 +67,7 @@ The packages in [components/std](../components/std) are built into the server, a
 | `world` | `World`: entry, player counts, phase and ending; `Opening`: the lobby and the start | |
 | `timer` | `Timer` raises a signal at its entity every interval | |
 | `state` | `StateMachine`: named states, each with data such as a `Description`, the current one, and transitions by trigger; changed only by raising `Transition`, which raises `StateChanged` | |
+| `group` | `Groups`: the groups an entity is in, by name | |
 | `mappable`, `floor`, `listed` | how rooms, exits and things are drawn on the map and listed in the room pane | |
 | `panes` | the four panes on each player's entity; the server copies them to the client | |
 | `story` | `Beat`: the author's plan of the story, which no system reads | |
@@ -86,6 +87,8 @@ Things are placed in rooms, in containers, or on people. Only `Portable` things 
 A room with `std.dark.Dark` is too dark to see in unless something `Lit` is in it, set down there or carried by anyone in the room, so one lamp lights the room for everyone. Looking and arriving show only the Dark's `text`, the room panel lists nothing, nothing in the room can be taken (what a player already carries stays in hand), and the room goes on a player's map only once they see it lit.
 
 A door, a switch or anything else with states has a `std.state.StateMachine`: its `states`, each with `data` (components that go with the state, such as the `Description` to read while in it), its `current` state, and its `transitions`, each a `trigger` such as `open` with the states it leaves `from` and the one it goes `to`. A script changes the state only by raising `Transition` with the trigger, never by setting `current`: std's `transition` system changes it and raises `StateChanged`. A world refuses a transition with a system ahead of `transition` in its `chains.textproto` that doesn't call `next`, and times one (a door that swings shut) with a system on `StateChanged` that waits and raises another. [internal/core/testdata/vault](../internal/core/testdata/vault) is a door with both.
+
+A set of entities that a panel, a map or an alarm acts on together is a group. Each member names it in `std.group.Groups { in: ["east-wing"] }`; a group is only that name, with no entity of its own. A script finds the members with `query(Groups).filter(e => e.groups.in.includes("east-wing"))`, in file order. A component that acts on a group names it in a string field marked `[(bellweather.core.v1.group) = {}]`, and the world doesn't load if no entity is in the group it names. Group names are written out in full, never as reference paths. State about a group goes on whatever controls it, such as a breaker. [internal/core/testdata/lights](../internal/core/testdata/lights) has rooms on a circuit: each light is worked out from its own switch and its circuit's breaker, never toggled, so a light switched off before a power cut stays off when the power comes back, and only rooms whose light really changes hear about it.
 
 ## Dialogue
 

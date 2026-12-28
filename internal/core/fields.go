@@ -153,3 +153,82 @@ func joinSorted(errs []error) error {
 	slices.SortFunc(errs, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
 	return errors.Join(errs...)
 }
+
+// groupOpt is a field's group annotation: whether it names groups, and
+// whether its entity joins them.
+func groupOpt(fd protoreflect.FieldDescriptor) (names, joins bool) {
+	o, ok := fieldOption(fd, corepb.E_Group).(*corepb.GroupOptions)
+	if !ok {
+		return false, false
+	}
+	return true, o.GetJoins()
+}
+
+// checkGroupFields checks that every group annotation is on strings.
+func (r *Registry) checkGroupFields() error {
+	var errs []error
+	for _, c := range r.comps {
+		walkFields(c.desc, func(md protoreflect.MessageDescriptor, fd protoreflect.FieldDescriptor) {
+			if names, _ := groupOpt(fd); names && fd.Kind() != protoreflect.StringKind {
+				errs = append(errs, fmt.Errorf("%s.%s: group is for strings", md.Name(), fd.Name()))
+			}
+		})
+	}
+	return joinSorted(errs)
+}
+
+// groupNames collects the group names in m and the messages inside it,
+// map values and components held in Any fields included: those its
+// entity joins, and those it only names, with where each was named. A
+// group name is written out in full: a reference path is an error.
+func (g *Game) groupNames(where string, m protoreflect.Message, joined map[string]bool, named map[string][]string) []error {
+	var errs []error
+	fields := m.Descriptor().Fields()
+	for i := range fields.Len() {
+		fd := fields.Get(i)
+		at := fmt.Sprintf("%s: %s.%s", where, m.Descriptor().Name(), fd.Name())
+		if names, joins := groupOpt(fd); names && !fd.IsMap() {
+			for _, v := range strs(anyList(fromProto(fd, m.Get(fd)))) {
+				switch {
+				case v == "":
+				case isPath(v):
+					errs = append(errs, fmt.Errorf("%s: %q: a group is named in full, not by a reference path", at, v))
+				case joins:
+					joined[v] = true
+				default:
+					named[v] = append(named[v], at)
+				}
+			}
+		}
+		var subs []protoreflect.Message
+		switch {
+		case fd.IsMap():
+			if fd.MapValue().Message() != nil {
+				m.Get(fd).Map().Range(func(_ protoreflect.MapKey, v protoreflect.Value) bool {
+					subs = append(subs, v.Message())
+					return true
+				})
+			}
+		case fd.Message() != nil:
+			for _, v := range list(fromProto(fd, m.Get(fd))) {
+				if sub, ok := v.(protoreflect.Message); ok {
+					subs = append(subs, sub)
+				}
+			}
+		}
+		for _, sub := range subs {
+			if !sub.IsValid() {
+				continue
+			}
+			if isAny(sub.Descriptor()) {
+				c, err := g.reg.unpack(anyOf(sub))
+				if err != nil {
+					continue // checkEntityFields reports it
+				}
+				sub = c
+			}
+			errs = append(errs, g.groupNames(where, sub, joined, named)...)
+		}
+	}
+	return errs
+}

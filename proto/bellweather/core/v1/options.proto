@@ -44,6 +44,17 @@ message AmongOptions {
   string list = 1;
 }
 
+// GroupOptions marks a string field, or a list of strings, as naming
+// groups. A group is only a name: the entities in it are those whose
+// joins field lists it, such as std's Groups.in. A field that names a
+// group without joining it must name one that some entity joins, or the
+// world doesn't load, so a mistyped group name is caught. A group is
+// written out in full, never as a reference path.
+message GroupOptions {
+  // Whether the entity with this field is in the groups it names.
+  bool joins = 1;
+}
+
 // TableOptions marks a string field as naming a table: an entity with a
 // std Table component whose rows are of type `of`. The world doesn't load
 // if the entity has no such table. In scripts the field reads as that
@@ -66,4 +77,5 @@ extend google.protobuf.FieldOptions {
   OwnedOptions owned = 51001;
   AmongOptions among = 51002;
   TableOptions table = 51003;
+  GroupOptions group = 51004;
 }

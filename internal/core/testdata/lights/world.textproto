@@ -1,0 +1,253 @@
+# proto-file: ../../../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+
+# Six rooms, each with a light switch. The office, the library and the
+# pantry are on the east-wing circuit, and the breaker in the lobby cuts
+# their power. A light is on while its switch is on and its room has
+# power; players in a room hear its light change, and nobody else does.
+# See components/lights/systems.ts.
+
+entity {
+  id: "world"
+  component { [std.names.Names] { name: "Lights" } }
+  component { [std.world.World] { entry: "lobby" max_players: 4 } }
+}
+
+entity {
+  id: "lobby"
+  component { [std.names.Names] { name: "the lobby" } }
+  component { [std.description.Description] { text: "A plain lobby with a fuse panel by the door. A corridor runs north." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+}
+
+entity {
+  id: "lobby-switch"
+  component { [std.names.Names] { name: "the light switch" aliases: ["switch", "light", "lights"] } }
+  component { [lights.LightSwitch] {} }
+  component { [std.tags.Lit] {} }
+  component {
+    [std.state.StateMachine] {
+      current: "on"
+      states { name: "off" }
+      states { name: "on" }
+      transitions { trigger: "flip" from: ["on"] to: "off" }
+      transitions { trigger: "flip" from: ["off"] to: "on" }
+    }
+  }
+  component { [std.placed.Placed] { in: "lobby" } }
+}
+
+entity {
+  id: "corridor"
+  component { [std.names.Names] { name: "the corridor" } }
+  component { [std.description.Description] { text: "A long corridor. Doors open west to an office, east to a library and north to a kitchen. The lobby is south." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+}
+
+entity {
+  id: "corridor-switch"
+  component { [std.names.Names] { name: "the light switch" aliases: ["switch", "light", "lights"] } }
+  component { [lights.LightSwitch] {} }
+  component { [std.tags.Lit] {} }
+  component {
+    [std.state.StateMachine] {
+      current: "on"
+      states { name: "off" }
+      states { name: "on" }
+      transitions { trigger: "flip" from: ["on"] to: "off" }
+      transitions { trigger: "flip" from: ["off"] to: "on" }
+    }
+  }
+  component { [std.placed.Placed] { in: "corridor" } }
+}
+
+entity {
+  id: "office"
+  component { [std.names.Names] { name: "the office" } }
+  component { [std.description.Description] { text: "A cramped office. The corridor is east." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [std.group.Groups] { in: ["east-wing"] } }
+}
+
+entity {
+  id: "office-switch"
+  component { [std.names.Names] { name: "the light switch" aliases: ["switch", "light", "lights"] } }
+  component { [lights.LightSwitch] {} }
+  component { [std.tags.Lit] {} }
+  component {
+    [std.state.StateMachine] {
+      current: "on"
+      states { name: "off" }
+      states { name: "on" }
+      transitions { trigger: "flip" from: ["on"] to: "off" }
+      transitions { trigger: "flip" from: ["off"] to: "on" }
+    }
+  }
+  component { [std.placed.Placed] { in: "office" } }
+}
+
+entity {
+  id: "library"
+  component { [std.names.Names] { name: "the library" } }
+  component { [std.description.Description] { text: "Shelves to the ceiling. The corridor is west." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [std.group.Groups] { in: ["east-wing"] } }
+}
+
+entity {
+  id: "library-switch"
+  component { [std.names.Names] { name: "the light switch" aliases: ["switch", "light", "lights"] } }
+  component { [lights.LightSwitch] {} }
+  component { [std.tags.Lit] {} }
+  component {
+    [std.state.StateMachine] {
+      current: "on"
+      states { name: "off" }
+      states { name: "on" }
+      transitions { trigger: "flip" from: ["on"] to: "off" }
+      transitions { trigger: "flip" from: ["off"] to: "on" }
+    }
+  }
+  component { [std.placed.Placed] { in: "library" } }
+}
+
+entity {
+  id: "kitchen"
+  component { [std.names.Names] { name: "the kitchen" } }
+  component { [std.description.Description] { text: "A cold kitchen. A pantry opens north; the corridor is south." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+}
+
+entity {
+  id: "kitchen-switch"
+  component { [std.names.Names] { name: "the light switch" aliases: ["switch", "light", "lights"] } }
+  component { [lights.LightSwitch] {} }
+  component { [std.tags.Lit] {} }
+  component {
+    [std.state.StateMachine] {
+      current: "on"
+      states { name: "off" }
+      states { name: "on" }
+      transitions { trigger: "flip" from: ["on"] to: "off" }
+      transitions { trigger: "flip" from: ["off"] to: "on" }
+    }
+  }
+  component { [std.placed.Placed] { in: "kitchen" } }
+}
+
+entity {
+  id: "pantry"
+  component { [std.names.Names] { name: "the pantry" } }
+  component { [std.description.Description] { text: "A narrow pantry lined with jars. The kitchen is south." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [std.group.Groups] { in: ["east-wing"] } }
+}
+
+entity {
+  id: "pantry-switch"
+  component { [std.names.Names] { name: "the light switch" aliases: ["switch", "light", "lights"] } }
+  component { [lights.LightSwitch] {} }
+  component { [std.tags.Lit] {} }
+  component {
+    [std.state.StateMachine] {
+      current: "on"
+      states { name: "off" }
+      states { name: "on" }
+      transitions { trigger: "flip" from: ["on"] to: "off" }
+      transitions { trigger: "flip" from: ["off"] to: "on" }
+    }
+  }
+  component { [std.placed.Placed] { in: "pantry" } }
+}
+
+entity {
+  id: "breaker"
+  component { [std.names.Names] { name: "the east wing breaker" aliases: ["breaker"] } }
+  component { [lights.Breaker] { circuit: "east-wing" } }
+  component {
+    [std.state.StateMachine] {
+      current: "on"
+      states { name: "off" }
+      states { name: "on" }
+      transitions { trigger: "throw" from: ["on"] to: "off" }
+      transitions { trigger: "throw" from: ["off"] to: "on" }
+    }
+  }
+  component { [std.placed.Placed] { in: "lobby" } }
+}
+
+entity {
+  id: "lobby-north"
+  component { [std.names.Names] { name: "north" } }
+  component { [std.exit.Exit] { to: "corridor" } }
+  component { [std.placed.Placed] { in: "lobby" } }
+}
+
+entity {
+  id: "corridor-south"
+  component { [std.names.Names] { name: "south" } }
+  component { [std.exit.Exit] { to: "lobby" } }
+  component { [std.placed.Placed] { in: "corridor" } }
+}
+
+entity {
+  id: "corridor-west"
+  component { [std.names.Names] { name: "west" } }
+  component { [std.exit.Exit] { to: "office" } }
+  component { [std.placed.Placed] { in: "corridor" } }
+}
+
+entity {
+  id: "office-east"
+  component { [std.names.Names] { name: "east" } }
+  component { [std.exit.Exit] { to: "corridor" } }
+  component { [std.placed.Placed] { in: "office" } }
+}
+
+entity {
+  id: "corridor-east"
+  component { [std.names.Names] { name: "east" } }
+  component { [std.exit.Exit] { to: "library" } }
+  component { [std.placed.Placed] { in: "corridor" } }
+}
+
+entity {
+  id: "library-west"
+  component { [std.names.Names] { name: "west" } }
+  component { [std.exit.Exit] { to: "corridor" } }
+  component { [std.placed.Placed] { in: "library" } }
+}
+
+entity {
+  id: "corridor-north"
+  component { [std.names.Names] { name: "north" } }
+  component { [std.exit.Exit] { to: "kitchen" } }
+  component { [std.placed.Placed] { in: "corridor" } }
+}
+
+entity {
+  id: "kitchen-south"
+  component { [std.names.Names] { name: "south" } }
+  component { [std.exit.Exit] { to: "corridor" } }
+  component { [std.placed.Placed] { in: "kitchen" } }
+}
+
+entity {
+  id: "kitchen-north"
+  component { [std.names.Names] { name: "north" } }
+  component { [std.exit.Exit] { to: "pantry" } }
+  component { [std.placed.Placed] { in: "kitchen" } }
+}
+
+entity {
+  id: "pantry-south"
+  component { [std.names.Names] { name: "south" } }
+  component { [std.exit.Exit] { to: "kitchen" } }
+  component { [std.placed.Placed] { in: "pantry" } }
+}

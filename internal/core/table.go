@@ -115,7 +115,7 @@ func (r *Registry) tableHolders() (holders, rows []protoreflect.MessageDescripto
 }
 
 // walkFields calls fn for every field of md and of the messages inside
-// it, each message once.
+// it, map values included, each message once.
 func walkFields(md protoreflect.MessageDescriptor, fn func(protoreflect.MessageDescriptor, protoreflect.FieldDescriptor)) {
 	seen := map[protoreflect.FullName]bool{}
 	var walk func(md protoreflect.MessageDescriptor)
@@ -128,7 +128,10 @@ func walkFields(md protoreflect.MessageDescriptor, fn func(protoreflect.MessageD
 		for i := range fields.Len() {
 			fd := fields.Get(i)
 			fn(md, fd)
-			if m := fd.Message(); m != nil && !fd.IsMap() && !isAny(m) {
+			if fd.IsMap() {
+				fd = fd.MapValue()
+			}
+			if m := fd.Message(); m != nil && !isAny(m) {
 				walk(m)
 			}
 		}

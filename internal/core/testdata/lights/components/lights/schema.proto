@@ -1,0 +1,22 @@
+// Lights on circuits. Each room has a light switch, and some rooms are on
+// a circuit with a breaker. A room's light is on while its switch is on
+// and every breaker on a circuit the room is in is on.
+syntax = "proto3";
+
+package lights;
+
+import "bellweather/core/v1/options.proto";
+
+// LightSwitch is a room's switch, with a StateMachine of "off" and "on".
+// The light is the switch's Lit: worked out from the switch and the
+// room's power, never flipped on its own.
+message LightSwitch {
+  option (bellweather.core.v1.component) = {};
+}
+
+// Breaker cuts the power to the rooms in its group, with a StateMachine
+// of "off" and "on".
+message Breaker {
+  option (bellweather.core.v1.component) = {};
+  string circuit = 1 [(bellweather.core.v1.group) = {}];
+}
