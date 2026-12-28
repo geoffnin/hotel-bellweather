@@ -1,5 +1,5 @@
-// Talk: people who answer by topic. Players talk to them, ask, charm or
-// press them about a topic, or show them a thing they carry. Of the lines
+// Talk: people who answer by topic. Players talk to them, ask them about
+// a topic, or show them a thing they carry. Of the lines
 // about that topic whose conditions hold, the most specific is said.
 //
 // In a line's text, {id} names an entity as a topic: players read its
@@ -69,8 +69,8 @@ message When {
 enum Tone {
   TONE_UNSPECIFIED = 0;
   ASK = 1;
-  CHARM = 2;
-  PRESS = 3;
+  reserved 2, 3;
+  reserved "CHARM", "PRESS";
   SHOW = 4;
 }
 
@@ -87,16 +87,6 @@ message Talk {
 }
 
 message Ask {
-  option (bellweather.core.v1.signal) = {};
-  string text = 1;
-}
-
-message Charm {
-  option (bellweather.core.v1.signal) = {};
-  string text = 1;
-}
-
-message Press {
   option (bellweather.core.v1.signal) = {};
   string text = 1;
 }

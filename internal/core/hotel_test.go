@@ -97,17 +97,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	h = run(ann, "ask clerk about the key")
 	expect(t, h[ann], "beside the cold tea")
 	expect(t, run(ann, "ask clerk who are you")[ann], "Mr. Alder, the night clerk")
-	expect(t, run(bo, "charm alder about the key")[bo], "Mr. Alder: Between us?")
-	// A topic the party learned is a word every player can complete,
-	// though nothing of that name is in reach.
-	for _, p := range []Entity{ann, bo} {
-		if v := g.VocabPane(p); v.Targets["manager"] != "topic" || v.Targets["key"] != "topic" || v.Targets["bell"] == "topic" {
-			t.Errorf("%s's vocab: manager %q, key %q, bell %q", p, v.Targets["manager"], v.Targets["key"], v.Targets["bell"])
-		}
-	}
-	// Press is also use, but a person in reach doesn't answer use, so
-	// pressing one is still talk.
-	expect(t, run(bo, "press alder about the key")[bo], "I'll not say it louder.")
+	expect(t, run(bo, "ask alder about the key")[bo], "Mr. Alder: The lounge, as I said.")
 
 	// The bell opens the unnumbered door.
 	h = run(ann, "ring bell")

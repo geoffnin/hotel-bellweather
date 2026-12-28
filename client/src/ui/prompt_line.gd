@@ -9,6 +9,8 @@ var window_focused := true
 var _text := ""
 var _caret := 0
 var _runs: Array = []
+## The rest of a suggested completion, drawn in gray after the caret.
+var _ghost := ""
 
 
 func _init() -> void:
@@ -22,10 +24,11 @@ func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
-func show_line(line: String, caret: int, runs: Array) -> void:
+func show_line(line: String, caret: int, runs: Array, ghost := "") -> void:
 	_text = line
 	_caret = clampi(caret, 0, line.length())
 	_runs = runs
+	_ghost = ghost if _caret == line.length() else ""
 	_render()
 
 
@@ -59,7 +62,13 @@ func _render() -> void:
 			out += _span(t, st)
 		pos += t.length()
 	if _caret >= _text.length():
-		out += _cursor(" ", base)
+		if _ghost.is_empty():
+			out += _cursor(" ", base)
+		else:
+			# The cursor sits on the first suggested letter; the rest is gray.
+			var gray := {"color": "#%s" % Color(DefaultStyle.FOREGROUND, 0.4).to_html(true)}
+			out += _cursor(_ghost[0], base)
+			out += _span(_ghost.substr(1), gray)
 	text = out
 
 

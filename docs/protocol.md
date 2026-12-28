@@ -49,7 +49,7 @@ Panes are messages of their own type, sent to one player whenever what they show
 {"type":"map","map":"hotel","floor":"Hotel","here":"foyer","zone":{"id":"hotel","name":"Hotel"},"nodes":{"foyer":{"at":[0,0],"state":"visited","name":"Foyer"},"hallway":{"at":[0,-1],"state":"remembered"}},"edges":[["foyer","hallway","fade"]]}
 ```
 
-`{"type":"vocab"}` is what the player can type now, for highlighting and completion: `verbs` (command words, this world's own included, each mapped to the style `verb` or `verb.social`), `targets` (every name of the exits, things and people in reach, mapped to `exit`, `item`, `item.usable`, `name.npc` or `name.player`, then the names of the topics in the player's `VocabView`, such as those the party has learned, mapped to `topic`) and `speech` (verbs whose following words are the player's own).
+`{"type":"vocab"}` is what the player can type now, for highlighting and completion: `verbs` (command words, this world's own included, each mapped to the style `verb` or `verb.social`), `targets` (every name of the exits, things and people in reach, mapped to `exit`, `item`, `item.usable`, `name.npc` or `name.player`) and `speech` (verbs whose following words are the player's own).
 
 `{"type":"report"}` is sent to every player when the game ends, and again on reconnect: `world` (its name), `won`, `summary` (the ending action's actor and observation), `elapsed_ms`, `party_size`, and the player's own `rooms` (visited) and `carried` (item count).
 

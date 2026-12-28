@@ -49,41 +49,67 @@ func test_stub_verbs_before_any_vocab():
 	assert_eq(c.complete("hel", 3, Vocabulary.new()).text, "help")
 
 
-func test_suggests_what_tab_would_offer_as_you_type():
+
+func test_offers_matches_with_the_first_as_gray_text():
 	var c := Completer.new()
-	assert_eq(c.suggestions("e", 1, vocab), {"items": ["east", "examine"], "selected": -1})
+	assert_eq(c.suggestions("e", 1, vocab), {"items": ["east", "examine"], "selected": 0})
+	assert_eq(c.ghost("e", 1, vocab), "ast")
 	assert_eq(c.suggestions("examine g", 9, vocab).items, ["glove compartment", "guest book"])
-	assert_eq(c.suggestions("examine gl", 10, vocab).items, ["glove compartment"])
 
 
-func test_suggests_topics_from_the_vocab():
-	vocab.apply({"targets": {"clerk": "name.npc", "manager": "topic", "the manager": "topic", "lounge": "topic"}})
+func test_one_match_is_only_gray_text():
 	var c := Completer.new()
-	assert_eq(c.suggestions("talk clerk about the man", 24, vocab).items, ["manager"])
+	assert_eq(c.suggestions("examine gl", 10, vocab).items, [])
+	assert_eq(c.ghost("examine gl", 10, vocab), "ove compartment")
 
 
-func test_suggests_nothing_for_an_empty_line_or_a_finished_word():
+func test_no_gray_text_unless_the_caret_is_at_the_end():
 	var c := Completer.new()
-	assert_eq(c.suggestions("", 0, vocab).items, [])
-	assert_eq(c.suggestions("talk clerk", 10, vocab).items, [])
+	assert_eq(c.ghost("talk cl now", 7, vocab), "")
 
 
-func test_suggestions_follow_the_tab_cycle():
+func test_up_and_down_choose_and_tab_takes_the_choice():
+	var c := Completer.new()
+	assert_eq(c.move(1, "e", 1, vocab), {})
+	assert_eq(c.suggestions("e", 1, vocab).selected, 1)
+	assert_eq(c.ghost("e", 1, vocab), "xamine")
+	assert_eq(c.move(1, "e", 1, vocab), {}, "wraps around")
+	assert_eq(c.ghost("e", 1, vocab), "ast")
+	c.move(-1, "e", 1, vocab)
+	assert_eq(c.complete("e", 1, vocab).text, "examine")
+
+
+func test_up_and_down_are_free_for_history_with_one_choice():
+	var c := Completer.new()
+	assert_null(c.move(1, "exa", 3, vocab))
+	assert_null(c.move(1, "", 0, vocab))
+
+
+func test_up_and_down_step_through_the_tab_cycle():
 	var c := Completer.new()
 	var r := c.complete("e", 1, vocab)
+	assert_eq(r.text, "east")
 	assert_eq(c.suggestions(r.text, r.caret, vocab), {"items": ["east", "examine"], "selected": 0})
-	r = c.complete(r.text, r.caret, vocab)
+	r = c.move(1, r.text, r.caret, vocab)
+	assert_eq(r.text, "examine")
 	assert_eq(c.suggestions(r.text, r.caret, vocab).selected, 1)
-	assert_eq(c.suggestions(r.text + "x", r.caret + 1, vocab).selected, -1, "typing ends the cycle")
 
 
-func test_suggests_what_is_in_reach_before_topics():
-	vocab.apply({"targets": {"clerk": "name.npc", "manager": "topic", "map": "item"}})
+func test_speech_completes_only_the_person():
+	vocab.apply({"verbs": {"say": "verb.social", "ask": "verb.social", "look": "verb"},
+		"targets": {"clerk": "name.npc", "clock": "item", "key": "item"}, "speech": ["say"]})
 	var c := Completer.new()
-	assert_eq(c.suggestions("look m", 6, vocab).items, ["map", "manager"])
+	assert_eq(c.suggestions("ask c", 5, vocab).items, ["clerk", "clock"], "people first")
+	assert_eq(c.ghost("say to cl", 9, vocab), "erk")
+	assert_eq(c.suggestions("ask clerk about the k", 21, vocab).items, [], "what is said is free")
+	assert_eq(c.ghost("ask clerk about the k", 21, vocab), "")
+	assert_eq(c.ghost("say the k", 9, vocab), "")
+	assert_eq(c.ghost("look at the k", 13, vocab), "ey", "other verbs complete their targets anywhere")
 
 
 func test_leaves_out_a_word_typed_in_full():
 	vocab.apply({"verbs": {"l": "verb", "look": "verb"}})
 	var c := Completer.new()
-	assert_eq(c.suggestions("l", 1, vocab).items, ["look"])
+	assert_eq(c.ghost("l", 1, vocab), "ook")
+	assert_eq(c.suggestions("talk clerk", 10, vocab).items, [])
+	assert_eq(c.ghost("talk clerk", 10, vocab), "")

@@ -181,8 +181,8 @@ func live() -> void:
 ## exchange, the laundry press, and Maya answering the phone in the
 ## unnumbered room for the final report. Needs the bell rung first, so the
 ## unnumbered door is open.
-## The suggestions under the prompt: verbs for the first word, names in
-## reach after it, a topic the clerk taught, and a Tab cycle.
+## Completion as you type: a person after talk in gray, a choice among
+## things moved with Down, and nothing for what is said after the person.
 func suggest() -> void:
 	settings.effects_enabled = false
 	settings.changed.emit()
@@ -192,26 +192,22 @@ func suggest() -> void:
 	await wait(1.0)
 	await type_line("start")
 	await wait(13.0)
-	await type_line("talk clerk")
-	await wait(0.5)
-	await type_line("charm clerk about the key")
-	await wait(0.6)
-	await type_line("l", false)
+	await type_line("talk cl", false)
 	await wait(0.3)
-	await shot("suggest-verbs")
+	await shot("suggest-ghost")
 	main.input.clear()
-	await type_line("ask clerk about the m", false)
+	await type_line("look b", false)
+	var down := InputEventKey.new()
+	down.keycode = KEY_DOWN
+	down.pressed = true
+	main.input.gui_input.emit(down)
+	main.input.gui_input.emit(down)
 	await wait(0.3)
-	await shot("suggest-topic")
+	await shot("suggest-choose")
 	main.input.clear()
-	await type_line("look ", false)
-	var tab := InputEventKey.new()
-	tab.keycode = KEY_TAB
-	tab.pressed = true
-	main.input.gui_input.emit(tab)
-	main.input.gui_input.emit(tab)
+	await type_line("ask clerk about the b", false)
 	await wait(0.3)
-	await shot("suggest-cycle")
+	await shot("suggest-free")
 
 
 func hotel() -> void:

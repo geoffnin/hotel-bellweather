@@ -1,5 +1,5 @@
 // The panes are what a player's client shows, kept as components on the
-// player's entity. Join gives every player all five. The server copies
+// player's entity. Join gives every player all four. The server copies
 // them to that player's client and does nothing else.
 //
 // The two streams append: tell adds lines, and the server sends each new
@@ -75,20 +75,4 @@ message MapView {
   reserved "known";
   repeated string revealed = 2 [(bellweather.core.v1.entity) = {needs: "Location"}];
   repeated string visited = 3 [(bellweather.core.v1.entity) = {needs: "Location"}];
-}
-
-// VocabView is what a player can name beyond what is in reach, such as
-// the topics the party has learned. The kernel offers their names to the
-// client for completion in the topic style, after the names in reach.
-// Before the server sends the words, the kernel raises DrawVocab at the
-// player, and systems on it fill in the VocabView.
-message VocabView {
-  option (bellweather.core.v1.component) = {};
-  repeated string topics = 1 [(bellweather.core.v1.entity) = {needs: "Names"}];
-}
-
-// DrawVocab is raised at a player with a VocabView each time the server
-// is about to send the words they can use.
-message DrawVocab {
-  option (bellweather.core.v1.signal) = {};
 }

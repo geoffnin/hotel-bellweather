@@ -333,7 +333,8 @@ func _process(_delta: float) -> void:
 
 
 func _render_prompt() -> void:
-	prompt.show_line(input.text, input.caret_column, PromptTokenizer.tokenize(input.text, vocab))
+	prompt.show_line(input.text, input.caret_column, PromptTokenizer.tokenize(input.text, vocab),
+		completer.ghost(input.text, input.caret_column, vocab))
 	var s := completer.suggestions(input.text, input.caret_column, vocab)
 	suggest.show_items(s.items, s.selected, vocab.verbs.merged(vocab.targets))
 
@@ -356,15 +357,24 @@ func _on_input_key(event: InputEvent) -> void:
 		return
 	var k := event as InputEventKey
 	match k.keycode:
-		KEY_UP:
-			_set_line(history.up(input.text))
-		KEY_DOWN:
-			_set_line(history.down(input.text))
+		KEY_UP, KEY_DOWN:
+			# Up and Down choose among the suggestions when there are
+			# several, else walk the history.
+			var d := -1 if k.keycode == KEY_UP else 1
+			var r = completer.move(d, input.text, input.caret_column, vocab)
+			if r == null:
+				_set_line(history.up(input.text) if d < 0 else history.down(input.text))
+			elif not r.is_empty():
+				_take_completion(r)
+			else:
+				_render_prompt()
 		KEY_TAB:
-			var r := completer.complete(input.text, input.caret_column, vocab)
-			input.text = r.text
-			input.caret_column = r.caret
-			_last_text = r.text
+			_take_completion(completer.complete(input.text, input.caret_column, vocab))
+		KEY_RIGHT:
+			# At the end of the line, Right takes the gray suggestion.
+			if input.caret_column < input.text.length() or completer.ghost(input.text, input.caret_column, vocab).is_empty():
+				return
+			_take_completion(completer.complete(input.text, input.caret_column, vocab))
 		KEY_PAGEUP:
 			(world_log if k.shift_pressed else command_log).page(-1)
 		KEY_PAGEDOWN:
@@ -372,6 +382,15 @@ func _on_input_key(event: InputEvent) -> void:
 		_:
 			return
 	input.accept_event()
+
+
+## Puts a completed line on the prompt without ending the Tab cycle.
+func _take_completion(r: Dictionary) -> void:
+	input.text = r.text
+	input.caret_column = r.caret
+	_last_text = r.text
+	_last_caret = r.caret
+	_render_prompt()
 
 
 func _set_line(t: String) -> void:

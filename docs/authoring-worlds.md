@@ -62,14 +62,14 @@ The packages in [components/std](../components/std) are built into the server, a
 | `tags` | `Hidden`, `Locked`, `Open`, `On`, `Lit`: no fields; attaching or detaching one changes behaviour | |
 | `portable`, `inventory` | `Portable` things can be taken and dropped; `Inventory` is what a person carries | take, drop, inventory |
 | `fixtures` | `Openable` opens once and can reveal Hidden things; `Switch` turns on and off. Press is a synonym of use for every package: whatever answers use answers press | open, use, press |
-| `talk` | `Speaker`: a person's lines by topic, with greetings and a line for anything else | talk, ask, charm, press, show |
+| `talk` | `Speaker`: a person's lines by topic, with greetings and a line for anything else | talk, ask, show |
 | `player` | `Player` marks a player | say, shout |
 | `world` | `World`: entry, player counts, phase and ending; `Opening`: the lobby and the start | |
 | `timer` | `Timer` raises a signal at its entity every interval | |
 | `state` | `StateMachine`: named states, each with data such as a `Description`, the current one, and transitions by trigger; changed only by raising `Transition`, which raises `StateChanged` | |
 | `group` | `Groups`: the groups an entity is in, by name | |
 | `mappable`, `floor`, `listed` | how rooms, exits and things are drawn on the map and listed in the room pane | |
-| `panes` | the five panes on each player's entity; the server copies them to the client | |
+| `panes` | the four panes on each player's entity; the server copies them to the client | |
 | `story` | `Beat`: the author's plan of the story, which no system reads | |
 
 ## The world entity

@@ -1,25 +1,13 @@
 import { component, type Entity, entity, named, query, reach, type Run, system, tell, type With } from "bellweather"
 import {
-  Ask, Charm, DrawVocab, Exit, Names, Player, Press, Show, Speaker, Talk, Topics, VocabView, World,
+  Ask, Exit, Names, Player, Show, Speaker, Talk, Topics, World,
   type std_description_Test, type std_talk_Line,
 } from "bellweather/components"
 
-type Tone = "ASK" | "CHARM" | "PRESS" | "SHOW"
-
-// The topics the party has learned are words a player can complete, in
-// the topic style, wherever they are.
-system("known topics", { on: DrawVocab, at: VocabView }, self => {
-  const known = query(World).next().value?.topics?.known ?? []
-  const view = self.vocabView
-  if (view.topics.length != known.length || view.topics.some((t, i) => t.id != known[i].id)) {
-    view.topics = [...known]
-  }
-})
+type Tone = "ASK" | "SHOW"
 
 system("talk", { on: Talk, at: Player }, (self, { text }) => converse(self, text, "ASK", true))
 system("ask", { on: Ask, at: Player }, (self, { text }) => converse(self, text, "ASK", false))
-system("charm", { on: Charm, at: Player }, (self, { text }) => converse(self, text, "CHARM", false))
-system("press", { on: Press, at: Player }, (self, { text }) => converse(self, text, "PRESS", false))
 
 // show <thing> to <person>
 system("show", { on: Show, at: Player }, (self, { text }) => {

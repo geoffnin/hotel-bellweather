@@ -216,14 +216,16 @@ Three layers, and only the top one knows about the network:
 Live highlighting uses one tokenizer (`src/input/prompt_tokenizer.gd`) for the
 prompt and the frozen echo, from the server's `vocab` message.
 
-As you type, the line under the prompt (`src/ui/suggest_line.gd`) shows what
-Tab would complete the word at the caret to, each word in its own style:
-verbs for the first word, then exits, people and things in reach, then the
-topics the party has learned. Tab takes the first, and pressing it again
-cycles, with the one on the prompt shown inverted. Both come from
-`Completer` (`src/input/completer.gd`).
+Completion works as in a shell (`src/input/completer.gd`): the first word
+completes to a verb, and the words after it to the exits, people and things
+in reach. As you type, the rest of the first match shows in gray after the
+caret; with several matches, the line under the prompt
+(`src/ui/suggest_line.gd`) lists them and Up and Down choose one. Tab or
+Right takes it, and pressing Tab again cycles through the rest. After a verb
+that takes your own words (`say`, `ask`, `talk`, `show`), only the person or
+thing right after the verb completes: what you say is never completed.
 
-![Suggestions under the prompt](docs/screenshots/suggest/suggest-topic.png)
+![Completion as you type](docs/screenshots/suggest/suggest-choose.png)
 
 `NetServer` (`src/model/net_server.gd`) wraps the socket: it turns typed
 lines into requests, matches replies to their echo (`re`), and passes the
@@ -268,7 +270,7 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
 
 Scenarios on the bundled server (or pass a `ws://` URL after the scenario):
 `tour`, `small` and `menu`; `hotel` to play the hotel through to the final
-report; `suggest` for the suggestions under the prompt; `playground` for The Bellweather Annex, the
+report; `suggest` for completion as you type; `playground` for The Bellweather Annex, the
 playground world for the new engine core; `worlds`, `local`, `host` and `guest` for the
 title and online play; and `title`, `title_small`, `icon_sheet` and `grid`
 (the 80×25 cell check from milestone 0), which need no server.

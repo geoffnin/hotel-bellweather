@@ -279,8 +279,8 @@ entity {
   component { [std.listed.Listed] {} }
 }
 
-# The night clerk answers by topic: talk to him, ask, charm or press him
-# about something, or show him a thing. Asked his name, he becomes Mr.
+# The night clerk answers by topic: talk to him, ask him about something,
+# or show him a thing. Asked his name, he becomes Mr.
 # Alder.
 entity {
   id: "clerk"
@@ -291,22 +291,11 @@ entity {
     lines { on: GREETING text: "You again. What is it now?" when { rapport_at_most: -1 } }
     lines { on: GREETING text: "Ah, you're back. Quietly now, it's late." when { rapport_at_least: 2 } }
     lines { on: ANYTHING text: "Couldn't say. I can tell you about the {key}, the {bell}, or the {hotel} itself." }
-    lines { on: ANYTHING text: "Kind of you to ask so nicely. I still couldn't say. The {bell} or the {key}, perhaps?" when { tones: CHARM } }
-    lines { on: ANYTHING text: "I've told you what I know. Keep your voice down; there are guests asleep." when { tones: PRESS } rapport: -1 }
     lines { topic: "bell" text: "It calls me to the desk. That's what it's supposed to do." }
     lines { topic: "bell" text: "It rang here. Something answered from the {hallway}." when { holds { on: "hallway-east" lacks: ["Hidden"] } } }
     lines { topic: "lounge" text: "The lounge is through the {hallway} to the north, at the far end. Please make yourself comfortable." }
     lines { topic: "hallway" text: "It runs north from here to the {lounge}. Mind the rug." }
     lines { topic: "key" text: "I left the brass key in the {lounge}, beside the cold tea." again: "The {lounge}, as I said. Beside the tea." }
-    lines {
-      topic: "key"
-      text: "Between us? It's in the {lounge}, beside the cold tea. Don't mention it to the {manager}."
-      when { tones: CHARM }
-      rapport: 1
-      again: "Beside the cold tea, in the {lounge}. Our secret."
-      overheard: "Mr. Alder leans close and murmurs something to {asker}."
-    }
-    lines { topic: "key" text: "Keys are for guests. I've said where it is, and I'll not say it louder." when { tones: PRESS } rapport: -1 }
     lines { topic: "clerk" text: "Alder. Mr. Alder, the night clerk. I've kept this desk longer than I care to count." introduces: true again: "Alder. The name hasn't changed." }
     lines { topic: "hotel" text: "This is the Hotel Bellweather. It has stood here a very long time. I'd keep to the lit rooms tonight." }
     lines { topic: "hotel" text: "Older than it looks, and it looks old. The {manager} keeps the upper rooms locked these days." when { rapport_at_least: 2 } }

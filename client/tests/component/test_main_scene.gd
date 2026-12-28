@@ -190,8 +190,7 @@ func test_history_and_completion_keys():
 	main.input.text = "examine bare"
 	main.input.caret_column = 12
 	main._process(0.0)
-	assert_true(main.suggest.visible, "what Tab would offer shows under the prompt")
-	assert_string_contains(main.suggest.get_parsed_text(), "bare wall")
+	assert_string_contains(main.prompt.get_parsed_text(), "examine bare wall", "the rest shows as gray text")
 	main.input.gui_input.emit(tab)
 	assert_eq(main.input.text, "examine bare wall")
 	main._process(0.0)
