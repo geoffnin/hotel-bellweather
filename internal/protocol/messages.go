@@ -77,7 +77,10 @@ type VocabPane struct {
 	Type    string            `json:"type"`
 	Verbs   map[string]string `json:"verbs"`
 	Targets map[string]string `json:"targets"`
-	Speech  []string          `json:"speech"`
+	// Names maps each target word to the name of the thing it names, so a
+	// list can show one thing once.
+	Names  map[string]string `json:"names"`
+	Speech []string          `json:"speech"`
 }
 
 // MapPane is a {"type":"map"} message: what one player knows of the map

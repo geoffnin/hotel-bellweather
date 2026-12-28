@@ -223,7 +223,10 @@ caret; with several matches, the line under the prompt
 (`src/ui/suggest_line.gd`) lists them and Up and Down choose one. Tab or
 Right takes it, and pressing Tab again cycles through the rest. After a verb
 that takes your own words (`say`, `ask`, `talk`, `show`), only the person or
-thing right after the verb completes: what you say is never completed.
+thing right after the verb completes, people who can answer first and only
+them after `say`: what you say is never completed. Each thing is offered
+once, by the longest of its names that fits, so the bell is "brass bell" and
+not also "bell".
 
 ![Completion as you type](docs/screenshots/suggest/suggest-choose.png)
 

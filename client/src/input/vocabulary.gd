@@ -10,6 +10,8 @@ const STUB_VERBS := {"look": "verb", "examine": "verb", "open": "verb", "help": 
 
 var verbs := {}
 var targets := {}
+## Each target word to the name of the thing it names.
+var names := {}
 var speech: Array = DEFAULT_SPEECH.duplicate()
 
 
@@ -22,6 +24,7 @@ func apply(msg: Dictionary) -> void:
 		verbs = msg.verbs.duplicate()
 	if msg.get("targets") is Dictionary:
 		targets = msg.targets.duplicate()
+		names = msg.get("names", {}).duplicate() if msg.get("names") is Dictionary else {}
 	if msg.get("speech") is Array:
 		speech = msg.speech.duplicate()
 

@@ -100,12 +100,15 @@ func test_speech_completes_only_the_person():
 	vocab.apply({"verbs": {"say": "verb.social", "ask": "verb.social", "look": "verb"},
 		"targets": {"clerk": "name.npc", "clock": "item", "key": "item"}, "speech": ["say"]})
 	var c := Completer.new()
-	assert_eq(c.suggestions("ask c", 5, vocab).items, ["clerk", "clock"], "people first")
+	assert_eq(c.ghost("ask c", 5, vocab), "lerk", "only someone who can answer, not the clock")
+	assert_eq(c.suggestions("ask c", 5, vocab).items, [], "the clock is not offered")
 	assert_eq(c.ghost("say to cl", 9, vocab), "erk")
 	assert_eq(c.suggestions("ask clerk about the k", 21, vocab).items, [], "what is said is free")
 	assert_eq(c.ghost("ask clerk about the k", 21, vocab), "")
 	assert_eq(c.ghost("say the k", 9, vocab), "")
 	assert_eq(c.ghost("look at the k", 13, vocab), "ey", "other verbs complete their targets anywhere")
+	assert_eq(c.ghost("ask k", 5, vocab), "ey", "a thing when no one fits")
+	assert_eq(c.ghost("say k", 5, vocab), "", "but never after say")
 
 
 func test_leaves_out_a_word_typed_in_full():
@@ -134,3 +137,13 @@ func test_tab_takes_the_offered_word_not_one_typed_in_full():
 	vocab.apply({"verbs": {"l": "verb", "look": "verb"}})
 	var c := Completer.new()
 	assert_eq(c.complete("l", 1, vocab).text, "look")
+
+
+func test_each_thing_is_offered_once_by_its_longest_name():
+	vocab.apply({"verbs": {"ring": "verb"},
+		"targets": {"reception bell": "item.usable", "brass bell": "item.usable", "bell": "item.usable", "book": "item"},
+		"names": {"reception bell": "reception bell", "brass bell": "reception bell", "bell": "reception bell", "book": "book"}})
+	var c := Completer.new()
+	assert_eq(c.suggestions("ring b", 6, vocab).items, ["book", "brass bell"], "one bell, not two")
+	assert_eq(c.ghost("ring be", 7, vocab), "ll", "the short name when only it fits")
+	assert_eq(c.ghost("ring r", 6, vocab), "eception bell")

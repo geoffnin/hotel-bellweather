@@ -161,21 +161,41 @@ static func _find(before: String, vocab: Vocabulary) -> Array:
 				if tl.begins_with(frag):
 					out.append({"start": s, "text": str(t), "style": str(vocab.targets[t])})
 					break
-		# "the clerk" when "clerk" is offered too: one is enough.
-		var offered := out.map(func(m): return str(m.text).to_lower())
-		out = out.filter(func(m):
-			var tl := str(m.text).to_lower()
-			return _bare(tl) == tl or not offered.has(_bare(tl)))
-	# People first after a verb of speech, then A to Z.
-	var speaking: bool = not out.is_empty() and out[0].start > 0 and _takes_words(before.substr(0, before.find(" ")).to_lower(), vocab)
-	out.sort_custom(func(a, b):
-		if speaking:
-			var pa: bool = str(vocab.targets.get(a.text, "")).begins_with("name.")
-			var pb: bool = str(vocab.targets.get(b.text, "")).begins_with("name.")
-			if pa != pb:
-				return pa
-		return str(a.text).naturalnocasecmp_to(str(b.text)) < 0)
+		# Speech goes to someone who can answer, never to the clock. Other
+		# verbs that take words ("show glove to tess") offer things when
+		# no one fits.
+		if _takes_words(verb, vocab):
+			var people := out.filter(func(m): return str(vocab.targets[m.text]).begins_with("name."))
+			if not people.is_empty() or vocab.speech.has(verb):
+				out = people
+		out = _one_each(out, vocab)
+	out.sort_custom(func(a, b): return str(a.text).naturalnocasecmp_to(str(b.text)) < 0)
 	return out
+
+
+## One word for each thing, so "brass bell" and "bell" don't read as two
+## bells: its own name if that matches, else the longest word that does.
+## Without names from the server, "the clerk" goes when "clerk" matches.
+static func _one_each(found: Array, vocab: Vocabulary) -> Array:
+	var best := {}
+	var order := []
+	for m in found:
+		var tl := str(m.text).to_lower()
+		var key := str(vocab.names.get(m.text, _bare(tl)))
+		if not best.has(key):
+			order.append(key)
+		elif _rank(tl, key) <= _rank(str(best[key].text).to_lower(), key):
+			continue
+		best[key] = m
+	return order.map(func(k): return best[k])
+
+
+## The name itself first, then longer words, a word without its article
+## ahead of the same word with one.
+static func _rank(word: String, name: String) -> int:
+	if word == name:
+		return 100000
+	return _bare(word).length() * 2 + (1 if _bare(word) == word else 0)
 
 
 ## Whether the words after a verb are the player's own: say, or a verb such

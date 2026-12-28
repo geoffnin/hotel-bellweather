@@ -201,7 +201,6 @@ func suggest() -> void:
 	down.keycode = KEY_DOWN
 	down.pressed = true
 	main.input.gui_input.emit(down)
-	main.input.gui_input.emit(down)
 	await wait(0.3)
 	await shot("suggest-choose")
 	main.input.clear()
