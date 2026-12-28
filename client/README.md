@@ -273,7 +273,7 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
 
 Scenarios on the bundled server (or pass a `ws://` URL after the scenario):
 `tour`, `small` and `menu`; `hotel` to play the hotel through to the final
-report; `suggest` for completion as you type; `playground` for The Bellweather Annex, the
+report; `suggest` for completion as you type; `talk` for speaking to the clerk with say, ask, tell and discuss; `playground` for The Bellweather Annex, the
 playground world for the new engine core; `worlds`, `local`, `host` and `guest` for the
 title and online play; and `title`, `title_small`, `icon_sheet` and `grid`
 (the 80×25 cell check from milestone 0), which need no server.

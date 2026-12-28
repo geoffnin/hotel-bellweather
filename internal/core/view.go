@@ -2,6 +2,7 @@ package core
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 
@@ -181,10 +182,20 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 			pane.Verbs[w] = style
 		}
 	}
-	for _, words := range g.reg.synonyms {
-		for _, w := range words {
-			if pane.Verbs[w] == "" {
-				pane.Verbs[w] = "verb"
+	// A synonym reads as the verb it stands for: "ask" for say is speech.
+	for _, key := range slices.Sorted(maps.Keys(g.reg.synonyms)) {
+		for _, w := range g.reg.synonyms[key] {
+			if pane.Verbs[w] != "" {
+				continue
+			}
+			pane.Verbs[w] = "verb"
+			for _, d := range g.reg.verbs[w] {
+				if d.GetText() {
+					pane.Verbs[w] = "verb.social"
+				}
+				if d.GetSpeech() && !slices.Contains(pane.Speech, w) {
+					pane.Speech = append(pane.Speech, w)
+				}
 			}
 		}
 	}

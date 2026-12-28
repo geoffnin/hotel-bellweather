@@ -34,3 +34,10 @@ chains {
   on: "transition"
   systems: ["transition"]
 }
+
+# Said to a person here, std/talk takes it; otherwise it is said to the
+# room.
+chains {
+  on: "say"
+  systems: ["say to", "say"]
+}

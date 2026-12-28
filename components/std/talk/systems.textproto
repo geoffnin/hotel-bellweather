@@ -2,6 +2,10 @@
 # proto-message: bellweather.core.v1.Package
 
 # Each takes the rest of the line: the person first, then what is said.
+# Speaking to someone is std/player's say, which "say to" in systems.ts
+# takes when the first words name a person here.
 verbs { verb: "talk" aliases: ["greet"] signal: "talk" component: "Player" text: true }
-verbs { verb: "ask" signal: "ask" component: "Player" text: true }
 verbs { verb: "show" signal: "show" component: "Player" text: true }
+synonyms { word: "ask" verb: "say" }
+synonyms { word: "tell" verb: "say" }
+synonyms { word: "discuss" verb: "say" }

@@ -1,24 +1,60 @@
-import { component, type Entity, entity, named, query, reach, type Run, system, tell, type With } from "bellweather"
+import { component, type Entity, entity, named, query, raise, reach, type Run, system, tell, type With } from "bellweather"
 import {
-  Ask, Exit, Names, Player, Show, Speaker, Talk, Topics, World,
+  Exit, Names, Player, Say, Show, Speaker, StateMachine, Talk, Topics, Transition, World,
   type std_description_Test, type std_talk_Line,
 } from "bellweather/components"
 
 type Tone = "ASK" | "SHOW"
 
-system("talk", { on: Talk, at: Player }, (self, { text }) => converse(self, text, "ASK", true))
-system("ask", { on: Ask, at: Player }, (self, { text }) => converse(self, text, "ASK", false))
-
-// show <thing> to <person>
-system("show", { on: Show, at: Player }, (self, { text }) => {
-  const [thing, who] = splitLast(text.toLowerCase(), " to ")
-  if (who == "") {
-    tell(self, "Show what to whom? show <thing> to <person>")
+// talk <person>: a greeting.
+system("talk", { on: Talk, at: Player }, (self, { text }) => {
+  const to = addressed(self, text)
+  if (to == null) {
+    tell(self, "That person is not here.")
     return
   }
-  const npc = speakerNamed(self, who)
+  speak(self, to.npc, null, "ASK")
+})
+
+// say [to] <person> <words>, and ask, tell and discuss, which mean the
+// same: said aloud to the person, who answers. Said to no one here, it is
+// said to the room (std/player's say, next in the chain).
+system("say to", { on: Say, at: Player }, (self, { text }, next) => {
+  const to = addressed(self, text)
+  if (to == null) {
+    return next()
+  }
+  const name = definite(to.npc.name)
+  const about = to.said.match(/^about\s+(.+)$/i)
+  if (to.said == "") {
+    tell(self, `You turn to ${name}.`)
+    tell.here(self, `${self} turns to ${name}.`, { except: self })
+    speak(self, to.npc, null, "ASK")
+    return
+  }
+  if (about != null) {
+    tell(self, `You ask ${name} about ${about[1]}.`)
+    tell.here(self, `${self} asks ${name} about ${about[1]}.`, { except: self })
+  } else {
+    tell(self, `You say to ${name}, "${to.said}"`)
+    tell.here(self, `${self} says to ${name}, "${to.said}"`, { except: self })
+  }
+  speak(self, to.npc, topicIn(self, to.npc, to.said) ?? "?", "ASK")
+})
+
+// show <thing> to <person>, or show <person> <thing>.
+system("show", { on: Show, at: Player }, (self, { text }) => {
+  let [thing, who] = splitLast(text.toLowerCase(), " to ")
+  let npc = who == "" ? null : speakerNamed(self, who)
   if (npc == null) {
-    tell(self, "That person is not here.")
+    const to = addressed(self, text)
+    if (to != null && to.said != "") {
+      npc = to.npc
+      thing = to.said.toLowerCase()
+    }
+  }
+  if (npc == null) {
+    tell(self, who == "" ? "Show what to whom? show <thing> to <person>" : "That person is not here.")
     return
   }
   const shown = reach(self).find(e => e.isIn(self) && named(e, thing))
@@ -26,30 +62,34 @@ system("show", { on: Show, at: Player }, (self, { text }) => {
     tell(self, "You aren't carrying that.")
     return
   }
+  tell(self, `You show ${definite(npc.name)} ${definite(shown.name)}.`)
+  tell.here(self, `${self} shows ${definite(npc.name)} ${definite(shown.name)}.`, { except: self })
   speak(self, npc, shown, "SHOW")
 })
 
-// The person is named by the first words, after an optional "to": the
-// most words that name someone here. The rest is what is said.
-function converse(by: Entity, text: string, tone: Tone, greet: boolean) {
+// The person a line is said to, named by its first words after an optional
+// "to" (the most words that name someone here), or failing that by its
+// last words after "with" or "to": "discuss the manager with alder", "say
+// hello to alder". said is the rest, as "about ..." after "with".
+function addressed(by: Entity, text: string): { npc: With<"speaker">, said: string } | null {
   const words = text.trim().split(/\s+/)
   if (words[0]?.toLowerCase() == "to" && words.length > 1) {
     words.shift()
   }
   for (let n = Math.min(words.length, 4); n > 0; n--) {
     const npc = speakerNamed(by, words.slice(0, n).join(" "))
-    if (npc == null) {
-      continue
+    if (npc != null) {
+      return { npc, said: words.slice(n).join(" ").trim() }
     }
-    const said = words.slice(n).join(" ")
-    if (greet || said.trim() == "") {
-      speak(by, npc, null, tone)
-      return
-    }
-    speak(by, npc, topicIn(by, npc, said) ?? "?", tone)
-    return
   }
-  tell(by, "That person is not here.")
+  for (const sep of [" with ", " to "]) {
+    const [said, who] = splitLast(text, sep)
+    const npc = who == "" ? null : speakerNamed(by, who.toLowerCase())
+    if (npc != null && said != "") {
+      return { npc, said: sep == " to " || /^about /i.test(said) ? said : `about ${said}` }
+    }
+  }
+  return null
 }
 
 // A speaker in reach called phrase, or whose name ends with it: "alder"
@@ -65,11 +105,12 @@ function speakerNamed(by: Entity, phrase: string): With<"speaker"> | null {
 // wins; then the one heard least; then the first.
 function speak(by: Entity, npc: With<"speaker">, topic: Entity | "?" | null, tone: Tone) {
   const sp = npc.speaker
+  const state = stateOf(npc)
   const pick = (on: string, about: string) => {
     let best = -1
     let bestScore = -1
     sp.lines.forEach((l, i) => {
-      if (l.on != on || (l.topic || "") != about || !lineHolds(l, tone, sp.rapport)) {
+      if (l.on != on || (l.topic || "") != about || !lineHolds(l, tone, state)) {
         return
       }
       const s = score(l)
@@ -94,14 +135,8 @@ function speak(by: Entity, npc: With<"speaker">, topic: Entity | "?" | null, ton
     return
   }
   const line = sp.lines[i]
-  const before = sp.rapport
   const times = heard(sp.heard, i)
   const text = times > 0 && line.again != "" ? line.again : line.text
-  // Rapport moves the first time the party hears a line, so the same
-  // compliment can't be repeated for more.
-  if (times == 0 && line.rapport != 0) {
-    sp.rapport = sp.rapport + line.rapport
-  }
   const counts = [...sp.heard]
   while (counts.length <= i) {
     counts.push(0)
@@ -116,20 +151,16 @@ function speak(by: Entity, npc: With<"speaker">, topic: Entity | "?" | null, ton
   }
   const learned: Entity[] = []
   tell(by, [{ text: `${speaker}: ` }, ...topicRuns(text, by, learned)], { style: "npc" })
-  const notes: string[] = []
-  if (sp.rapport != before) {
-    notes.push(`${speaker} ${sp.rapport > before ? "warms to you" : "cools toward you"}.`)
-  }
   if (learned.length > 0) {
-    notes.push(`New topic: ${learned.map(topicName).join(", ")}.`)
-  }
-  if (notes.length > 0) {
-    tell(by, notes.join(" "), { style: "topics" })
+    tell(by, `New topic: ${learned.map(topicName).join(", ")}.`, { style: "topics" })
   }
   const overheard = line.overheard || (sp.publicReplies ? text : "")
   if (overheard != "") {
     const runs = topicRuns(overheard, by, learned)
     tell.here(by, line.overheard == "" ? [{ text: `${speaker}: ` }, ...runs] : runs, { except: by, style: "npc" })
+  }
+  if (line.then != "") {
+    raise(Transition, npc, { machine: "", trigger: line.then })
   }
 }
 
@@ -142,18 +173,23 @@ function score(l: std_talk_Line): number {
   if (w == null) {
     return 0
   }
-  return (w.rapportAtLeast != null ? 1 : 0) + (w.rapportAtMost != null ? 1 : 0) + (w.tones.length > 0 ? 1 : 0) + w.holds.length
+  return (w.state != "" ? 1 : 0) + (w.tones.length > 0 ? 1 : 0) + w.holds.length
 }
 
-function lineHolds(l: std_talk_Line, tone: Tone, rapport: number): boolean {
+function lineHolds(l: std_talk_Line, tone: Tone, state: string): boolean {
   const w = l.when
   if (w == null) {
     return true
   }
-  return (w.rapportAtLeast == null || rapport >= w.rapportAtLeast) &&
-    (w.rapportAtMost == null || rapport <= w.rapportAtMost) &&
+  return (w.state == "" || w.state == state) &&
     (w.tones.length == 0 || w.tones.includes(tone)) &&
     w.holds.every(t => holds(null, t))
+}
+
+// The state of the speaker's StateMachine with no name, or "" without one.
+function stateOf(npc: Entity): string {
+  const m = npc.getComponents(StateMachine).find(m => m.name == "")
+  return m == null ? "" : m.current || m.states[0]?.name || ""
 }
 
 // As in std/description's systems.ts.
@@ -249,7 +285,7 @@ function topicIn(by: Entity, npc: With<"speaker">, said: string): Entity | null 
   if (best != null) {
     return best
   }
-  const padded = ` ${t} `
+  const padded = ` ${t.replace(/[,.?!;:]+/g, " ").replace(/\s+/g, " ")} `
   let length = 0
   for (const e of can) {
     for (const w of wordsOf(e)) {
@@ -313,6 +349,11 @@ function wordsOf(e: Entity): string[] {
 
 function bare(s: string): string {
   return s.trim().replace(/\s+/g, " ").replace(/^(the|a|an) /, "")
+}
+
+// "a clerk" as "the clerk", once the player has named them.
+function definite(s: string): string {
+  return s.replace(/^(a|an) /i, "the ")
 }
 
 function capital(s: string): string {
