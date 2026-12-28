@@ -7,6 +7,14 @@ extends Node
 
 ## Bytes downloaded so far and the total, across all packs to fetch.
 signal progress(done: int, total: int)
+## A file of the update starts downloading (a pack or a server zip).
+signal fetching(file: String, size: int)
+## Bytes of the file downloading now, and its signed size.
+signal file_progress(done: int, total: int)
+## The file downloaded and its SHA-256 matches the signed one.
+signal verified(file: String, sha256: String, size: int)
+## A server zip is being unpacked.
+signal unpacking(file: String)
 
 const MANIFEST_TIMEOUT := 6.0
 const PACK_TIMEOUT := 180.0
@@ -33,6 +41,7 @@ var updater: Node
 var _downloading: HTTPRequest
 var _done_before := 0
 var _total := 0
+var _file_size := 0
 
 
 func _init(with_updater: Node = null) -> void:
@@ -44,7 +53,9 @@ func _init(with_updater: Node = null) -> void:
 
 func _process(_delta: float) -> void:
 	if _downloading != null:
-		progress.emit(_done_before + maxi(_downloading.get_downloaded_bytes(), 0), _total)
+		var got := maxi(_downloading.get_downloaded_bytes(), 0)
+		progress.emit(_done_before + got, _total)
+		file_progress.emit(got, _file_size)
 
 
 ## Fetches and checks the manifest. Returns {"manifest": Dictionary} or
@@ -112,13 +123,33 @@ func needs_new_download(m: Dictionary) -> bool:
 ## Bytes still to download for `m`.
 func download_size(m: Dictionary) -> int:
 	var n := 0
-	for p in m.packs:
-		if not updater.pack_ok(p):
-			n += int(p.get("size", 0))
-	var sv := ServerBundle.for_platform(m)
-	if not sv.is_empty() and not ServerBundle.have(updater.dir, sv):
-		n += int(sv.get("size", 0))
+	for p in packages(m):
+		if not p.have:
+			n += p.size
 	return n
+
+
+## The packages of `m` in download order, like a package manager's list:
+## each pack and this platform's server, as {name, file, size, have}.
+## `have` is true when the same file is already on disk, so it's skipped.
+func packages(m: Dictionary) -> Array:
+	var out := []
+	for p in m.packs:
+		out.append({"name": package_name(p.file), "file": str(p.file), "size": int(p.get("size", 0)), "have": updater.pack_ok(p)})
+	var sv := ServerBundle.for_platform(m)
+	if not sv.is_empty():
+		out.append({"name": "server", "file": str(sv.file), "size": int(sv.get("size", 0)), "have": ServerBundle.have(updater.dir, sv)})
+	return out
+
+
+## A published file's name without its content hash and extension:
+## "app-1a2b3c4d5e6f.pck" -> "app" (see HashedName in internal/clientupdate).
+static func package_name(file: String) -> String:
+	var base := file.get_basename()
+	var dash := base.rfind("-")
+	if dash > 0 and base.length() - dash - 1 == 12 and base.substr(dash + 1).is_valid_hex_number():
+		return base.left(dash)
+	return base
 
 
 ## Downloads and checks every pack of `m` not already on disk. Returns "" or
@@ -145,6 +176,8 @@ func download(m: Dictionary) -> String:
 			var err := await _download_file(base, sv, root)
 			if err != "":
 				return err
+			unpacking.emit(str(sv.file))
+			await get_tree().process_frame
 			err = ServerBundle.unpack(updater.dir, sv, root.path_join(sv.file))
 			if err != "":
 				return err
@@ -166,6 +199,8 @@ func _download_file(base: String, p: Dictionary, dir: String) -> String:
 	req.body_size_limit = maxi(int(p.get("size", 0)), 1)
 	add_child(req)
 	_downloading = req
+	_file_size = int(p.get("size", 0))
+	fetching.emit(str(p.file), _file_size)
 	var err := req.request(base.path_join(p.file))
 	var result: Array = [HTTPRequest.RESULT_CANT_CONNECT, 0]
 	if err == OK:
@@ -190,6 +225,8 @@ func _download_file(base: String, p: Dictionary, dir: String) -> String:
 		DirAccess.remove_absolute(tmp)
 		return "couldn't save %s (%s)" % [p.file, error_string(moved)]
 	_done_before += int(p.get("size", 0))
+	file_progress.emit(_file_size, _file_size)
+	verified.emit(str(p.file), str(p.sha256).to_lower(), _file_size)
 	return ""
 
 

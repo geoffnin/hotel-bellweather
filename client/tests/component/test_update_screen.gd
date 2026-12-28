@@ -84,13 +84,33 @@ func test_installs_newer_build_downloading_only_missing_packs():
 	assert_eq(st.current.packs.size(), 2)
 	assert_false(st.confirmed)
 	assert_eq(FileAccess.get_file_as_string(up.packs_dir().path_join("app-bbb.pck")), "app v2")
-	assert_eq(screen.detail.text, "Downloaded and checked.")
+	var log: String = screen.text()
+	assert_string_contains(log, "==> Upgrading 1 outdated package:")
+	assert_string_contains(log, "app-bbb    0.4.0 -> 0.4.2")
+	assert_string_contains(log, "fonts-aaa is already up-to-date, skipping")
+	assert_string_contains(log, "==> Downloading app-bbb.pck")
+	assert_false(log.contains("Downloading fonts"))
+	assert_string_contains(log, "#".repeat(screen.BAR_COLS) + " 100.0%")
+	assert_string_contains(log, "• Inventory panel")
+	assert_string_contains(log, "bells 0.4.2 installed")
 
 
 func test_up_to_date():
 	_publish("0.4.0", {"app-bbb.pck": "app"})
 	assert_eq(await screen.run(), "current")
 	assert_eq(server.hits.get("/rel/app-bbb.pck", 0), 0)
+	assert_string_contains(screen.text(), "Already up-to-date: 0.4.0")
+
+
+func test_package_names_drop_the_content_hash():
+	assert_eq(UpdateClient.package_name("app-1a2b3c4d5e6f.pck"), "app")
+	assert_eq(UpdateClient.package_name("server-linux-x86_64-0123456789ab.zip"), "server-linux-x86_64")
+	assert_eq(UpdateClient.package_name("app-bbb.pck"), "app-bbb", "no 12-digit hash, nothing dropped")
+
+
+func test_download_bar():
+	assert_eq(screen.bar_text(0, 100), " ".repeat(screen.BAR_COLS) + "   0.0%")
+	assert_eq(screen.bar_text(50, 100), "#".repeat(screen.BAR_COLS / 2) + " ".repeat(screen.BAR_COLS / 2) + "  50.0%")
 
 
 func test_rolled_back_build_is_not_installed_again():
@@ -109,7 +129,7 @@ func test_build_newer_than_rolled_back_one_installs():
 func test_unsigned_manifest_is_refused():
 	_publish("0.4.2", {"app-bbb.pck": "app"}, "", false)
 	assert_eq(await screen.run(), "failed")
-	assert_string_contains(screen.status_row.text, "isn't signed")
+	assert_string_contains(screen.text(), "isn't signed")
 	assert_false(up.read_state().has("current"))
 
 
@@ -119,14 +139,14 @@ func test_tampered_manifest_is_refused():
 	m[7] = 0x39 # build "0.4.2" -> "9.4.2"
 	server.files["/rel/manifest.textproto"] = m
 	assert_eq(await screen.run(), "failed")
-	assert_string_contains(screen.status_row.text, "signature")
+	assert_string_contains(screen.text(), "signature")
 
 
 func test_damaged_pack_is_refused():
 	_publish("0.4.2", {"app-bbb.pck": "app"})
 	server.files["/rel/app-bbb.pck"] = "tampered".to_utf8_buffer()
 	assert_eq(await screen.run(), "failed")
-	assert_string_contains(screen.status_row.text, "damaged")
+	assert_string_contains(screen.text(), "damaged")
 	assert_false(FileAccess.file_exists(up.packs_dir().path_join("app-bbb.pck")))
 
 
@@ -134,13 +154,13 @@ func test_same_size_tampered_pack_is_refused():
 	_publish("0.4.2", {"app-bbb.pck": "app"})
 	server.files["/rel/app-bbb.pck"] = "apq".to_utf8_buffer()
 	assert_eq(await screen.run(), "failed")
-	assert_string_contains(screen.status_row.text, "damaged")
+	assert_string_contains(screen.text(), "damaged")
 
 
 func test_oversized_manifest_is_refused():
 	server.files["/rel/manifest.textproto"] = ("#".repeat(1024) + "\n").repeat(300).to_utf8_buffer()
 	assert_eq(await screen.run(), "failed")
-	assert_string_contains(screen.status_row.text, "bigger")
+	assert_string_contains(screen.text(), "bigger")
 
 
 func test_other_engine_needs_new_download():
@@ -157,7 +177,7 @@ func test_other_frozen_version_needs_new_download():
 func test_unreachable_server():
 	screen.client.manifest_urls = PackedStringArray(["http://127.0.0.1:1/manifest.textproto"])
 	assert_eq(await screen.run(), "failed")
-	assert_string_contains(screen.status_row.text, "Couldn't check")
+	assert_string_contains(screen.text(), "Couldn't check")
 
 
 func test_falls_back_when_the_first_address_is_unreachable():
@@ -178,7 +198,7 @@ func test_falls_back_when_the_first_copy_is_unsigned():
 func test_reports_the_first_address_error_when_all_fail():
 	screen.client.manifest_urls = PackedStringArray(["http://127.0.0.1:1/manifest.textproto", server.url("/none/manifest.textproto")])
 	assert_eq(await screen.run(), "failed")
-	assert_string_contains(screen.status_row.text, "Couldn't check")
+	assert_string_contains(screen.text(), "Couldn't check")
 
 
 func test_default_addresses_try_the_relay_first():
@@ -212,6 +232,8 @@ func test_installs_the_game_server_for_this_platform():
 	_publish("0.4.2", {"app-bbb.pck": "app v2"}, "", true, UpdaterScript.FROZEN_VERSION,
 		{ServerBundle.platform(): ["server-ccc.zip", zip], "plan9-mips": ["server-ddd.zip", PackedByteArray([1])]})
 	assert_eq(await screen.run(), "restarting")
+	assert_string_contains(screen.text(), "==> Upgrading 2 outdated packages:")
+	assert_string_contains(screen.text(), "==> Pouring server")
 	assert_eq(server.hits.get("/rel/server-ccc.zip", 0), 1)
 	assert_eq(server.hits.get("/rel/server-ddd.zip", 0), 0, "only this platform's server")
 	var path := ServerBundle.binary_for(DIR, "0.4.2")

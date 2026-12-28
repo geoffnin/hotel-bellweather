@@ -3,36 +3,45 @@ extends Control
 ## restarts into it. Then the main scene. Patchable, like everything outside
 ## boot/: a later build can restyle this screen or change the flow.
 ##
+## It looks like a terminal running a package manager: `bells update` prints
+## its steps after "==>", lists the outdated packages (the game packs and
+## this computer's server), draws a bar of #s for each download and ends with
+## the release notes.
+##
 ## Starting up, nothing is lost by restarting, so a newer build always
 ## installs right away. With updates off (in the editor, or no update key)
 ## it goes straight to the main scene.
 
 const MAIN_SCENE := "res://main.tscn"
+const SCREEN_SHADER := preload("res://shaders/screen.gdshader")
+## The terminal's colours (TerminalScreen), plus brew's blue arrows.
 const BG := Color("#100e0b")
-const FG := Color("#d6ccb4")
-const ACCENT := Color("#f0c95e")
-const FRAME := Color("#5d5546")
+const OUT := Color("#d6ccb4")
 const DIM := Color("#857c68")
-const OK_COLOR := Color("#a8b48a")
+const HEAD := Color("#f3d48b")
+const OK_COLOR := Color("#a8d08a")
 const ERROR_COLOR := Color("#e98a78")
-const NOTE_COLOR := Color("#9cc4e4")
-const WIDTH := 600.0
+const ARROW := Color("#7fb0d8")
+const FONT_SIZE := 17
+const PAD := Vector2(44, 40)
+## Characters of a download bar, before its percentage.
+const BAR_COLS := 64
 
 ## Off in tests: stay on this screen instead of changing scene or restarting.
 @export var autostart := true
 
 ## Made in _ready unless a test sets one first.
 var client: UpdateClient
-var box := VBoxContainer.new()
-var status_row: Label
-var status_mark: Label
-var detail: Label
-var bar_fill := ColorRect.new()
-var bar := ColorRect.new()
+## One HBoxContainer of labels per printed line.
+var log_box := VBoxContainer.new()
 ## "checking", "current", "downloading", "restarting", "failed", "new download"
 var phase := ""
 var _font: Font = load("res://fonts/JetBrainsMonoNL-Regular.ttf")
 var _bold: Font = load("res://fonts/JetBrainsMonoNL-Bold.ttf")
+## The bar of the file downloading now.
+var _bar: Label
+## Bytes downloaded by this run, for the summary line.
+var _downloaded := 0
 
 
 func _ready() -> void:
@@ -45,42 +54,46 @@ func _ready() -> void:
 		_go_main.call_deferred()
 		return
 	_build_ui()
-	client.progress.connect(_on_progress)
+	client.fetching.connect(_on_fetching)
+	client.file_progress.connect(_on_file_progress)
+	client.verified.connect(_on_verified)
+	client.unpacking.connect(func(_file): step("Pouring server"))
 	if autostart:
 		run()
 
 
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BG)
-
-
 ## The whole flow. Returns the phase it ended in.
 func run() -> String:
-	_set_phase("checking", "Checking for updates", "", FG)
+	phase = "checking"
+	step("Checking for updates")
 	var checked := await client.check()
 	if checked.has("error"):
 		return await _fail("Couldn't check for updates: %s." % checked.error)
 	var m: Dictionary = checked.manifest
+	show_checked(m)
 	if not client.is_newer(m):
-		_set_phase("current", "Up to date", "✓", OK_COLOR)
+		phase = "current"
+		say([["Already up-to-date: ", OUT, false], [client.updater.build(), HEAD, true]])
 		_go_main()
 		return phase
 	show_update(m)
 	if client.needs_new_download(m):
-		_set_phase("new download", "Build %s needs a new download" % m.build, "", ACCENT)
-		detail.text = "It needs a newer client download. Press Enter to open the download page, or Esc to play %s." % client.updater.build()
+		phase = "new download"
+		say([["Error: ", ERROR_COLOR, true], ["%s needs a new download of the client." % m.build, OUT, false]])
+		say([["Press Enter to open the download page, or Esc to play %s." % client.updater.build(), DIM, false]])
 		return phase
-	_set_phase("downloading", "Downloading update", "", FG)
+	phase = "downloading"
 	var err := await client.download(m)
 	if err != "":
 		return await _fail("Couldn't download the update: %s." % err)
 	if not client.updater.install(m):
 		return await _fail("Couldn't save the update in the user data folder.")
-	_set_phase("restarting", "Restarting the client…", "", ACCENT)
-	_on_progress(1, 1)
-	detail.text = "Downloaded and checked."
+	show_notes(m)
+	phase = "restarting"
+	step("Restarting into %s" % m.build)
+	say([["✓ ", OK_COLOR, true], ["bells %s installed" % m.build, OUT, true], [" (%s downloaded)" % megabytes(_downloaded), DIM, false]])
 	if autostart:
-		await get_tree().create_timer(0.4).timeout
+		await get_tree().create_timer(1.2).timeout
 		var args := OS.get_cmdline_args()
 		var user_args := OS.get_cmdline_user_args()
 		if not user_args.is_empty():
@@ -90,25 +103,103 @@ func run() -> String:
 	return phase
 
 
-## Shows the versions and what's new for `m`.
+## Says where the signed manifest of `m` came from.
+func show_checked(m: Dictionary) -> void:
+	var host := client.manifest_url.get_slice("://", 1).get_slice("/", 0)
+	say([["✓ ", OK_COLOR, true], ["signed manifest for %s from %s" % [m.build, host], DIM, false]])
+
+
+## Lists the packages of `m`: the outdated ones with old and new build, then
+## the ones already on disk.
 func show_update(m: Dictionary) -> void:
-	box.move_child(_row("Your client", client.updater.build(), FG), 2)
-	box.move_child(_row("Newest client", m.build, ACCENT), 3)
-	var gap := _space()
-	box.move_child(gap, 4)
-	var size_mb := client.download_size(m) / 1048576.0
-	detail.text = "%.1f MB to download" % size_mb
-	if not m.notes.is_empty():
-		_space()
-		_label("WHAT'S NEW", ACCENT, _bold, 15)
-		for n in m.notes:
-			_label("▸ " + str(n), NOTE_COLOR, _font, 15).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var pkgs := client.packages(m)
+	var outdated := pkgs.filter(func(p): return not p.have)
+	var width := 0
+	for p in pkgs:
+		width = maxi(width, p.name.length())
+	if not outdated.is_empty():
+		step("Upgrading %d outdated package%s:" % [outdated.size(), "" if outdated.size() == 1 else "s"])
+		for p in outdated:
+			say([[p.name.rpad(width + 2), OUT, true], [client.updater.build(), DIM, false], [" -> ", OUT, false], [str(m.build), OK_COLOR, true], ["  %s" % megabytes(p.size) + ("  " + ServerBundle.platform() if p.name == "server" else ""), DIM, false]])
+	for p in pkgs:
+		if p.have:
+			say([["Warning: ", HEAD, true], ["%s is already up-to-date, skipping" % p.name, DIM, false]])
+
+
+## Prints what's new in `m`.
+func show_notes(m: Dictionary) -> void:
+	if m.notes.is_empty():
+		return
+	step("Release notes for %s" % m.build)
+	for n in m.notes:
+		say([["  • ", HEAD, false], [str(n), OUT, false]])
+
+
+## Prints a "==> title" step line.
+func step(title: String) -> void:
+	say([["==> ", ARROW, true], [title, OUT, true]])
+
+
+## Prints one line of [text, color, bold] segments.
+func say(segments: Array) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 0)
+	var last: Label
+	for seg in segments:
+		last = _label(seg[0], seg[1], _bold if seg[2] else _font, h)
+	# Long notes and errors wrap under themselves.
+	if last != null:
+		last.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		last.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	log_box.add_child(h)
+	return h
+
+
+## Everything printed so far, one line per printed line.
+func text() -> String:
+	var out := PackedStringArray()
+	for h in log_box.get_children():
+		var line := ""
+		for l in h.get_children():
+			line += (l as Label).text
+		out.append(line)
+	return "\n".join(out)
+
+
+static func megabytes(n: int) -> String:
+	if n < 1048576:
+		return "%.1f KB" % (n / 1024.0)
+	return "%.1f MB" % (n / 1048576.0)
+
+
+## A bar of #s like brew's: "######        42.0%".
+static func bar_text(done: int, total: int) -> String:
+	var f := 1.0 if total <= 0 else clampf(float(done) / total, 0.0, 1.0)
+	var n := int(round(f * BAR_COLS))
+	return "#".repeat(n) + " ".repeat(BAR_COLS - n) + " %5.1f%%" % (f * 100.0)
+
+
+func _on_fetching(file: String, size: int) -> void:
+	step("Downloading %s" % file)
+	_bar = say([["", OUT, false]]).get_child(0)
+	_on_file_progress(0, size)
+
+
+func _on_file_progress(done: int, total: int) -> void:
+	if _bar != null:
+		_bar.text = bar_text(done, total)
+
+
+func _on_verified(_file: String, sha256: String, size: int) -> void:
+	_downloaded += size
+	say([["✓ ", OK_COLOR, true], ["sha256 %s… %s" % [sha256.left(12), megabytes(size)], DIM, false]])
 
 
 func _fail(message: String) -> String:
 	push_warning(message)
-	_set_phase("failed", message, "", ERROR_COLOR)
-	detail.text = "Playing %s." % client.updater.build()
+	phase = "failed"
+	say([["Error: ", ERROR_COLOR, true], [message, OUT, false]])
+	say([["Playing %s." % client.updater.build(), DIM, false]])
 	if autostart:
 		await get_tree().create_timer(2.0).timeout
 		_go_main()
@@ -129,69 +220,44 @@ func _go_main() -> void:
 		get_tree().change_scene_to_file(MAIN_SCENE)
 
 
-func _set_phase(p: String, text: String, mark: String, color: Color) -> void:
-	phase = p
-	status_row.text = text
-	status_row.add_theme_color_override("font_color", color)
-	status_mark.text = mark
-	bar.visible = p in ["downloading", "restarting"]
-
-
-func _on_progress(done: int, total: int) -> void:
-	var f := 1.0 if total <= 0 else clampf(float(done) / total, 0.0, 1.0)
-	bar_fill.size = Vector2(WIDTH * f, bar.custom_minimum_size.y)
-	if phase == "downloading" and total > 0:
-		detail.text = "%.1f of %.1f MB" % [done / 1048576.0, total / 1048576.0]
-
-
+## The terminal: a screen-shaded viewport like the main scene's, with the
+## log at its top left, starting with the typed command.
 func _build_ui() -> void:
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-	box.custom_minimum_size = Vector2(WIDTH, 0)
-	box.add_theme_constant_override("separation", 10)
-	center.add_child(box)
-	_label("HOTEL BELLWEATHER", ACCENT, _bold, 26)
-	var rule := ColorRect.new()
-	rule.color = FRAME
-	rule.custom_minimum_size = Vector2(WIDTH, 1)
-	box.add_child(rule)
-	var row := HBoxContainer.new()
-	box.add_child(row)
-	status_row = _label("", FG, _bold, 18, row)
-	status_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	status_row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status_mark = _label("", OK_COLOR, _bold, 18, row)
-	bar.color = Color("#2a251d")
-	bar.custom_minimum_size = Vector2(WIDTH, 10)
-	bar_fill.color = ACCENT
-	bar.add_child(bar_fill)
-	box.add_child(bar)
-	detail = _label("", DIM, _font, 15)
-	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_on_progress(0, 1)
+	var settings := get_node_or_null("/root/Settings")
+	var frame := SubViewportContainer.new()
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.stretch = true
+	if settings == null or settings.screen_shader:
+		var mat := ShaderMaterial.new()
+		mat.shader = SCREEN_SHADER
+		mat.set_shader_parameter("strength", 0.6 if settings == null else settings.screen_intensity)
+		frame.material = mat
+	add_child(frame)
+	var view := SubViewport.new()
+	frame.add_child(view)
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	view.add_child(bg)
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", int(PAD.x))
+	margin.add_theme_constant_override("margin_top", int(PAD.y))
+	margin.add_theme_constant_override("margin_right", int(PAD.x))
+	bg.add_child(margin)
+	log_box.add_theme_constant_override("separation", 3)
+	margin.add_child(log_box)
+	var who := "guest"
+	if settings != null and str(settings.player_name) != "":
+		who = str(settings.player_name).to_lower().replace(" ", "-")
+	say([["%s@bells:~$ " % who, HEAD, true], ["bells update", OUT, false]])
 
 
-func _row(a: String, b: String, color: Color) -> HBoxContainer:
-	var h := HBoxContainer.new()
-	box.add_child(h)
-	_label(a, FG, _font, 17, h).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(b, color, _bold, 17, h)
-	return h
-
-
-func _space() -> Control:
-	var s := Control.new()
-	s.custom_minimum_size = Vector2(0, 6)
-	box.add_child(s)
-	return s
-
-
-func _label(text: String, color: Color, font: Font, font_size: int, parent: Control = box) -> Label:
+func _label(text: String, color: Color, font: Font, parent: Control) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_font_size_override("font_size", FONT_SIZE)
 	l.add_theme_color_override("font_color", color)
 	parent.add_child(l)
 	return l

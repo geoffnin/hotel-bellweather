@@ -23,7 +23,11 @@ A release exports the client as two packs, `fonts.pck` and `app.pck`
    `manifest.textproto` and its signature, checks the signature, and if the
    build is newer, downloads the packs it doesn't already have, checks each
    one's SHA-256, records the build and restarts. Nothing is lost by
-   restarting at this point, so a newer build always installs.
+   restarting at this point, so a newer build always installs. It looks
+   like a terminal running a package manager (`bells update`): `==>` steps,
+   the outdated packages (each pack, named without its hash, and the
+   server) with old and new build, a bar of `#`s per download, then the
+   release notes.
 3. **The main screen** calls `Updater.confirm()` once it's up. A build that
    fails to get there twice is dropped, and the client goes back to the build
    before it (or to the one in the executable).
