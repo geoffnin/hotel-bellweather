@@ -23,7 +23,7 @@ const OK_COLOR := Color("#a8d08a")
 const ERROR_COLOR := Color("#e98a78")
 const ARROW := Color("#7fb0d8")
 const FONT_SIZE := 17
-const PAD := Vector2(44, 40)
+const PAD := Vector2(9, 21)
 ## Characters of a download bar, before its percentage.
 const BAR_COLS := 64
 
@@ -78,8 +78,7 @@ func run() -> String:
 		say([["Already up-to-date: ", OUT, false], [client.updater.build(), HEAD, true]])
 		if autostart:
 			await get_tree().create_timer(0.6).timeout
-			await clear_screen()
-			_go_main()
+			await start_game()
 		return phase
 	show_update(m)
 	if client.needs_new_download(m):
@@ -216,8 +215,7 @@ func _fail(message: String) -> String:
 	say([["Playing %s." % client.updater.build(), DIM, false]])
 	if autostart:
 		await get_tree().create_timer(2.0).timeout
-		await clear_screen()
-		_go_main()
+		await start_game()
 	return phase
 
 
@@ -231,20 +229,35 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Types `clear` at a fresh prompt and empties the screen, as you would
-## before starting something in a terminal. The game's terminal then opens
-## at the top.
+## before starting something in a terminal.
 func clear_screen(key_delay := 0.07) -> void:
-	var line := say([[prompt, HEAD, true], ["", OUT, false]])
-	var typed: Label = line.get_child(1)
-	await get_tree().create_timer(0.35).timeout
-	for ch in "clear":
-		typed.text += ch
-		await get_tree().create_timer(key_delay).timeout
-	await get_tree().create_timer(0.25).timeout
+	await type_command("clear", key_delay)
 	for h in log_box.get_children():
 		log_box.remove_child(h)
 		h.queue_free()
 	await get_tree().create_timer(0.2).timeout
+
+
+## Types `command` at a fresh prompt, a key at a time, then waits a beat as
+## if Enter was pressed.
+func type_command(command: String, key_delay := 0.07) -> void:
+	var line := say([[prompt, HEAD, true], ["", OUT, false]])
+	var typed: Label = line.get_child(1)
+	await get_tree().create_timer(0.35).timeout
+	for ch in command:
+		typed.text += ch
+		await get_tree().create_timer(key_delay).timeout
+	await get_tree().create_timer(0.25).timeout
+
+
+## Clears the screen and starts the game with `bells start`. The game's
+## terminal opens with that line on top, then its banner and login.
+func start_game() -> void:
+	await clear_screen()
+	await type_command("bells start")
+	TerminalScreen.launched_by_prompt = prompt
+	TerminalScreen.launched_by = "bells start"
+	_go_main()
 
 
 func _go_main() -> void:

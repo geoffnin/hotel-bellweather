@@ -205,3 +205,21 @@ func test_letters_by_script_and_no_combining_marks():
 	for cp in [0x0345, 0x0301, 0x200B, 0x202E, 0x5B, 0x3A]:
 		assert_false(TerminalScreen.allowed_in_name(String.chr(cp)), "U+%04X" % cp)
 	assert_eq(TerminalScreen.clean_name("A" + String.chr(0x0345)), "A")
+
+
+func _line(i: int) -> String:
+	return "".join(t.lines[i].map(func(seg): return seg[0]))
+
+
+func test_banner_shows_the_running_build():
+	assert_eq(_line(0), "Bells %s  tty1" % TerminalScreen.version())
+
+
+func test_the_command_that_started_the_game_shows_once_above_the_banner():
+	TerminalScreen.launched_by_prompt = "geoff@bells:~$ "
+	TerminalScreen.launched_by = "bells start"
+	t.open("Geoff")
+	assert_eq(_line(0), "geoff@bells:~$ bells start")
+	assert_string_starts_with(_line(1), "Bells ")
+	t.open("Geoff")
+	assert_string_starts_with(_line(0), "Bells ", "not again after a logout")

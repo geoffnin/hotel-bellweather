@@ -108,8 +108,14 @@ func test_clear_screen_types_clear_then_empties_the_log():
 	screen.log_box.child_exiting_tree.connect(func(h):
 		gone.append("".join(h.get_children().map(func(l): return l.text))))
 	await screen.clear_screen(0.0)
-	assert_eq(gone, ["guest@bells:~$ bells update", "Already up-to-date", "guest@bells:~$ clear"])
+	var p: String = screen.prompt
+	assert_eq(gone, [p + "bells update", "Already up-to-date", p + "clear"])
 	assert_eq(screen.text(), "")
+
+
+func test_type_command_types_at_a_fresh_prompt():
+	await screen.type_command("bells start", 0.0)
+	assert_string_ends_with(screen.text(), screen.prompt + "bells start")
 
 
 func test_package_names_drop_the_content_hash():
