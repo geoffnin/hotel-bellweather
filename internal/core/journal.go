@@ -30,6 +30,8 @@ type journal struct {
 	rng             uint64
 	timers          []*timer
 	timerGen        map[*dynamicpb.Message]int
+	// trace is how long the trace was.
+	trace int
 }
 
 // saved is a list of components as it was: the messages themselves, so
@@ -46,6 +48,7 @@ func (g *Game) Begin() {
 		comps: map[Entity]map[string]*saved{}, made: map[Entity]bool{},
 		next: g.next, ids: g.ids, tseq: g.tseq, now: g.now, rng: g.rng,
 		timers: slices.Clone(g.timers), timerGen: maps.Clone(g.timerGen),
+		trace: len(g.trace),
 	}
 }
 
@@ -87,6 +90,9 @@ func (g *Game) Rollback() {
 	g.next, g.ids, g.tseq, g.now, g.rng = j.next, j.ids, j.tseq, j.now, j.rng
 	g.timers, g.timerGen = j.timers, j.timerGen
 	g.queue = nil
+	if j.trace <= len(g.trace) {
+		g.trace = g.trace[:j.trace]
+	}
 }
 
 // touch records an entity's components of a type before their first

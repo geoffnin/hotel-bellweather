@@ -125,3 +125,37 @@ func ReadFile(path string, fn func(*telemetrypb.Event) error) error {
 		}
 	}
 }
+
+// File is one log file that a single writer fills from start to end, such
+// as one game's log. Every record is flushed as it is written. It is not
+// safe for concurrent use.
+type File struct {
+	Path string
+	file *os.File
+	buf  *bufio.Writer
+}
+
+// CreateFile makes a new log file at path, and the directory it is in.
+func CreateFile(path string) (*File, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	return &File{Path: path, file: f, buf: bufio.NewWriter(f)}, nil
+}
+
+// Write appends one event.
+func (f *File) Write(e *telemetrypb.Event) error {
+	if _, err := protodelim.MarshalTo(f.buf, e); err != nil {
+		return err
+	}
+	return f.buf.Flush()
+}
+
+// Close flushes and closes the file.
+func (f *File) Close() error {
+	return errors.Join(f.buf.Flush(), f.file.Close())
+}

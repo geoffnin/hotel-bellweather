@@ -106,6 +106,7 @@ func (rt *scriptRuntime) install() {
 		}
 		c := rt.cur
 		rt.g.log.Error("system failed, run ended", "system", c.sys.name, "signal", c.sig.Name, "self", c.self, "err", rejection(p.Result()))
+		rt.g.record(Trace{Kind: TraceProblem, System: c.sys.name, Package: c.sys.pkg, Signal: c.sig.Name, Entity: c.self, Text: rejection(p.Result())})
 	})
 
 	// A chain system's function runs inside try/finally, so ended is

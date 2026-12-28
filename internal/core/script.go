@@ -239,6 +239,7 @@ func (rt *scriptRuntime) enter(g *Game, c *scriptCall) func() {
 func (g *Game) runScript(list []*system, i int, s *Signal, self Entity) bool {
 	sys := list[i]
 	rt := g.scripts
+	g.record(Trace{Kind: TraceSystem, System: sys.name, Package: sys.pkg, Signal: s.Name, Entity: self})
 	done := rt.enter(g, &scriptCall{sys: sys, sig: s, self: self})
 	defer done()
 	args := []goja.Value{rt.entity(self), rt.event(s)}
@@ -249,6 +250,7 @@ func (g *Game) runScript(list []*system, i int, s *Signal, self Entity) bool {
 	res, err := rt.fns[sys].fn(goja.Undefined(), args...)
 	if err != nil {
 		g.log.Error("system failed, run ended", "system", sys.name, "signal", s.Name, "self", self, "err", scriptError(err))
+		g.record(Trace{Kind: TraceProblem, System: sys.name, Package: sys.pkg, Signal: s.Name, Entity: self, Text: scriptError(err)})
 		return sys.chain
 	}
 	return sys.chain || res == rt.stopValue
@@ -306,10 +308,12 @@ func (g *Game) resume(w *waiting) {
 		return
 	}
 	rt := g.scripts
+	g.record(Trace{Kind: TraceSystem, System: c.sys.name, Package: c.sys.pkg, Signal: c.sig.Name, Entity: c.self, Text: "carries on after a wait"})
 	done := rt.enter(g, &c)
 	defer done()
 	if err := w.resolve(nil); err != nil {
 		g.log.Error("system failed after a wait, run ended", "system", c.sys.name, "signal", c.sig.Name, "self", c.self, "err", scriptError(err))
+		g.record(Trace{Kind: TraceProblem, System: c.sys.name, Package: c.sys.pkg, Signal: c.sig.Name, Entity: c.self, Text: scriptError(err)})
 	}
 }
 

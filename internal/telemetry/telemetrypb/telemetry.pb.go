@@ -26,6 +26,61 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type Op int32
+
+const (
+	Op_OP_UNSPECIFIED Op = 0
+	Op_OP_MOVE        Op = 1
+	Op_OP_ATTACH      Op = 2
+	Op_OP_DETACH      Op = 3
+	Op_OP_SET         Op = 4
+)
+
+// Enum value maps for Op.
+var (
+	Op_name = map[int32]string{
+		0: "OP_UNSPECIFIED",
+		1: "OP_MOVE",
+		2: "OP_ATTACH",
+		3: "OP_DETACH",
+		4: "OP_SET",
+	}
+	Op_value = map[string]int32{
+		"OP_UNSPECIFIED": 0,
+		"OP_MOVE":        1,
+		"OP_ATTACH":      2,
+		"OP_DETACH":      3,
+		"OP_SET":         4,
+	}
+)
+
+func (x Op) Enum() *Op {
+	p := new(Op)
+	*p = x
+	return p
+}
+
+func (x Op) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Op) Descriptor() protoreflect.EnumDescriptor {
+	return file_bellweather_telemetry_v1_telemetry_proto_enumTypes[0].Descriptor()
+}
+
+func (Op) Type() protoreflect.EnumType {
+	return &file_bellweather_telemetry_v1_telemetry_proto_enumTypes[0]
+}
+
+func (x Op) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Op.Descriptor instead.
+func (Op) EnumDescriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{0}
+}
+
 // Which part of the matcher decided.
 type Layer int32
 
@@ -62,11 +117,11 @@ func (x Layer) String() string {
 }
 
 func (Layer) Descriptor() protoreflect.EnumDescriptor {
-	return file_bellweather_telemetry_v1_telemetry_proto_enumTypes[0].Descriptor()
+	return file_bellweather_telemetry_v1_telemetry_proto_enumTypes[1].Descriptor()
 }
 
 func (Layer) Type() protoreflect.EnumType {
-	return &file_bellweather_telemetry_v1_telemetry_proto_enumTypes[0]
+	return &file_bellweather_telemetry_v1_telemetry_proto_enumTypes[1]
 }
 
 func (x Layer) Number() protoreflect.EnumNumber {
@@ -75,7 +130,7 @@ func (x Layer) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Layer.Descriptor instead.
 func (Layer) EnumDescriptor() ([]byte, []int) {
-	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{0}
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{1}
 }
 
 type Outcome int32
@@ -114,11 +169,11 @@ func (x Outcome) String() string {
 }
 
 func (Outcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_bellweather_telemetry_v1_telemetry_proto_enumTypes[1].Descriptor()
+	return file_bellweather_telemetry_v1_telemetry_proto_enumTypes[2].Descriptor()
 }
 
 func (Outcome) Type() protoreflect.EnumType {
-	return &file_bellweather_telemetry_v1_telemetry_proto_enumTypes[1]
+	return &file_bellweather_telemetry_v1_telemetry_proto_enumTypes[2]
 }
 
 func (x Outcome) Number() protoreflect.EnumNumber {
@@ -127,7 +182,7 @@ func (x Outcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Outcome.Descriptor instead.
 func (Outcome) EnumDescriptor() ([]byte, []int) {
-	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{1}
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{2}
 }
 
 // What the bot writes down when something stands out.
@@ -173,11 +228,11 @@ func (x NoteKind) String() string {
 }
 
 func (NoteKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_bellweather_telemetry_v1_telemetry_proto_enumTypes[2].Descriptor()
+	return file_bellweather_telemetry_v1_telemetry_proto_enumTypes[3].Descriptor()
 }
 
 func (NoteKind) Type() protoreflect.EnumType {
-	return &file_bellweather_telemetry_v1_telemetry_proto_enumTypes[2]
+	return &file_bellweather_telemetry_v1_telemetry_proto_enumTypes[3]
 }
 
 func (x NoteKind) Number() protoreflect.EnumNumber {
@@ -186,7 +241,7 @@ func (x NoteKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NoteKind.Descriptor instead.
 func (NoteKind) EnumDescriptor() ([]byte, []int) {
-	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{2}
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{3}
 }
 
 // Things that can cut a bot's plan short. The harness checks them, not a model.
@@ -249,11 +304,11 @@ func (x Trigger) String() string {
 }
 
 func (Trigger) Descriptor() protoreflect.EnumDescriptor {
-	return file_bellweather_telemetry_v1_telemetry_proto_enumTypes[3].Descriptor()
+	return file_bellweather_telemetry_v1_telemetry_proto_enumTypes[4].Descriptor()
 }
 
 func (Trigger) Type() protoreflect.EnumType {
-	return &file_bellweather_telemetry_v1_telemetry_proto_enumTypes[3]
+	return &file_bellweather_telemetry_v1_telemetry_proto_enumTypes[4]
 }
 
 func (x Trigger) Number() protoreflect.EnumNumber {
@@ -262,7 +317,7 @@ func (x Trigger) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Trigger.Descriptor instead.
 func (Trigger) EnumDescriptor() ([]byte, []int) {
-	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{3}
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{4}
 }
 
 type Event struct {
@@ -277,6 +332,9 @@ type Event struct {
 	WorldFingerprint string `protobuf:"bytes,4,opt,name=world_fingerprint,json=worldFingerprint,proto3" json:"world_fingerprint,omitempty"`
 	// The playtest run, for events written by the bot harness.
 	Run string `protobuf:"bytes,5,opt,name=run,proto3" json:"run,omitempty"`
+	// Game time when it happened, in milliseconds: the time the game has
+	// been played, which stops while it is paused. Set on game events.
+	GameMs int64 `protobuf:"varint,6,opt,name=game_ms,json=gameMs,proto3" json:"game_ms,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*Event_DialogueTurn
@@ -285,6 +343,15 @@ type Event struct {
 	//	*Event_BotCommand
 	//	*Event_BotInterrupt
 	//	*Event_ModelCall
+	//	*Event_GameStarted
+	//	*Event_PlayerJoined
+	//	*Event_Command
+	//	*Event_Signal
+	//	*Event_SystemRun
+	//	*Event_Change
+	//	*Event_Output
+	//	*Event_Problem
+	//	*Event_GameEnded
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -355,6 +422,13 @@ func (x *Event) GetRun() string {
 	return ""
 }
 
+func (x *Event) GetGameMs() int64 {
+	if x != nil {
+		return x.GameMs
+	}
+	return 0
+}
+
 func (x *Event) GetPayload() isEvent_Payload {
 	if x != nil {
 		return x.Payload
@@ -416,6 +490,87 @@ func (x *Event) GetModelCall() *ModelCall {
 	return nil
 }
 
+func (x *Event) GetGameStarted() *GameStarted {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_GameStarted); ok {
+			return x.GameStarted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPlayerJoined() *PlayerJoined {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_PlayerJoined); ok {
+			return x.PlayerJoined
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetCommand() *Command {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_Command); ok {
+			return x.Command
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetSignal() *Signal {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_Signal); ok {
+			return x.Signal
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetSystemRun() *SystemRun {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_SystemRun); ok {
+			return x.SystemRun
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetChange() *Change {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_Change); ok {
+			return x.Change
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetOutput() *Output {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_Output); ok {
+			return x.Output
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetProblem() *Problem {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_Problem); ok {
+			return x.Problem
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetGameEnded() *GameEnded {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_GameEnded); ok {
+			return x.GameEnded
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -446,6 +601,44 @@ type Event_ModelCall struct {
 	ModelCall *ModelCall `protobuf:"bytes,15,opt,name=model_call,json=modelCall,proto3,oneof"`
 }
 
+type Event_GameStarted struct {
+	// A game's own events, in the order they happened. A game's log file
+	// starts with GameStarted.
+	GameStarted *GameStarted `protobuf:"bytes,16,opt,name=game_started,json=gameStarted,proto3,oneof"`
+}
+
+type Event_PlayerJoined struct {
+	PlayerJoined *PlayerJoined `protobuf:"bytes,17,opt,name=player_joined,json=playerJoined,proto3,oneof"`
+}
+
+type Event_Command struct {
+	Command *Command `protobuf:"bytes,18,opt,name=command,proto3,oneof"`
+}
+
+type Event_Signal struct {
+	Signal *Signal `protobuf:"bytes,19,opt,name=signal,proto3,oneof"`
+}
+
+type Event_SystemRun struct {
+	SystemRun *SystemRun `protobuf:"bytes,20,opt,name=system_run,json=systemRun,proto3,oneof"`
+}
+
+type Event_Change struct {
+	Change *Change `protobuf:"bytes,21,opt,name=change,proto3,oneof"`
+}
+
+type Event_Output struct {
+	Output *Output `protobuf:"bytes,22,opt,name=output,proto3,oneof"`
+}
+
+type Event_Problem struct {
+	Problem *Problem `protobuf:"bytes,23,opt,name=problem,proto3,oneof"`
+}
+
+type Event_GameEnded struct {
+	GameEnded *GameEnded `protobuf:"bytes,24,opt,name=game_ended,json=gameEnded,proto3,oneof"`
+}
+
 func (*Event_DialogueTurn) isEvent_Payload() {}
 
 func (*Event_BotRun) isEvent_Payload() {}
@@ -457,6 +650,655 @@ func (*Event_BotCommand) isEvent_Payload() {}
 func (*Event_BotInterrupt) isEvent_Payload() {}
 
 func (*Event_ModelCall) isEvent_Payload() {}
+
+func (*Event_GameStarted) isEvent_Payload() {}
+
+func (*Event_PlayerJoined) isEvent_Payload() {}
+
+func (*Event_Command) isEvent_Payload() {}
+
+func (*Event_Signal) isEvent_Payload() {}
+
+func (*Event_SystemRun) isEvent_Payload() {}
+
+func (*Event_Change) isEvent_Payload() {}
+
+func (*Event_Output) isEvent_Payload() {}
+
+func (*Event_Problem) isEvent_Payload() {}
+
+func (*Event_GameEnded) isEvent_Payload() {}
+
+// A game began: which world, and the server that ran it.
+type GameStarted struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The world's id (its directory name) and name.
+	World     string `protobuf:"bytes,1,opt,name=world,proto3" json:"world,omitempty"`
+	WorldName string `protobuf:"bytes,2,opt,name=world_name,json=worldName,proto3" json:"world_name,omitempty"`
+	// The server's build, when known.
+	ServerVersion string `protobuf:"bytes,3,opt,name=server_version,json=serverVersion,proto3" json:"server_version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GameStarted) Reset() {
+	*x = GameStarted{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GameStarted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GameStarted) ProtoMessage() {}
+
+func (x *GameStarted) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GameStarted.ProtoReflect.Descriptor instead.
+func (*GameStarted) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GameStarted) GetWorld() string {
+	if x != nil {
+		return x.World
+	}
+	return ""
+}
+
+func (x *GameStarted) GetWorldName() string {
+	if x != nil {
+		return x.WorldName
+	}
+	return ""
+}
+
+func (x *GameStarted) GetServerVersion() string {
+	if x != nil {
+		return x.ServerVersion
+	}
+	return ""
+}
+
+// A player came into the game. entity is their player entity, which the
+// other game events name them by.
+type PlayerJoined struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entity        string                 `protobuf:"bytes,1,opt,name=entity,proto3" json:"entity,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerJoined) Reset() {
+	*x = PlayerJoined{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerJoined) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerJoined) ProtoMessage() {}
+
+func (x *PlayerJoined) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerJoined.ProtoReflect.Descriptor instead.
+func (*PlayerJoined) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PlayerJoined) GetEntity() string {
+	if x != nil {
+		return x.Entity
+	}
+	return ""
+}
+
+func (x *PlayerJoined) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// A line a player typed.
+type Command struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entity        string                 `protobuf:"bytes,1,opt,name=entity,proto3" json:"entity,omitempty"`
+	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Command) Reset() {
+	*x = Command{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Command) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Command) ProtoMessage() {}
+
+func (x *Command) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Command.ProtoReflect.Descriptor instead.
+func (*Command) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Command) GetEntity() string {
+	if x != nil {
+		return x.Entity
+	}
+	return ""
+}
+
+func (x *Command) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+// A signal being handled.
+type Signal struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The entity it is about.
+	From string `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
+	// Who caused it: a player, or the world entity.
+	By string `protobuf:"bytes,3,opt,name=by,proto3" json:"by,omitempty"`
+	// How many signals deep in a chain of signals it is, 0 for the first.
+	Depth int32 `protobuf:"varint,4,opt,name=depth,proto3" json:"depth,omitempty"`
+	// Its arguments as text. A list is in brackets.
+	Args          map[string]string `protobuf:"bytes,5,rep,name=args,proto3" json:"args,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Signal) Reset() {
+	*x = Signal{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Signal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Signal) ProtoMessage() {}
+
+func (x *Signal) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Signal.ProtoReflect.Descriptor instead.
+func (*Signal) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Signal) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Signal) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *Signal) GetBy() string {
+	if x != nil {
+		return x.By
+	}
+	return ""
+}
+
+func (x *Signal) GetDepth() int32 {
+	if x != nil {
+		return x.Depth
+	}
+	return 0
+}
+
+func (x *Signal) GetArgs() map[string]string {
+	if x != nil {
+		return x.Args
+	}
+	return nil
+}
+
+// A system ran on a signal, for one entity.
+type SystemRun struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	System string                 `protobuf:"bytes,1,opt,name=system,proto3" json:"system,omitempty"`
+	// The component package that holds it.
+	Package string `protobuf:"bytes,2,opt,name=package,proto3" json:"package,omitempty"`
+	Signal  string `protobuf:"bytes,3,opt,name=signal,proto3" json:"signal,omitempty"`
+	Entity  string `protobuf:"bytes,4,opt,name=entity,proto3" json:"entity,omitempty"`
+	// Set when the run carries on after an `await wait()`.
+	Note          string `protobuf:"bytes,5,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SystemRun) Reset() {
+	*x = SystemRun{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SystemRun) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SystemRun) ProtoMessage() {}
+
+func (x *SystemRun) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SystemRun.ProtoReflect.Descriptor instead.
+func (*SystemRun) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SystemRun) GetSystem() string {
+	if x != nil {
+		return x.System
+	}
+	return ""
+}
+
+func (x *SystemRun) GetPackage() string {
+	if x != nil {
+		return x.Package
+	}
+	return ""
+}
+
+func (x *SystemRun) GetSignal() string {
+	if x != nil {
+		return x.Signal
+	}
+	return ""
+}
+
+func (x *SystemRun) GetEntity() string {
+	if x != nil {
+		return x.Entity
+	}
+	return ""
+}
+
+func (x *SystemRun) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+// A change to the world: one of the four operations.
+type Change struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Op     Op                     `protobuf:"varint,1,opt,name=op,proto3,enum=bellweather.telemetry.v1.Op" json:"op,omitempty"`
+	Entity string                 `protobuf:"bytes,2,opt,name=entity,proto3" json:"entity,omitempty"`
+	// For ATTACH, DETACH and SET.
+	Component string `protobuf:"bytes,3,opt,name=component,proto3" json:"component,omitempty"`
+	// For SET.
+	Field string `protobuf:"bytes,4,opt,name=field,proto3" json:"field,omitempty"`
+	// SET: the value before and after, as text (a list in brackets). MOVE:
+	// the holder before and after ("" is offstage).
+	Was   string `protobuf:"bytes,5,opt,name=was,proto3" json:"was,omitempty"`
+	Value string `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`
+	// MOVE: the exit used, if any.
+	Via           string `protobuf:"bytes,7,opt,name=via,proto3" json:"via,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Change) Reset() {
+	*x = Change{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Change) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Change) ProtoMessage() {}
+
+func (x *Change) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Change.ProtoReflect.Descriptor instead.
+func (*Change) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Change) GetOp() Op {
+	if x != nil {
+		return x.Op
+	}
+	return Op_OP_UNSPECIFIED
+}
+
+func (x *Change) GetEntity() string {
+	if x != nil {
+		return x.Entity
+	}
+	return ""
+}
+
+func (x *Change) GetComponent() string {
+	if x != nil {
+		return x.Component
+	}
+	return ""
+}
+
+func (x *Change) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *Change) GetWas() string {
+	if x != nil {
+		return x.Was
+	}
+	return ""
+}
+
+func (x *Change) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *Change) GetVia() string {
+	if x != nil {
+		return x.Via
+	}
+	return ""
+}
+
+// A line told to a player.
+type Output struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Entity string                 `protobuf:"bytes,1,opt,name=entity,proto3" json:"entity,omitempty"`
+	// "command" for the answer to their own command, "world" for what they
+	// see happen.
+	Stream        string `protobuf:"bytes,2,opt,name=stream,proto3" json:"stream,omitempty"`
+	Text          string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	Style         string `protobuf:"bytes,4,opt,name=style,proto3" json:"style,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Output) Reset() {
+	*x = Output{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Output) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Output) ProtoMessage() {}
+
+func (x *Output) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Output.ProtoReflect.Descriptor instead.
+func (*Output) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *Output) GetEntity() string {
+	if x != nil {
+		return x.Entity
+	}
+	return ""
+}
+
+func (x *Output) GetStream() string {
+	if x != nil {
+		return x.Stream
+	}
+	return ""
+}
+
+func (x *Output) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *Output) GetStyle() string {
+	if x != nil {
+		return x.Style
+	}
+	return ""
+}
+
+// Something went wrong: a system threw, a chain of signals ran too deep,
+// or the server refused a command.
+type Problem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	System        string                 `protobuf:"bytes,2,opt,name=system,proto3" json:"system,omitempty"`
+	Signal        string                 `protobuf:"bytes,3,opt,name=signal,proto3" json:"signal,omitempty"`
+	Entity        string                 `protobuf:"bytes,4,opt,name=entity,proto3" json:"entity,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Problem) Reset() {
+	*x = Problem{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Problem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Problem) ProtoMessage() {}
+
+func (x *Problem) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Problem.ProtoReflect.Descriptor instead.
+func (*Problem) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Problem) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *Problem) GetSystem() string {
+	if x != nil {
+		return x.System
+	}
+	return ""
+}
+
+func (x *Problem) GetSignal() string {
+	if x != nil {
+		return x.Signal
+	}
+	return ""
+}
+
+func (x *Problem) GetEntity() string {
+	if x != nil {
+		return x.Entity
+	}
+	return ""
+}
+
+// The game ended: it finished, or the server closed it.
+type GameEnded struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The world's phase at the end, such as "finished".
+	Phase         string `protobuf:"bytes,1,opt,name=phase,proto3" json:"phase,omitempty"`
+	Outcome       string `protobuf:"bytes,2,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	Won           bool   `protobuf:"varint,3,opt,name=won,proto3" json:"won,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GameEnded) Reset() {
+	*x = GameEnded{}
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GameEnded) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GameEnded) ProtoMessage() {}
+
+func (x *GameEnded) ProtoReflect() protoreflect.Message {
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GameEnded.ProtoReflect.Descriptor instead.
+func (*GameEnded) Descriptor() ([]byte, []int) {
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *GameEnded) GetPhase() string {
+	if x != nil {
+		return x.Phase
+	}
+	return ""
+}
+
+func (x *GameEnded) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
+	}
+	return ""
+}
+
+func (x *GameEnded) GetWon() bool {
+	if x != nil {
+		return x.Won
+	}
+	return false
+}
 
 // One line a player said to an NPC and what the NPC made of it.
 type DialogueTurn struct {
@@ -481,7 +1323,7 @@ type DialogueTurn struct {
 
 func (x *DialogueTurn) Reset() {
 	*x = DialogueTurn{}
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[1]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -493,7 +1335,7 @@ func (x *DialogueTurn) String() string {
 func (*DialogueTurn) ProtoMessage() {}
 
 func (x *DialogueTurn) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[1]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -506,7 +1348,7 @@ func (x *DialogueTurn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DialogueTurn.ProtoReflect.Descriptor instead.
 func (*DialogueTurn) Descriptor() ([]byte, []int) {
-	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{1}
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DialogueTurn) GetNpc() string {
@@ -586,7 +1428,7 @@ type Candidate struct {
 
 func (x *Candidate) Reset() {
 	*x = Candidate{}
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[2]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -598,7 +1440,7 @@ func (x *Candidate) String() string {
 func (*Candidate) ProtoMessage() {}
 
 func (x *Candidate) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[2]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -611,7 +1453,7 @@ func (x *Candidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Candidate.ProtoReflect.Descriptor instead.
 func (*Candidate) Descriptor() ([]byte, []int) {
-	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{2}
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Candidate) GetQuestion() string {
@@ -660,7 +1502,7 @@ type BotRun struct {
 
 func (x *BotRun) Reset() {
 	*x = BotRun{}
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[3]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -672,7 +1514,7 @@ func (x *BotRun) String() string {
 func (*BotRun) ProtoMessage() {}
 
 func (x *BotRun) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[3]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -685,7 +1527,7 @@ func (x *BotRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotRun.ProtoReflect.Descriptor instead.
 func (*BotRun) Descriptor() ([]byte, []int) {
-	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{3}
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *BotRun) GetGroup() int32 {
@@ -789,7 +1631,7 @@ type BotTurn struct {
 
 func (x *BotTurn) Reset() {
 	*x = BotTurn{}
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[4]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -801,7 +1643,7 @@ func (x *BotTurn) String() string {
 func (*BotTurn) ProtoMessage() {}
 
 func (x *BotTurn) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[4]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -814,7 +1656,7 @@ func (x *BotTurn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotTurn.ProtoReflect.Descriptor instead.
 func (*BotTurn) Descriptor() ([]byte, []int) {
-	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{4}
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *BotTurn) GetTurn() int32 {
@@ -908,7 +1750,7 @@ type BotCommand struct {
 
 func (x *BotCommand) Reset() {
 	*x = BotCommand{}
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[5]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -920,7 +1762,7 @@ func (x *BotCommand) String() string {
 func (*BotCommand) ProtoMessage() {}
 
 func (x *BotCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[5]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -933,7 +1775,7 @@ func (x *BotCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotCommand.ProtoReflect.Descriptor instead.
 func (*BotCommand) Descriptor() ([]byte, []int) {
-	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{5}
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *BotCommand) GetTurn() int32 {
@@ -979,7 +1821,7 @@ type BotInterrupt struct {
 
 func (x *BotInterrupt) Reset() {
 	*x = BotInterrupt{}
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[6]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -991,7 +1833,7 @@ func (x *BotInterrupt) String() string {
 func (*BotInterrupt) ProtoMessage() {}
 
 func (x *BotInterrupt) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[6]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1004,7 +1846,7 @@ func (x *BotInterrupt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotInterrupt.ProtoReflect.Descriptor instead.
 func (*BotInterrupt) Descriptor() ([]byte, []int) {
-	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{6}
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *BotInterrupt) GetTurn() int32 {
@@ -1062,7 +1904,7 @@ type ModelCall struct {
 
 func (x *ModelCall) Reset() {
 	*x = ModelCall{}
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[7]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1074,7 +1916,7 @@ func (x *ModelCall) String() string {
 func (*ModelCall) ProtoMessage() {}
 
 func (x *ModelCall) ProtoReflect() protoreflect.Message {
-	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[7]
+	mi := &file_bellweather_telemetry_v1_telemetry_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1087,7 +1929,7 @@ func (x *ModelCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelCall.ProtoReflect.Descriptor instead.
 func (*ModelCall) Descriptor() ([]byte, []int) {
-	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{7}
+	return file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ModelCall) GetTurn() int32 {
@@ -1171,13 +2013,14 @@ var File_bellweather_telemetry_v1_telemetry_proto protoreflect.FileDescriptor
 
 const file_bellweather_telemetry_v1_telemetry_proto_rawDesc = "" +
 	"\n" +
-	"(bellweather/telemetry/v1/telemetry.proto\x12\x18bellweather.telemetry.v1\"\xc0\x04\n" +
+	"(bellweather/telemetry/v1/telemetry.proto\x12\x18bellweather.telemetry.v1\"\xb2\t\n" +
 	"\x05Event\x12\x17\n" +
 	"\atime_ms\x18\x01 \x01(\x03R\x06timeMs\x12\x12\n" +
 	"\x04game\x18\x02 \x01(\tR\x04game\x12\x16\n" +
 	"\x06player\x18\x03 \x01(\tR\x06player\x12+\n" +
 	"\x11world_fingerprint\x18\x04 \x01(\tR\x10worldFingerprint\x12\x10\n" +
-	"\x03run\x18\x05 \x01(\tR\x03run\x12M\n" +
+	"\x03run\x18\x05 \x01(\tR\x03run\x12\x17\n" +
+	"\agame_ms\x18\x06 \x01(\x03R\x06gameMs\x12M\n" +
 	"\rdialogue_turn\x18\n" +
 	" \x01(\v2&.bellweather.telemetry.v1.DialogueTurnH\x00R\fdialogueTurn\x12;\n" +
 	"\abot_run\x18\v \x01(\v2 .bellweather.telemetry.v1.BotRunH\x00R\x06botRun\x12>\n" +
@@ -1186,8 +2029,67 @@ const file_bellweather_telemetry_v1_telemetry_proto_rawDesc = "" +
 	"botCommand\x12M\n" +
 	"\rbot_interrupt\x18\x0e \x01(\v2&.bellweather.telemetry.v1.BotInterruptH\x00R\fbotInterrupt\x12D\n" +
 	"\n" +
-	"model_call\x18\x0f \x01(\v2#.bellweather.telemetry.v1.ModelCallH\x00R\tmodelCallB\t\n" +
-	"\apayload\"\xe8\x02\n" +
+	"model_call\x18\x0f \x01(\v2#.bellweather.telemetry.v1.ModelCallH\x00R\tmodelCall\x12J\n" +
+	"\fgame_started\x18\x10 \x01(\v2%.bellweather.telemetry.v1.GameStartedH\x00R\vgameStarted\x12M\n" +
+	"\rplayer_joined\x18\x11 \x01(\v2&.bellweather.telemetry.v1.PlayerJoinedH\x00R\fplayerJoined\x12=\n" +
+	"\acommand\x18\x12 \x01(\v2!.bellweather.telemetry.v1.CommandH\x00R\acommand\x12:\n" +
+	"\x06signal\x18\x13 \x01(\v2 .bellweather.telemetry.v1.SignalH\x00R\x06signal\x12D\n" +
+	"\n" +
+	"system_run\x18\x14 \x01(\v2#.bellweather.telemetry.v1.SystemRunH\x00R\tsystemRun\x12:\n" +
+	"\x06change\x18\x15 \x01(\v2 .bellweather.telemetry.v1.ChangeH\x00R\x06change\x12:\n" +
+	"\x06output\x18\x16 \x01(\v2 .bellweather.telemetry.v1.OutputH\x00R\x06output\x12=\n" +
+	"\aproblem\x18\x17 \x01(\v2!.bellweather.telemetry.v1.ProblemH\x00R\aproblem\x12D\n" +
+	"\n" +
+	"game_ended\x18\x18 \x01(\v2#.bellweather.telemetry.v1.GameEndedH\x00R\tgameEndedB\t\n" +
+	"\apayload\"i\n" +
+	"\vGameStarted\x12\x14\n" +
+	"\x05world\x18\x01 \x01(\tR\x05world\x12\x1d\n" +
+	"\n" +
+	"world_name\x18\x02 \x01(\tR\tworldName\x12%\n" +
+	"\x0eserver_version\x18\x03 \x01(\tR\rserverVersion\":\n" +
+	"\fPlayerJoined\x12\x16\n" +
+	"\x06entity\x18\x01 \x01(\tR\x06entity\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"5\n" +
+	"\aCommand\x12\x16\n" +
+	"\x06entity\x18\x01 \x01(\tR\x06entity\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\"\xcf\x01\n" +
+	"\x06Signal\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02by\x18\x03 \x01(\tR\x02by\x12\x14\n" +
+	"\x05depth\x18\x04 \x01(\x05R\x05depth\x12>\n" +
+	"\x04args\x18\x05 \x03(\v2*.bellweather.telemetry.v1.Signal.ArgsEntryR\x04args\x1a7\n" +
+	"\tArgsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x81\x01\n" +
+	"\tSystemRun\x12\x16\n" +
+	"\x06system\x18\x01 \x01(\tR\x06system\x12\x18\n" +
+	"\apackage\x18\x02 \x01(\tR\apackage\x12\x16\n" +
+	"\x06signal\x18\x03 \x01(\tR\x06signal\x12\x16\n" +
+	"\x06entity\x18\x04 \x01(\tR\x06entity\x12\x12\n" +
+	"\x04note\x18\x05 \x01(\tR\x04note\"\xbc\x01\n" +
+	"\x06Change\x12,\n" +
+	"\x02op\x18\x01 \x01(\x0e2\x1c.bellweather.telemetry.v1.OpR\x02op\x12\x16\n" +
+	"\x06entity\x18\x02 \x01(\tR\x06entity\x12\x1c\n" +
+	"\tcomponent\x18\x03 \x01(\tR\tcomponent\x12\x14\n" +
+	"\x05field\x18\x04 \x01(\tR\x05field\x12\x10\n" +
+	"\x03was\x18\x05 \x01(\tR\x03was\x12\x14\n" +
+	"\x05value\x18\x06 \x01(\tR\x05value\x12\x10\n" +
+	"\x03via\x18\a \x01(\tR\x03via\"b\n" +
+	"\x06Output\x12\x16\n" +
+	"\x06entity\x18\x01 \x01(\tR\x06entity\x12\x16\n" +
+	"\x06stream\x18\x02 \x01(\tR\x06stream\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x14\n" +
+	"\x05style\x18\x04 \x01(\tR\x05style\"e\n" +
+	"\aProblem\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12\x16\n" +
+	"\x06system\x18\x02 \x01(\tR\x06system\x12\x16\n" +
+	"\x06signal\x18\x03 \x01(\tR\x06signal\x12\x16\n" +
+	"\x06entity\x18\x04 \x01(\tR\x06entity\"M\n" +
+	"\tGameEnded\x12\x14\n" +
+	"\x05phase\x18\x01 \x01(\tR\x05phase\x12\x18\n" +
+	"\aoutcome\x18\x02 \x01(\tR\aoutcome\x12\x10\n" +
+	"\x03won\x18\x03 \x01(\bR\x03won\"\xe8\x02\n" +
 	"\fDialogueTurn\x12\x10\n" +
 	"\x03npc\x18\x01 \x01(\tR\x03npc\x12\x12\n" +
 	"\x04said\x18\x02 \x01(\tR\x04said\x12\x1e\n" +
@@ -1260,7 +2162,14 @@ const file_bellweather_telemetry_v1_telemetry_proto_rawDesc = "" +
 	"\vstop_reason\x18\n" +
 	" \x01(\tR\n" +
 	"stopReason\x12\x14\n" +
-	"\x05error\x18\v \x01(\tR\x05error*G\n" +
+	"\x05error\x18\v \x01(\tR\x05error*O\n" +
+	"\x02Op\x12\x12\n" +
+	"\x0eOP_UNSPECIFIED\x10\x00\x12\v\n" +
+	"\aOP_MOVE\x10\x01\x12\r\n" +
+	"\tOP_ATTACH\x10\x02\x12\r\n" +
+	"\tOP_DETACH\x10\x03\x12\n" +
+	"\n" +
+	"\x06OP_SET\x10\x04*G\n" +
 	"\x05Layer\x12\x15\n" +
 	"\x11LAYER_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rLAYER_PATTERN\x10\x01\x12\x14\n" +
@@ -1300,40 +2209,62 @@ func file_bellweather_telemetry_v1_telemetry_proto_rawDescGZIP() []byte {
 	return file_bellweather_telemetry_v1_telemetry_proto_rawDescData
 }
 
-var file_bellweather_telemetry_v1_telemetry_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_bellweather_telemetry_v1_telemetry_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_bellweather_telemetry_v1_telemetry_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_bellweather_telemetry_v1_telemetry_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_bellweather_telemetry_v1_telemetry_proto_goTypes = []any{
-	(Layer)(0),           // 0: bellweather.telemetry.v1.Layer
-	(Outcome)(0),         // 1: bellweather.telemetry.v1.Outcome
-	(NoteKind)(0),        // 2: bellweather.telemetry.v1.NoteKind
-	(Trigger)(0),         // 3: bellweather.telemetry.v1.Trigger
-	(*Event)(nil),        // 4: bellweather.telemetry.v1.Event
-	(*DialogueTurn)(nil), // 5: bellweather.telemetry.v1.DialogueTurn
-	(*Candidate)(nil),    // 6: bellweather.telemetry.v1.Candidate
-	(*BotRun)(nil),       // 7: bellweather.telemetry.v1.BotRun
-	(*BotTurn)(nil),      // 8: bellweather.telemetry.v1.BotTurn
-	(*BotCommand)(nil),   // 9: bellweather.telemetry.v1.BotCommand
-	(*BotInterrupt)(nil), // 10: bellweather.telemetry.v1.BotInterrupt
-	(*ModelCall)(nil),    // 11: bellweather.telemetry.v1.ModelCall
+	(Op)(0),              // 0: bellweather.telemetry.v1.Op
+	(Layer)(0),           // 1: bellweather.telemetry.v1.Layer
+	(Outcome)(0),         // 2: bellweather.telemetry.v1.Outcome
+	(NoteKind)(0),        // 3: bellweather.telemetry.v1.NoteKind
+	(Trigger)(0),         // 4: bellweather.telemetry.v1.Trigger
+	(*Event)(nil),        // 5: bellweather.telemetry.v1.Event
+	(*GameStarted)(nil),  // 6: bellweather.telemetry.v1.GameStarted
+	(*PlayerJoined)(nil), // 7: bellweather.telemetry.v1.PlayerJoined
+	(*Command)(nil),      // 8: bellweather.telemetry.v1.Command
+	(*Signal)(nil),       // 9: bellweather.telemetry.v1.Signal
+	(*SystemRun)(nil),    // 10: bellweather.telemetry.v1.SystemRun
+	(*Change)(nil),       // 11: bellweather.telemetry.v1.Change
+	(*Output)(nil),       // 12: bellweather.telemetry.v1.Output
+	(*Problem)(nil),      // 13: bellweather.telemetry.v1.Problem
+	(*GameEnded)(nil),    // 14: bellweather.telemetry.v1.GameEnded
+	(*DialogueTurn)(nil), // 15: bellweather.telemetry.v1.DialogueTurn
+	(*Candidate)(nil),    // 16: bellweather.telemetry.v1.Candidate
+	(*BotRun)(nil),       // 17: bellweather.telemetry.v1.BotRun
+	(*BotTurn)(nil),      // 18: bellweather.telemetry.v1.BotTurn
+	(*BotCommand)(nil),   // 19: bellweather.telemetry.v1.BotCommand
+	(*BotInterrupt)(nil), // 20: bellweather.telemetry.v1.BotInterrupt
+	(*ModelCall)(nil),    // 21: bellweather.telemetry.v1.ModelCall
+	nil,                  // 22: bellweather.telemetry.v1.Signal.ArgsEntry
 }
 var file_bellweather_telemetry_v1_telemetry_proto_depIdxs = []int32{
-	5,  // 0: bellweather.telemetry.v1.Event.dialogue_turn:type_name -> bellweather.telemetry.v1.DialogueTurn
-	7,  // 1: bellweather.telemetry.v1.Event.bot_run:type_name -> bellweather.telemetry.v1.BotRun
-	8,  // 2: bellweather.telemetry.v1.Event.bot_turn:type_name -> bellweather.telemetry.v1.BotTurn
-	9,  // 3: bellweather.telemetry.v1.Event.bot_command:type_name -> bellweather.telemetry.v1.BotCommand
-	10, // 4: bellweather.telemetry.v1.Event.bot_interrupt:type_name -> bellweather.telemetry.v1.BotInterrupt
-	11, // 5: bellweather.telemetry.v1.Event.model_call:type_name -> bellweather.telemetry.v1.ModelCall
-	0,  // 6: bellweather.telemetry.v1.DialogueTurn.layer:type_name -> bellweather.telemetry.v1.Layer
-	1,  // 7: bellweather.telemetry.v1.DialogueTurn.outcome:type_name -> bellweather.telemetry.v1.Outcome
-	6,  // 8: bellweather.telemetry.v1.DialogueTurn.candidates:type_name -> bellweather.telemetry.v1.Candidate
-	3,  // 9: bellweather.telemetry.v1.BotTurn.interrupt_on:type_name -> bellweather.telemetry.v1.Trigger
-	2,  // 10: bellweather.telemetry.v1.BotTurn.note_kind:type_name -> bellweather.telemetry.v1.NoteKind
-	3,  // 11: bellweather.telemetry.v1.BotInterrupt.trigger:type_name -> bellweather.telemetry.v1.Trigger
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	15, // 0: bellweather.telemetry.v1.Event.dialogue_turn:type_name -> bellweather.telemetry.v1.DialogueTurn
+	17, // 1: bellweather.telemetry.v1.Event.bot_run:type_name -> bellweather.telemetry.v1.BotRun
+	18, // 2: bellweather.telemetry.v1.Event.bot_turn:type_name -> bellweather.telemetry.v1.BotTurn
+	19, // 3: bellweather.telemetry.v1.Event.bot_command:type_name -> bellweather.telemetry.v1.BotCommand
+	20, // 4: bellweather.telemetry.v1.Event.bot_interrupt:type_name -> bellweather.telemetry.v1.BotInterrupt
+	21, // 5: bellweather.telemetry.v1.Event.model_call:type_name -> bellweather.telemetry.v1.ModelCall
+	6,  // 6: bellweather.telemetry.v1.Event.game_started:type_name -> bellweather.telemetry.v1.GameStarted
+	7,  // 7: bellweather.telemetry.v1.Event.player_joined:type_name -> bellweather.telemetry.v1.PlayerJoined
+	8,  // 8: bellweather.telemetry.v1.Event.command:type_name -> bellweather.telemetry.v1.Command
+	9,  // 9: bellweather.telemetry.v1.Event.signal:type_name -> bellweather.telemetry.v1.Signal
+	10, // 10: bellweather.telemetry.v1.Event.system_run:type_name -> bellweather.telemetry.v1.SystemRun
+	11, // 11: bellweather.telemetry.v1.Event.change:type_name -> bellweather.telemetry.v1.Change
+	12, // 12: bellweather.telemetry.v1.Event.output:type_name -> bellweather.telemetry.v1.Output
+	13, // 13: bellweather.telemetry.v1.Event.problem:type_name -> bellweather.telemetry.v1.Problem
+	14, // 14: bellweather.telemetry.v1.Event.game_ended:type_name -> bellweather.telemetry.v1.GameEnded
+	22, // 15: bellweather.telemetry.v1.Signal.args:type_name -> bellweather.telemetry.v1.Signal.ArgsEntry
+	0,  // 16: bellweather.telemetry.v1.Change.op:type_name -> bellweather.telemetry.v1.Op
+	1,  // 17: bellweather.telemetry.v1.DialogueTurn.layer:type_name -> bellweather.telemetry.v1.Layer
+	2,  // 18: bellweather.telemetry.v1.DialogueTurn.outcome:type_name -> bellweather.telemetry.v1.Outcome
+	16, // 19: bellweather.telemetry.v1.DialogueTurn.candidates:type_name -> bellweather.telemetry.v1.Candidate
+	4,  // 20: bellweather.telemetry.v1.BotTurn.interrupt_on:type_name -> bellweather.telemetry.v1.Trigger
+	3,  // 21: bellweather.telemetry.v1.BotTurn.note_kind:type_name -> bellweather.telemetry.v1.NoteKind
+	4,  // 22: bellweather.telemetry.v1.BotInterrupt.trigger:type_name -> bellweather.telemetry.v1.Trigger
+	23, // [23:23] is the sub-list for method output_type
+	23, // [23:23] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_bellweather_telemetry_v1_telemetry_proto_init() }
@@ -1348,14 +2279,23 @@ func file_bellweather_telemetry_v1_telemetry_proto_init() {
 		(*Event_BotCommand)(nil),
 		(*Event_BotInterrupt)(nil),
 		(*Event_ModelCall)(nil),
+		(*Event_GameStarted)(nil),
+		(*Event_PlayerJoined)(nil),
+		(*Event_Command)(nil),
+		(*Event_Signal)(nil),
+		(*Event_SystemRun)(nil),
+		(*Event_Change)(nil),
+		(*Event_Output)(nil),
+		(*Event_Problem)(nil),
+		(*Event_GameEnded)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bellweather_telemetry_v1_telemetry_proto_rawDesc), len(file_bellweather_telemetry_v1_telemetry_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   8,
+			NumEnums:      5,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

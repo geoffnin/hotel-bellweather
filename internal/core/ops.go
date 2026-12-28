@@ -60,6 +60,7 @@ func (g *Game) move(e, to, via Entity, cause *Signal) error {
 		g.touch(e, cPlaced)
 		p.Set(p.Descriptor().Fields().ByName("in"), protoreflect.ValueOfString(to))
 	}
+	g.record(Trace{Kind: TraceMove, Entity: e, Was: from, Value: to, Via: via})
 	g.raise(cause, "moved", e, map[string]any{"was": from, "to": to, "via": via})
 	if from != "" {
 		g.raise(cause, "left", from, map[string]any{"thing": e, "to": to, "via": via})
@@ -148,6 +149,7 @@ func (g *Game) add(e Entity, component string, cause *Signal) (*dynamicpb.Messag
 	if component == cTimer {
 		g.startTimer(e, m)
 	}
+	g.record(Trace{Kind: TraceAttach, Entity: e, Component: component})
 	g.raise(cause, "attached", e, map[string]any{"component": component})
 	return m, nil
 }
@@ -184,6 +186,7 @@ func (g *Game) detachOne(e Entity, m *dynamicpb.Message, cause *Signal) error {
 		return g.detach(e, component, cause)
 	}
 	g.removeOne(e, m)
+	g.record(Trace{Kind: TraceDetach, Entity: e, Component: component})
 	g.raise(cause, "detached", e, map[string]any{"component": component})
 	return nil
 }
@@ -205,6 +208,7 @@ func (g *Game) detach(e Entity, component string, cause *Signal) error {
 		}
 	}
 	g.remove(e, component)
+	g.record(Trace{Kind: TraceDetach, Entity: e, Component: component})
 	g.raise(cause, "detached", e, map[string]any{"component": component})
 	return nil
 }
@@ -244,7 +248,9 @@ func (g *Game) setIn(e Entity, m *dynamicpb.Message, field string, v any, cause 
 		return nil
 	}
 	g.touch(e, component)
+	was := g.rawMsg(m, field)
 	m.Set(fd, pv)
+	g.record(Trace{Kind: TraceSet, Entity: e, Component: component, Field: field, Was: traceText(was), Value: traceText(g.rawMsg(m, field))})
 	if component == cTimer && field == "every_ms" {
 		g.startTimer(e, m)
 	}
@@ -280,7 +286,9 @@ func (g *Game) setList(e Entity, m protoreflect.Message, fd protoreflect.FieldDe
 		return nil
 	}
 	g.touch(e, string(m.Descriptor().Name()))
+	was := g.rawMsg(m, string(fd.Name()))
 	m.Set(fd, protoreflect.ValueOfList(l))
+	g.record(Trace{Kind: TraceSet, Entity: e, Component: string(m.Descriptor().Name()), Field: string(fd.Name()), Was: traceText(was), Value: traceText(g.rawMsg(m, string(fd.Name())))})
 	g.raise(cause, "changed", e, map[string]any{"component": string(m.Descriptor().Name()), "field": string(fd.Name())})
 	return nil
 }
@@ -305,6 +313,7 @@ func (g *Game) Join(name string) Entity {
 	}
 	g.setQuietly(e, cNames, "name", name)
 	g.setQuietly(e, cPlayer, "connected", true)
+	g.record(Trace{Kind: TraceJoin, Entity: e, Text: name})
 	g.session("joined", e)
 	return e
 }

@@ -42,6 +42,7 @@ func NewSession(initial *State, clock Clock, publish func([]Delivery)) *Session 
 		for {
 			select {
 			case <-s.done:
+				state.closeLog()
 				return
 			case j := <-s.queue:
 				if err := j.ctx.Err(); err != nil {
@@ -58,6 +59,7 @@ func NewSession(initial *State, clock Clock, publish func([]Delivery)) *Session 
 					state = candidate
 					publish(append(append(out, events...), state.Refresh()...))
 				}
+				state.writeLog(err)
 				j.reply <- result{value, err}
 			}
 		}

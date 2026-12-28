@@ -9,8 +9,13 @@ extends SceneTree
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
+<<<<<<< HEAD
+## plays the "worlds" scenario on it; "logs" starts it and shows where its
+## games write their logs.
+=======
 ## plays the "worlds" scenario on it, through to the report and leaving.
 ## "leave" starts it too, and has the host leave a game under way.
+>>>>>>> origin/main
 ## "host" and "guest" play one game on two clients through a relay, each
 ## with its own bundled server; run host first, then guest, in two processes:
 ##   ... -- OUT_DIR host http://127.0.0.1:8787
@@ -62,14 +67,23 @@ func _initialize() -> void:
 		await call("live" if scenario == "tour" else scenario)
 		quit(1 if failed else 0)
 		return
+<<<<<<< HEAD
+	if scenario in ["local", "logs"]:
+=======
 	if scenario in ["local", "leave"]:
+>>>>>>> origin/main
 		main.local_server = LocalServer.new()
 		main.add_child(main.local_server)
 		main.local_server.start()
 		main.show_title(LaunchOptions.parse(["--server=local", "--name=Geoff"]))
 		await main.local_server.wait_url()
+<<<<<<< HEAD
+		if scenario == "logs":
+			await logs()
+=======
 		if scenario == "leave":
 			await host_leaves()
+>>>>>>> origin/main
 		else:
 			await worlds(true)
 		quit()
@@ -446,6 +460,20 @@ func glyphs() -> void:
 ## The King's Road's lobby opens onto the castle at the start, and sealing
 ## the pardon with the signet ring ends it in the final report.
 ## wait_for_worlds: wait for the server's world list rather than a fixed time.
+## The terminal's logs command, on the bundled server.
+func logs() -> void:
+	settings.effects_enabled = true
+	settings.screen_shader = false
+	settings.changed.emit()
+	await wait(0.3)
+	await press(KEY_ENTER)
+	await wait(1.5)
+	await type_title("logs")
+	await press(KEY_ENTER)
+	main.title.blink_on = true
+	await shot("terminal-logs")
+
+
 func worlds(wait_for_worlds := false) -> void:
 	settings.effects_enabled = true
 	settings.screen_shader = false

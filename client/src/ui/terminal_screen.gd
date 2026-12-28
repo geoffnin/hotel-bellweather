@@ -22,7 +22,7 @@ signal join_game(code: String)
 signal logged_out
 
 const ENGINE_NAME := "Bells"
-const COMMANDS := ["clear", "help", "join", "list", "logout", "ls", "run", "start", "whoami"]
+const COMMANDS := ["clear", "help", "join", "list", "logout", "logs", "ls", "run", "start", "whoami"]
 ## Same limits as the server's login and join checks.
 const NAME_MAX := 32
 const CODE_LEN := 8
@@ -327,6 +327,8 @@ func run_command(text: String) -> void:
 			lines.clear()
 		"whoami":
 			print_line(player_name)
+		"logs":
+			_logs()
 		"logout", "exit":
 			logged_out.emit()
 			open(player_name)
@@ -380,12 +382,24 @@ func _join(rest: String) -> void:
 	join_game.emit(code)
 
 
+## Shows where games on this computer write their logs, and opens the
+## folder, so a log can be sent on after a game.
+func _logs() -> void:
+	var dir := LocalServer.log_dir()
+	DirAccess.make_dir_recursive_absolute(dir)
+	print_line("Game logs are in %s" % dir)
+	print_line("Each game you host here writes one file, named after its world, time and code.", DIM)
+	if OS.has_feature("pc") and DisplayServer.get_name() != "headless":
+		OS.shell_open(dir)
+
+
 func _help() -> void:
 	for row in [
 		["ls, list", "list the worlds"],
 		["run WORLD", "start a new game of a world (or start WORLD, or ./WORLD)"],
 		["join CODE", "join a friend's game with their invite code"],
 		["whoami", "your name"],
+		["logs", "open the folder of game logs"],
 		["clear", "clear the screen"],
 		["logout", "change your name"],
 	]:

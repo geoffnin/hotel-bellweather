@@ -19,6 +19,9 @@ message Event {
   string world_fingerprint = 4;
   // The playtest run, for events written by the bot harness.
   string run = 5;
+  // Game time when it happened, in milliseconds: the time the game has
+  // been played, which stops while it is paused. Set on game events.
+  int64 game_ms = 6;
   oneof payload {
     // Written by the old engine's dialogue matcher, which is gone. Kept so
     // old logs still decode.
@@ -28,7 +31,115 @@ message Event {
     BotCommand bot_command = 13;
     BotInterrupt bot_interrupt = 14;
     ModelCall model_call = 15;
+    // A game's own events, in the order they happened. A game's log file
+    // starts with GameStarted.
+    GameStarted game_started = 16;
+    PlayerJoined player_joined = 17;
+    Command command = 18;
+    Signal signal = 19;
+    SystemRun system_run = 20;
+    Change change = 21;
+    Output output = 22;
+    Problem problem = 23;
+    GameEnded game_ended = 24;
   }
+}
+
+// A game began: which world, and the server that ran it.
+message GameStarted {
+  // The world's id (its directory name) and name.
+  string world = 1;
+  string world_name = 2;
+  // The server's build, when known.
+  string server_version = 3;
+}
+
+// A player came into the game. entity is their player entity, which the
+// other game events name them by.
+message PlayerJoined {
+  string entity = 1;
+  string name = 2;
+}
+
+// A line a player typed.
+message Command {
+  string entity = 1;
+  string text = 2;
+}
+
+// A signal being handled.
+message Signal {
+  string name = 1;
+  // The entity it is about.
+  string from = 2;
+  // Who caused it: a player, or the world entity.
+  string by = 3;
+  // How many signals deep in a chain of signals it is, 0 for the first.
+  int32 depth = 4;
+  // Its arguments as text. A list is in brackets.
+  map<string, string> args = 5;
+}
+
+// A system ran on a signal, for one entity.
+message SystemRun {
+  string system = 1;
+  // The component package that holds it.
+  string package = 2;
+  string signal = 3;
+  string entity = 4;
+  // Set when the run carries on after an `await wait()`.
+  string note = 5;
+}
+
+// A change to the world: one of the four operations.
+message Change {
+  Op op = 1;
+  string entity = 2;
+  // For ATTACH, DETACH and SET.
+  string component = 3;
+  // For SET.
+  string field = 4;
+  // SET: the value before and after, as text (a list in brackets). MOVE:
+  // the holder before and after ("" is offstage).
+  string was = 5;
+  string value = 6;
+  // MOVE: the exit used, if any.
+  string via = 7;
+}
+
+enum Op {
+  OP_UNSPECIFIED = 0;
+  OP_MOVE = 1;
+  OP_ATTACH = 2;
+  OP_DETACH = 3;
+  OP_SET = 4;
+}
+
+// A line told to a player.
+message Output {
+  string entity = 1;
+  // "command" for the answer to their own command, "world" for what they
+  // see happen.
+  string stream = 2;
+  string text = 3;
+  string style = 4;
+}
+
+// Something went wrong: a system threw, a chain of signals ran too deep,
+// or the server refused a command.
+message Problem {
+  string text = 1;
+  string system = 2;
+  string signal = 3;
+  string entity = 4;
+}
+
+// The game ended: it finished, or the server closed it.
+message GameEnded {
+  // The world's phase at the end, such as "finished".
+  string phase = 1;
+  string outcome = 2;
+  bool won = 3;
 }
 
 // One line a player said to an NPC and what the NPC made of it.
