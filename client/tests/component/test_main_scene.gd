@@ -127,7 +127,9 @@ func test_prompt_stays_last_after_output():
 		send("look")
 		chime()
 	var log: StreamView = main.command_log
-	assert_eq(log.get_child(log.get_child_count() - 1), main.prompt)
+	# The suggestions under it are the only thing below the prompt.
+	assert_eq(log.get_child(log.get_child_count() - 2), main.prompt)
+	assert_eq(log.get_child(log.get_child_count() - 1), main.suggest)
 
 
 func test_restyle_rerenders_without_rerouting():
@@ -187,8 +189,13 @@ func test_history_and_completion_keys():
 	tab.pressed = true
 	main.input.text = "examine bare"
 	main.input.caret_column = 12
+	main._process(0.0)
+	assert_true(main.suggest.visible, "what Tab would offer shows under the prompt")
+	assert_string_contains(main.suggest.get_parsed_text(), "bare wall")
 	main.input.gui_input.emit(tab)
 	assert_eq(main.input.text, "examine bare wall")
+	main._process(0.0)
+	assert_false(main.suggest.visible, "nothing left to offer")
 
 
 func test_local_settings_commands():

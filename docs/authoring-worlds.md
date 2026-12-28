@@ -69,7 +69,7 @@ The packages in [components/std](../components/std) are built into the server, a
 | `state` | `StateMachine`: named states, each with data such as a `Description`, the current one, and transitions by trigger; changed only by raising `Transition`, which raises `StateChanged` | |
 | `group` | `Groups`: the groups an entity is in, by name | |
 | `mappable`, `floor`, `listed` | how rooms, exits and things are drawn on the map and listed in the room pane | |
-| `panes` | the four panes on each player's entity; the server copies them to the client | |
+| `panes` | the five panes on each player's entity; the server copies them to the client | |
 | `story` | `Beat`: the author's plan of the story, which no system reads | |
 
 ## The world entity

@@ -285,7 +285,7 @@ func (g *Game) setList(e Entity, m protoreflect.Message, fd protoreflect.FieldDe
 	return nil
 }
 
-// Join makes a player's entity, with Player, Names, Inventory and the four
+// Join makes a player's entity, with Player, Names, Inventory and the five
 // panes, and raises joined at the world so its systems can place them.
 func (g *Game) Join(name string) Entity {
 	g.ids++
@@ -295,7 +295,7 @@ func (g *Game) Join(name string) Entity {
 		e = fmt.Sprintf("player-%d", g.ids)
 	}
 	g.newEntity(e)
-	for _, c := range []string{cPlayer, cNames, cInventory, cCommandStream, cWorldStream, cRoomView, cMapView} {
+	for _, c := range []string{cPlayer, cNames, cInventory, cCommandStream, cWorldStream, cRoomView, cMapView, cVocabView} {
 		m, err := g.newComponent(c)
 		if err != nil {
 			g.log.Error("join", "err", err)

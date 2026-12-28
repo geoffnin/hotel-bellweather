@@ -38,6 +38,8 @@ var source: MessageSource
 @onready var input: LineEdit = $InputCapture
 
 var prompt: PromptLine
+## What Tab would complete the word at the caret to, under the prompt.
+var suggest: SuggestLine
 var report := RichTextLabel.new()
 ## The game is over and its report has arrived; Tab switches views.
 var finished := false
@@ -76,6 +78,12 @@ func _ready() -> void:
 	_prompt_gap.name = "PromptGap"
 	command_log.add_child(_prompt_gap)
 	command_log.add_child(prompt)
+	suggest = SuggestLine.new()
+	suggest.resolver = resolver
+	command_log.add_child(suggest)
+	# The history above gives up what the suggestions take.
+	suggest.minimum_size_changed.connect(command_log._queue_fit)
+	suggest.visibility_changed.connect(command_log._queue_fit)
 	room_info.resolver = resolver
 	world_log.attention.connect(func(_m): world_pane.pulse())
 	command_log.attention.connect(func(_m): command_pane.pulse(0.6))
@@ -326,6 +334,8 @@ func _process(_delta: float) -> void:
 
 func _render_prompt() -> void:
 	prompt.show_line(input.text, input.caret_column, PromptTokenizer.tokenize(input.text, vocab))
+	var s := completer.suggestions(input.text, input.caret_column, vocab)
+	suggest.show_items(s.items, s.selected, vocab.verbs.merged(vocab.targets))
 
 
 func _on_submit(text: String) -> void:

@@ -26,8 +26,10 @@ const (
 	cWorldStream   = "WorldStream"
 	cRoomView      = "RoomView"
 	cMapView       = "MapView"
+	cVocabView     = "VocabView"
 
-	sDrawRoom = "draw_room"
+	sDrawRoom  = "draw_room"
+	sDrawVocab = "draw_vocab"
 )
 
 // RoomOf is the room an entity is in, or "" when it is offstage.
@@ -161,11 +163,18 @@ func (g *Game) RoomPane(player Entity) *protocol.RoomPane {
 	return pane
 }
 
-// VocabPane is the words a player can use now: every verb, and the names
-// of what is in reach.
+// VocabPane is the words a player can use now: every verb, the names of
+// what is in reach, and the names of the topics in their VocabView. It
+// raises DrawVocab at the player first, so the systems on it can fill in
+// the VocabView.
 func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 	if g.roomOf(player) == "" {
 		return nil
+	}
+	if g.Has(player, cVocabView) {
+		g.begin()
+		g.raise(nil, sDrawVocab, player, nil)
+		g.drain()
 	}
 	pane := &protocol.VocabPane{Type: "vocab", Verbs: map[string]string{"help": "verb"}, Targets: map[string]string{}, Speech: []string{}}
 	for _, v := range g.reg.verbList {
@@ -202,6 +211,14 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 		}
 		for _, w := range g.words(e) {
 			pane.Targets[w] = style
+		}
+	}
+	// A name in reach keeps its own style.
+	for _, e := range strs(g.raw(player, cVocabView, "topics")) {
+		for _, w := range g.words(e) {
+			if pane.Targets[w] == "" {
+				pane.Targets[w] = "topic"
+			}
 		}
 	}
 	return pane

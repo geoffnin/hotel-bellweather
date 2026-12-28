@@ -5,7 +5,7 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
 ##     --rendering-driver opengl3 --audio-driver Dummy \
 ##     --script res://tools/screenshot.gd -- OUT_DIR [scenario] [ws://URL]
-## "tour" (the default), "small", "menu", "hotel", "playground" and "glyphs" start the bundled server
+## "tour" (the default), "small", "menu", "hotel", "suggest", "playground" and "glyphs" start the bundled server
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
@@ -47,7 +47,7 @@ func _initialize() -> void:
 	main.use_saved_settings = false
 	main.autostart = false
 	root.add_child(main)
-	if scenario in ["tour", "live", "small", "menu", "hotel", "playground", "glyphs"]:
+	if scenario in ["tour", "live", "small", "menu", "hotel", "suggest", "playground", "glyphs"]:
 		var url: String = args[2] if args.size() > 2 else ""
 		if url == "":
 			var server := LocalServer.new()
@@ -181,6 +181,39 @@ func live() -> void:
 ## exchange, the laundry press, and Maya answering the phone in the
 ## unnumbered room for the final report. Needs the bell rung first, so the
 ## unnumbered door is open.
+## The suggestions under the prompt: verbs for the first word, names in
+## reach after it, a topic the clerk taught, and a Tab cycle.
+func suggest() -> void:
+	settings.effects_enabled = false
+	settings.changed.emit()
+	var code := await create_game("hotel")
+	if code == "":
+		return
+	await wait(1.0)
+	await type_line("start")
+	await wait(13.0)
+	await type_line("talk clerk")
+	await wait(0.5)
+	await type_line("charm clerk about the key")
+	await wait(0.6)
+	await type_line("l", false)
+	await wait(0.3)
+	await shot("suggest-verbs")
+	main.input.clear()
+	await type_line("ask clerk about the m", false)
+	await wait(0.3)
+	await shot("suggest-topic")
+	main.input.clear()
+	await type_line("look ", false)
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	main.input.gui_input.emit(tab)
+	main.input.gui_input.emit(tab)
+	await wait(0.3)
+	await shot("suggest-cycle")
+
+
 func hotel() -> void:
 	settings.effects_enabled = true
 	settings.screen_shader = false
