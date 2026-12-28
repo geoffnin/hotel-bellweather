@@ -58,7 +58,7 @@ func _initialize() -> void:
 			s._on_fetching(f.file, f.size)
 			s._on_file_progress(f.size, f.size)
 			s._on_verified(f.file, f.sha256, f.size)
-		s.step("Pouring server")
+		s.step("Installing server")
 		s.show_notes(m)
 		s.step("Restarting into 0.4.2")
 		s.say([["✓ ", s.OK_COLOR, true], ["bells 0.4.2 installed", s.OUT, true], [" (%s downloaded)" % s.megabytes(s._downloaded), s.DIM, false]]))

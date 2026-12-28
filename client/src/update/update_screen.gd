@@ -14,7 +14,7 @@ extends Control
 
 const MAIN_SCENE := "res://main.tscn"
 const SCREEN_SHADER := preload("res://shaders/screen.gdshader")
-## The terminal's colours (TerminalScreen), plus brew's blue arrows.
+## The terminal's colours (TerminalScreen), plus blue step arrows.
 const BG := Color("#100e0b")
 const OUT := Color("#d6ccb4")
 const DIM := Color("#857c68")
@@ -57,7 +57,7 @@ func _ready() -> void:
 	client.fetching.connect(_on_fetching)
 	client.file_progress.connect(_on_file_progress)
 	client.verified.connect(_on_verified)
-	client.unpacking.connect(func(_file): step("Pouring server"))
+	client.unpacking.connect(func(_file): step("Installing server"))
 	if autostart:
 		run()
 
@@ -172,7 +172,7 @@ static func megabytes(n: int) -> String:
 	return "%.1f MB" % (n / 1048576.0)
 
 
-## A bar of #s like brew's: "######        42.0%".
+## A download bar of #s: "######        42.0%".
 static func bar_text(done: int, total: int) -> String:
 	var f := 1.0 if total <= 0 else clampf(float(done) / total, 0.0, 1.0)
 	var n := int(round(f * BAR_COLS))

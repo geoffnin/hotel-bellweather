@@ -233,7 +233,7 @@ func test_installs_the_game_server_for_this_platform():
 		{ServerBundle.platform(): ["server-ccc.zip", zip], "plan9-mips": ["server-ddd.zip", PackedByteArray([1])]})
 	assert_eq(await screen.run(), "restarting")
 	assert_string_contains(screen.text(), "==> Upgrading 2 outdated packages:")
-	assert_string_contains(screen.text(), "==> Pouring server")
+	assert_string_contains(screen.text(), "==> Installing server")
 	assert_eq(server.hits.get("/rel/server-ccc.zip", 0), 1)
 	assert_eq(server.hits.get("/rel/server-ddd.zip", 0), 0, "only this platform's server")
 	var path := ServerBundle.binary_for(DIR, "0.4.2")
