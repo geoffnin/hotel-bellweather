@@ -1,0 +1,7 @@
+# proto-file: ../../../../../../proto/bellweather/core/v1/package.proto
+# proto-message: bellweather.core.v1.Package
+
+verbs { verb: "kick" signal: "kick" component: "Drops" }
+verbs { verb: "search" signal: "kick" component: "Hoard" }
+verbs { verb: "open" signal: "kick" component: "Chest" }
+verbs { verb: "shake" signal: "shake" component: "Drops" }

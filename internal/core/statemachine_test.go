@@ -266,7 +266,7 @@ func TestStateMachineLoadErrors(t *testing.T) {
 		{`component { [std.names.Names] { name: "x" } }`,
 			"it has two Names components, and Names isn't marked many"},
 		{`component { [std.state.StateMachine] { states { name: "off" data { [std.state.Transition] {} } } } }`,
-			"[std.state.Transition]: not found"},
+			"std.state.Transition isn't a component"},
 		{`component { [std.state.StateMachine] { states { name: "off" data { [std.state.StateMachine] { current: "missing" states { name: "x" } } } } } }`,
 			`StateMachine.current is "missing", which isn't one of states.name (x)`},
 	} {

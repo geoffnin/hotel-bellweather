@@ -37,6 +37,10 @@ message World {
   // Nobody new can join. The start system sets it in a world with a
   // lobby, unless its Opening lets players join late.
   bool closed = 11;
+  // Seeds the game's random numbers (bellweather/rng), so every game of
+  // the world rolls the same, as tests want. 0 draws a new seed for each
+  // game.
+  int64 seed = 12;
 }
 
 enum Phase {

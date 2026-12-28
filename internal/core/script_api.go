@@ -11,18 +11,23 @@ import (
 	"github.com/dop251/goja"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
+
+	"hotel-bellweather/components"
 )
 
-// The "bellweather" and "bellweather/components" modules that scripts
-// import. Their types are in components/bellweather.d.ts and the
-// declarations TypeScript generates for each world.
+// The "bellweather", "bellweather/components" and "bellweather/rng"
+// modules that scripts import. Their types are in
+// components/bellweather.d.ts and the declarations TypeScript generates
+// for each world.
 
 // entityMembers are the names an entity object answers besides its
 // components. No component's key may be one of them.
 var entityMembers = []string{"id", "name", "holder", "here", "contents", "has", "getComponent", "getComponents", "attach", "add", "detach", "moveTo", "isIn", "toString"}
 
-// install sets up the globals: require for the two modules, and no clock
-// or randomness, so a game depends only on its world and its commands.
+// install sets up the globals: require for the modules, and no clock or
+// Math.random, so a game depends only on its world, its seed and its
+// commands. Random numbers come from the game's own generator, through
+// bellweather/rng.
 func (rt *scriptRuntime) install() {
 	vm := rt.vm
 	stop := vm.NewObject()
@@ -85,12 +90,12 @@ func (rt *scriptRuntime) install() {
 		_ = h.Set("name", snakeName)
 		_ = comps.Set(string(md.Name()), h)
 	}
-	modules := map[string]*goja.Object{"bellweather": api, "bellweather/components": comps}
+	modules := map[string]*goja.Object{"bellweather": api, "bellweather/components": comps, "bellweather/rng": rt.rngModule()}
 	_ = vm.Set("require", func(name string) *goja.Object {
 		if m := modules[name]; m != nil {
 			return m
 		}
-		panic(vm.NewGoError(fmt.Errorf("no module %q: scripts can import bellweather and bellweather/components", name)))
+		panic(vm.NewGoError(fmt.Errorf("no module %q: scripts can import bellweather, bellweather/components and bellweather/rng", name)))
 	})
 
 	// A system that throws after a wait rejects the promise its async
@@ -374,6 +379,10 @@ func (rt *scriptRuntime) entityID(v goja.Value) Entity {
 		if eo, ok := o.Export().(*entityObj); ok {
 			return eo.id
 		}
+		// A table, as a field naming one reads, stands for its entity.
+		if co, ok := o.Export().(*componentObj); ok && co.name == cTable {
+			return co.id
+		}
 	}
 	rt.throw("%s isn't an entity", v.String())
 	return ""
@@ -400,6 +409,7 @@ func (rt *scriptRuntime) entityList(v goja.Value) []Entity {
 // value: entity fields give entity objects or null.
 func (rt *scriptRuntime) toJS(fd protoreflect.FieldDescriptor, v any) goja.Value {
 	_, isEntity := entityNeeds(fd)
+	tableOf := tableOption(fd)
 	one := func(v any) goja.Value {
 		switch x := v.(type) {
 		case nil:
@@ -408,6 +418,14 @@ func (rt *scriptRuntime) toJS(fd protoreflect.FieldDescriptor, v any) goja.Value
 			if isEntity {
 				if x == "" || !rt.g.Exists(x) {
 					return goja.Null()
+				}
+				if tableOf != nil {
+					// A field naming a table reads as the table.
+					m, err := rt.g.table(x, tableOf)
+					if err != nil {
+						return goja.Null()
+					}
+					return rt.component(x, m)
 				}
 				return rt.entity(x)
 			}
@@ -434,7 +452,7 @@ func (rt *scriptRuntime) toJS(fd protoreflect.FieldDescriptor, v any) goja.Value
 func (r *Registry) messageMap(m protoreflect.Message) map[string]any {
 	out := map[string]any{}
 	if isAny(m.Descriptor()) {
-		c, err := r.unpack(anyOf(m))
+		c, err := r.unpackMessage(anyOf(m))
 		if err != nil {
 			return out
 		}
@@ -502,35 +520,19 @@ func (rt *scriptRuntime) unpack(data, c goja.Value) goja.Value {
 			fd := fields.Get(i)
 			v := o.Get(fd.JSONName())
 			if _, isEntity := entityNeeds(fd); isEntity {
-				v = rt.entities1(v)
+				// As the component's own field reads: entities, or the
+				// table a table field names.
+				var x any
+				if present(v) {
+					x = v.Export()
+				}
+				v = rt.toJS(fd, x)
 			}
 			_ = out.Set(fd.JSONName(), v)
 		}
 		return out
 	}
 	return goja.Null()
-}
-
-// entities1 turns an entity id, or a list of them, into entities.
-func (rt *scriptRuntime) entities1(v goja.Value) goja.Value {
-	g := rt.game()
-	one := func(v goja.Value) goja.Value {
-		if !present(v) || v.String() == "" || !g.Exists(v.String()) {
-			return goja.Null()
-		}
-		return rt.entity(v.String())
-	}
-	o, ok := v.(*goja.Object)
-	if !ok || o.ClassName() != "Array" {
-		return one(v)
-	}
-	var out []any
-	for _, k := range o.Keys() {
-		if e := one(o.Get(k)); !goja.IsNull(e) {
-			out = append(out, e)
-		}
-	}
-	return rt.vm.NewArray(out...)
 }
 
 // toGo turns a script value into one set and raise take: a string,
@@ -572,6 +574,21 @@ func (rt *scriptRuntime) toGo(fd protoreflect.FieldDescriptor, v goja.Value) any
 		return out
 	}
 	return one(v)
+}
+
+// rngModule is bellweather/rng: components/rng.js, given the game's
+// generator.
+func (rt *scriptRuntime) rngModule() *goja.Object {
+	f, err := rt.vm.RunScript("bellweather/rng", components.RNG)
+	if err != nil {
+		panic(err) // the module is built in, and its tests run it
+	}
+	call, _ := goja.AssertFunction(f)
+	m, err := call(goja.Undefined(), rt.vm.ToValue(func() float64 { return rt.game().random() }))
+	if err != nil {
+		panic(err)
+	}
+	return m.ToObject(rt.vm)
 }
 
 // entityObj is an entity as a script sees it: its id, a few helpers, and
@@ -742,6 +759,10 @@ func (c *componentObj) Get(key string) goja.Value {
 	if key == "toString" {
 		return c.rt.vm.ToValue(func() string { return c.name })
 	}
+	if c.name == cTable && key == "rows" {
+		c.live()
+		return c.rt.rows(c.m)
+	}
 	fd := c.field(key)
 	if fd == nil {
 		return goja.Undefined()
@@ -749,6 +770,16 @@ func (c *componentObj) Get(key string) goja.Value {
 	c.live()
 	g := c.rt.game()
 	return c.rt.toJS(fd, g.follow(c.id, g.rawMsg(c.m, string(fd.Name())), 0))
+}
+
+// rows is a table's rows as plain data, like any message a field holds:
+// read-only, with entities as ids.
+func (rt *scriptRuntime) rows(m protoreflect.Message) goja.Value {
+	var out []any
+	for _, row := range rt.game().rows(m) {
+		out = append(out, rt.reg.messageMap(row))
+	}
+	return rt.vm.NewArray(out...)
 }
 
 func (c *componentObj) Set(key string, v goja.Value) bool {
@@ -767,7 +798,9 @@ func (c *componentObj) Set(key string, v goja.Value) bool {
 	return true
 }
 
-func (c *componentObj) Has(key string) bool { return c.field(key) != nil }
+func (c *componentObj) Has(key string) bool {
+	return c.field(key) != nil || (c.name == cTable && key == "rows")
+}
 
 func (c *componentObj) Delete(key string) bool {
 	c.rt.throw("can't delete %s.%s", c.name, key)
@@ -779,6 +812,9 @@ func (c *componentObj) Keys() []string {
 	out := make([]string, fields.Len())
 	for i := range out {
 		out[i] = fields.Get(i).JSONName()
+	}
+	if c.name == cTable {
+		out = append(out, "rows")
 	}
 	return out
 }

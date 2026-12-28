@@ -1,0 +1,39 @@
+// Loot: goblins that drop what a shared table says. Every goblin names
+// one table, so changing the table changes them all.
+syntax = "proto3";
+
+package loot;
+
+import "bellweather/core/v1/options.proto";
+
+// Drop is a row of a loot table.
+message Drop {
+  // An item, or another loot table to look in.
+  string pick = 1 [(bellweather.core.v1.entity) = {}];
+  int32 weight = 2;
+}
+
+// Drops names the table a creature's loot comes from.
+message Drops {
+  option (bellweather.core.v1.component) = {};
+  string from = 1 [(bellweather.core.v1.table) = { of: "loot.Drop" }];
+}
+
+// Hoard names the "loot" table of an entity with several tables.
+message Hoard {
+  option (bellweather.core.v1.component) = {};
+  string from = 1 [(bellweather.core.v1.table) = { of: "loot.Drop" name: "loot" }];
+}
+
+// Chest keeps its loot in its StateMachine's state data, read with unpack.
+message Chest {
+  option (bellweather.core.v1.component) = {};
+}
+
+message Shake {
+  option (bellweather.core.v1.signal) = {};
+}
+
+message Kick {
+  option (bellweather.core.v1.signal) = {};
+}

@@ -191,6 +191,9 @@ func loadPackages(dirs ...fs.FS) (*Registry, []*system, []string, error) {
 	if err := reg.checkAmongPaths(); err != nil {
 		return nil, nil, nil, err
 	}
+	if err := reg.checkTableFields(); err != nil {
+		return nil, nil, nil, err
+	}
 	pkgOf := map[string]*corepb.Package{}
 	for _, n := range names {
 		b, err := where[n].read("systems.textproto")
@@ -370,6 +373,15 @@ func (r *Registry) addMessages(pkg string, msgs protoreflect.MessageDescriptors)
 				return err
 			}
 		}
+		if !isComponent {
+			// Any message can be a table's row, so an Any must find it.
+			if err := r.types.RegisterMessage(dynamicpb.NewMessageType(md)); err != nil {
+				return err
+			}
+		}
+		if err := r.addNested(md.Messages()); err != nil {
+			return err
+		}
 		if isSignal {
 			for _, reserved := range []protoreflect.Name{"self", "from", "by"} {
 				if md.Fields().ByName(reserved) != nil {
@@ -380,6 +392,24 @@ func (r *Registry) addMessages(pkg string, msgs protoreflect.MessageDescriptors)
 				return fmt.Errorf("signal %s is declared twice (in %s)", snake(name), pkg)
 			}
 			r.signals[snake(name)] = md
+		}
+	}
+	return nil
+}
+
+// addNested registers the messages declared inside a message, at every
+// depth, so a nested one can be a table's row too.
+func (r *Registry) addNested(msgs protoreflect.MessageDescriptors) error {
+	for i := range msgs.Len() {
+		md := msgs.Get(i)
+		if md.IsMapEntry() {
+			continue
+		}
+		if err := r.types.RegisterMessage(dynamicpb.NewMessageType(md)); err != nil {
+			return err
+		}
+		if err := r.addNested(md.Messages()); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -415,8 +445,12 @@ func componentOptions(md protoreflect.MessageDescriptor) *corepb.ComponentOption
 }
 
 // entityNeeds says whether a field names an entity, and which components
-// that entity must have.
+// that entity must have. A field naming a table names an entity with a
+// Table.
 func entityNeeds(fd protoreflect.FieldDescriptor) ([]string, bool) {
+	if tableOption(fd) != nil {
+		return []string{cTable}, true
+	}
 	b, err := proto.Marshal(fd.Options())
 	if err != nil {
 		return nil, false
@@ -704,6 +738,9 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 			for _, m := range l {
 				errs = append(errs, g.checkEntityFields(ent.GetId(), m)...)
 				errs = append(errs, checkAmong(fmt.Sprintf("%s: %s", ent.GetId(), name), m, m)...)
+				if name == cTable {
+					errs = append(errs, g.checkTable(ent.GetId(), m)...)
+				}
 			}
 		}
 		errs = append(errs, g.checkLooks(ent.GetId())...)
@@ -711,6 +748,7 @@ func newGame(reg *Registry, src []byte, log *slog.Logger) (*Game, error) {
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	g.seedRNG()
 	if err := g.newGameScripts(); err != nil {
 		return nil, err
 	}
@@ -730,7 +768,7 @@ func (r *Registry) unpack(a *anypb.Any) (*dynamicpb.Message, error) {
 		return nil, err
 	}
 	dm, ok := m.(*dynamicpb.Message)
-	if !ok || r.comps[string(dm.Descriptor().Name())] == nil {
+	if !ok || !r.isComponent(dm.Descriptor()) {
 		return nil, fmt.Errorf("%s isn't a component", a.GetTypeUrl())
 	}
 	return dm, nil
@@ -752,14 +790,25 @@ func (g *Game) checkEntityFields(id Entity, m protoreflect.Message) []error {
 				}
 				if isAny(sub.Descriptor()) {
 					// A field of Any holds components, such as a state's
-					// data: check them as components.
-					c, err := g.reg.unpack(anyOf(sub))
+					// data, or a table's rows: check them as what they are.
+					c, err := g.reg.unpackMessage(anyOf(sub))
 					if err != nil {
 						errs = append(errs, fmt.Errorf("%s: %s.%s: %w", id, m.Descriptor().Name(), fd.Name(), err))
 						continue
 					}
 					sub = c
-					errs = append(errs, checkAmong(fmt.Sprintf("%s: %s.%s", id, m.Descriptor().Name(), fd.Name()), c, c)...)
+					where := fmt.Sprintf("%s: %s.%s", id, m.Descriptor().Name(), fd.Name())
+					switch {
+					case g.reg.isComponent(c.Descriptor()):
+						errs = append(errs, checkAmong(where, c, c)...)
+						if g.reg.isTable(c.Descriptor()) {
+							errs = append(errs, g.checkTable(id, c)...)
+						}
+					case !g.reg.isTable(m.Descriptor()):
+						// Only a table's rows may be other messages.
+						errs = append(errs, fmt.Errorf("%s: %s isn't a component", where, c.Descriptor().FullName()))
+						continue
+					}
 				}
 				errs = append(errs, g.checkEntityFields(id, sub)...)
 			}
@@ -787,6 +836,11 @@ func (g *Game) checkEntityFields(id Entity, m protoreflect.Message) []error {
 			for _, c := range needs {
 				if !g.Has(s, c) {
 					errs = append(errs, fmt.Errorf("%s: %s needs %s", where, s, c))
+				}
+			}
+			if o := tableOption(fd); o != nil && g.Has(s, cTable) {
+				if _, err := g.table(s, o); err != nil {
+					errs = append(errs, fmt.Errorf("%s: %w", where, err))
 				}
 			}
 		}

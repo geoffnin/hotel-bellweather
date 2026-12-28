@@ -1,0 +1,103 @@
+# proto-file: ../../../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+
+# Shared tables: two goblins name one loot table, which names another
+# for its rarest row; a hoard's entity holds two tables, told apart by
+# name. See components/loot.
+
+entity {
+  id: "world"
+  component { [std.names.Names] { name: "The Cave" } }
+  component { [std.world.World] { entry: "cave" max_players: 4 seed: 1 } }
+}
+
+entity {
+  id: "cave"
+  component { [std.names.Names] { name: "the cave" } }
+  component { [std.description.Description] { text: "A damp cave." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+}
+
+entity {
+  id: "goblin_loot"
+  component { [std.table.Table] {
+    of: "loot.Drop"
+    row { [loot.Drop] { pick: "copper" weight: 60 } }
+    row { [loot.Drop] { pick: "dagger" weight: 30 } }
+    row { [loot.Drop] { pick: "gem_loot" weight: 10 } }
+  } }
+}
+
+entity {
+  id: "gem_loot"
+  component { [std.table.Table] {
+    of: "loot.Drop"
+    row { [loot.Drop] { pick: "ruby" weight: 1 } }
+    row { [loot.Drop] { pick: "copper" weight: 9 } }
+  } }
+}
+
+# Two tables of one type on one entity: a field names one by its name.
+entity {
+  id: "dragon_tables"
+  component { [std.table.Table] {
+    name: "loot"
+    of: "loot.Drop"
+    row { [loot.Drop] { pick: "crown" weight: 1 } }
+  } }
+  component { [std.table.Table] {
+    name: "scraps"
+    of: "loot.Drop"
+    row { [loot.Drop] { pick: "copper" weight: 1 } }
+  } }
+}
+
+entity {
+  id: "copper"
+  component { [std.names.Names] { name: "some copper coins" } }
+}
+
+entity {
+  id: "dagger"
+  component { [std.names.Names] { name: "a rusty dagger" } }
+}
+
+entity {
+  id: "ruby"
+  component { [std.names.Names] { name: "a ruby" } }
+}
+
+entity {
+  id: "crown"
+  component { [std.names.Names] { name: "a golden crown" } }
+}
+
+entity {
+  id: "goblin"
+  component { [std.names.Names] { name: "the goblin" aliases: ["goblin"] } }
+  component { [loot.Drops] { from: "goblin_loot" } }
+  component { [std.placed.Placed] { in: "cave" } }
+}
+
+entity {
+  id: "goblin2"
+  component { [std.names.Names] { name: "the other goblin" aliases: ["other goblin"] } }
+  component { [loot.Drops] { from: "goblin_loot" } }
+  component { [std.placed.Placed] { in: "cave" } }
+}
+
+entity {
+  id: "hoard"
+  component { [std.names.Names] { name: "the hoard" aliases: ["hoard"] } }
+  component { [loot.Hoard] { from: "dragon_tables" } }
+  component { [std.placed.Placed] { in: "cave" } }
+}
+
+entity {
+  id: "chest"
+  component { [std.names.Names] { name: "the chest" aliases: ["chest"] } }
+  component { [loot.Chest] {} }
+  component { [std.state.StateMachine] { current: "shut" states { name: "shut" data { [loot.Drops] { from: "goblin_loot" } } } } }
+  component { [std.placed.Placed] { in: "cave" } }
+}

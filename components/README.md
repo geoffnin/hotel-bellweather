@@ -7,7 +7,9 @@ as a package, a directory with
   `option (bellweather.core.v1.component) = {};`, and one message per signal
   the package declares, marked with `option (bellweather.core.v1.signal) = {};`.
   A string field that names an entity carries
-  `[(bellweather.core.v1.entity) = { needs: ["Location"] }]`. The server
+  `[(bellweather.core.v1.entity) = { needs: ["Location"] }]`, and one that
+  names a shared table carries `[(bellweather.core.v1.table) = { of: "..." }]`
+  (see Tables below). The server
   compiles this file when a world loads.
 - `systems.textproto` (optional): the verbs the package's components
   answer, in the format of
@@ -49,6 +51,29 @@ Go. A script that throws, or runs longer than 250 ms, ends that run, and
 the server logs the error with its line and column in the `.ts` file.
 Scripts keep no state of their own (everything lives in components), and
 have no `Date` or `Math.random`.
+
+### Random numbers
+
+`bellweather/rng` draws from the game's own generator, so a game plays the
+same from its seed and its commands, and a command that is rolled back
+takes its rolls back too. `World.seed` fixes the seed, as tests want; 0
+draws a new one for each game.
+
+```typescript
+import { chance, dice, rollTable } from "bellweather/rng"
+
+if (dice("1d20+2") >= 12 && chance(0.5)) {
+  const drop = rollTable(self.drops.from!, "weight")
+}
+```
+
+`random()` is a number in [0, 1); `int(min, max)` includes both ends;
+`roll(sides)`; `dice("2d6+1")`; `chance(p)`; `pick(items)`;
+`shuffle(items)` and `sample(items, n)`. `rollTable(table, weight)`
+picks a row of a table as likely as its weight: a number field of the row
+by name (`"weight"` by default, and tsc checks that it is a number field)
+or a function of the row. The module is
+[`rng.js`](rng.js); its types are in `bellweather.d.ts`.
 
 A system can be `async` and wait on the game's clock:
 
@@ -214,6 +239,35 @@ package's systems set a field, and
 `[(bellweather.core.v1.among) = { list: "states.name" }]` makes the world
 fail to load when a value isn't one of the values at that place in the
 same component.
+
+### Tables
+
+Data that many entities share, such as a loot table for every goblin,
+goes in a [`std/table`](std/table/schema.proto) `Table` on an entity of
+its own, usually with no `Placed`. `of` names the rows' message, which a
+world package defines like any other message, and each `row` is one:
+
+```textproto
+entity {
+  id: "goblin_loot"
+  component { [std.table.Table] {
+    of: "loot.Drop"
+    row { [loot.Drop] { pick: "copper" weight: 60 } }
+    row { [loot.Drop] { pick: "gem_loot" weight: 10 } }
+  } }
+}
+```
+
+A field names a table with
+`[(bellweather.core.v1.table) = { of: "loot.Drop" }]`, plus `name` when the
+entity holds several tables of that type. The world fails to load if a row
+isn't of the `of` type, or a field's entity has no such table. In a
+script the field reads as the table, and its `rows` as plain data typed by
+`of` (entities in them are ids, as in any message a field holds):
+`for (const drop of self.drops.from.rows)`. A table only holds rows; what
+a system does with them is up to the system.
+[`internal/core/testdata/loot`](../internal/core/testdata/loot) has goblins
+sharing one table and a table that names another.
 
 The server tries each command on the live game with a journal of what it
 changes (`Game.Begin`, `Commit`, `Rollback`), and undoes it if the command
