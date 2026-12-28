@@ -14,8 +14,13 @@ extends Node
 ## Where the server is: $BELLWEATHER_SERVER if set (for development), else
 ## the one an update delivered for the build running now (ServerBundle), else
 ## server/bellweather-server next to the client's executable (in
-## Contents/Resources/ of the app on a Mac). Its worlds are
-## in worlds/ beside it.
+## Contents/Resources/ of the app on a Mac), else the one inside the
+## client's own pack (EMBEDDED), unpacked to user data on first use. Its
+## worlds are in worlds/ beside it.
+##
+## The Windows build carries its server inside the executable, so it plays
+## even when started straight from its zip, where Windows copies out the
+## executable alone.
 
 signal started(url: String)
 signal failed(why: String)
@@ -23,6 +28,12 @@ signal failed(why: String)
 signal settled
 
 const DIR := "server"
+## A zip of the server and its worlds inside the client's pack, laid out
+## like an update's server zip (ServerBundle). Only the Windows export
+## includes it (export_presets.cfg).
+const EMBEDDED := "res://server/bundled.zip"
+## Where the embedded server is unpacked, one folder per client build.
+const UNPACKED := "user://bundled-server"
 ## The folder in user data where games write their logs.
 const LOG_DIR := "user://game-logs"
 ## How long the server has to say it's ready.
@@ -55,7 +66,28 @@ static func find_binary() -> String:
 		if updated != "":
 			return updated
 	var path := bundled_dir().path_join(ServerBundle.binary_name())
-	return path if FileAccess.file_exists(path) else ""
+	if FileAccess.file_exists(path):
+		return path
+	return unpack_embedded(EMBEDDED, UNPACKED, str(ProjectSettings.get_setting("application/config/version", "0.0.0")))
+
+
+## The server unpacked from the zip at `zip_path` into `into` for `build`,
+## as an OS path, unpacking it first if this build hasn't yet and removing
+## other builds' copies. "" when there is no zip or it won't unpack.
+static func unpack_embedded(zip_path: String, into: String, build: String) -> String:
+	if not FileAccess.file_exists(zip_path):
+		return ""
+	var server := {"file": build + ".zip"}
+	if not ServerBundle.have(into, server):
+		var err := ServerBundle.unpack(into, server, zip_path)
+		if err != "":
+			push_warning("the bundled game server: " + err)
+			return ""
+		var root := ServerBundle.root(into)
+		for d in DirAccess.get_directories_at(root):
+			if d != build:
+				ServerBundle._remove_tree(root.path_join(d))
+	return ProjectSettings.globalize_path(ServerBundle.root(into).path_join(build).path_join(ServerBundle.binary_name()))
 
 
 ## The server/ folder beside the client's executable, or on a Mac in the

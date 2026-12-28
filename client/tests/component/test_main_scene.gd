@@ -279,7 +279,7 @@ func test_a_new_source_drops_the_old_servers_icons():
 
 func test_without_a_game_server_the_terminal_says_how_to_get_one():
 	main.source = null
-	main.show_title(LaunchOptions.parse(["--name=Zoe"]))
+	main.show_title(LaunchOptions.parse(["--name=Zoe", "--relay=none"]))
 	await wait_process_frames(1)
 	assert_true(main.title.visible)
 	assert_false(main.root_box.visible)
@@ -294,6 +294,19 @@ func test_without_a_game_server_the_terminal_says_how_to_get_one():
 	assert_true(main.title.visible)
 	assert_false(main.title.busy)
 
+
+func test_without_a_game_server_a_friends_game_still_joins_through_the_relay():
+	main.source = null
+	main.show_title(LaunchOptions.parse(["--name=Zoe", "--relay=http://127.0.0.1:9"]))
+	await wait_process_frames(1)
+	main.title.enter()
+	await wait_process_frames(2)
+	var shown := "\n".join(main.title.lines.map(func(l): return "".join(l.map(func(r): return r[0]))))
+	assert_string_contains(shown, "You can still join a friend's game with join CODE.")
+	main.title.run_command("join 3fa9c210")
+	assert_true(main.source is NetServer, "joining through the relay")
+	if main.source is NetServer:
+		assert_eq(main.source.url, "ws://127.0.0.1:9/v1/play/3FA9C210")
 
 func test_keys_on_the_title_never_reach_the_prompt():
 	main.show_title(LaunchOptions.parse(["--name=Zoe"]))

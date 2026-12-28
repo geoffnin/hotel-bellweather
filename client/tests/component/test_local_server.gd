@@ -42,3 +42,35 @@ func test_the_bundled_server_is_beside_the_executable_or_in_mac_resources():
 	assert_eq(LocalServer.bundled_dir_for("C:/Games/Bells/bells.exe", "Windows"), "C:/Games/Bells/server")
 	assert_eq(LocalServer.bundled_dir_for("/Applications/Bells.app/Contents/MacOS/Bells", "macOS"),
 		"/Applications/Bells.app/Contents/Resources/server")
+
+
+## A zip laid out like the one the Windows build carries inside its pack.
+func _server_zip(path: String) -> void:
+	var zip := ZIPPacker.new()
+	assert_eq(zip.open(path), OK)
+	zip.start_file(ServerBundle.binary_name())
+	zip.write_file("not really a server".to_utf8_buffer())
+	zip.close_file()
+	zip.start_file("worlds/hotel/world.textproto")
+	zip.write_file("# a world".to_utf8_buffer())
+	zip.close_file()
+	zip.close()
+
+
+func test_a_server_inside_the_pack_is_unpacked_once_per_build():
+	var dir := "user://test-embedded-server"
+	ServerBundle._remove_tree(dir)
+	DirAccess.make_dir_recursive_absolute(dir)
+	var zip := dir.path_join("bundled.zip")
+	_server_zip(zip)
+	var into := dir.path_join("unpacked")
+	var first := LocalServer.unpack_embedded(zip, into, "0.5.1")
+	assert_eq(first, ProjectSettings.globalize_path(into.path_join("servers/0.5.1").path_join(ServerBundle.binary_name())))
+	assert_true(FileAccess.file_exists(first))
+	assert_true(FileAccess.file_exists(into.path_join("servers/0.5.1/worlds/hotel/world.textproto")), "its worlds beside it")
+	assert_eq(LocalServer.unpack_embedded(zip, into, "0.5.1"), first, "the same build uses the copy it has")
+	var second := LocalServer.unpack_embedded(zip, into, "0.5.2")
+	assert_true(FileAccess.file_exists(second))
+	assert_false(DirAccess.dir_exists_absolute(into.path_join("servers/0.5.1")), "an older build's copy is removed")
+	assert_eq(LocalServer.unpack_embedded(dir.path_join("none.zip"), into, "0.5.2"), "", "no zip, no server")
+	ServerBundle._remove_tree(dir)

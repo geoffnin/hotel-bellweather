@@ -9,13 +9,9 @@ extends SceneTree
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
-<<<<<<< HEAD
-## plays the "worlds" scenario on it; "logs" starts it and shows where its
-## games write their logs.
-=======
 ## plays the "worlds" scenario on it, through to the report and leaving.
-## "leave" starts it too, and has the host leave a game under way.
->>>>>>> origin/main
+## "leave" starts it too, and has the host leave a game under way; "logs"
+## starts it and shows where its games write their logs.
 ## "host" and "guest" play one game on two clients through a relay, each
 ## with its own bundled server; run host first, then guest, in two processes:
 ##   ... -- OUT_DIR host http://127.0.0.1:8787
@@ -67,23 +63,16 @@ func _initialize() -> void:
 		await call("live" if scenario == "tour" else scenario)
 		quit(1 if failed else 0)
 		return
-<<<<<<< HEAD
-	if scenario in ["local", "logs"]:
-=======
-	if scenario in ["local", "leave"]:
->>>>>>> origin/main
+	if scenario in ["local", "leave", "logs"]:
 		main.local_server = LocalServer.new()
 		main.add_child(main.local_server)
 		main.local_server.start()
 		main.show_title(LaunchOptions.parse(["--server=local", "--name=Geoff"]))
 		await main.local_server.wait_url()
-<<<<<<< HEAD
 		if scenario == "logs":
 			await logs()
-=======
-		if scenario == "leave":
+		elif scenario == "leave":
 			await host_leaves()
->>>>>>> origin/main
 		else:
 			await worlds(true)
 		quit()
