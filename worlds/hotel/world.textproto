@@ -944,6 +944,7 @@ entity {
     called: "The grille rattles shut on its own, and the car starts to move."
     arriving: "The car hums through the dark and settles with a bump. A bell chimes, and the grille folds open."
     nothing: "The button clicks, but nothing changes."
+    shut: "elevator-shut"
   } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "cellar-floor" } }
@@ -959,6 +960,17 @@ entity {
   component { [std.placed.Placed] { in: "elevator" } }
   # Drawn on the side it is named for, so the grille turns with it.
   component { [std.mappable.Mappable] { looks { on: "$self.exit.door" has: ["Locked"] glyphs: ["glyph-locked"] } looks { glyphs: ["glyph-door"] } } }
+}
+
+# The grille on the car's other side, always shut. It faces the shaft's
+# back wall, so it leads nowhere, and turns with the way out.
+entity {
+  id: "elevator-shut"
+  component { [std.names.Names] { name: "east" aliases: ["back grille", "far grille"] } }
+  component { [std.exit.Exit] { blocked: "That grille is shut fast. Behind it is bare brick." } }
+  component { [std.tags.Locked] {} }
+  component { [std.placed.Placed] { in: "elevator" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-locked"] } } }
 }
 
 entity {

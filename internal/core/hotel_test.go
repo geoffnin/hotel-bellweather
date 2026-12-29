@@ -30,18 +30,20 @@ func world(t *testing.T, name string) *Game {
 	return g
 }
 
-// carDoor checks the glyph that the hotel elevator's way out draws in the
-// car's cell, as "shape side".
-func carDoor(t *testing.T, g *Game, player Entity, want string) {
+// carDoors checks the glyphs that the hotel elevator's two grilles draw
+// in the car's cell, as "shape side", the way out first.
+func carDoors(t *testing.T, g *Game, player Entity, want ...string) {
 	t.Helper()
 	var got []string
-	for _, gl := range g.MapPane(player).Nodes["elevator"].Glyphs {
-		if gl.Owner == "elevator-out" {
-			got = append(got, gl.Shape+" "+gl.Side)
+	for _, owner := range []Entity{"elevator-out", "elevator-shut"} {
+		for _, gl := range g.MapPane(player).Nodes["elevator"].Glyphs {
+			if gl.Owner == owner {
+				got = append(got, gl.Shape+" "+gl.Side)
+			}
 		}
 	}
-	if !slices.Equal(got, []string{want}) {
-		t.Fatalf("the car's way out: got %v, want [%s]", got, want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("the car's grilles: got %v, want %v", got, want)
 	}
 }
 
@@ -194,9 +196,11 @@ func TestHotelWalkthrough(t *testing.T) {
 	expect(t, run(bo, "talk alder")[bo], "Quietly now, it's late.")
 	run(ann, "north")
 	expect(t, run(ann, "west")[ann], "Through the grille, the hallway's faded roses.")
-	// The car's way out is drawn on the side it faces: east onto the
-	// hallway, shut while the car rides, west onto the exchange.
-	carDoor(t, g, ann, "doorway e")
+	// The car shows both its grilles: the way out on the side it faces,
+	// east onto the hallway or west onto the exchange, and the other
+	// shut; both are shut while it rides.
+	carDoors(t, g, ann, "doorway e", "locked w")
+	expect(t, run(ann, "west")[ann], "That grille is shut fast.")
 	expect(t, run(ann, "press b")[ann], "The button clicks, but nothing changes.")
 	expect(t, run(ann, "use keyhole")[ann], "a motor hums awake")
 	h = run(ann, "press b")
@@ -207,12 +211,12 @@ func TestHotelWalkthrough(t *testing.T) {
 	if m := g.MapPane(ann); m == nil || m.Map != "elevator" || m.Here != "elevator" || len(m.Nodes) != 1 || m.Zone != nil || m.Floor != "" {
 		t.Fatalf("map while riding: %+v", m)
 	}
-	carDoor(t, g, ann, "locked e")
+	carDoors(t, g, ann, "locked e", "locked w")
 	expect(t, tick(4000)[ann], "settles with a bump")
 	if m := g.MapPane(ann); m == nil || m.Map != "cellar-floor" || m.Zone == nil {
 		t.Fatalf("map on arriving: %+v", m)
 	}
-	carDoor(t, g, ann, "doorway w")
+	carDoors(t, g, ann, "doorway w", "locked e")
 	expect(t, run(ann, "west")[ann], "A duckboard runs over black water")
 
 	// The board needs Kit registered at the press first.
