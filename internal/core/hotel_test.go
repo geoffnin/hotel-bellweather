@@ -201,6 +201,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	// shut; both are shut while it rides.
 	carDoors(t, g, ann, "doorway e", "locked w")
 	expect(t, run(ann, "west")[ann], "That grille is shut fast.")
+	expect(t, run(ann, "look back grille")[ann], "only bare brick")
 	expect(t, run(ann, "press b")[ann], "The button clicks, but nothing changes.")
 	expect(t, run(ann, "use keyhole")[ann], "a motor hums awake")
 	h = run(ann, "press b")

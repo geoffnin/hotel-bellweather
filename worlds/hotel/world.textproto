@@ -967,6 +967,7 @@ entity {
 entity {
   id: "elevator-shut"
   component { [std.names.Names] { name: "east" aliases: ["back grille", "far grille"] } }
+  component { [std.description.Description] { text: "The car's other grille, shut fast. Through the brass diamonds there is only bare brick." } }
   component { [std.exit.Exit] { blocked: "That grille is shut fast. Behind it is bare brick." } }
   component { [std.tags.Locked] {} }
   component { [std.placed.Placed] { in: "elevator" } }
