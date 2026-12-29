@@ -138,7 +138,9 @@ func (g *Game) Stack(room Entity, visited bool) []protocol.MapGlyph {
 			return
 		}
 		for _, id := range ids {
-			out = append(out, g.glyph(id, owner))
+			if gl, ok := g.glyph(id, owner); ok {
+				out = append(out, gl)
+			}
 		}
 	}
 	add(room)
@@ -164,7 +166,12 @@ func (g *Game) Stack(room Entity, visited bool) []protocol.MapGlyph {
 	return out
 }
 
-func (g *Game) glyph(id, owner Entity) protocol.MapGlyph {
+// glyph is a library glyph drawn for an owner, and whether it can be
+// drawn. A doorway, locked door or stairs with no side of its own goes on
+// the side its owner's name gives, as an exit called "west" opens the west
+// side; an owner with no compass name leaves it undrawn. So one glyph
+// serves an exit that turns, such as a lift car's way out.
+func (g *Game) glyph(id, owner Entity) (protocol.MapGlyph, bool) {
 	gl := protocol.MapGlyph{Glyph: id, Owner: owner,
 		Shape:  strings.ToLower(text(g.raw(id, cGlyph, "shape"))),
 		Side:   sideName[text(g.raw(id, cGlyph, "side"))],
@@ -181,8 +188,17 @@ func (g *Game) glyph(id, owner Entity) protocol.MapGlyph {
 	if gl.Color == "" && gl.Shape == "fill" {
 		gl.Color = text(g.raw(owner, cMappable, "fill"))
 	}
-	return gl
+	if gl.Side == "" && sided[gl.Shape] {
+		gl.Side = sides[strings.ToLower(g.nameOf(owner))]
+		if gl.Side == "" {
+			return gl, false
+		}
+	}
+	return gl, true
 }
+
+// sided is the shapes drawn on a side of the cell.
+var sided = map[string]bool{"doorway": true, "locked": true, "stairs_up": true, "stairs_down": true}
 
 var sideName = map[string]string{"NORTH": "n", "EAST": "e", "SOUTH": "s", "WEST": "w"}
 

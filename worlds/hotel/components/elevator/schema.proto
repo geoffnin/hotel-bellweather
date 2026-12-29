@@ -24,6 +24,9 @@ message Elevator {
   string arriving = 6;
   // What a button reads when the car is already there or can't go.
   string nothing = 7;
+  // The grille on the car's other side: a locked way out that leads
+  // nowhere, named for the side opposite the way out.
+  string shut = 8 [(bellweather.core.v1.entity) = { needs: ["Exit"] }];
 }
 
 message Button {
