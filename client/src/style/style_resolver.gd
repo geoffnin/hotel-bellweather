@@ -34,7 +34,7 @@ func set_sheet(sheet: Dictionary) -> void:
 ## Looks up a named rule: the sheet's rule laid over the default one.
 func rule(name: String) -> Dictionary:
 	var out := {}
-	_merge(out, DefaultStyle.RULES.get(name, {}))
+	_merge(out, DefaultStyle.RULES.get(name, DefaultStyle.voice(name)))
 	_merge(out, _sheet.get(name, {}))
 	return out
 

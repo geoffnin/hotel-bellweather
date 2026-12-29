@@ -13,6 +13,11 @@ message Player {
   // Whether they host the game: they made it, and it ends if they leave
   // before the end. The server sets it.
   bool host = 2;
+  // Their seat in the party: 1 for the first to join, then 2, 3 and so
+  // on, kept when they leave. The server sets it. Speech names the
+  // speaker's seat in its style (speaker.1, speaker.2), so each player's
+  // words can read in a colour of their own.
+  uint32 seat = 3;
 }
 
 message Say {

@@ -57,6 +57,24 @@ func test_named_message_style_comes_from_sheet():
 	assert_eq(r.message_style({"kind": "scenery", "style": "vault-whisper"}).color, "#b8a6e0")
 
 
+func test_each_seat_speaks_in_its_own_voice():
+	var one := r.message_style({"kind": "core", "style": "speaker.1"})
+	var two := r.message_style({"kind": "core", "style": "speaker.2"})
+	var narration := r.message_style({"kind": "core", "style": "observe"})
+	assert_ne(one.color, two.color, "two players, two colours")
+	assert_ne(one.color, narration.color, "speech stands out from narration")
+	var name := r.run_style(two, {"text": "Bo", "style": "speaker.2.name"})
+	assert_eq(name.color, two.color, "the name is in the speaker's colour")
+	assert_true(name.get("bold", false), "and bold")
+	var wrap := DefaultStyle.VOICES.size() + 1
+	assert_eq(r.rule("speaker.%d" % wrap).color, one.color, "the voices repeat past the last")
+	assert_eq(r.rule("speaker.x"), {}, "only numbered seats are voices")
+	r.set_sheet({"rules": {"speaker.2": {"color": "#010203"}}})
+	var recoloured := r.message_style({"kind": "core", "style": "speaker.2"})
+	assert_eq(recoloured.color, "#010203", "a sheet can recolour a seat")
+	assert_eq(r.run_style(recoloured, {"text": "Bo", "style": "speaker.2.name"}).color, "#010203", "and the name follows")
+
+
 func test_unknown_properties_effects_and_fonts_are_ignored_and_logged():
 	var st := r.message_style({"kind": "result", "style": {"blink": true, "font": "comic", "color": "nope", "effect": ["tremble", "explode"]}})
 	assert_false(st.has("blink"))
