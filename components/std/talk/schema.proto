@@ -22,11 +22,10 @@ import "description/schema.proto";
 message Speaker {
   option (bellweather.core.v1.component) = {};
   repeated Line lines = 1;
-  // Whether the others in the room hear the replies too. Otherwise they
-  // hear only a line's overheard.
-  bool public_replies = 2;
-  reserved 3;
-  reserved "rapport";
+  // Replies are always heard by the others in the room (or a line's
+  // overheard in their place).
+  reserved 2, 3;
+  reserved "public_replies", "rapport";
   // How many times the party has heard each line, by its place in lines.
   repeated int32 heard = 4;
 }
@@ -49,8 +48,8 @@ message Line {
   bool introduces = 6;
   // Said instead of text when the party has heard the line before.
   string again = 7;
-  // What the others in the room hear, such as "He murmurs something to
-  // {asker}." Empty: the line itself if replies are public, else nothing.
+  // What the others in the room hear in place of the line, such as "He
+  // murmurs something to {asker}." Empty: the line itself.
   string overheard = 8;
   // A trigger raised at the speaker's StateMachine (the one with no name)
   // once the line is said, such as "trust" to move them from wary to warm.

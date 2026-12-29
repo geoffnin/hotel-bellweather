@@ -5,7 +5,7 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
 ##     --rendering-driver opengl3 --audio-driver Dummy \
 ##     --script res://tools/screenshot.gd -- OUT_DIR [scenario] [ws://URL]
-## "tour" (the default), "small", "menu", "hotel", "suggest", "talk", "follow", "playground" and "glyphs" start the bundled server
+## "tour" (the default), "small", "menu", "hotel", "suggest", "talk", "follow", "speech", "playground" and "glyphs" start the bundled server
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
@@ -52,7 +52,7 @@ func _initialize() -> void:
 	main.use_saved_settings = false
 	main.autostart = false
 	root.add_child(main)
-	if scenario in ["tour", "live", "small", "menu", "hotel", "suggest", "talk", "follow", "playground", "glyphs"]:
+	if scenario in ["tour", "live", "small", "menu", "hotel", "suggest", "talk", "follow", "speech", "playground", "glyphs"]:
 		var url: String = args[2] if args.size() > 2 else ""
 		if url == "":
 			var server := LocalServer.new()
@@ -262,6 +262,42 @@ func follow() -> void:
 	await type_line("unfollow")
 	await wait(0.6)
 	await shot("follow")
+
+
+## Three players talk in the foyer, among what happens around them: each
+## player's words in a colour of their own, apart from the narration.
+func speech() -> void:
+	settings.effects_enabled = false
+	settings.changed.emit()
+	var code := await create_game("hotel")
+	if code == "":
+		return
+	var url: String = main.source.url
+	var maya := NetServer.new(url, "Maya", code)
+	var bo := NetServer.new(url, "Bo", code)
+	for p in [maya, bo]:
+		main.add_child(p)
+		p.start()
+	await wait(2.0)
+	await type_line("start")
+	await wait(13.0)
+	maya.send_intent(1, "say is anyone else hearing that bell?")
+	await wait(0.6)
+	bo.send_intent(1, "look at the clock")
+	await wait(0.6)
+	bo.send_intent(2, "say only when I stand by the stairs")
+	await wait(0.6)
+	await type_line("say then let's ask the clerk")
+	await wait(0.6)
+	maya.send_intent(2, "ask clerk about the bell")
+	await wait(0.8)
+	bo.send_intent(3, "north")
+	await wait(0.6)
+	bo.send_intent(4, "shout the lounge is through here")
+	await wait(0.6)
+	await type_line("say to clerk thank you")
+	await wait(0.8)
+	await shot("speech")
 
 
 func hotel() -> void:

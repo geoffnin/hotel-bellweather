@@ -43,3 +43,33 @@ const RULES := {
 	"gutter.event": {"color": "#e8a0a073"},
 	"gutter.chime": {"color": "#e0b85a73"},
 }
+
+## Player speech is styled speaker.<seat> (and speaker.<seat>.name for the
+## speaker's name), the seat counting from 1 in the order players joined.
+## Each seat gets a voice of its own from this list, which repeats past its
+## end. None of them is the plain narration colour, so speech stands out
+## from what happens around it.
+const VOICES := [
+	"#7fd6c2", # teal
+	"#c4a8f7", # lavender
+	"#a6d96a", # leaf
+	"#f59a76", # coral
+	"#72b8f2", # sky
+	"#e8d468", # straw
+	"#e38fd6", # orchid
+	"#9fe3e8", # ice
+]
+
+
+## The default rule for a speaker style, or {} for any other name.
+static func voice(name: String) -> Dictionary:
+	var parts := name.split(".")
+	if parts.size() < 2 or parts.size() > 3 or parts[0] != "speaker" or not parts[1].is_valid_int():
+		return {}
+	if parts.size() == 3 and parts[2] != "name":
+		return {}
+	var seat := int(parts[1])
+	var color: String = VOICES[posmod(seat - 1, VOICES.size())] if seat > 0 else RULES.speech.color
+	# A name is only bold: it takes the colour of its line, the seat's,
+	# which a sheet may have changed.
+	return {"bold": true} if parts.size() == 3 else {"color": color}

@@ -222,8 +222,14 @@ func TestSpeechEventsDialogueAndConcurrentInteractionAcrossParties(t *testing.T)
 	says(t, s, a[0], "talk keeper", "TEST DIALOGUE")
 	says(t, s, a[0], "ask keeper where is the lens?", "TEST CLUE")
 	flush(t, s, all...)
-	if heard(a[2], "world", "TEST CLUE")+heard(a[2], "command", "TEST CLUE") != 0 {
+	// A reply is heard by the room, in the world stream.
+	if heard(a[2], "world", "TEST CLUE") != 1 || heard(a[2], "command", "TEST CLUE") != 0 {
 		t.Fatal("dialogue scope")
+	}
+	for _, c := range append(a[1:2:2], b...) {
+		if anywhere(c, "TEST CLUE") != 0 {
+			t.Fatal("a reply reached someone outside the room")
+		}
 	}
 	says(t, s, a[1], "east", "You can't go that way.")
 	says(t, s, a[0], "use switch", "TEST SWITCH USED.")
@@ -491,10 +497,10 @@ func TestShippingHotelContent(t *testing.T) {
 	says(t, s, a[0], "ask clerk what does the bell do?", "It calls me to the desk.")
 	says(t, s, a[0], "ask clerk do you sell pizza", "Couldn't say.")
 	flush(t, s, a...)
-	// The clerk's replies are the asker's alone.
-	for _, reply := range []string{"Go ahead and ask.", "beside the cold tea", "as I said", "It calls me to the desk.", "Couldn't say."} {
-		if anywhere(a[1], reply) != 0 {
-			t.Fatalf("the clerk's %q reached another player in the foyer", reply)
+	// The others in the foyer hear the questions and the clerk's replies.
+	for _, reply := range []string{"turns to the clerk", "Go ahead and ask.", "beside the cold tea", "as I said", "It calls me to the desk.", "Couldn't say.", "do you sell pizza"} {
+		if heard(a[1], "world", reply) != 1 {
+			t.Fatalf("the foyer heard %q %d times, want once", reply, heard(a[1], "world", reply))
 		}
 	}
 	command(t, s, a[1], "north")
@@ -513,11 +519,12 @@ func TestShippingHotelContent(t *testing.T) {
 	}
 	flush(t, s, a[0], a[1], b[0])
 	// Each party's clerk answers from his own party's hotel, to the asker
-	// alone: Alice heard "It calls me" once, before the bell.
+	// and their room: Alice heard "It calls me" once, before the bell, and
+	// her friend, gone north, heard that from the foyer and nothing since.
 	if heard(a[1], "world", "door appears") != 1 ||
 		heard(a[0], "command", "Something answered from the") != 1 ||
 		anywhere(a[0], "It calls me to the desk.") != 1 ||
-		anywhere(a[1], "Something answered from the")+anywhere(a[1], "It calls me to the desk.") != 0 ||
+		anywhere(a[1], "Something answered from the") != 0 || anywhere(a[1], "It calls me to the desk.") != 1 ||
 		heard(b[0], "command", "It calls me to the desk.") != 1 ||
 		anywhere(b[0], "Something answered from the")+anywhere(b[0], "door appears") != 0 {
 		t.Fatal("hotel event or dialogue crossed party boundaries")
