@@ -13,6 +13,7 @@ system("talk", { on: Talk, at: Player }, (self, { text }) => {
     tell(self, "That person is not here.")
     return
   }
+  tell.here(self, `${self} turns to ${definite(to.npc.name)}.`, { except: self })
   speak(self, to.npc, null, "ASK")
 })
 
@@ -132,6 +133,7 @@ function speak(by: Entity, npc: With<"speaker">, topic: Entity | "?" | null, ton
   }
   if (i < 0) {
     tell(by, `${capital(npc.name)} has nothing to say.`)
+    tell.here(by, `${capital(npc.name)} has nothing to say.`, { except: by })
     return
   }
   const line = sp.lines[i]
@@ -162,11 +164,9 @@ function speak(by: Entity, npc: With<"speaker">, topic: Entity | "?" | null, ton
   if (notes.length > 0) {
     tell(by, notes.join(" "), { style: "topics" })
   }
-  const overheard = line.overheard || (sp.publicReplies ? text : "")
-  if (overheard != "") {
-    const runs = topicRuns(overheard, by, learned)
-    tell.here(by, line.overheard == "" ? [{ text: `${speaker}: ` }, ...runs] : runs, { except: by, style: "npc" })
-  }
+  // The others in the room hear the reply, or the line's overheard.
+  const runs = topicRuns(line.overheard || text, by, learned)
+  tell.here(by, line.overheard == "" ? [{ text: `${speaker}: ` }, ...runs] : runs, { except: by, style: "npc" })
   if (line.then != "") {
     raise(Transition, npc, { machine: "", trigger: line.then })
   }
