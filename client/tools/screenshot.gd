@@ -274,10 +274,14 @@ func hotel() -> void:
 	await wait(0.5)
 	await type_line("use keyhole")
 	await wait(0.4)
+	# In the car: its grille opens east onto the hallway.
+	await shot("hotel-car")
 	await type_line("press b")
 	await wait(1.0)
 	await shot("hotel-lift")
-	await wait(3.4)
+	await wait(4.2)
+	# Arrived in the basement: the grille opens west onto the exchange.
+	await shot("hotel-car-cellar")
 	await type_line("west")
 	await wait(0.5)
 	await type_line("use moon")

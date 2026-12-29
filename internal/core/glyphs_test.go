@@ -280,3 +280,62 @@ entity {
 		t.Fatalf("hall: got %v, want %v", got, want)
 	}
 }
+
+// TestDoorwayTakesItsSideFromTheName: a doorway glyph with no side goes on
+// the side its exit is named for, follows a rename, and isn't drawn for an
+// exit with no compass name.
+func TestDoorwayTakesItsSideFromTheName(t *testing.T) {
+	world := `# proto-message: bellweather.core.v1.World
+entity { id: "zone" component { [std.location.Location] { accepts: [ROOMS] } } }
+entity { id: "g-door" component { [std.mappable.Glyph] { shape: DOORWAY } } }
+entity {
+  id: "hall"
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [std.placed.Placed] { in: "zone" } }
+  component { [std.mappable.Mappable] { position { x: 0 y: 0 } } }
+}
+entity {
+  id: "yard"
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+  component { [std.placed.Placed] { in: "zone" } }
+  component { [std.mappable.Mappable] { position { x: 1 y: 0 } } }
+}
+entity {
+  id: "hall-out"
+  component { [std.names.Names] { name: "East" } }
+  component { [std.exit.Exit] { to: "yard" } }
+  component { [std.placed.Placed] { in: "hall" } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["g-door"] } } }
+}
+`
+	w, _, err := Compile(os.DirFS(std), fstest.MapFS{WorldFile: {Data: []byte(world)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := w.New((&logs{}).logger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	door := func() []string {
+		var got []string
+		for _, gl := range g.Stack("hall", true) {
+			if gl.Owner == "hall-out" {
+				got = append(got, gl.Shape+" "+gl.Side)
+			}
+		}
+		return got
+	}
+	if got := door(); !slices.Equal(got, []string{"doorway e"}) {
+		t.Fatalf("named East: got %v", got)
+	}
+	for name, want := range map[string][]string{"west": {"doorway w"}, "out": nil} {
+		if err := g.set("hall-out", "Names", "name", name, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := door(); !slices.Equal(got, want) {
+			t.Fatalf("named %s: got %v, want %v", name, got, want)
+		}
+	}
+}

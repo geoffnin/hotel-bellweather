@@ -957,6 +957,8 @@ entity {
   component { [std.names.Names] { name: "west" aliases: ["out", "grille", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "exchange" door: "elevator-gate" blocked: "The grille is shut while the car rides." } }
   component { [std.placed.Placed] { in: "elevator" } }
+  # Drawn on the side it is named for, so the grille turns with it.
+  component { [std.mappable.Mappable] { looks { on: "$self.exit.door" has: ["Locked"] glyphs: ["glyph-locked"] } looks { glyphs: ["glyph-door"] } } }
 }
 
 entity {
@@ -1403,6 +1405,18 @@ entity {
 entity {
   id: "glyph-shaft"
   component { [std.mappable.Glyph] { shape: EMPTY } }
+}
+
+# A doorway and a locked door with no side of their own go on the side
+# their exit is named for.
+entity {
+  id: "glyph-door"
+  component { [std.mappable.Glyph] { shape: DOORWAY } }
+}
+
+entity {
+  id: "glyph-locked"
+  component { [std.mappable.Glyph] { shape: LOCKED } }
 }
 
 entity {
