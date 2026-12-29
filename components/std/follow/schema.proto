@@ -1,0 +1,26 @@
+// Following: one player walks wherever another goes. "follow Ann" starts
+// it, and Ann's going through an exit takes everyone following her who
+// was in the room with her through it too. Going anywhere yourself, or
+// "unfollow", stops it.
+syntax = "proto3";
+
+package std.follow;
+
+import "bellweather/core/v1/options.proto";
+
+// Following is on the player who follows.
+message Following {
+  option (bellweather.core.v1.component) = {};
+  // Who they follow.
+  string leader = 1 [(bellweather.core.v1.entity) = { needs: ["Player"] }];
+}
+
+// Follow is raised at the player to follow; by follows them.
+message Follow {
+  option (bellweather.core.v1.signal) = {};
+}
+
+// Unfollow is raised at the player who stops following.
+message Unfollow {
+  option (bellweather.core.v1.signal) = {};
+}

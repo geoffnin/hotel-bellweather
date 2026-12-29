@@ -5,7 +5,7 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
 ##     --rendering-driver opengl3 --audio-driver Dummy \
 ##     --script res://tools/screenshot.gd -- OUT_DIR [scenario] [ws://URL]
-## "tour" (the default), "small", "menu", "hotel", "suggest", "talk", "playground" and "glyphs" start the bundled server
+## "tour" (the default), "small", "menu", "hotel", "suggest", "talk", "follow", "playground" and "glyphs" start the bundled server
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
@@ -52,7 +52,7 @@ func _initialize() -> void:
 	main.use_saved_settings = false
 	main.autostart = false
 	root.add_child(main)
-	if scenario in ["tour", "live", "small", "menu", "hotel", "suggest", "talk", "playground", "glyphs"]:
+	if scenario in ["tour", "live", "small", "menu", "hotel", "suggest", "talk", "follow", "playground", "glyphs"]:
 		var url: String = args[2] if args.size() > 2 else ""
 		if url == "":
 			var server := LocalServer.new()
@@ -237,6 +237,31 @@ func talk() -> void:
 	await type_line("tell clerk your name, please")
 	await wait(0.5)
 	await shot("talk-say")
+
+
+## Following another player: Geoff follows Maya, who walks two rooms
+## (off screen), so he walks with her; then he stops.
+func follow() -> void:
+	settings.effects_enabled = false
+	settings.changed.emit()
+	var code := await create_game("hotel")
+	if code == "":
+		return
+	var maya := NetServer.new(main.source.url, "Maya", code)
+	main.add_child(maya)
+	maya.start()
+	await wait(1.5)
+	await type_line("start")
+	await wait(13.0)
+	await type_line("follow maya")
+	await wait(0.6)
+	maya.send_intent(1, "north")
+	await wait(0.8)
+	maya.send_intent(2, "north")
+	await wait(0.8)
+	await type_line("unfollow")
+	await wait(0.6)
+	await shot("follow")
 
 
 func hotel() -> void:
