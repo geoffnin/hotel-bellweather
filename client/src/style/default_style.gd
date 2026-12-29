@@ -70,4 +70,6 @@ static func voice(name: String) -> Dictionary:
 		return {}
 	var seat := int(parts[1])
 	var color: String = VOICES[posmod(seat - 1, VOICES.size())] if seat > 0 else RULES.speech.color
-	return {"color": color, "bold": true} if parts.size() == 3 else {"color": color}
+	# A name is only bold: it takes the colour of its line, the seat's,
+	# which a sheet may have changed.
+	return {"bold": true} if parts.size() == 3 else {"color": color}

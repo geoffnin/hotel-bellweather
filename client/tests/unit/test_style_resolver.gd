@@ -70,7 +70,9 @@ func test_each_seat_speaks_in_its_own_voice():
 	assert_eq(r.rule("speaker.%d" % wrap).color, one.color, "the voices repeat past the last")
 	assert_eq(r.rule("speaker.x"), {}, "only numbered seats are voices")
 	r.set_sheet({"rules": {"speaker.2": {"color": "#010203"}}})
-	assert_eq(r.rule("speaker.2").color, "#010203", "a sheet can recolour a seat")
+	var recoloured := r.message_style({"kind": "core", "style": "speaker.2"})
+	assert_eq(recoloured.color, "#010203", "a sheet can recolour a seat")
+	assert_eq(r.run_style(recoloured, {"text": "Bo", "style": "speaker.2.name"}).color, "#010203", "and the name follows")
 
 
 func test_unknown_properties_effects_and_fonts_are_ignored_and_logged():

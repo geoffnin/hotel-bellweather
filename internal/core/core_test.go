@@ -143,13 +143,21 @@ func TestSpeechIsInTheSpeakersVoice(t *testing.T) {
 	maya, bo := g.Join("Maya"), g.Join("Bo")
 	g.Out()
 	g.Command(bo, "say hi")
-	for _, l := range g.Out() {
+	out := g.Out()
+	if len(out) != 2 {
+		t.Fatalf("Bo's say told %+v, want two lines", out)
+	}
+	for _, l := range out {
 		if l.Style != "speaker.2" || len(l.Runs) != 2 || l.Runs[0].Style != "speaker.2.name" {
 			t.Errorf("Bo's say: %+v", l)
 		}
 	}
 	g.Command(maya, "shout ho")
-	for _, l := range g.Out() {
+	out = g.Out()
+	if len(out) != 2 {
+		t.Fatalf("Maya's shout told %+v, want two lines", out)
+	}
+	for _, l := range out {
 		if l.Style != "speaker.1" {
 			t.Errorf("Maya's shout: %+v", l)
 		}

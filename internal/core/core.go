@@ -102,6 +102,8 @@ type Game struct {
 	journal *journal
 
 	ids int
+	// seats is the last seat a player was given: seats are never reused.
+	seats int64
 	// rng is the random number generator's state (see rng.go).
 	rng uint64
 
