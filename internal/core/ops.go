@@ -293,14 +293,21 @@ func (g *Game) setList(e Entity, m protoreflect.Message, fd protoreflect.FieldDe
 	return nil
 }
 
-// Join makes a player's entity, with Player, Names, Inventory and the four
-// panes, and raises joined at the world so its systems can place them.
+// Join makes a player's entity, with Player (seated after everyone who
+// joined before), Names, Inventory and the four panes, and raises joined
+// at the world so its systems can place them.
 func (g *Game) Join(name string) Entity {
 	g.ids++
 	e := fmt.Sprintf("player-%d", g.ids)
 	for g.Exists(e) {
 		g.ids++
 		e = fmt.Sprintf("player-%d", g.ids)
+	}
+	seat := int64(1)
+	for _, p := range g.With(cPlayer) {
+		if n, ok := g.raw(p, cPlayer, "seat").(int64); ok && n >= seat {
+			seat = n + 1
+		}
 	}
 	g.newEntity(e)
 	for _, c := range []string{cPlayer, cNames, cInventory, cCommandStream, cWorldStream, cRoomView, cMapView} {
@@ -313,6 +320,7 @@ func (g *Game) Join(name string) Entity {
 	}
 	g.setQuietly(e, cNames, "name", name)
 	g.setQuietly(e, cPlayer, "connected", true)
+	g.setQuietly(e, cPlayer, "seat", seat)
 	g.record(Trace{Kind: TraceJoin, Entity: e, Text: name})
 	g.session("joined", e)
 	return e

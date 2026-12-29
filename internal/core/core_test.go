@@ -137,6 +137,25 @@ func TestOthersSeeWhatYouDo(t *testing.T) {
 	}
 }
 
+// Each player speaks in the voice of their seat, in the order they joined.
+func TestSpeechIsInTheSpeakersVoice(t *testing.T) {
+	g := load(t)
+	maya, bo := g.Join("Maya"), g.Join("Bo")
+	g.Out()
+	g.Command(bo, "say hi")
+	for _, l := range g.Out() {
+		if l.Style != "speaker.2" || len(l.Runs) != 2 || l.Runs[0].Style != "speaker.2.name" {
+			t.Errorf("Bo's say: %+v", l)
+		}
+	}
+	g.Command(maya, "shout ho")
+	for _, l := range g.Out() {
+		if l.Style != "speaker.1" {
+			t.Errorf("Maya's shout: %+v", l)
+		}
+	}
+}
+
 func TestTheLift(t *testing.T) {
 	g := load(t)
 	maya, bo := g.Join("Maya"), g.Join("Bo")

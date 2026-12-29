@@ -32,13 +32,13 @@ system("say to", { on: Say, at: Player }, (self, { text }, next) => {
     speak(self, to.npc, null, "ASK")
     return
   }
-  if (about != null) {
-    tell(self, `You ask ${name} about ${about[1]}.`)
-    tell.here(self, `${self} asks ${name} about ${about[1]}.`, { except: self })
-  } else {
-    tell(self, `You say to ${name}, "${to.said}"`)
-    tell.here(self, `${self} says to ${name}, "${to.said}"`, { except: self })
-  }
+  // In the speaker's voice, as std/player's say is.
+  const voice = `speaker.${self.getComponent(Player)?.seat ?? 0}`
+  const [you, they] = about != null
+    ? [` ask ${name} about ${about[1]}.`, ` asks ${name} about ${about[1]}.`]
+    : [` say to ${name}, "${to.said}"`, ` says to ${name}, "${to.said}"`]
+  tell(self, [{ text: "You", style: `${voice}.name` }, { text: you }], { style: voice })
+  tell.here(self, [{ text: `${self}`, style: `${voice}.name` }, { text: they }], { except: self, style: voice })
   speak(self, to.npc, topicIn(self, to.npc, to.said) ?? "?", "ASK")
 })
 
