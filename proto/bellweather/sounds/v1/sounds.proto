@@ -1,0 +1,43 @@
+// Where the client's sound library came from. client/sounds holds one
+// .ogg per sound, named as a world's Sound plays it, and sources.textproto
+// beside them records each one's origin and licence. A test checks that
+// every sound has a record and every record a sound.
+syntax = "proto3";
+
+package bellweather.sounds.v1;
+
+option go_package = "hotel-bellweather/internal/sounds/soundspb";
+
+// sources.textproto in client/sounds.
+message Sources {
+  repeated Sound sounds = 1;
+}
+
+// One sound in the library.
+message Sound {
+  // The sound's name: its file is <name>.ogg, and a world's std.sound
+  // Sound plays it by this name.
+  string name = 1;
+  // What it sounds like, and what it is for.
+  string description = 2;
+  // Whether it is made to play over and over without a seam.
+  bool loops = 3;
+  // The recordings it was made from.
+  repeated Origin from = 4;
+  // What was done to them to make the file, such as the steps joined or
+  // the volume changed.
+  string edits = 5;
+}
+
+// One recording a sound was made from.
+message Origin {
+  // The page it was downloaded from.
+  string url = 1;
+  // The file or files taken from it, as the download names them.
+  repeated string files = 2;
+  string author = 3;
+  // The licence, as its short name, such as "CC0 1.0".
+  string license = 4;
+  // The licence text's address.
+  string license_url = 5;
+}

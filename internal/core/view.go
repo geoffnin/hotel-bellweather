@@ -25,6 +25,7 @@ const (
 
 	cCommandStream = "CommandStream"
 	cWorldStream   = "WorldStream"
+	cSoundStream   = "SoundStream"
 	cRoomView      = "RoomView"
 	cMapView       = "MapView"
 	cReportView    = "ReportView"

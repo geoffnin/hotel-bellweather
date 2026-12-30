@@ -6,8 +6,9 @@ extends Control
 ## change a setting in place, Esc closes. The menu only says what was
 ## picked: main.gd does it.
 
-## A line was run: "resume", "effects", "screen", "size", "leave" or "quit".
-## For "size", step is -1 or +1; otherwise 0.
+## A line was run: "resume", "effects", "screen", "size", "sound", "leave"
+## or "quit". For "size" and "sound", step is -1 or +1 from the arrows;
+## otherwise 0.
 signal chosen(id: String, step: int)
 
 const TITLE := "GAME MENU"
@@ -61,6 +62,8 @@ func refresh() -> void:
 		{"id": "effects", "label": "Text effects", "value": on.call(Settings.effects_enabled)},
 		{"id": "screen", "label": "Screen effect", "value": on.call(Settings.screen_shader)},
 		{"id": "size", "label": "Text size", "value": "◂ %d ▸" % Settings.text_size},
+		{"id": "sound", "label": "Sound",
+			"value": "◂ %d%% ▸" % roundi(Settings.sound_volume * 100) if Settings.sound_enabled else "◂ off ▸"},
 		{"id": "leave", "label": "Leave game",
 			"hint": "ends it for everyone" if hosting and not finished else ""},
 		{"id": "quit", "label": "Quit"},
@@ -106,8 +109,8 @@ func _move(d: int) -> void:
 
 func _step(d: int) -> void:
 	var id: String = items[selected].id
-	if id == "size":
-		chosen.emit("size", d)
+	if id == "size" or id == "sound":
+		chosen.emit(id, d)
 	elif id in ["effects", "screen"]:
 		chosen.emit(id, 0)
 
@@ -132,7 +135,7 @@ func rows() -> Array:
 		var color := HEAD if i == selected else (OUT if enabled else DIM)
 		out.append([["║ ", DIM], [left, color], [" ".repeat(gap), color],
 			[right, DIM if not enabled or i != selected else color], [" ║", DIM]])
-		if item.id in ["resume", "size"]:
+		if item.id in ["resume", "sound"]:
 			out.append([["╟" + "─".repeat(inner) + "╢", DIM]])
 	out.append([["║" + " ".repeat(inner) + "║", DIM]])
 	var keys := " ↑↓ pick · ↵ choose · Esc close "
@@ -146,7 +149,7 @@ func rows() -> Array:
 func _item_row(i: int) -> int:
 	var row := 2 + i
 	for j in i:
-		if items[j].id in ["resume", "size"]:
+		if items[j].id in ["resume", "sound"]:
 			row += 1
 	return row
 

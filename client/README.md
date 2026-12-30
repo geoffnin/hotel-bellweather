@@ -143,6 +143,7 @@ Open the project in Godot 4.7.2 and press Play, or run an exported build
 | F2 or `/effects on\|off` | Text effects |
 | F3 or `/screen on\|off` | Screen shader |
 | Ctrl + / Ctrl - or `/size N` | Text size |
+| Esc menu, or `/sound on\|off\|0-100` | Sound effects and their volume |
 
 The map draws each room as a small bracketed box, packed side by side with
 its neighbours and open on each side that has a way through, so rooms link
@@ -295,6 +296,18 @@ in `.github/workflows/godot.yml` for changes under `client/`.
 
 To move to a newer Godot, change `GODOT_VERSION` and the two SHA-512 values in
 `client/Dockerfile`. Check that Godot AI supports that version first.
+
+## Sounds
+
+`sounds/` holds the sound effects a world can play, one Ogg Vorbis file per
+sound, named as the world names it (`rain-roof`, `steps-carpet`...). The
+server sends `{type: "sound"}` cues and `SoundPlayer` (`src/audio/`) plays
+them: one-shots share a few voices, loops fade in and out. Every sound is
+CC0; `sounds/sources.textproto` records where each came from, its author
+and what was done to it, and a Go test (`internal/sounds`) fails when a
+file has no record or a world plays a sound that isn't here. Sounds are a
+quiet background: the volume starts at 30%, and the files themselves sit
+around -24 LUFS.
 
 ## Fonts
 

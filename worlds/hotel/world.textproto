@@ -66,6 +66,8 @@ entity {
     additions { text: "The car is parked beneath the hotel's awning, engine ticking as it cools. The hotel's front doors are a few steps away." when { on: "car-out" lacks: ["Hidden"] } }
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "The car, rain ticking on the roof." } }
+  # Rain on the roof for everyone inside.
+  component { [std.sound.Ambient] { play: "rain-car" } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "car-zone" } }
   component { [std.mappable.Mappable] { position { x: 0 y: 0 } looks { glyphs: ["glyph-room"] } } }
@@ -84,6 +86,9 @@ entity {
   id: "car-wipers"
   component { [std.names.Names] { name: "the windshield wipers" aliases: ["wipers"] } }
   component { [std.description.Description] { text: "Two black blades, one streaking a little. They thump at the end of every sweep." } }
+  # They sweep until the car parks under the awning, which is when its
+  # way out stops being Hidden.
+  component { [std.sound.Ambient] { play: "wipers" volume_db: -2 when { on: "car-out" has: ["Hidden"] } } }
   component { [std.placed.Placed] { in: "car" } }
 }
 
@@ -152,6 +157,8 @@ entity {
     off_text: "You switch the radio off. Just the rain and the wipers again."
     off_seen: "switches the radio off."
   } }
+  # Low, behind the rain, while it is on.
+  component { [std.sound.Ambient] { play: "radio" volume_db: -4 when { has: ["On"] } } }
   component { [std.placed.Placed] { in: "car" } }
   component { [std.listed.Listed] {} }
 }
@@ -216,6 +223,7 @@ entity {
     additions { text: "A wet footprint crosses the guest book. Under it, in fresh ink, someone has finally signed out of Room 12." when { on: "phone" has: ["Answered"] } }
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "The clock ticks beside the reception desk." } }
+  component { [std.sound.Sound] { on: "entered" play: "steps-stone" about: "thing" needs: ["Player"] } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "ground" } }
   component { [std.mappable.Mappable] { position { x: 0 y: 0 } looks { glyphs: ["glyph-room"] } } }
@@ -328,6 +336,7 @@ entity {
     additions { text: "An unnumbered door now stands in the east wall." when { on: "hallway-east" lacks: ["Hidden"] } }
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "Faded roses on the walls, doors on either side." } }
+  component { [std.sound.Sound] { on: "entered" play: "steps-carpet" about: "thing" needs: ["Player"] } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "ground" } }
   component { [std.mappable.Mappable] { position { x: 0 y: -1 } looks { glyphs: ["glyph-room"] } } }
@@ -372,6 +381,7 @@ entity {
   component { [std.names.Names] { name: "the Lounge" } }
   component { [std.description.Description] { text: "Cold tea sits beside a fireplace. Rain taps the windows. A staircase climbs north to the first floor." } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "The fire smoulders; rain taps the glass." } }
+  component { [std.sound.Ambient] { play: "rain-glass" volume_db: -3 } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "ground" } }
   component { [std.mappable.Mappable] { position { x: 0 y: -2 } looks { glyphs: ["glyph-room"] } } }
@@ -612,6 +622,7 @@ entity {
   component { [std.names.Names] { name: "the Cellar" } }
   component { [std.description.Description] { text: "A low brick cellar that smells of coal and damp. Old luggage is stacked against one wall, each piece tagged and waiting. Steam curls out of the laundry to the west. The kitchen stairs climb to the east." } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "Luggage stacked in the damp." } }
+  component { [std.sound.Sound] { on: "entered" play: "steps-stone" about: "thing" needs: ["Player"] } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "cellar-floor" } }
   component { [std.mappable.Mappable] { position { x: -1 y: 0 } looks { glyphs: ["glyph-room"] } } }
@@ -699,6 +710,7 @@ entity {
     additions { text: "The register reads KIT / 12." when { on: "press" has: ["Registered"] } }
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "Four ivory switches above the black water." } }
+  component { [std.sound.Sound] { on: "entered" play: "steps-wood" about: "thing" needs: ["Player"] } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "cellar-floor" } }
   component { [std.mappable.Mappable] { position { x: -2 y: -1 } looks { glyphs: ["glyph-room"] } } }
@@ -840,6 +852,7 @@ entity {
   component { [std.names.Names] { name: "the First-Floor Landing" aliases: ["landing"] } }
   component { [std.description.Description] { text: "A long landing runs from the top of the lounge stairs, which lead down to the south. A runner of red carpet leads past more numbered doors. One, number 12, stands ajar. At the west end, a brass grille closes off the elevator shaft, with a call button beside it." } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "The red runner and the door left ajar." } }
+  component { [std.sound.Sound] { on: "entered" play: "steps-carpet" about: "thing" needs: ["Player"] } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "first-floor" } }
   component { [std.mappable.Mappable] { position { x: 0 y: -1 } looks { glyphs: ["glyph-room"] } } }

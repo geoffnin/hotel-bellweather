@@ -150,7 +150,8 @@ func (s *State) coreAdd(id, name string) error {
 }
 
 // flush sends each player the lines their CommandStream and WorldStream
-// gathered since the last flush, which empties them.
+// gathered since the last flush, then the sounds their SoundStream did,
+// which empties them.
 func (s *State) flush() []Delivery {
 	var out []Delivery
 	for _, e := range s.party {
@@ -165,6 +166,10 @@ func (s *State) flush() []Delivery {
 				m.Runs = append(m.Runs, protocol.Run{Text: r.Text, Style: r.Style})
 			}
 			out = append(out, Delivery{[]string{id}, m})
+		}
+		for _, c := range s.play.game.Sounds(s.play.entity[id]) {
+			cue := protocol.SoundCue{Type: "sound", Sound: c.Sound, VolumeDB: c.VolumeDB, Loop: c.Loop, Stop: c.Stop}
+			out = append(out, Delivery{[]string{id}, protocol.Message{Type: "sound", Pane: cue}})
 		}
 	}
 	return out

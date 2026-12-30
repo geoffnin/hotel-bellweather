@@ -1,0 +1,86 @@
+// Sounds: an entity plays a sound from the client's library when a signal
+// it names is raised at it, such as footsteps on a room's floor when
+// someone enters (Sound), or keeps one going for everyone in its room
+// while its tests hold, such as rain on the roof or a radio that is on
+// (Ambient).
+syntax = "proto3";
+
+package std.sound;
+
+import "bellweather/core/v1/options.proto";
+import "description/schema.proto";
+
+// Sound plays a sound when its entity gets a signal. An entity can have
+// several, one for each sound.
+//
+//   # Footsteps on the boards for everyone in the room when a player
+//   # comes in.
+//   component { [std.sound.Sound] {
+//     on: "entered" play: "steps-wood" about: "thing" needs: ["Player"]
+//   } }
+//   # Rain on the roof over the player's head until they leave.
+//   component { [std.sound.Sound] {
+//     on: "entered" play: "rain-roof" about: "thing" needs: ["Player"]
+//     to: ABOUT loop: true until: "left"
+//   } }
+message Sound {
+  option (bellweather.core.v1.component) = {many: true};
+  // The signal that plays it, by its name in verbs and timers, such as
+  // "entered" or "ring".
+  string on = 1;
+  // The sound's name in the client's library, such as "rain-roof".
+  string play = 2;
+  // Which entity the sound is about: one of the signal's entity
+  // arguments, such as "thing" on entered, or "by" for whoever caused
+  // it. Empty is the entity the Sound is on.
+  string about = 3;
+  // Components the entity it is about must have, or it doesn't play,
+  // such as ["Player"], so a key dropped on the floor makes no footsteps.
+  repeated string needs = 4;
+  // Who hears it.
+  Hearers to = 5;
+  // How many rooms away it still carries, through exits that aren't
+  // Hidden, 6 dB quieter for each room. Only for to: ROOM.
+  int32 within = 6;
+  // Loudness against the recording, in decibels: 0 plays it as
+  // recorded, -6 about half as loud.
+  float volume_db = 7;
+  // Plays it only one time in this many, at random, to keep a sound that
+  // comes often from wearing thin. 0 and 1 play it every time.
+  int32 one_in = 8;
+  // Whether it plays over and over, until the signal named by until.
+  bool loop = 9;
+  // The signal that stops a looping sound, raised at the same entity,
+  // such as "left". The same hearers hear it stop.
+  string until = 10;
+}
+
+// Hearers is who hears a Sound.
+enum Hearers {
+  // The players in the room where the entity it is about is.
+  ROOM = 0;
+  // Only the entity it is about, if that is a player.
+  ABOUT = 1;
+}
+
+// Ambient is a sound that loops for everyone in its entity's room while
+// its tests hold: rain on a room's roof, a radio while it is On. A player
+// who walks in hears it, one who walks out stops hearing it, and when the
+// tests start or stop holding, everyone in the room hears it start or
+// stop. The tests are checked whenever a component is attached or
+// detached, or something moves.
+//
+//   # The radio plays while it is on.
+//   component { [std.sound.Ambient] { play: "radio" when { has: ["On"] } } }
+message Ambient {
+  option (bellweather.core.v1.component) = {many: true};
+  // The sound's name in the client's library.
+  string play = 1;
+  // Loudness against the recording, in decibels.
+  float volume_db = 2;
+  // All must hold for it to play; none always holds. A test's entity is
+  // the Ambient's own unless it names another.
+  repeated std.description.Test when = 3;
+  // Whether it is playing for the room now. Only std/sound sets it.
+  bool playing = 4 [(bellweather.core.v1.owned) = {}];
+}
