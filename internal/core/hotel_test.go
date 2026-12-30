@@ -258,7 +258,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	for _, dir := range []string{"west", "north", "north", "west", "west"} {
 		run(ann, dir)
 	}
-	expect(t, run(ann, "west")[ann], "Through the grille, the whitewashed brick of the service passage.")
+	expect(t, run(ann, "west")[ann], "Through the grille, the service passage shows its whitewashed brick.")
 	// The car shows both its grilles: the way out east onto the landing,
 	// and the other, shut, west; both are shut while it rides.
 	carDoors(t, g, ann, "doorway e", "locked w")
@@ -369,7 +369,7 @@ func TestHotelUpperFloors(t *testing.T) {
 	if g.RoomOf(ann) != "lift-landing-2" {
 		t.Fatalf("out of the car on 2, Ann is in %q", g.RoomOf(ann))
 	}
-	expect(t, run("east"), "") // Room 207: locked, with nothing behind it.
+	expect(t, run("east"), "Room 207 is locked.") // Nothing behind it.
 	if g.RoomOf(ann) != "lift-landing-2" {
 		t.Fatalf("a locked guest door let Ann through to %q", g.RoomOf(ann))
 	}

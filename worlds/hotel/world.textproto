@@ -1258,7 +1258,7 @@ entity {
 entity {
   id: "scullery-windows"
   component { [std.names.Names] { name: "the high windows" aliases: ["windows", "window", "high windows"] } }
-  component { [std.description.Description] { text: "Narrow windows set high in the brick, where a row of loading doors was bricked up to the sill. Through them, a street lamp on the back road, and the rain crossing it." } }
+  component { [std.description.Description] { text: "Narrow windows set high in the brick, where a row of loading doors was bricked up to the sill. Through them, a street lamp shines on the back road, and the rain slants across its light." } }
   component { [std.placed.Placed] { in: "scullery" } }
 }
 
@@ -1292,7 +1292,7 @@ entity {
 entity {
   id: "dining-room-doors"
   component { [std.names.Names] { name: "the glazed doors" aliases: ["glazed doors", "doors", "ballroom doors"] } }
-  component { [std.description.Description] { text: "Doors with bevelled panes, folded back so the dining room and the ballroom make one long room. Through them, the gold columns and the dust sheets." } }
+  component { [std.description.Description] { text: "Doors with bevelled panes, folded back so the dining room and the ballroom make one long room. Through them, the gold columns rise over the dust sheets." } }
   component { [std.placed.Placed] { in: "dining-room" } }
 }
 
@@ -2227,7 +2227,7 @@ entity {
   id: "corridor-1-ne"
   component { [std.names.Names] { name: "the East Wing, north end" aliases: ["wing", "east wing"] } }
   component { [std.description.Description] {
-    text: "The wing stops at a tall window. Through it, the ballroom’s glass roof, and through the panes the fountain shows as a dark ring. Room 116 and Room 117 face each other across the dead end."
+    text: "The wing stops at a tall window. Through it, the ballroom’s glass roof spreads below, and through the panes the fountain shows as a dark ring. Room 116 and Room 117 face each other across the dead end."
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "The tall window over the ballroom’s glass roof." } }
   component { [std.sound.Sound] { on: "entered" play: "steps-carpet" about: "thing" needs: ["Player"] } }
@@ -2545,7 +2545,7 @@ entity {
   id: "corridor-2-nw"
   component { [std.names.Names] { name: "the West Wing, north end" aliases: ["wing", "west wing"] } }
   component { [std.description.Description] {
-    text: "The wing ends in the well of the back stairs. A narrow door with an iron bolt on this side closes off the flight down. The flight up is barred by an iron gate. Room 205 is in the east wall."
+    text: "The wing ends in the well of the back stairs. A narrow door with an iron bolt on this side stands at the head of the flight down. The flight up is barred by an iron gate. Room 205 is in the east wall."
     additions { text: "The bolt is shot home, and the narrow door is shut." when { on: "corridor-2-nw-down" has: ["Hidden"] } }
     additions { text: "The bolt is drawn, and the narrow door stands open on the stair down." when { on: "corridor-2-nw-down" lacks: ["Hidden"] } }
     additions { text: "A padlock holds the gate shut." when { on: "corridor-2-nw-up" has: ["Locked"] } }
@@ -2810,7 +2810,7 @@ entity {
 entity {
   id: "penthouse-dining-shutters"
   component { [std.names.Names] { name: "the shutters" aliases: ["shutters", "shutter", "window"] } }
-  component { [std.description.Description] { text: "Folding wooden shutters, closed and barred. Through the crack between them, the faint glow of the ballroom’s glass roof below." } }
+  component { [std.description.Description] { text: "Folding wooden shutters, closed and barred. Through the crack between them, the ballroom’s glass roof glows faintly below." } }
   component { [std.placed.Placed] { in: "penthouse-dining" } }
 }
 
@@ -3079,10 +3079,10 @@ entity {
   component { [std.description.Description] {
     text: "A cage of brass lattice just big enough for a laundry cart, with a folding grille. A column of round buttons, B, G, 1 and 2, sits above a keyhole, with an empty socket at the top. Someone has stuck a photograph to the mirror."
     additions { text: "Through the grille, a duckboard runs out over black water." when { in: "cellar-floor" } }
-    additions { text: "Through the grille, the whitewashed brick of the service passage." when { in: "ground" } }
-    additions { text: "Through the grille, three steps and a row of numbered doors." when { in: "first-floor" } }
-    additions { text: "Through the grille, three steps and a laminated notice." when { in: "second-floor" } }
-    additions { text: "Through the grille, a dim corridor and a pair of tall doors." when { in: "third-floor" } }
+    additions { text: "Through the grille, the service passage shows its whitewashed brick." when { in: "ground" } }
+    additions { text: "Through the grille, three steps lead up to a row of numbered doors." when { in: "first-floor" } }
+    additions { text: "Through the grille, three steps lead up past a laminated notice." when { in: "second-floor" } }
+    additions { text: "Through the grille, a dim corridor runs to a pair of tall doors." when { in: "third-floor" } }
     additions { text: "Brick and dripping pipes slide past the grille." when { nowhere: true } }
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "The cage creaks on its chains." } }
