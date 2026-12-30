@@ -130,8 +130,10 @@ func test_icons_are_a_name_from_the_set_or_any_symbol():
 	assert_eq(MapView.glyph(null), "")
 
 
-func test_every_default_icon_has_a_glyph_in_the_bundled_fonts():
+func test_every_default_text_icon_has_a_glyph_in_the_bundled_fonts():
 	for k in MapView.ICONS:
+		if MapView.ICONS[k] is Texture2D:
+			continue
 		var g: String = MapView.ICONS[k]
 		var f := MapView.icon_font
 		var ok := false
@@ -139,6 +141,26 @@ func test_every_default_icon_has_a_glyph_in_the_bundled_fonts():
 			if font.has_char(g.unicode_at(0)):
 				ok = true
 		assert_true(ok, "%s (%s) has a glyph" % [k, g])
+
+
+func test_lift_uses_a_tintable_arrow_texture():
+	var lift: Texture2D = MapView.resolve("lift")
+	assert_true(lift is Texture2D)
+	var img := lift.get_image()
+	assert_eq(img.get_pixel(16, 30), Color.WHITE, "up arrow stem")
+	assert_eq(img.get_pixel(44, 30), Color.WHITE, "down arrow stem")
+	assert_eq(img.get_pixel(30, 30).a, 0.0, "arrows are separated")
+	MapView.set_server_icons({"lift": "L"})
+	assert_eq(MapView.resolve("lift"), "L", "a world can still override the lift icon")
+	MapView.set_server_icons({})
+	assert_eq(MapView.resolve("lift"), lift)
+
+
+func test_padlock_fits_the_gap_without_changing_its_proportions():
+	var glyph_size := MapView.PADLOCK.get_size()
+	assert_almost_eq(MapView.PADLOCK_SIZE.x / MapView.PADLOCK_SIZE.y, glyph_size.x / glyph_size.y, 0.001)
+	assert_lt(MapView.PADLOCK_SIZE.x, map.cluster_gap)
+	assert_lt(MapView.PADLOCK_SIZE.y, map.cluster_radius * map.door * 2.0)
 
 
 func test_rooms_with_icons_draw():

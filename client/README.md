@@ -147,7 +147,8 @@ Open the project in Godot 4.7.2 and press Play, or run an exported build
 The map draws each room as a small bracketed box, packed side by side with
 its neighbours and open on each side that has a way through, so rooms link
 by sitting next to each other rather than by lines. A locked door is an
-orange bar across the doorway (`[a, b, "locked"]` in the edges). Boxes are
+orange padlock centered between the doorway openings (`[a, b, "locked"]` in
+the edges). The `lift` icon shows opposing up and down arrows. Boxes are
 cream for rooms you've visited and grey for remembered ones; a filled square
 inside is blue for special rooms and amber for you. There's also a dot the server sets on a room to point at it: something
 special is there, or it's where you heard a sound. The server can pick

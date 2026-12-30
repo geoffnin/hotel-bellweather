@@ -69,8 +69,12 @@ const ICONS := {
 	"coffin": "⚰", "door": "🚪", "eye": "👁", "fire": "🔥", "flag": "🚩",
 	"heart": "♥", "key": "🗝", "ladder": "🪜", "mirror": "🪞", "moon": "🌙",
 	"music": "🎵", "question": "?", "skull": "☠", "star": "★", "sun": "☀",
-	"tree": "🌲", "lift": "☰", "lift-away": "□", "cart": "🛒", "warning": "⚠", "water": "💧", "web": "🕸",
+	"tree": "🌲", "lift": preload("res://src/ui/glyphs/lift.svg"), "lift-away": "□",
+	"cart": "🛒", "warning": "⚠", "water": "💧", "web": "🕸",
 }
+const PADLOCK := preload("res://src/ui/glyphs/padlock.svg")
+const PADLOCK_SIZE := Vector2(6.8, 9.9) * 0.7
+
 ## Map symbols: the text font, then symbol and monochrome emoji fonts for
 ## whatever it lacks, so any symbol an author picks draws in one color.
 static var icon_font: Font = _icon_font()
@@ -247,7 +251,7 @@ func _draw() -> void:
 	var from_glyphs: bool = data.get("glyphs", false) and node_style == "cluster"
 	if from_glyphs:
 		nodes = _glyph_nodes(nodes)
-	var locks := []
+	var locks := {}
 	for e in data.get("edges", []):
 		if not (nodes.has(e[0]) and nodes.has(e[1])):
 			continue
@@ -261,8 +265,7 @@ func _draw() -> void:
 			# Neighbours share a wall; its doorway is the link. With glyphs,
 			# each cell draws its own doorways and locks.
 			if locked and not from_glyphs:
-				var w := (b - a).normalized()
-				locks.append([(a + b) / 2.0 + offset, Vector2(-w.y, w.x), cluster_radius * door])
+				locks[(a + b) / 2.0 + offset] = true
 			continue
 		var ca := _edge_color(nodes[e[0]])
 		var cb := _edge_color(nodes[e[1]])
@@ -280,7 +283,7 @@ func _draw() -> void:
 		else:
 			draw_line(a, b, ca.lerp(cb, 0.5), 2.0, true)
 		if locked:
-			locks.append([(a + b) / 2.0, Vector2(-dir.y, dir.x), radius * 0.55])
+			locks[(a + b) / 2.0] = true
 	var here: Variant = data.get("here")
 	var marks := []
 	var doors := {}
@@ -310,7 +313,7 @@ func _draw() -> void:
 			for side in n.sides:
 				if n.sides[side] is String:
 					var w: Vector2 = SIDES[side]
-					locks.append([p + w * (r + cluster_gap / 2.0), Vector2(-w.y, w.x), cluster_radius * door])
+					locks[p + w * (r + cluster_gap / 2.0)] = true
 		elif node_style == "cluster":
 			_draw_box(p, Vector2(r, r), col, fill, doors.get(id, {}))
 		else:
@@ -337,8 +340,8 @@ func _draw() -> void:
 		if not view.has_point(sp):
 			continue
 		_draw_stair(sp + offset, st, r)
-	for k in locks:
-		_draw_lock(k[0], k[1], k[2])
+	for mid in locks:
+		_draw_lock(mid)
 	# Marks on top, each dot with a dark edge so it reads against the ring.
 	for m in marks:
 		var d: Vector2 = m[0]
@@ -638,13 +641,10 @@ func _step() -> Vector2:
 	return Vector2.ONE * (cluster_radius * 2.0 + cluster_gap) if node_style == "cluster" else spacing
 
 
-## A locked door: a bar across the doorway with a notch on each side.
-func _draw_lock(mid: Vector2, along: Vector2, half_width: float) -> void:
-	var across := Vector2(-along.y, along.x)
-	draw_line(mid - along * half_width, mid + along * half_width, LOCKED, ring + 0.6)
-	for k in [-1.0, 1.0]:
-		var c: Vector2 = mid + along * half_width * 0.45 * k
-		draw_line(c - across * ring * 1.2, c + across * ring * 1.2, LOCKED, 1.4)
+## An upright padlock centered between the doorway openings, uniformly
+## 70% of the original glyph so its body fits the five-pixel room gap.
+func _draw_lock(mid: Vector2) -> void:
+	draw_texture_rect(PADLOCK, Rect2(mid - PADLOCK_SIZE / 2.0, PADLOCK_SIZE), false, LOCKED)
 
 
 const SIDES := {"n": Vector2.UP, "e": Vector2.RIGHT, "s": Vector2.DOWN, "w": Vector2.LEFT}
@@ -659,7 +659,7 @@ const ANCHORS := {"c": Vector2.ZERO, "n": Vector2(0, -1), "ne": Vector2(1, -1), 
 ## shows, so this turns it into what the drawing reads, and nothing is
 ## worked out from the edges: "box" draws the outline ("empty" a dotted
 ## one, for a room with nothing in it to stand on), "doorway" and
-## "locked" open a side (locked adds the bar), "fill" the square (its
+## "locked" open a side (locked adds the padlock), "fill" the square (its
 ## colour, or blue), "icon" a symbol inside (all of them replace the
 ## automatic marks), "stairs_up" and "stairs_down" the dotted way out of a
 ## side, "mark" the dot in the corner. An icon or mark with an "anchor" or

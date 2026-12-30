@@ -8,6 +8,7 @@ extends SceneTree
 ## "tour" (the default), "small", "menu", "hotel", "suggest", "talk", "follow", "speech", "playground" and "glyphs" start the bundled server
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
+## The "map_glyphs" scenario draws a fixture at native and enlarged size.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
 ## plays the "worlds" scenario on it, through to the report and leaving.
 ## "leave" starts it too, and has the host leave a game under way; "logs"
@@ -36,6 +37,10 @@ func _initialize() -> void:
 	var scenario := args[1] if args.size() > 1 else "tour"
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	settings = root.get_node("Settings")
+	if scenario == "map_glyphs":
+		await map_glyphs()
+		quit()
+		return
 	if scenario == "grid":
 		await grid()
 		quit()
@@ -678,6 +683,47 @@ func small() -> void:
 	await wait(1.0)
 	await type_line("north", false)
 	await shot("05-small-window")
+
+
+## A fixture for the locked doorway and lift glyphs at native resolution
+## and enlarged. Both orientations use the same upright lock, and the lift
+## is shown with and without the current-room fill.
+func map_glyphs() -> void:
+	DisplayServer.window_set_size(Vector2i(1280, 800))
+	root.size = Vector2i(1280, 800)
+	var bg := ColorRect.new()
+	bg.color = MapView.BG
+	bg.size = Vector2(1280, 800)
+	root.add_child(bg)
+	var nodes := {
+		"car": {"at": [0, 0], "state": "visited", "glyphs": [{"shape": "box"}, {"shape": "icon", "symbol": "lift"}, {"shape": "doorway", "side": "e"}]},
+		"hall": {"at": [1, 0], "state": "visited", "glyphs": [{"shape": "box"}, {"shape": "doorway", "side": "w"}, {"shape": "locked", "side": "e"}, {"shape": "locked", "side": "n"}, {"shape": "doorway", "side": "s"}]},
+		"east": {"at": [2, 0], "state": "remembered", "glyphs": [{"shape": "box"}, {"shape": "locked", "side": "w"}]},
+		"north": {"at": [1, -1], "state": "remembered", "glyphs": [{"shape": "box"}, {"shape": "locked", "side": "s"}]},
+		"south": {"at": [1, 1], "state": "visited", "glyphs": [{"shape": "box"}, {"shape": "doorway", "side": "n"}]},
+	}
+	for i in 2:
+		var here := "car" if i == 0 else "south"
+		var y := 40.0 + i * 380.0
+		for zoom in [1, 3]:
+			var x := 80.0 if zoom == 1 else 480.0
+			var title := Label.new()
+			title.text = ("In elevator" if i == 0 else "Outside elevator") + (" — native size" if zoom == 1 else " — enlarged 3×")
+			title.position = Vector2(x, y)
+			title.add_theme_color_override("font_color", MapView.VISITED)
+			root.add_child(title)
+			var m := MapView.new()
+			m.follow_speed = 0.0
+			m.position = Vector2(x, y + 30)
+			m.size = Vector2(220, 110)
+			m.scale = Vector2.ONE * zoom
+			root.add_child(m)
+			m.set_data({"nodes": nodes, "edges": [], "here": here, "glyphs": true})
+			m.camera = m.node_pos("hall")
+			m.camera_drawn = m.camera
+			m.queue_redraw()
+	await wait(0.3)
+	await shot("padlock-arrows")
 
 
 ## Every default icon in a room box, for checking size and centring.
