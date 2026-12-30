@@ -22,7 +22,25 @@ func TestFollowAnotherPlayer(t *testing.T) {
 	expect(t, do(g, bo, "follow maya"), "You are already following Maya.")
 
 	g.Command(maya, "go lift car")
-	h = heard(g)
+	// What Bo's own move tells him is in his command stream, and Maya
+	// reads him arriving in her world stream.
+	out := g.Out()
+	for _, l := range out {
+		want := ""
+		switch {
+		case l.Player == bo && (strings.Contains(l.Text, "You follow Maya.") || strings.Contains(l.Text, "A brass cage")):
+			want = "command"
+		case l.Player == maya && l.Text == "Bo arrives.":
+			want = "world"
+		}
+		if want != "" && l.Stream != want {
+			t.Errorf("%s was told %q in the %s stream, want %s", l.Player, l.Text, l.Stream, want)
+		}
+	}
+	h = map[Entity]string{}
+	for _, l := range out {
+		h[l.Player] += l.Text + "\n"
+	}
 	if g.Holder(bo) != "car" {
 		t.Fatalf("Bo is in %q, want the car", g.Holder(bo))
 	}

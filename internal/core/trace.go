@@ -96,12 +96,21 @@ func (g *Game) Problem(text string) {
 }
 
 func (g *Game) record(t Trace) {
+	switch t.Kind {
+	case TraceMove, TraceAttach, TraceDetach, TraceSet, TraceJoin, TraceLine:
+		g.changes++
+	}
 	if !g.tracing {
 		return
 	}
 	t.At = g.now
 	g.trace = append(g.trace, t)
 }
+
+// Changes counts the moves, attaches, detaches, sets, joins and lines
+// told so far. Panes are drawn from the game's state, so while it stays
+// the same they would come out the same.
+func (g *Game) Changes() uint64 { return g.changes }
 
 // traceArgs is a signal's arguments as text.
 func traceArgs(args map[string]any) map[string]string {

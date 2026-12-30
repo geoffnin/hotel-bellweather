@@ -85,6 +85,8 @@ type State struct {
 	party []entity
 	// sent is the JSON of the last pane of each kind each player was sent.
 	sent map[entity]map[string]string
+	// drawn is the game's change count when the panes were last drawn.
+	drawn uint64
 
 	Code       string
 	host       entity
