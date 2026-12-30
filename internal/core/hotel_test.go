@@ -112,6 +112,9 @@ func TestHotelWalkthrough(t *testing.T) {
 	// box 12, as knock does.
 	expect(t, run(ann, "look east")[ann], "Rows of deposit boxes line the walls.")
 	expect(t, run(ann, "look vault")[ann], "Rows of deposit boxes line the walls.")
+	// The front doors and the way out share names: the doors answer.
+	expect(t, run(ann, "look front doors")[ann], "Glass doors with brass push-plates.")
+	expect(t, run(ann, "look doors")[ann], "Glass doors with brass push-plates.")
 	run(bo, "east")
 	h = run(bo, "use box 12")
 	expect(t, h[bo], "You knock twice on box 12.")
