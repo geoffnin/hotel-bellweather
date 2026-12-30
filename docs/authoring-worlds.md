@@ -10,6 +10,7 @@ worlds/hotel/
       schema.proto         # the package's components and signals
       systems.textproto    # the verbs they answer (optional)
       systems.ts           # the systems (optional)
+      card.tsx             # the world editor's cards for its components (optional)
 ```
 
 [worlds/playground](../worlds/playground) shows off each part of the engine in a few rooms, and its README says where to look. [worlds/hotel](../worlds/hotel) and [worlds/kings-road](../worlds/kings-road) are the shipping worlds.
@@ -101,7 +102,7 @@ A line can teach the party what someone is called: `names: ["manager"]` adds the
 
 ## A world's own packages
 
-A world's behaviour that the standard packages don't cover goes in a package in its `components/` directory: a `schema.proto` with the components and signals, a `systems.textproto` with the verbs and the signals they raise, and a `systems.ts` with the systems. [components/README.md](../components/README.md) describes the format and the TypeScript API; [bellweather.d.ts](../components/bellweather.d.ts) is the API itself. A world's systems run before the standard ones, so a world can answer a verb first and `stop` the rest. A system that takes `next` can stand in front of others and choose whether the rest run; they get the signal as it was raised, so anything it wants them to know goes on a component. The order of such systems is in one file, the world's `chains.textproto`: see "Chains" in that README. To bring in another world's package, `make add-package WORLD=... PACKAGE=...` copies it and writes its systems into that file.
+A world's behaviour that the standard packages don't cover goes in a package in its `components/` directory: a `schema.proto` with the components and signals, a `systems.textproto` with the verbs and the signals they raise, and a `systems.ts` with the systems. [components/README.md](../components/README.md) describes the format and the TypeScript API; [bellweather.d.ts](../components/bellweather.d.ts) is the API itself. A world's systems run before the standard ones, so a world can answer a verb first and `stop` the rest. A system that takes `next` can stand in front of others and choose whether the rest run; they get the signal as it was raised, so anything it wants them to know goes on a component. The order of such systems is in one file, the world's `chains.textproto`: see "Chains" in that README. A `card.tsx` draws the package's components in the world editor; see [World editor](world-editor.md). To bring in another world's package, `make add-package WORLD=... PACKAGE=...` copies it and writes its systems into that file.
 
 `go test ./internal/core -run TestScriptsTypeCheck` type-checks every world's scripts with `tsc`. Write a walkthrough test for a world in `internal/core` (see `hotel_test.go` and `kings_road_test.go`), so a change to the engine that breaks a world shows up.
 

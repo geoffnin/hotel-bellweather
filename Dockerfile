@@ -61,6 +61,9 @@ WORKDIR /src/editor
 COPY editor/package.json editor/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY editor/ ./
+# The type check covers the packages' editor cards (card.tsx) too.
+COPY components/ /src/components/
+COPY worlds/ /src/worlds/
 RUN npm run check && npm test && npm run build
 
 FROM scratch AS bin

@@ -20,6 +20,7 @@ func main() {
 	world := flag.String("world", "worlds/hotel", "The world's directory: its world.textproto and components/")
 	addr := flag.String("addr", "127.0.0.1:4000", "Address to listen on")
 	ui := flag.String("ui", "editor/dist", "The editor's built web page (npm run build in editor/); empty for the API alone")
+	std := flag.String("std", "components/std", "The standard packages' directory, read afresh so changes to their card.tsx show at once; if it is missing, the ones built into the editor")
 	container := flag.Bool("container", false, "Running in a container whose port is published on the host's loopback only, so any -addr is allowed")
 	flag.Parse()
 	if !core.IsWorld(*world) {
@@ -30,6 +31,9 @@ func main() {
 		log.Fatal(err)
 	}
 	s := &editor.Server{Dir: dir, Std: components.Std()}
+	if st, err := os.Stat(*std); err == nil && st.IsDir() {
+		s.Std = os.DirFS(*std)
+	}
 	if *ui != "" {
 		if st, err := os.Stat(filepath.Join(*ui, "index.html")); err == nil && !st.IsDir() {
 			s.UI = os.DirFS(*ui)

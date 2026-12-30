@@ -698,3 +698,106 @@ input.num {
   font-size: 12px;
   color: var(--dim);
 }
+
+/* One card alone (#/card/ID/Type) */
+.solo {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 20px;
+}
+.solohead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.solohead a {
+  color: var(--acc);
+}
+
+/* References */
+.refable {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.refable > input,
+.refable > textarea {
+  flex: 1;
+}
+.linkbtn {
+  flex: none;
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  padding: 5px 6px;
+  color: var(--mute);
+  display: grid;
+  place-items: center;
+}
+.linkbtn:hover {
+  color: var(--acc);
+}
+.linkbtn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.ref,
+.refpick {
+  border: 1px solid #4c3d86;
+  background: #221d36;
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: grid;
+  gap: 4px;
+}
+.refhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.refhead .link {
+  margin-left: auto;
+  font-size: 12px;
+}
+.refpath {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--acc);
+}
+.refpath > span + span::before {
+  content: "›";
+  color: var(--mute);
+  margin: 0 4px;
+}
+.refpath select {
+  width: auto;
+  margin-left: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 2px 6px;
+}
+.refnow {
+  color: var(--dim);
+  font-size: 13px;
+}
+.refnow.missing {
+  color: var(--bad);
+}
+.refbtns {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.cproblem.mono {
+  white-space: pre-wrap;
+}
+

@@ -41,6 +41,8 @@ export type World = {
   schema: Schema | null;
   problems: Problem[];
   warnings: string[];
+  // Packages with a card.tsx, each with a version that changes with it.
+  cards: Record<string, string>;
 };
 
 async function send(method: string, url: string, body?: unknown): Promise<World> {

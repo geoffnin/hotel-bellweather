@@ -132,6 +132,93 @@ func TestEditorWritesOneEntity(t *testing.T) {
 	}
 }
 
+func TestEditorKeepsCommentsAboveAChangedComponent(t *testing.T) {
+	ts, dir := serve(t)
+	file := filepath.Join(dir, "world.textproto")
+	src, _ := os.ReadFile(file)
+	// The first description gets a comment above it, then changes.
+	const comment = "  # Seen from the driver's seat.\n"
+	at := strings.Index(string(src), "  component { [std.description.Description]")
+	if err := os.WriteFile(file, []byte(string(src[:at])+comment+string(src[at:])), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w, _, _ := call(t, ts, "GET", "/api/world", "")
+	// The first entity with a Description, in file order, is the one.
+	var e *Entity
+	for i := range w.Entities {
+		for _, c := range w.Entities[i].Components {
+			if c.Type == "std.description.Description" && e == nil {
+				e = &w.Entities[i]
+			}
+		}
+	}
+	id := e.ID
+	for i, c := range e.Components {
+		if c.Type == "std.description.Description" {
+			e.Components[i].Value = json.RawMessage(`{"text":"Rain on the glass."}`)
+		}
+	}
+	body, _ := json.Marshal(Edit{Components: e.Components})
+	if _, code, msg := call(t, ts, "PUT", "/api/entities/"+id, string(body)); code != 200 {
+		t.Fatalf("PUT: %d %s", code, msg)
+	}
+	after, _ := os.ReadFile(file)
+	if !strings.Contains(string(after), comment+`  component { [std.description.Description] { text: "Rain on the glass." } }`) {
+		t.Fatalf("the comment above the description went:\n%s", after[at-200:at+300])
+	}
+}
+
+func TestEditorBuildsPackageCards(t *testing.T) {
+	ts, dir := serve(t)
+	w, _, _ := call(t, ts, "GET", "/api/world", "")
+	if w.Cards["state"] == "" {
+		t.Fatalf("std/state's card isn't listed: %v", w.Cards)
+	}
+	get := func(pkg string) (int, string) {
+		res, err := ts.Client().Get(ts.URL + "/api/cards/" + pkg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(b)
+	}
+	code, js := get("state")
+	if code != 200 || !strings.Contains(js, "StateMachine") || !strings.Contains(js, "globalThis.__bells.kit") {
+		t.Fatalf("state's card: %d %.300s", code, js)
+	}
+	if code, _ := get("names"); code != 404 {
+		t.Fatalf("a package with no card: %d, want 404", code)
+	}
+
+	// A world package's card replaces nothing in std, and its mistakes
+	// come back as the compiler's message.
+	pkg := filepath.Join(dir, "components", "bell")
+	if err := os.WriteFile(filepath.Join(pkg, "card.tsx"), []byte("import { x } from \"left-pad\";\nexport const Bell = x;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, msg := get("bell")
+	if code != http.StatusUnprocessableEntity || !strings.Contains(msg, "left-pad") {
+		t.Fatalf("a bad import: %d %s", code, msg)
+	}
+	if err := os.WriteFile(filepath.Join(pkg, "card.tsx"), []byte("import { Row } from \"bellweather/editor\";\nimport { label } from \"./words\";\nexport function Bell() { return <Row label={label}>{null}</Row>; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pkg, "words.ts"), []byte("export const label: string = \"Rings\";\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, js = get("bell")
+	if code != 200 || !strings.Contains(js, "Rings") {
+		t.Fatalf("bell's card: %d %.300s", code, js)
+	}
+	if v := w.Cards["bell"]; v != "" {
+		t.Fatalf("bell had a card before it was written: %s", v)
+	}
+	if w, _, _ = call(t, ts, "GET", "/api/world", ""); w.Cards["bell"] == "" {
+		t.Fatal("bell's new card isn't listed")
+	}
+}
+
 func TestEditorRefusesWritesFromOtherPages(t *testing.T) {
 	ts, _ := serve(t)
 	req, _ := http.NewRequest("DELETE", ts.URL+"/api/entities/foyer", nil)

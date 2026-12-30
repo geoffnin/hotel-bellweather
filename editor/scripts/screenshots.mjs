@@ -1,12 +1,14 @@
 // Saves a PNG of the editor for reviews and PR descriptions: one per
 // entity named, with its component cards, and one of the tree filtered.
 // Name an entity as id:Card to scroll its inspector to that card.
+// --cards id/Card,... also saves each of those cards alone, as the page
+// shows it at #/card/id/Card.
 // Start the editor on a copy of a world first, so nothing you click
 // changes worlds/ (see AGENTS.md), then:
 //
 //   node editor/scripts/screenshots.mjs [--url http://127.0.0.1:4000] \
 //     [--out /tmp/editor-shots] [--scale 1] [--entities foyer,clerk:Speaker] \
-//     [--filter has:Speaker]
+//     [--filter has:Speaker] [--cards clerk/StateMachine]
 //
 // It needs Playwright with Chromium. If loading it fails, run
 // `npm i --no-save playwright && npx playwright install chromium` in a
@@ -23,6 +25,7 @@ const out = args.out ?? "/tmp/editor-shots";
 const scale = Number(args.scale ?? 2);
 const entities = (args.entities ?? "foyer,clerk:Speaker,landing-west:Exit").split(",").filter(Boolean);
 const filter = args.filter ?? "has:Speaker";
+const cards = (args.cards ?? "clerk/StateMachine").split(",").filter(Boolean);
 
 let chromium;
 try {
@@ -70,6 +73,16 @@ if (filter) {
   await page.fill('input[aria-label="Filter entities"]', filter);
   await page.waitForTimeout(300);
   await shot("filter");
+}
+for (const spec of cards) {
+  const [id, type] = spec.split("/");
+  await page.goto(`${url}/#/card/${encodeURIComponent(id)}/${type}`);
+  await page.reload();
+  await page.waitForSelector(".solo .card");
+  await page.waitForTimeout(500);
+  const file = join(out, `card-${id}-${type}.png`);
+  await page.screenshot({ path: file, fullPage: true });
+  console.log("saved", file);
 }
 await browser.close();
 if (errors.length) {

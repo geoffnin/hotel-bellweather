@@ -129,6 +129,9 @@ func TestComponentsFindsEachComponentsText(t *testing.T) {
   id: "a"
   # a comment { with a brace
   component { [x.A] { name: "}" } }
+
+  # Two lines
+  # of comment.
   component { [x.B] {
     text: "long"
   } }
@@ -136,11 +139,11 @@ func TestComponentsFindsEachComponentsText(t *testing.T) {
 }
 `
 	got := Components(block)
-	want := []string{
-		"  component { [x.A] { name: \"}\" } }\n",
-		"  component { [x.B] {\n    text: \"long\"\n  } }\n",
-		"",
-		"",
+	want := []Part{
+		{"  # a comment { with a brace\n", "  component { [x.A] { name: \"}\" } }\n"},
+		{"  # Two lines\n  # of comment.\n", "  component { [x.B] {\n    text: \"long\"\n  } }\n"},
+		{},
+		{},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %q", got)

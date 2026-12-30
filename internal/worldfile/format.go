@@ -31,16 +31,20 @@ const lineWidth = 100
 //
 // types resolves the messages that Any fields hold.
 //
-// A non-empty kept[i] is written as it is in place of component i: the
-// component's text as the author left it, when it hasn't changed.
-func Format(id string, components []proto.Message, types *protoregistry.Types, kept ...string) (string, error) {
+// old[i], when given, is component i as the file had it: its Lead (the
+// comments above it) is kept, and its Text, if not "", is written as it
+// is in place of a formatted one, for a component that hasn't changed.
+func Format(id string, components []proto.Message, types *protoregistry.Types, old ...Part) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "entity {\n  id: %s\n", quote(id))
 	f := formatter{types: types}
 	for i, c := range components {
-		if i < len(kept) && kept[i] != "" {
-			b.WriteString(kept[i])
-			continue
+		if i < len(old) {
+			b.WriteString(old[i].Lead)
+			if old[i].Text != "" {
+				b.WriteString(old[i].Text)
+				continue
+			}
 		}
 		m := c.ProtoReflect()
 		head := fmt.Sprintf("  component { [%s] {", m.Descriptor().FullName())

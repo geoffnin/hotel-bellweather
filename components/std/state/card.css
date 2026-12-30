@@ -1,0 +1,113 @@
+/* StateMachine's card. The page's colour variables (--panel, --acc…) are
+   there for every package's card. */
+.sm {
+  display: grid;
+  gap: 12px;
+}
+.smtop {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.smdiagram {
+  max-width: 100%;
+  height: auto;
+  color: var(--mute);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 12px var(--mono);
+}
+.smnode {
+  cursor: pointer;
+}
+.smnode rect {
+  fill: var(--panel2);
+  stroke: var(--line2);
+  stroke-width: 1.5;
+}
+.smnode text {
+  fill: var(--text);
+  font: 13px system-ui, sans-serif;
+}
+.smnode.cur rect {
+  stroke: #60a5fa;
+}
+.smnode.sel rect {
+  fill: var(--acc-bg);
+  stroke: var(--acc);
+  stroke-width: 2;
+}
+.smarc path,
+.smstart {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.smarc.any path {
+  stroke-dasharray: 4 3;
+}
+.smarc text {
+  fill: var(--dim);
+}
+.smany {
+  fill: var(--mute);
+  font-style: italic;
+}
+.smstates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.smstate {
+  background: var(--bg);
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  padding: 3px 12px;
+}
+.smstate.on {
+  background: var(--acc-bg);
+  border-color: var(--acc);
+}
+.smstate small {
+  color: var(--mute);
+}
+.smpanel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+  background: var(--panel2);
+}
+.smrow {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+.smrow > .field {
+  flex: 1;
+}
+.smacts {
+  display: flex;
+  gap: 6px;
+}
+.smways {
+  display: grid;
+  gap: 6px;
+}
+.smway {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.smway input {
+  width: 160px;
+}
+.smway select {
+  width: 160px;
+}
+.smins {
+  font-size: 13px;
+}

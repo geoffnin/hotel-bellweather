@@ -43,6 +43,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/entities/{id}", s.put)
 	mux.HandleFunc("POST /api/entities", s.create)
 	mux.HandleFunc("DELETE /api/entities/{id}", s.remove)
+	mux.HandleFunc("GET /api/cards/{package}", s.card)
 	if s.UI != nil {
 		mux.Handle("GET /", http.FileServerFS(s.UI))
 	}
@@ -76,6 +77,8 @@ type World struct {
 	Schema   *Schema   `json:"schema"`
 	Problems []Problem `json:"problems"`
 	Warnings []string  `json:"warnings"`
+	// Cards maps each package with a card file to its version.
+	Cards map[string]string `json:"cards"`
 }
 
 // Entity is one entity with its components, each as protojson.
@@ -111,7 +114,7 @@ func (s *Server) world(w http.ResponseWriter, _ *http.Request) {
 // read loads the packages and the file afresh, so changes made outside
 // the editor show up at once.
 func (s *Server) read() (*World, error) {
-	out := &World{ID: filepath.Base(s.Dir), File: s.path(), Entities: []Entity{}, Problems: []Problem{}, Warnings: []string{}}
+	out := &World{ID: filepath.Base(s.Dir), File: s.path(), Entities: []Entity{}, Problems: []Problem{}, Warnings: []string{}, Cards: s.cards()}
 	schema, warnings, err := core.LoadSchema(s.Std, os.DirFS(s.Dir))
 	if err != nil {
 		out.Problems = append(out.Problems, Problem{Text: "The packages don't load: " + err.Error()})
@@ -276,10 +279,11 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request, apply func(src []b
 	s.save(w, out)
 }
 
-// unchanged returns, for each new component, its text in the file when
-// the entity already had it at the same place with the same values, so a
-// save leaves the components the author didn't touch as they were.
-func unchanged(src []byte, id string, comps []proto.Message, schema *core.Schema) []string {
+// unchanged returns, for each new component the entity already had at the
+// same place, the comments above it and, if its values are the same, its
+// text in the file, so a save leaves what the author didn't touch as it
+// was.
+func unchanged(src []byte, id string, comps []proto.Message, schema *core.Schema) []worldfile.Part {
 	blocks, err := worldfile.Blocks(src)
 	if err != nil {
 		return nil
@@ -301,7 +305,7 @@ func unchanged(src []byte, id string, comps []proto.Message, schema *core.Schema
 	if len(texts) != len(old.GetComponent()) {
 		return nil
 	}
-	kept := make([]string, len(comps))
+	kept := make([]worldfile.Part, len(comps))
 	for i, c := range comps {
 		if i >= len(texts) {
 			break
@@ -311,9 +315,10 @@ func unchanged(src []byte, id string, comps []proto.Message, schema *core.Schema
 		if err != nil || mt.Descriptor().FullName() != c.ProtoReflect().Descriptor().FullName() {
 			continue
 		}
+		kept[i].Lead = texts[i].Lead
 		m := dynamicpb.NewMessage(mt.Descriptor())
 		if err := (proto.UnmarshalOptions{Resolver: schema.Types()}).Unmarshal(a.GetValue(), m); err == nil && proto.Equal(m, c) {
-			kept[i] = texts[i]
+			kept[i].Text = texts[i].Text
 		}
 	}
 	return kept

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Entity, Problem, Schema } from "./api";
 import { Card } from "./Cards";
-import type { Ctx } from "./Fields";
+import { EnvContext, type CardEnv } from "./kit";
+import type { Loaded } from "./packages";
 import { colour, label, newComponent, shortName } from "./model";
 
 // Inspector shows the selected entity: its name and id, then one card per
@@ -13,6 +14,7 @@ export function Inspector(props: {
   problems: Problem[];
   schema: Schema;
   entities: Entity[];
+  cards: Record<string, Loaded>;
   open: (id: string) => void;
   onChange: (e: Entity) => void;
   onSave: () => void;
@@ -20,13 +22,14 @@ export function Inspector(props: {
   onDelete: () => void;
 }) {
   const { draft, schema } = props;
-  const ctx: Ctx = { schema, entities: props.entities, root: null, open: props.open };
+  const env: CardEnv = { schema, entities: props.entities, entity: draft, open: props.open };
   const [sure, setSure] = useState(false);
   useEffect(() => setSure(false), [draft.id]);
   const mine = props.problems.filter((p) => p.entity === draft.id);
   const forCard = (type: string) => mine.filter((p) => p.text.includes(shortName(type))).map((p) => p.text);
   const loose = mine.filter((p) => !draft.components.some((c) => p.text.includes(shortName(c.type))));
   return (
+    <EnvContext.Provider value={env}>
     <section className="inspector" aria-label={`Components of ${label(draft)}`}>
       <div className="ihead">
         <div className="grow">
@@ -60,7 +63,8 @@ export function Inspector(props: {
         <Card
           key={c.type + i}
           c={c}
-          ctx={ctx}
+          schema={schema}
+          cards={props.cards}
           problems={forCard(c.type)}
           onChange={(v) => props.onChange({ ...draft, components: draft.components.map((x, j) => (j === i ? { ...x, value: v } : x)) })}
           onRemove={() => props.onChange({ ...draft, components: draft.components.filter((_, j) => j !== i) })}
@@ -72,6 +76,7 @@ export function Inspector(props: {
         onAdd={(t) => props.onChange({ ...draft, components: [...draft.components, newComponent(t)] })}
       />
     </section>
+    </EnvContext.Provider>
   );
 }
 

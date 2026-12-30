@@ -126,12 +126,15 @@ func splice(src []byte, from, to int, text string) []byte {
 	return append(out, src[to:]...)
 }
 
-// Components returns the text of each component in an entity block, in
-// order: whole lines, from the line its `component {` starts on to the end
-// of the line it closes on. A component that shares a line with another
-// one is returned as "".
-func Components(block string) []string {
-	var out []string
+// Part is one component's text in an entity block: Lead, the comment
+// lines just above it, and Text, whole lines from the line its
+// `component {` starts on to the end of the line it closes on. Text is ""
+// for a component that shares a line with another.
+type Part struct{ Lead, Text string }
+
+// Components returns the parts of an entity block's components, in order.
+func Components(block string) []Part {
+	var out []Part
 	depth, start := 0, -1
 	for i := 0; i < len(block); i++ {
 		switch block[i] {
@@ -164,15 +167,30 @@ func Components(block string) []string {
 				if end < len(block) {
 					end++
 				}
-				text := ""
+				p := Part{}
 				if start >= 0 && strings.TrimSpace(block[i+1:end]) == "" {
-					text = block[start:end]
+					p.Text = block[start:end]
+					p.Lead = lead(block, start)
 				}
-				out = append(out, text)
+				out = append(out, p)
 			}
 		}
 	}
 	return out
+}
+
+// lead is the run of comment-only lines that ends where the line at i
+// starts.
+func lead(s string, i int) string {
+	from := i
+	for from > 0 {
+		prev := lineStart(s, from-1)
+		if !strings.HasPrefix(strings.TrimSpace(s[prev:from]), "#") {
+			break
+		}
+		from = prev
+	}
+	return s[from:i]
 }
 
 // blockID reads the entity's id: the first `id:` at the block's own depth.

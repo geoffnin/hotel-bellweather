@@ -31,11 +31,34 @@ Only the Entities workspace is built. Places, Talk, Behaviour and Story are mark
   - a field only the package's systems change while the game runs (`owned`) is marked "set by its package";
   - the comments in the package's `schema.proto` show under each field and card.
   
-  A StateMachine card also draws its states and transitions above its fields.
-- **Changes** stay in the page until you save (the Save button, or Ctrl+S / ⌘S). Saving rewrites only that entity's block in `world.textproto`, in the house style; every other line of the file, comments included, stays as it was. Add and remove components on the card; make and delete entities from the tree and the inspector. A new entity made while a room or container is selected is placed in it.
+  A text field can instead name another value, such as a room's first-entry text that is its own description's text (`$self.description.text`): the field shows the path and what it reads now, and the link button beside any text field builds one, a step at a time.
+- **Changes** stay in the page until you save (the Save button, or Ctrl+S / ⌘S). Saving rewrites only that entity's block in `world.textproto`. Its components you didn't change keep their text, the comments above each component stay, and every other line of the file stays as it was; a changed component is written in the house style, without comments inside it. Add and remove components on the card; make and delete entities from the tree and the inspector. A new entity made while a room or container is selected is placed in it.
 - **Problems**: after every save the editor loads the world as the server would and lists what stops it loading, on the entity each problem is about and in the Problems list at the top.
 
 The editor reads the files afresh on every request, so edits made by hand, in VS Code or by Claude show up on reload.
+
+## A package's own cards
+
+Any component package can draw its components' cards itself, with a `card.tsx` in its directory beside `schema.proto` and `systems.ts`. It exports one React component per component it draws, named like the component's message; the others keep the generic card. `components/std/state/card.tsx` draws StateMachine: the states as a diagram with their transitions, the start state, and the selected state's ways out and the components that go with it.
+
+```tsx
+import "./card.css"; // optional: styles for this package's cards
+import { Row, Text, type CardProps } from "bellweather/editor";
+
+export function Lamp({ value, onChange }: CardProps) {
+  return (
+    <Row label="Lit text" hint="What a player reads while it's on.">
+      <Text multiline value={String(value.lit ?? "")} onChange={(v) => onChange({ ...value, lit: v })} />
+    </Row>
+  );
+}
+```
+
+- `value` is the component as JSON, with the field names of `schema.proto`; `onChange` takes the whole new value. `type` has the fields' schema and comments.
+- A card imports only `react`, `bellweather/editor` and its own package's `.ts`, `.tsx` and `.css` files. `bellweather/editor` is the kit the editor's own cards are made of (its source is `editor/src/kit`): `Row` (a label, hint and control), `Text`, `Ref` (text that may name another value), `EntityPick`, `Chips`, `Select`, `Seg`, `Switch`, `List` (items folded to one line), `Fields` and `FieldRow` (the generic controls for any fields), `AnyEditor` (a field that holds any component), and `useEnv()` for the schemas, the entities, the entity being edited and a way to open another.
+- The editor builds the card when the page asks for it, reading the files afresh (std's from `components/std` in the checkout), so an edit shows on reload. A card that doesn't build or fails while drawing shows its error above the generic fields.
+- `#/card/ENTITY/Type`, such as http://127.0.0.1:4000/#/card/clerk/StateMachine, shows one card alone, with a switch to compare it with the generic fields: the place to work on a card.
+- `npm run check` in `editor/` type checks every `card.tsx` in `components/std` and the worlds' packages.
 
 ## Next
 
@@ -44,7 +67,7 @@ The design canvas (https://claude.ai/artifact/RNE3NFGtKqBYeTpTqvujpU) shows the 
 ## Code
 
 - `cmd/editor`: the command.
-- `internal/editor`: the API. `GET /api/world` returns the entities with their components as JSON, the schemas and the problems; `PUT /api/entities/{id}`, `POST /api/entities` and `DELETE /api/entities/{id}` write one entity. Writes from another page's origin are refused.
+- `internal/editor`: the API. `GET /api/world` returns the entities with their components as JSON, the schemas, the problems and the packages with cards; `PUT /api/entities/{id}`, `POST /api/entities` and `DELETE /api/entities/{id}` write one entity; `GET /api/cards/{package}` builds a package's card with esbuild. Writes from another page's origin are refused.
 - `internal/worldfile`: finds and replaces one entity's block in `world.textproto`, and formats a block in the house style. Its test checks that every world in the repository reads back the same.
 - `internal/core/schema.go`: loads the packages without a game, for their schemas and field options.
-- `editor/`: the React page. `make editor-test` type checks, tests and builds it in Docker, as CI does.
+- `editor/`: the React page; `editor/src/kit` is the kit cards are built from. `make editor-test` type checks, tests and builds it in Docker, as CI does.
