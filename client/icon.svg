@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <rect width="128" height="128" rx="24" fill="#1a1a1f"/>
+  <!-- Shifted up 3 units so the bell sits optically centred (its weight is bottom-heavy) -->
+  <g transform="translate(0 -3)">
   <g fill="none" stroke="#c9a86c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
     <!-- Outer bell curve -->
     <path d="M32 92 Q64 28 96 92"/>
@@ -12,4 +14,5 @@
   </g>
   <!-- Small top knob -->
   <circle cx="64" cy="36" r="4" fill="#c9a86c"/>
+  </g>
 </svg>
