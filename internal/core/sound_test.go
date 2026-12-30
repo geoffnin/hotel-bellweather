@@ -48,8 +48,8 @@ func TestHotelSounds(t *testing.T) {
 	ann := g.Join("Ann")
 	bo := g.Join("Bo")
 	c := cues(g, ann, bo)
-	wantCues(t, "Ann on joining", c[ann], "rain-roof loop", "wipers loop -2dB")
-	wantCues(t, "Bo on joining", c[bo], "rain-roof loop", "wipers loop -2dB")
+	wantCues(t, "Ann on joining", c[ann], "rain-car loop", "wipers loop -2dB")
+	wantCues(t, "Bo on joining", c[bo], "rain-car loop", "wipers loop -2dB")
 
 	g.Command(bo, "use radio")
 	c = cues(g, ann, bo)
@@ -63,7 +63,7 @@ func TestHotelSounds(t *testing.T) {
 	wantCues(t, "Bo, as the car parks", c[bo], "wipers stop -2dB")
 	g.Command(ann, "go out")
 	c = cues(g, ann, bo)
-	wantCues(t, "Ann, getting out", c[ann], "rain-roof stop", "radio stop -4dB", "steps-stone")
+	wantCues(t, "Ann, getting out", c[ann], "rain-car stop", "radio stop -4dB", "steps-stone")
 	wantCues(t, "Bo, still in the car", c[bo])
 
 	g.Command(bo, "use radio")
@@ -71,7 +71,7 @@ func TestHotelSounds(t *testing.T) {
 	g.Command(bo, "go out")
 	c = cues(g, ann, bo)
 	wantCues(t, "Ann, as Bo comes in", c[ann], "steps-stone")
-	wantCues(t, "Bo, getting out", c[bo], "rain-roof stop", "steps-stone")
+	wantCues(t, "Bo, getting out", c[bo], "rain-car stop", "steps-stone")
 
 	// Something dropped isn't someone walking in.
 	move(t, g, "key", "foyer")

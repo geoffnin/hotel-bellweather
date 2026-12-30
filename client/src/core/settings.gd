@@ -17,7 +17,7 @@ var screen_intensity := 0.6
 var text_size := 17
 ## Sound effects, and their loudness from 0 (silent) to 1.
 var sound_enabled := true
-var sound_volume := 0.8
+var sound_volume := 0.3
 ## The name you logged in with on the terminal last time.
 var player_name := ""
 

@@ -460,7 +460,7 @@ func TestSoundCuesReachTheClient(t *testing.T) {
 		}
 	}
 	want := []string{
-		`{"type":"sound","sound":"rain-roof","loop":true}`,
+		`{"type":"sound","sound":"rain-car","loop":true}`,
 		`{"type":"sound","sound":"wipers","volume_db":-2,"loop":true}`,
 	}
 	if !slices.Equal(got, want) {

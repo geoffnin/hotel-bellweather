@@ -67,7 +67,7 @@ entity {
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "The car, rain ticking on the roof." } }
   # Rain on the roof for everyone inside.
-  component { [std.sound.Ambient] { play: "rain-roof" } }
+  component { [std.sound.Ambient] { play: "rain-car" } }
   component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
   component { [std.placed.Placed] { in: "car-zone" } }
   component { [std.mappable.Mappable] { position { x: 0 y: 0 } looks { glyphs: ["glyph-room"] } } }

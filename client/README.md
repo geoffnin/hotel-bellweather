@@ -304,7 +304,9 @@ server sends `{type: "sound"}` cues and `SoundPlayer` (`src/audio/`) plays
 them: one-shots share a few voices, loops fade in and out. Every sound is
 CC0; `sounds/sources.textproto` records where each came from, its author
 and what was done to it, and a Go test (`internal/sounds`) fails when a
-file has no record or a world plays a sound that isn't here.
+file has no record or a world plays a sound that isn't here. Sounds are a
+quiet background: the volume starts at 30%, and the files themselves sit
+around -24 LUFS.
 
 ## Fonts
 

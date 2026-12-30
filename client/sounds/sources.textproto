@@ -6,6 +6,27 @@
 # named here anyway. Add a record with every new sound.
 
 sounds {
+  name: "rain-car"
+  description: "Heavy rain on a car's roof and windscreen heard from inside, with the wind buffeting the body."
+  loops: true
+  from {
+    url: "https://freesound.org/people/derjuli/sounds/448125/"
+    files: ["Inside a car in the rain (the site's high-quality MP3 preview)"]
+    author: "derjuli"
+    license: "CC0 1.0"
+    license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+  from {
+    url: "https://freesound.org/people/pulswelle/sounds/219245/"
+    files: ["Inside Car - Raining Outside (the site's high-quality MP3 preview)"]
+    author: "pulswelle"
+    license: "CC0 1.0"
+    license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+  edits: "The rain is derjuli's first 30 s, made a 28 s loop by crossfading its last 2 s into its start, low-passed at 6 kHz. Under it, the wind: 32 s of pulswelle's recording (from 1:00) low-passed twice at 500 Hz so only the buffeting is left, looped the same way, 2 dB below the rain. Mixed, loudness-normalised to -26 LUFS."
+}
+
+sounds {
   name: "rain-roof"
   description: "Steady rain drumming on a roof and running into a gutter."
   loops: true
