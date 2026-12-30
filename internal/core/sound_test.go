@@ -37,26 +37,37 @@ func wantCues(t *testing.T, who string, got []string, want ...string) {
 	}
 }
 
-// TestHotelSounds: rain on the car's roof from the moment a player sits
-// in it until they get out; footsteps in the foyer for everyone there
-// when someone walks in, but not for a key dropped on the floor; rain on
-// the lounge windows, a little quieter, until they leave.
+// TestHotelSounds: rain on the car's roof and the wipers from the moment
+// a player sits in the car; the wipers stop when the car parks, the radio
+// plays for whoever is in the car while it is on, and the rain and radio
+// stop for a player who gets out. Footsteps in the foyer reach everyone
+// there when someone walks in, but not for a key dropped on the floor;
+// rain on the lounge windows, a little quieter, until they leave.
 func TestHotelSounds(t *testing.T) {
 	g := world(t, "hotel")
 	ann := g.Join("Ann")
 	bo := g.Join("Bo")
 	c := cues(g, ann, bo)
-	wantCues(t, "Ann on joining", c[ann], "rain-roof loop")
-	wantCues(t, "Bo on joining", c[bo], "rain-roof loop")
+	wantCues(t, "Ann on joining", c[ann], "rain-roof loop", "wipers loop -2dB")
+	wantCues(t, "Bo on joining", c[bo], "rain-roof loop", "wipers loop -2dB")
+
+	g.Command(bo, "use radio")
+	c = cues(g, ann, bo)
+	wantCues(t, "Ann, as Bo turns the radio on", c[ann], "radio loop -4dB")
+	wantCues(t, "Bo, turning the radio on", c[bo], "radio loop -4dB")
 
 	g.Start(ann)
 	heard(g)
-	cues(g, ann, bo)
+	c = cues(g, ann, bo)
+	wantCues(t, "Ann, as the car parks", c[ann], "wipers stop -2dB")
+	wantCues(t, "Bo, as the car parks", c[bo], "wipers stop -2dB")
 	g.Command(ann, "go out")
 	c = cues(g, ann, bo)
-	wantCues(t, "Ann, getting out", c[ann], "rain-roof stop", "steps-stone")
+	wantCues(t, "Ann, getting out", c[ann], "rain-roof stop", "radio stop -4dB", "steps-stone")
 	wantCues(t, "Bo, still in the car", c[bo])
 
+	g.Command(bo, "use radio")
+	wantCues(t, "Bo, turning the radio off", cues(g, bo)[bo], "radio stop -4dB")
 	g.Command(bo, "go out")
 	c = cues(g, ann, bo)
 	wantCues(t, "Ann, as Bo comes in", c[ann], "steps-stone")

@@ -1,6 +1,9 @@
-import { adjacentTo, component, type Entity, play, system } from "bellweather"
+import { adjacentTo, component, type Entity, entity, play, query, system } from "bellweather"
 import * as all from "bellweather/components"
-import { Player, Sound } from "bellweather/components"
+import {
+  Ambient, Attached, Detached, Entered, Joined, Left, Location, Moved, Player, Sound, World,
+  type std_description_Test,
+} from "bellweather/components"
 import { chance } from "bellweather/rng"
 
 type SoundData = NonNullable<Entity["sound"]>
@@ -82,4 +85,116 @@ function hearers(subject: Entity, d: SoundData): [Entity, number][] {
     ring = next
   }
   return out
+}
+
+// Ambient: a loop for everyone in a room while its tests hold. Its
+// playing field is what the room hears now; sync brings it in line with
+// the tests, and starts or stops the sound for the players there.
+
+type AmbientData = NonNullable<Entity["ambient"]>
+
+function players(room: Entity | null): Entity[] {
+  return room?.contents.filter(p => p.has(Player)) ?? []
+}
+
+function active(self: Entity, a: AmbientData): boolean {
+  return a.when.every(t => holds(self, t))
+}
+
+function stale(self: Entity): boolean {
+  return self.getComponents(Ambient).some(a => active(self, a) != a.playing)
+}
+
+function sync(self: Entity) {
+  for (const a of self.getComponents(Ambient)) {
+    const on = active(self, a)
+    if (on == a.playing) {
+      continue
+    }
+    a.playing = on
+    for (const p of players(self.here)) {
+      play(p, a.play, on ? { volumeDb: a.volumeDb, loop: true } : { volumeDb: a.volumeDb, stop: true })
+    }
+  }
+}
+
+// The ambients a room's players hear: on the room or anything in it.
+function around(room: Entity): Entity[] {
+  return [...query(Ambient)].filter(e => e.here?.id == room.id)
+}
+
+// Anything attached, detached or moved may change a test. Only the
+// entities whose tests changed run.
+system("ambient", { on: Attached, for: Ambient, where: self => stale(self) }, self => sync(self))
+system("ambient", { on: Detached, for: Ambient, where: self => stale(self) }, self => sync(self))
+system("ambient", { on: Moved, for: Ambient, where: self => stale(self) }, self => sync(self))
+
+// An ambient carried to another room goes with it: the room it left stops
+// hearing it, the room it reached starts.
+system("carry ambient", { on: Moved, at: Ambient }, (self, { was, to }) => {
+  const from = was?.here ?? null
+  const into = to?.here ?? null
+  if (from?.id == into?.id) {
+    return
+  }
+  for (const a of self.getComponents(Ambient)) {
+    if (!a.playing) {
+      continue
+    }
+    for (const p of players(from)) {
+      play(p, a.play, { volumeDb: a.volumeDb, stop: true })
+    }
+    for (const p of players(into)) {
+      play(p, a.play, { volumeDb: a.volumeDb, loop: true })
+    }
+  }
+})
+
+// Before a player's first move, every ambient's playing matches its
+// tests, so walking into the entry plays each sound for them once.
+system("ambient", { on: Joined, at: World }, () => {
+  for (const e of query(Ambient)) {
+    sync(e)
+  }
+})
+
+// A player walking in hears what plays there. sync first, in case nothing
+// has checked the tests since the game began: what it starts, it starts
+// for the newcomer too.
+system("ambient", { on: Entered, at: Location, where: (_self, { thing }) => thing?.has(Player) ?? false }, (self, { thing }) => {
+  for (const e of around(self)) {
+    const before = e.getComponents(Ambient).map(a => a.playing)
+    sync(e)
+    for (const [i, a] of e.getComponents(Ambient).entries()) {
+      if (a.playing && before[i]) {
+        play(thing, a.play, { volumeDb: a.volumeDb, loop: true })
+      }
+    }
+  }
+})
+
+system("ambient", { on: Left, at: Location, where: (_self, { thing }) => thing?.has(Player) ?? false }, (self, { thing }) => {
+  for (const e of around(self)) {
+    for (const a of e.getComponents(Ambient)) {
+      if (a.playing) {
+        play(thing, a.play, { volumeDb: a.volumeDb, stop: true })
+      }
+    }
+  }
+})
+
+// As in std/description's systems.ts.
+function holds(self: Entity, t: std_description_Test): boolean {
+  const e = t.on == "" ? self : entity(t.on)
+  if (e == null) {
+    return false
+  }
+  const has = (name: string) => {
+    const c = component(name)
+    return c != null && e.has(c)
+  }
+  return t.has.every(has) && !t.lacks.some(has) &&
+    (t.in == "" || e.holder?.id == t.in) &&
+    (t.notIn == "" || e.holder?.id != t.notIn) &&
+    (!t.nowhere || e.holder == null)
 }

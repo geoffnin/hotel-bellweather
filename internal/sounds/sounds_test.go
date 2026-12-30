@@ -60,8 +60,8 @@ func TestEverySoundHasASource(t *testing.T) {
 	}
 }
 
-// playRE finds the sounds a world's std.sound Sound components play.
-var playRE = regexp.MustCompile(`\[std\.sound\.Sound\][^}]*?\bplay:\s*"([^"]+)"`)
+// playRE finds the sounds a world's std.sound Sound and Ambient components play.
+var playRE = regexp.MustCompile(`\[std\.sound\.(?:Sound|Ambient)\][^}]*?\bplay:\s*"([^"]+)"`)
 
 // Every sound a world plays is in the library.
 func TestWorldsPlayKnownSounds(t *testing.T) {

@@ -84,3 +84,38 @@ sounds {
   }
   edits: "The three steps joined 0.43 s and 0.88 s apart, loudness-normalised to -20 LUFS."
 }
+
+sounds {
+  name: "wipers"
+  description: "Windshield wipers on their intermittent setting: one sweep across and back, each ending in a soft thump, then a pause."
+  loops: true
+  from {
+    url: "https://freesound.org/people/16GPanskasSoun_David/sounds/498216/"
+    files: ["12_windshield wipers.wav (the site's high-quality MP3 preview)"]
+    author: "16GPanskasSoun_David"
+    license: "CC0 1.0"
+    license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+  edits: "One sweep and its return (3.40 s to 5.30 s) cut out with short fades, padded with silence to a 5.5 s loop, mono, loudness-normalised to -24 LUFS."
+}
+
+sounds {
+  name: "radio"
+  description: "A car radio heard from the back seat, under the rain: a murmured weather forecast, then a slow late-night song, muffled and distant."
+  loops: true
+  from {
+    url: "https://freesound.org/people/Antwash/sounds/784859/"
+    files: ["Sunny Day Weather Forecast-filter (the site's high-quality MP3 preview)"]
+    author: "Antwash"
+    license: "CC0 1.0"
+    license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+  from {
+    url: "https://opengameart.org/content/midnight-cruiser"
+    files: ["midnight_cruiser.mp3"]
+    author: "Zane Little Music"
+    license: "CC0 1.0"
+    license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+  edits: "22 s of the forecast (from 0:02) crossfaded over 3 s into 48 s of the song (from 0:20); mono; band-passed 300 Hz to 1.1 kHz like a small speaker through a seat back; faded in and out at the loop point; loudness-normalised to -26 LUFS."
+}

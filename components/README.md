@@ -300,8 +300,10 @@ of them but `ReportView`, which the game's end gives them:
   sends once in the same way. std's [`sound`](std/sound/schema.proto)
   package plays them from data: a `Sound` names the signal that plays it,
   and its `sound` system stands on every signal and runs where an entity
-  has a Sound for it. It comes first in the chain for `entered`, so a dark
-  room doesn't silence it; a world that lists that chain lists it too.
+  has a Sound for it. An `Ambient` loops for everyone in its room while
+  its tests hold, checked on attach, detach and move. Both come first in
+  the chain for `entered` (`sound`, `ambient`), so a dark room doesn't
+  silence them; a world that lists that chain lists them too.
 - `RoomView` is the room panel: a title and the exits, people and things
   it lists. Before the server sends it, the kernel raises `DrawRoom` at
   the player, and std's `room view` system fills it in with what is in the

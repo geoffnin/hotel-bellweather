@@ -205,8 +205,12 @@ func (rt *scriptRuntime) play(call goja.FunctionCall) goja.Value {
 		if v := o.Get("volumeDb"); present(v) {
 			c.VolumeDB = v.ToFloat()
 		}
-		c.Loop = o.Get("loop").ToBoolean()
-		c.Stop = o.Get("stop").ToBoolean()
+		if v := o.Get("loop"); present(v) {
+			c.Loop = v.ToBoolean()
+		}
+		if v := o.Get("stop"); present(v) {
+			c.Stop = v.ToBoolean()
+		}
 	}
 	if g.Has(e, cPlayer) {
 		g.cue(e, c)

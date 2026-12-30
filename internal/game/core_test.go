@@ -440,8 +440,8 @@ type fixedClock struct{}
 
 func (fixedClock) Now() time.Time { return time.UnixMilli(0) }
 
-// The hotel's rain reaches a player in the car as a sound message, after
-// the lines, as JSON a client reads.
+// The hotel's rain and wipers reach a player in the car as sound
+// messages, after the lines, as JSON a client reads.
 func TestSoundCuesReachTheClient(t *testing.T) {
 	d, _, err := Compile("../../worlds/hotel")
 	if err != nil {
@@ -458,7 +458,10 @@ func TestSoundCuesReachTheClient(t *testing.T) {
 			got = append(got, string(raw))
 		}
 	}
-	want := []string{`{"type":"sound","sound":"rain-roof","loop":true}`}
+	want := []string{
+		`{"type":"sound","sound":"rain-roof","loop":true}`,
+		`{"type":"sound","sound":"wipers","volume_db":-2,"loop":true}`,
+	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("sounds %q, want %q", got, want)
 	}

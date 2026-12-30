@@ -1,11 +1,14 @@
 // Sounds: an entity plays a sound from the client's library when a signal
 // it names is raised at it, such as footsteps on a room's floor when
-// someone enters, or rain on its roof while they are there.
+// someone enters (Sound), or keeps one going for everyone in its room
+// while its tests hold, such as rain on the roof or a radio that is on
+// (Ambient).
 syntax = "proto3";
 
 package std.sound;
 
 import "bellweather/core/v1/options.proto";
+import "description/schema.proto";
 
 // Sound plays a sound when its entity gets a signal. An entity can have
 // several, one for each sound.
@@ -58,4 +61,26 @@ enum Hearers {
   ROOM = 0;
   // Only the entity it is about, if that is a player.
   ABOUT = 1;
+}
+
+// Ambient is a sound that loops for everyone in its entity's room while
+// its tests hold: rain on a room's roof, a radio while it is On. A player
+// who walks in hears it, one who walks out stops hearing it, and when the
+// tests start or stop holding, everyone in the room hears it start or
+// stop. The tests are checked whenever a component is attached or
+// detached, or something moves.
+//
+//   # The radio plays while it is on.
+//   component { [std.sound.Ambient] { play: "radio" when { has: ["On"] } } }
+message Ambient {
+  option (bellweather.core.v1.component) = {many: true};
+  // The sound's name in the client's library.
+  string play = 1;
+  // Loudness against the recording, in decibels.
+  float volume_db = 2;
+  // All must hold for it to play; none always holds. A test's entity is
+  // the Ambient's own unless it names another.
+  repeated std.description.Test when = 3;
+  // Whether it is playing for the room now. Only std/sound sets it.
+  bool playing = 4 [(bellweather.core.v1.owned) = {}];
 }
