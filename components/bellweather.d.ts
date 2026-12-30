@@ -191,6 +191,22 @@ declare module "bellweather" {
     heard(at: Entity | null, within: number, text: Text, options?: GroupOptions): void
   }
 
+  export interface PlayOptions {
+    /** Loudness against the recording, in decibels: 0 as recorded, -6 about half as loud. */
+    volumeDb?: number
+    /** Plays it over and over until a cue with stop names it. */
+    loop?: boolean
+    /** Stops the sound, if it is playing, instead. */
+    stop?: boolean
+  }
+
+  /**
+   * Gives one player a sound to play, if `to` is a player: the client
+   * plays it by name from its own library, such as "rain-roof". std/sound
+   * plays sounds from data; call this for a sound a system decides on.
+   */
+  export function play(to: Entity | null, sound: string, options?: PlayOptions): void
+
   /** The component with this name, such as "Locked", or null: for component names kept in data. */
   export function component(name: string): Component | null
 

@@ -305,7 +305,7 @@ func (g *Game) Join(name string) Entity {
 	}
 	g.seats++
 	g.newEntity(e)
-	for _, c := range []string{cPlayer, cNames, cInventory, cCommandStream, cWorldStream, cRoomView, cMapView} {
+	for _, c := range []string{cPlayer, cNames, cInventory, cCommandStream, cWorldStream, cSoundStream, cRoomView, cMapView} {
 		m, err := g.newComponent(c)
 		if err != nil {
 			g.log.Error("join", "err", err)

@@ -427,6 +427,30 @@ func test_menu_changes_settings_in_place():
 	await _key(KEY_ESCAPE)
 
 
+func test_menu_sets_the_sound():
+	var on: bool = Settings.sound_enabled
+	var volume: float = Settings.sound_volume
+	await _key(KEY_ESCAPE)
+	main.menu.selected = main.menu.items.map(func(i): return i.id).find("sound")
+	await _key(KEY_ENTER)
+	assert_eq(Settings.sound_enabled, not on)
+	assert_eq(AudioServer.is_bus_mute(0), on, "the master bus follows")
+	Settings.set_value("sound_enabled", true)
+	await _key(KEY_LEFT)
+	assert_almost_eq(Settings.sound_volume, volume - 0.1, 0.001)
+	assert_string_contains(_menu_text(), "%d%%" % roundi(Settings.sound_volume * 100))
+	Settings.set_value("sound_enabled", on)
+	Settings.set_value("sound_volume", volume)
+	await _key(KEY_ESCAPE)
+
+
+func test_sound_cues_reach_the_player():
+	StreamRouter.receive({"type": "sound", "sound": "rain-glass", "loop": true})
+	assert_true(main.sound.loops.has("rain-glass"))
+	StreamRouter.receive({"type": "report"})
+	assert_false(main.sound.loops.has("rain-glass"), "leaving stops every sound")
+
+
 func test_leave_is_offered_at_any_time_and_warns_the_host():
 	src.host = true
 	await _key(KEY_ESCAPE)
@@ -436,7 +460,7 @@ func test_leave_is_offered_at_any_time_and_warns_the_host():
 	StreamRouter.receive({"type": "report", "won": true, "world": "Castle", "title": "Victory", "summary": "Done."})
 	await _key(KEY_ESCAPE)
 	assert_false(_menu_text().contains("ends it for everyone"), "the game is over already")
-	main.menu.selected = 4
+	main.menu.selected = main.menu.items.map(func(i): return i.id).find("leave")
 	assert_eq(main.menu.items[main.menu.selected].id, "leave")
 	await _key(KEY_ENTER)
 	assert_false(main.menu.visible)

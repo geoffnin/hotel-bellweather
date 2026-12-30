@@ -13,9 +13,10 @@ chains {
 }
 
 # Arriving reads first_entry only before "remember rooms" marks the visit.
+# Footsteps and rain are heard in the dark too, so sound comes first.
 chains {
   on: "entered"
-  systems: ["dark room", "arrive", "remember rooms"]
+  systems: ["sound", "dark room", "arrive", "remember rooms"]
 }
 
 chains {

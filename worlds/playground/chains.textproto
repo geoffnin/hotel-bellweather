@@ -4,5 +4,5 @@
 # The wet paint marks a player after the room's entry text.
 chains {
   on: "entered"
-  systems: ["dark room", "arrive", "stripe", "remember rooms"]
+  systems: ["sound", "dark room", "arrive", "stripe", "remember rooms"]
 }

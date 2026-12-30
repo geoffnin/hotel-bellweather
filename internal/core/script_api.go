@@ -42,6 +42,7 @@ func (rt *scriptRuntime) install() {
 	_ = tell.Set("here", rt.tellHere)
 	_ = tell.Set("heard", rt.tellHeard)
 	_ = api.Set("tell", tell)
+	_ = api.Set("play", rt.play)
 	_ = api.Set("raise", rt.raise)
 	_ = api.Set("query", rt.query)
 	_ = api.Set("wait", rt.wait)
@@ -189,6 +190,27 @@ func (rt *scriptRuntime) tellOne(call goja.FunctionCall) goja.Value {
 		players = []Entity{e}
 	}
 	rt.deliver(players, call.Argument(1), call.Argument(2))
+	return goja.Undefined()
+}
+
+// play(to, sound, options) gives one player a sound cue.
+func (rt *scriptRuntime) play(call goja.FunctionCall) goja.Value {
+	g := rt.game()
+	e := rt.entityID(call.Argument(0))
+	c := Cue{Sound: call.Argument(1).String()}
+	if c.Sound == "" {
+		rt.throw("play: name a sound")
+	}
+	if o, ok := call.Argument(2).(*goja.Object); ok {
+		if v := o.Get("volumeDb"); present(v) {
+			c.VolumeDB = v.ToFloat()
+		}
+		c.Loop = o.Get("loop").ToBoolean()
+		c.Stop = o.Get("stop").ToBoolean()
+	}
+	if g.Has(e, cPlayer) {
+		g.cue(e, c)
+	}
 	return goja.Undefined()
 }
 

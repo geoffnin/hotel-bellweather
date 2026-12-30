@@ -1,0 +1,86 @@
+# proto-file: ../../proto/bellweather/sounds/v1/sounds.proto
+# proto-message: bellweather.sounds.v1.Sources
+
+# The sounds a world can play, each with where it came from. Every one is
+# CC0 (public domain): no attribution is required, but the authors are
+# named here anyway. Add a record with every new sound.
+
+sounds {
+  name: "rain-roof"
+  description: "Steady rain drumming on a roof and running into a gutter."
+  loops: true
+  from {
+    url: "https://opengameart.org/content/rain-gutter-loop"
+    files: ["rain-gutter-loop_0.mp3"]
+    author: "Ogrebane"
+    license: "CC0 1.0"
+    license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+  edits: "Converted to Ogg Vorbis (quality 3), 4 dB quieter."
+}
+
+sounds {
+  name: "rain-glass"
+  description: "Medium rain against a window pane, heard from inside."
+  loops: true
+  from {
+    url: "https://opengameart.org/content/rain-on-window-loop"
+    files: ["rain_on_window_loop.wav"]
+    author: "alxl"
+    license: "CC0 1.0"
+    license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+  edits: "Converted to Ogg Vorbis (quality 3), 7.5 dB quieter."
+}
+
+sounds {
+  name: "steps-wood"
+  description: "Three footsteps on bare floorboards."
+  from {
+    url: "https://kenney.nl/assets/impact-sounds"
+    files: ["Audio/footstep_wood_000.ogg", "Audio/footstep_wood_001.ogg", "Audio/footstep_wood_002.ogg"]
+    author: "Kenney"
+    license: "CC0 1.0"
+    license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+  edits: "The three steps joined 0.43 s and 0.88 s apart, loudness-normalised to -20 LUFS."
+}
+
+sounds {
+  name: "steps-carpet"
+  description: "Three muffled footsteps on carpet."
+  from {
+    url: "https://kenney.nl/assets/impact-sounds"
+    files: ["Audio/footstep_carpet_000.ogg", "Audio/footstep_carpet_001.ogg", "Audio/footstep_carpet_002.ogg"]
+    author: "Kenney"
+    license: "CC0 1.0"
+    license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+  edits: "The three steps joined 0.43 s and 0.88 s apart, loudness-normalised to -20 LUFS."
+}
+
+sounds {
+  name: "steps-stone"
+  description: "Three hard footsteps on stone or concrete."
+  from {
+    url: "https://kenney.nl/assets/impact-sounds"
+    files: ["Audio/footstep_concrete_000.ogg", "Audio/footstep_concrete_001.ogg", "Audio/footstep_concrete_002.ogg"]
+    author: "Kenney"
+    license: "CC0 1.0"
+    license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+  edits: "The three steps joined 0.43 s and 0.88 s apart, loudness-normalised to -20 LUFS."
+}
+
+sounds {
+  name: "steps-snow"
+  description: "Three footsteps crunching through snow, for outdoor and winter worlds."
+  from {
+    url: "https://kenney.nl/assets/impact-sounds"
+    files: ["Audio/footstep_snow_000.ogg", "Audio/footstep_snow_001.ogg", "Audio/footstep_snow_002.ogg"]
+    author: "Kenney"
+    license: "CC0 1.0"
+    license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+  edits: "The three steps joined 0.43 s and 0.88 s apart, loudness-normalised to -20 LUFS."
+}

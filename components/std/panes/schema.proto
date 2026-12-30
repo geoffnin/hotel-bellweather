@@ -1,15 +1,16 @@
 // The panes are what a player's client shows, kept as components on the
-// player's entity. Join gives every player the first four; the game's end
-// gives them a ReportView. The server copies them to that player's client
-// and does nothing else.
+// player's entity. Join gives every player all of them but the
+// ReportView, which the game's end gives them. The server copies them to
+// that player's client and does nothing else.
 //
-// The two streams append: tell adds lines, and the server sends each new
-// line once and then drops it. The two views replace: after each command
-// the server draws them, and sends a view again only when its drawing
-// changes. Systems fill in the RoomView on DrawRoom and the ReportView on
-// DrawReport. The kernel draws the
-// map from the room components and the rooms the player's MapView knows,
-// so systems change it through data, such as Hidden or Mappable.
+// The streams append: tell adds lines, and the server sends each new
+// line once and then drops it. SoundStream does the same with sounds.
+// The two views replace: after each command the server draws them, and
+// sends a view again only when its drawing changes. Systems fill in the
+// RoomView on DrawRoom and the ReportView on DrawReport. The kernel draws
+// the map from the room components and the rooms the player's MapView
+// knows, so systems change it through data, such as Hidden or Mappable.
+
 syntax = "proto3";
 
 package std.panes;
@@ -102,4 +103,25 @@ message ReportView {
 // is about to send it.
 message DrawReport {
   option (bellweather.core.v1.signal) = {};
+}
+
+// SoundStream is the sounds the player hears: std/sound adds a cue, and
+// the server sends each cue once and then drops it, like a stream's
+// lines. The client plays the sound by name from its own library.
+message SoundStream {
+  option (bellweather.core.v1.component) = {};
+  repeated Cue cues = 1;
+}
+
+// Cue is one sound to start or stop.
+message Cue {
+  // The sound's name in the client's library, such as "rain-roof".
+  string sound = 1;
+  // Loudness against the sound's own level, in decibels: 0 plays it as
+  // recorded, -6 about half as loud.
+  float volume_db = 2;
+  // Whether it plays over and over until a cue stops it.
+  bool loop = 3;
+  // Whether this cue stops the sound, if it is playing, instead.
+  bool stop = 4;
 }

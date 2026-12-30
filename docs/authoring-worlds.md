@@ -67,10 +67,11 @@ The packages in [components/std](../components/std) are built into the server, a
 | `follow` | `Following`: on a player who walks wherever another player goes through an exit; going anywhere yourself stops it | follow, unfollow (also lose) |
 | `world` | `World`: entry, player counts, phase and ending; `Opening`: the lobby and the start | |
 | `timer` | `Timer` raises a signal at its entity every interval | |
+| `sound` | `Sound`: a sound from the client's library that plays when a signal is raised at its entity, once or looping until another signal | |
 | `state` | `StateMachine`: named states, each with data such as a `Description`, the current one, and transitions by trigger; changed only by raising `Transition`, which raises `StateChanged` | |
 | `group` | `Groups`: the groups an entity is in, by name | |
 | `mappable`, `floor`, `listed` | how rooms, exits and things are drawn on the map and listed in the room pane | |
-| `panes` | the four panes on each player's entity; the server copies them to the client | |
+| `panes` | the panes on each player's entity, sounds included; the server copies them to the client | |
 | `story` | `Beat`: the author's plan of the story, which no system reads | |
 
 ## The world entity
@@ -86,6 +87,15 @@ A room is a Location that accepts people, placed in a floor or zone. An exit is 
 Things are placed in rooms, in containers, or on people. Only `Portable` things can be taken. `Listed` puts a thing in its room's list; other things in a room are still in reach, to look at or use, but players find them through the room's text.
 
 A room with `std.dark.Dark` is too dark to see in unless something `Lit` is in it, set down there or carried by anyone in the room, so one lamp lights the room for everyone. Looking and arriving show only the Dark's `text`, the room panel lists nothing, nothing in the room can be taken (what a player already carries stays in hand), and the room goes on a player's map only once they see it lit.
+
+Sounds are sparse: a room's floor underfoot, rain on its roof or windows. A `std.sound.Sound` plays one when the signal named by `on` is raised at its entity, such as `entered` at a room. `about` names the signal's argument the sound is about (`thing` on `entered`, `by` for whoever caused it), and `needs` the components that entity must have, so a dropped key makes no footsteps. Everyone in that room hears it (`to: ROOM`, and `within` rooms further, 6 dB quieter each), or only that player (`to: ABOUT`). A `loop` plays until the signal named by `until`, such as `left`. `play` names a file in [client/sounds](../client/sounds), whose `sources.textproto` records where each sound came from and its licence; a new sound needs a record there, and a test checks every world's sounds exist. A system can play one itself with `play(player, "rain-roof", { loop: true })`.
+
+```textproto
+component { [std.sound.Sound] { on: "entered" play: "steps-carpet" about: "thing" needs: ["Player"] } }
+component { [std.sound.Sound] {
+  on: "entered" play: "rain-glass" about: "thing" needs: ["Player"] to: ABOUT loop: true until: "left"
+} }
+```
 
 A door, a switch or anything else with states has a `std.state.StateMachine`: its `states`, each with `data` (components that go with the state, such as the `Description` to read while in it), its `current` state, and its `transitions`, each a `trigger` such as `open` with the states it leaves `from` and the one it goes `to`. A script changes the state only by raising `Transition` with the trigger, never by setting `current`: std's `transition` system changes it and raises `StateChanged`. A world refuses a transition with a system ahead of `transition` in its `chains.textproto` that doesn't call `next`, and times one (a door that swings shut) with a system on `StateChanged` that waits and raises another. [internal/core/testdata/vault](../internal/core/testdata/vault) is a door with both.
 

@@ -107,3 +107,13 @@ func test_a_bare_reply_resolves_its_echo_without_a_line():
 	assert_eq(router.messages("command").size(), 1, "only the echo")
 	assert_false(router.messages("command")[0].pending)
 	src.free()
+
+
+func test_sounds_are_played_not_appended():
+	var got := []
+	router.sound_received.connect(func(c): got.append(c))
+	router.receive({"type": "sound", "sound": "rain-roof", "loop": true})
+	assert_eq(got.size(), 1)
+	assert_eq(got[0].sound, "rain-roof")
+	assert_eq(router.messages("world").size(), 0)
+	assert_eq(router.messages("command").size(), 0)
