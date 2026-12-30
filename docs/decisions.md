@@ -74,7 +74,7 @@ Confirmed by the owner before implementation:
 - **Pending, placeholder chosen:** world pane on the left with 55% of the columns.
 - **Pending, placeholder chosen:** map and party panels not in the first playable release.
 - **Pending, placeholder chosen:** no text selection in output panes; clicks return focus to the prompt.
-- **Approved (2026-12-14):** the player's own `say` and `shout` lines are echoed once, as a command-stream reply ("You say, …"), never in the world pane. The server does this itself, so every client gets it.
+- ~~**Approved (2026-12-14):** the player's own `say` and `shout` lines are echoed once, as a command-stream reply ("You say, …"), never in the world pane. The server does this itself, so every client gets it.~~ Superseded 2026-12-30 (owner's ask after a playtest): the speaker gets no echo at all, because the command line they typed already shows their words. Only the players who hear it are told.
 - **Pending, placeholder chosen:** screen shader ships on at strength 0.6 with low curvature and scanlines; F3 or `/screen off` turns it off.
 - **Pending, placeholder chosen:** Linux desktop first, Godot 4.7.2.
 - **Pending, placeholder chosen:** style sheets are JSON as in the plan; `version` is read but mismatches are not handled yet. Unknown properties, effects and fonts are ignored and logged.

@@ -25,10 +25,14 @@ func TestNamesHeardFromOthers(t *testing.T) {
 		return heard(g)
 	}
 
-	expect(t, run(ann, "say voss, are you there?")[ann], `You say, "voss, are you there?"`)
+	h := run(ann, "say voss, are you there?")
+	expect(t, h[bo], `Ann says, "voss, are you there?"`)
+	if h[ann] != "" {
+		t.Errorf("the speaker heard their own words: %q", h[ann])
+	}
 	expect(t, run(ann, "ask maid about voss")[ann], "I just do the linen.")
 	expect(t, run(ann, "take glove")[ann], "You take a leather glove.")
-	h := run(ann, "show maid glove")
+	h = run(ann, "show maid glove")
 	expect(t, h[ann], "That's Mr. Voss's.")
 	expect(t, h[ann], "New name: Mr. Voss (the manager).")
 	if _, ok := g.VocabPane(bo).Targets["mr. voss"]; !ok {
@@ -37,10 +41,10 @@ func TestNamesHeardFromOthers(t *testing.T) {
 
 	// The name works for the whole party, as a person and as a topic.
 	h = run(bo, "ask voss about the glove")
-	expect(t, h[bo], "You ask the manager about the glove.")
+	expect(t, h[ann], "Bo asks the manager about the glove.")
 	expect(t, h[bo], "I must have dropped it on the lawn.")
 	expect(t, run(bo, "ask maid about voss")[bo], "He keeps to his office.")
-	expect(t, run(ann, "say to mr. voss good evening")[ann], `You say to the manager, "good evening"`)
+	expect(t, run(ann, "say to mr. voss good evening")[bo], `Ann says to the manager, "good evening"`)
 	// Hearing it again teaches nothing new.
 	expect(t, run(ann, "show glove to maid")[ann], "That's Mr. Voss's.")
 	if s := run(ann, "show glove to maid")[ann]; strings.Contains(s, "New name") {

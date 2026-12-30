@@ -430,7 +430,7 @@ entity {
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "Steel, silence and deposit boxes." } }
   component { [hotel.knock.Knocker] {
-    text: "Two knocks answer yours. A bank of deposit boxes swings south on a hidden hinge."
+    text: "You knock twice on box 12. Two knocks answer yours, and a bank of deposit boxes swings south on a hidden hinge."
     seen: "knocks on box 12. A passage opens south."
     again: "A small voice whispers, “Shh! It’s started.”"
     reveals: ["vault-south", "cinema-north"]
@@ -463,7 +463,7 @@ entity {
     additions { text: "Behind it, the bank of boxes stands open." when { has: ["Matinee"] } }
   } }
   component { [hotel.knock.Knocker] {
-    text: "Two knocks answer yours. A bank of deposit boxes swings south on a hidden hinge."
+    text: "You knock twice on box 12. Two knocks answer yours, and a bank of deposit boxes swings south on a hidden hinge."
     seen: "knocks on box 12. A passage opens south."
     again: "A small voice whispers, “Shh! It’s started.”"
     reveals: ["vault-south", "cinema-north"]
