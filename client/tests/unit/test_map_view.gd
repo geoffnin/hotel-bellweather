@@ -130,8 +130,10 @@ func test_icons_are_a_name_from_the_set_or_any_symbol():
 	assert_eq(MapView.glyph(null), "")
 
 
-func test_every_default_icon_has_a_glyph_in_the_bundled_fonts():
+func test_every_default_text_icon_has_a_glyph_in_the_bundled_fonts():
 	for k in MapView.ICONS:
+		if MapView.ICONS[k] is Dictionary:
+			continue
 		var g: String = MapView.ICONS[k]
 		var f := MapView.icon_font
 		var ok := false
@@ -139,6 +141,41 @@ func test_every_default_icon_has_a_glyph_in_the_bundled_fonts():
 			if font.has_char(g.unicode_at(0)):
 				ok = true
 		assert_true(ok, "%s (%s) has a glyph" % [k, g])
+
+
+func test_lift_uses_a_tintable_arrow_texture():
+	var lift: Texture2D = MapView.resolve("lift")
+	assert_true(lift is Texture2D)
+	var img := lift.get_image()
+	assert_eq(img.get_pixel(14, 40), Color.WHITE, "up arrow stem")
+	assert_eq(img.get_pixel(49, 24), Color.WHITE, "down arrow stem")
+	assert_eq(img.get_pixel(32, 32).a, 0.0, "arrows are separated")
+	MapView.set_server_icons({"lift": "L"})
+	assert_eq(MapView.resolve("lift"), "L", "a world can still override the lift icon")
+	MapView.set_server_icons({})
+	assert_eq(MapView.resolve("lift"), lift)
+
+
+func test_padlock_fits_the_gap_on_whole_pixels():
+	var glyph_size: Vector2 = MapView.svg_texture(MapView.PADLOCK_SVG, true).get_meta("base")
+	assert_eq(glyph_size, MapView.PADLOCK_SIZE, "one unit of the drawing is one pixel")
+	assert_true(MapView.PADLOCK_SIZE.x <= map.cluster_gap, "as wide as the gap at most")
+	assert_lt(MapView.PADLOCK_SIZE.y, map.cluster_radius * map.door * 2.0)
+
+
+func test_svg_icons_are_rasterised_at_the_size_they_are_drawn():
+	var small := MapView._svg_mask(MapView.LIFT_SVG, 1.0, true)
+	assert_eq(small.get_size(), Vector2i(11, 11), "11 screen pixels, not 64 shrunk")
+	assert_eq(small.get_pixel(2, 6), Color.WHITE, "a stem pixel is solid")
+	assert_eq(small.get_pixel(5, 6).a, 0.0, "the gap between the arrows is clear")
+	var lock := MapView._svg_mask(MapView.PADLOCK_SVG, 1.0, true)
+	var rows := []
+	for y in lock.get_height():
+		var row := ""
+		for x in lock.get_width():
+			row += "#" if lock.get_pixel(x, y).a > 0.0 else "."
+		rows.append(row)
+	assert_eq(rows, [".###.", "#...#", "#####", "##.##", "##.##", "#####"], "pixel for pixel")
 
 
 func test_rooms_with_icons_draw():
