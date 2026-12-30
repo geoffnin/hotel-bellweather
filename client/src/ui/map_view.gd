@@ -431,7 +431,7 @@ func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dicti
 		b += d
 		var line := func(from: Vector2, to: Vector2) -> void:
 			if empty:
-				draw_dashed_line(from, to, col, ring, ring * 1.5, true, true)
+				_pixel_dashes(from, to, col, ring, ring * 2.5, ring * 4.0)
 			else:
 				draw_line(from, to, col, ring)
 		if open.has(side):
@@ -607,11 +607,40 @@ func _draw_stair(p: Vector2, st: Dictionary, r: float) -> void:
 	draw_colored_polygon(PackedVector2Array([mid + Vector2(0, d * h * 0.8), mid + Vector2(-h, -d * h * 0.8), mid + Vector2(h, -d * h * 0.8)]), col)
 
 
-## Round dots every 4 px from a to b, so even a short run reads as dotted.
+## Dots about every 4 px from a to b, so even a short run reads as dotted.
 func _dots(a: Vector2, b: Vector2, col: Color) -> void:
-	var n := int(a.distance_to(b) / 4.0)
+	_pixel_dashes(a, b, col, 1.8, 1.8, 4.0)
+
+
+## Marks `mark` long and `width` wide, about `period` apart, along the
+## straight (across or down) run from a to b, with one at each end
+## (or one in the middle of a run too short for two). Sizes
+## are in map units. Each mark is a rect set on whole screen pixels, so
+## the run stays sharp: a round or antialiased dot this small, between
+## pixels, is drawn as a grey smudge.
+func _pixel_dashes(a: Vector2, b: Vector2, col: Color, width: float, mark: float, period: float) -> void:
+	var xf := get_screen_transform()
+	var px := xf.get_scale().x
+	var sa := xf * a
+	var sb := xf * b
+	var across_x := absf(sb.x - sa.x) < absf(sb.y - sa.y)
+	var axis := 1 if across_x else 0
+	var start := roundf(minf(sa[axis], sb[axis]))
+	var stop := roundf(maxf(sa[axis], sb[axis]))
+	var w := maxf(1.0, roundf(width * px))
+	var m := maxf(1.0, roundf(mark * px))
+	var span := stop - start - m
+	if span < 0.0:
+		return
+	var n := roundi(span / maxf(m + 1.0, roundf(period * px)))
+	var side := roundf((sa[1 - axis] + sb[1 - axis]) / 2.0 - w / 2.0)
+	var inv := xf.affine_inverse()
 	for i in n + 1:
-		draw_circle(a.lerp(b, float(i) / maxf(n, 1)), 0.9, col, true, -1.0, true)
+		# Too short for two marks: one, in the middle.
+		var at := start + (roundf(span * i / n) if n > 0 else roundf(span / 2.0))
+		var corner := Vector2(side, at) if across_x else Vector2(at, side)
+		var dims := Vector2(w, m) if across_x else Vector2(m, w)
+		draw_rect(Rect2(inv * corner, dims / px), col)
 
 
 ## One icon or a list of them, without blanks.
