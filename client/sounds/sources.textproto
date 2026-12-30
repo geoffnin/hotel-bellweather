@@ -87,7 +87,7 @@ sounds {
 
 sounds {
   name: "wipers"
-  description: "Windshield wipers on their intermittent setting: one sweep across and back, each ending in a soft thump, then a pause."
+  description: "Windshield wipers heard from inside the car on their intermittent setting: one sweep across and back, each ending in a soft thump, then a pause."
   loops: true
   from {
     url: "https://freesound.org/people/16GPanskasSoun_David/sounds/498216/"
@@ -96,7 +96,7 @@ sounds {
     license: "CC0 1.0"
     license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
   }
-  edits: "One sweep and its return (3.40 s to 5.30 s) cut out with short fades, padded with silence to a 5.5 s loop, mono, loudness-normalised to -24 LUFS."
+  edits: "One sweep and its return (3.40 s to 5.30 s) cut out with short fades, low-passed steeply at 900 Hz with the thump lifted around 160 Hz and a few short cabin echoes, so it sounds heard from inside the car through the glass; padded with silence to a 5.5 s loop, mono, loudness-normalised to -24 LUFS."
 }
 
 sounds {
