@@ -173,9 +173,9 @@ func live() -> void:
 	await shot("live-arrived")
 	await type_line("north")
 	await wait(0.6)
-	await type_line("north")
+	await type_line("up")
 	await wait(0.6)
-	await type_line("south")
+	await type_line("down")
 	await wait(0.6)
 	await type_line("south")
 	await wait(0.8)
@@ -319,31 +319,35 @@ func hotel() -> void:
 	await type_line("ask clerk about the bell")
 	await wait(0.6)
 	await shot("hotel-bell")
-	await type_line("north")
-	await wait(0.5)
-	# The car is upstairs: the shaft beside the hallway is a dotted outline.
-	await shot("hotel-shaft")
-	await type_line("press button")
-	await wait(4.6)
-	await type_line("north")
-	await wait(0.5)
+	# The staff key is in the lounge, west through the lobby.
+	for dir in ["west", "west"]:
+		await type_line(dir)
+		await wait(0.4)
 	await type_line("take key")
 	await wait(0.4)
-	await type_line("south")
-	await wait(0.5)
+	# Through the back hall into the long gallery, and west to the
+	# service elevator.
+	for dir in ["east", "north", "north", "west", "west"]:
+		await type_line(dir)
+		await wait(0.4)
+	# The car is in the basement: the shaft west of the service passage is
+	# a dotted outline, on a ground floor that reads like the building.
+	await shot("hotel-ground")
+	await type_line("press button")
+	await wait(4.6)
 	await type_line("west")
 	await wait(0.5)
 	await type_line("use keyhole")
 	await wait(0.4)
-	# In the car: its grille opens east onto the hallway.
+	# In the car: its grille opens east onto the service passage.
 	await shot("hotel-car")
 	await type_line("press b")
 	await wait(1.0)
 	await shot("hotel-lift")
 	await wait(4.2)
-	# Arrived in the basement: the grille opens west onto the exchange.
+	# Arrived in the basement: the grille opens east onto the exchange.
 	await shot("hotel-car-cellar")
-	await type_line("west")
+	await type_line("east")
 	await wait(0.5)
 	await type_line("use moon")
 	await wait(0.4)
@@ -358,47 +362,54 @@ func hotel() -> void:
 	await wait(0.4)
 	await shot("hotel-full")
 	main.input.clear()
-	await type_line("east")
+	await type_line("west")
 	await wait(0.5)
 	await type_line("press g")
 	await wait(4.6)
-	await type_line("east")
-	await wait(0.5)
-	await type_line("south")
-	await wait(0.5)
-	await type_line("west")
-	await wait(0.5)
-	await type_line("west")
-	await wait(0.5)
+	# Kit's tag is in the cellar, down the kitchen stairs, and the press in
+	# the laundry west of it.
+	for dir in ["east", "north", "down"]:
+		await type_line(dir)
+		await wait(0.4)
 	await type_line("take tag")
 	await wait(0.4)
 	await type_line("west")
 	await wait(0.5)
 	await type_line("use press")
 	await wait(0.8)
-	await type_line("east")
-	await wait(0.5)
-	await type_line("east")
-	await wait(0.5)
-	await type_line("east")
-	await wait(0.5)
-	await type_line("north")
-	await wait(0.5)
-	await type_line("press button")
-	await wait(4.6)
-	await type_line("west")
-	await wait(0.5)
+	await shot("hotel-cellar")
+	for dir in ["east", "up", "south", "west"]:
+		await type_line(dir)
+		await wait(0.4)
 	await type_line("press b")
 	await wait(4.6)
-	await type_line("west")
+	await type_line("east")
 	await wait(0.5)
 	await type_line("use lever")
 	await wait(1.0)
-	maya.send_intent(1, "north")
+	# The staff key also takes the car to the closed second floor, where
+	# the back stair down is bolted on this side.
+	await type_line("west")
 	await wait(0.5)
-	maya.send_intent(2, "east")
+	await type_line("press 2")
+	await wait(12.8)
+	for dir in ["east", "north", "north"]:
+		await type_line(dir)
+		await wait(0.4)
+	await type_line("open bolt")
 	await wait(0.5)
-	maya.send_intent(3, "use phone")
+	await shot("hotel-second")
+	# Down the back stair, and round the first floor's U of numbered doors.
+	for dir in ["down", "south", "south", "south", "east", "east", "east", "east", "east", "north", "north"]:
+		await type_line(dir)
+		await wait(0.4)
+	await shot("hotel-first")
+	var id := 1
+	for dir in ["north", "up", "west", "south"]:
+		maya.send_intent(id, dir)
+		id += 1
+		await wait(0.4)
+	maya.send_intent(id, "use phone")
 	await wait(1.5)
 	await shot("hotel-report")
 

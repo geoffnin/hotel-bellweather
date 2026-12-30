@@ -503,7 +503,10 @@ func TestShippingHotelContent(t *testing.T) {
 			t.Fatalf("the foyer heard %q %d times, want once", reply, heard(a[1], "world", reply))
 		}
 	}
+	// Her friend goes upstairs to the hallway.
 	command(t, s, a[1], "north")
+	command(t, s, a[1], "up")
+	command(t, s, a[1], "west")
 	command(t, s, a[0], "use bell")
 	answers := make(chan error, 2)
 	for _, c := range []*client.Client{a[0], b[0]} {
@@ -520,7 +523,7 @@ func TestShippingHotelContent(t *testing.T) {
 	flush(t, s, a[0], a[1], b[0])
 	// Each party's clerk answers from his own party's hotel, to the asker
 	// and their room: Alice heard "It calls me" once, before the bell, and
-	// her friend, gone north, heard that from the foyer and nothing since.
+	// her friend, gone upstairs, heard that from the foyer and nothing since.
 	if heard(a[1], "world", "door appears") != 1 ||
 		heard(a[0], "command", "Something answered from the") != 1 ||
 		anywhere(a[0], "It calls me to the desk.") != 1 ||
@@ -529,7 +532,7 @@ func TestShippingHotelContent(t *testing.T) {
 		anywhere(b[0], "Something answered from the")+anywhere(b[0], "door appears") != 0 {
 		t.Fatal("hotel event or dialogue crossed party boundaries")
 	}
-	command(t, s, a[1], "east")
+	command(t, s, a[1], "south")
 	if syncClient(t, s, a[1]).Game.Room.ID != "hidden-room" {
 		t.Fatal("hotel door")
 	}
