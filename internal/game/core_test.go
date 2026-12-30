@@ -478,6 +478,7 @@ func TestQuietTickDrawsNoPanes(t *testing.T) {
 	if got := s.Refresh(); !slices.ContainsFunc(got, func(d Delivery) bool { return d.Message.Type == "room" }) {
 		t.Errorf("after Forget the room pane wasn't sent: %+v", got)
 	}
+	draws() // what the refresh after Forget drew
 	if _, err := s.Apply("ann", "look", 0); err != nil {
 		t.Fatal(err)
 	}
