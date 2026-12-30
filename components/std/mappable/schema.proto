@@ -63,7 +63,10 @@ message Look {
 message Glyph {
   option (bellweather.core.v1.component) = {};
   Shape shape = 1;
-  // For doorways and stairs: the side of the cell.
+  // For doorways and stairs: the side of the cell. Left out, it is the
+  // side the owner is named for, such as an exit called "west", so one
+  // glyph serves an exit whose name changes; an owner with no compass
+  // name doesn't draw it.
   Side side = 2;
   // For an icon: the symbol, or a name from the client's icon set.
   string symbol = 3;

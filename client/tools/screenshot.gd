@@ -5,9 +5,10 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
 ##     --rendering-driver opengl3 --audio-driver Dummy \
 ##     --script res://tools/screenshot.gd -- OUT_DIR [scenario] [ws://URL]
-## "tour" (the default), "small", "menu", "hotel", "suggest", "talk", "playground" and "glyphs" start the bundled server
+## "tour" (the default), "small", "menu", "hotel", "suggest", "talk", "look", "follow", "speech", "playground" and "glyphs" start the bundled server
 ## ($BELLWEATHER_SERVER, with worlds/ beside it), or play on the server at
 ## URL when one is given.
+## The "map_glyphs" scenario draws a fixture at native and enlarged size.
 ## The "local" scenario starts the bundled server ($BELLWEATHER_SERVER) and
 ## plays the "worlds" scenario on it, through to the report and leaving.
 ## "leave" starts it too, and has the host leave a game under way; "logs"
@@ -36,6 +37,10 @@ func _initialize() -> void:
 	var scenario := args[1] if args.size() > 1 else "tour"
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	settings = root.get_node("Settings")
+	if scenario == "map_glyphs":
+		await map_glyphs()
+		quit()
+		return
 	if scenario == "grid":
 		await grid()
 		quit()
@@ -52,7 +57,7 @@ func _initialize() -> void:
 	main.use_saved_settings = false
 	main.autostart = false
 	root.add_child(main)
-	if scenario in ["tour", "live", "small", "menu", "hotel", "suggest", "talk", "playground", "glyphs"]:
+	if scenario in ["tour", "live", "small", "menu", "hotel", "suggest", "talk", "look", "follow", "speech", "playground", "glyphs"]:
 		var url: String = args[2] if args.size() > 2 else ""
 		if url == "":
 			var server := LocalServer.new()
@@ -191,8 +196,9 @@ func live() -> void:
 ## exchange, the laundry press, and Maya answering the phone in the
 ## unnumbered room for the final report. Needs the bell rung first, so the
 ## unnumbered door is open.
-## Completion as you type: a person after talk in gray, a choice among
-## things moved with Down, and nothing for what is said after the person.
+## Completion as you type: a person after talk in gray, nothing yet after
+## a bare verb, only what can be used after use, and nothing for what is
+## said after the person.
 func suggest() -> void:
 	settings.effects_enabled = false
 	settings.changed.emit()
@@ -206,13 +212,13 @@ func suggest() -> void:
 	await wait(0.3)
 	await shot("suggest-ghost")
 	main.input.clear()
-	await type_line("look b", false)
-	var down := InputEventKey.new()
-	down.keycode = KEY_DOWN
-	down.pressed = true
-	main.input.gui_input.emit(down)
+	await type_line("look ", false)
 	await wait(0.3)
-	await shot("suggest-choose")
+	await shot("suggest-bare")
+	main.input.clear()
+	await type_line("use b", false)
+	await wait(0.3)
+	await shot("suggest-use")
 	main.input.clear()
 	await type_line("ask clerk about the b", false)
 	await wait(0.3)
@@ -237,6 +243,86 @@ func talk() -> void:
 	await type_line("tell clerk your name, please")
 	await wait(0.5)
 	await shot("talk-say")
+
+
+## Looking through exits: at the vault from the foyer, then, once use has
+## knocked on box 12, at the cinema it opens.
+func look() -> void:
+	settings.effects_enabled = false
+	settings.changed.emit()
+	var code := await create_game("hotel")
+	if code == "":
+		return
+	await wait(1.0)
+	await type_line("start")
+	await wait(13.0)
+	await type_line("look east")
+	await type_line("east")
+	await type_line("use box 12")
+	await type_line("look south")
+	await wait(0.5)
+	await shot("look-through")
+
+
+## Following another player: Geoff follows Maya, who walks two rooms
+## (off screen), so he walks with her; then he stops.
+func follow() -> void:
+	settings.effects_enabled = false
+	settings.changed.emit()
+	var code := await create_game("hotel")
+	if code == "":
+		return
+	var maya := NetServer.new(main.source.url, "Maya", code)
+	main.add_child(maya)
+	maya.start()
+	await wait(1.5)
+	await type_line("start")
+	await wait(13.0)
+	await type_line("follow maya")
+	await wait(0.6)
+	maya.send_intent(1, "north")
+	await wait(0.8)
+	maya.send_intent(2, "north")
+	await wait(0.8)
+	await type_line("unfollow")
+	await wait(0.6)
+	await shot("follow")
+
+
+## Three players talk in the foyer, among what happens around them: each
+## player's words in a colour of their own, apart from the narration.
+func speech() -> void:
+	settings.effects_enabled = false
+	settings.changed.emit()
+	var code := await create_game("hotel")
+	if code == "":
+		return
+	var url: String = main.source.url
+	var maya := NetServer.new(url, "Maya", code)
+	var bo := NetServer.new(url, "Bo", code)
+	for p in [maya, bo]:
+		main.add_child(p)
+		p.start()
+	await wait(2.0)
+	await type_line("start")
+	await wait(13.0)
+	maya.send_intent(1, "say is anyone else hearing that bell?")
+	await wait(0.6)
+	bo.send_intent(1, "look at the clock")
+	await wait(0.6)
+	bo.send_intent(2, "say only when I stand by the stairs")
+	await wait(0.6)
+	await type_line("say then let's ask the clerk")
+	await wait(0.6)
+	maya.send_intent(2, "ask clerk about the bell")
+	await wait(0.8)
+	bo.send_intent(3, "north")
+	await wait(0.6)
+	bo.send_intent(4, "shout the lounge is through here")
+	await wait(0.6)
+	await type_line("say to clerk thank you")
+	await wait(0.8)
+	await shot("speech")
 
 
 func hotel() -> void:
@@ -274,10 +360,14 @@ func hotel() -> void:
 	await wait(0.5)
 	await type_line("use keyhole")
 	await wait(0.4)
+	# In the car: its grille opens east onto the hallway.
+	await shot("hotel-car")
 	await type_line("press b")
 	await wait(1.0)
 	await shot("hotel-lift")
-	await wait(3.4)
+	await wait(4.2)
+	# Arrived in the basement: the grille opens west onto the exchange.
+	await shot("hotel-car-cellar")
 	await type_line("west")
 	await wait(0.5)
 	await type_line("use moon")
@@ -287,9 +377,9 @@ func hotel() -> void:
 	await type_line("use lever")
 	await wait(0.6)
 	await shot("hotel-exchange")
-	# A full command pane with suggestions open: the prompt and the
-	# suggestion line stay on screen, and the history gives up the room.
-	await type_line("read ", false)
+	# A full command pane with gray text: the prompt stays on screen, and
+	# the history gives up the room.
+	await type_line("read l", false)
 	await wait(0.4)
 	await shot("hotel-full")
 	main.input.clear()
@@ -615,6 +705,47 @@ func small() -> void:
 	await wait(1.0)
 	await type_line("north", false)
 	await shot("05-small-window")
+
+
+## A fixture for the locked doorway and lift glyphs at native resolution
+## and enlarged. Both orientations use the same upright lock, and the lift
+## is shown with and without the current-room fill.
+func map_glyphs() -> void:
+	DisplayServer.window_set_size(Vector2i(1280, 800))
+	root.size = Vector2i(1280, 800)
+	var bg := ColorRect.new()
+	bg.color = MapView.BG
+	bg.size = Vector2(1280, 800)
+	root.add_child(bg)
+	var nodes := {
+		"car": {"at": [0, 0], "state": "visited", "glyphs": [{"shape": "box"}, {"shape": "icon", "symbol": "lift"}, {"shape": "doorway", "side": "e"}]},
+		"hall": {"at": [1, 0], "state": "visited", "glyphs": [{"shape": "box"}, {"shape": "doorway", "side": "w"}, {"shape": "locked", "side": "e"}, {"shape": "locked", "side": "n"}, {"shape": "doorway", "side": "s"}]},
+		"east": {"at": [2, 0], "state": "remembered", "glyphs": [{"shape": "box"}, {"shape": "locked", "side": "w"}]},
+		"north": {"at": [1, -1], "state": "remembered", "glyphs": [{"shape": "box"}, {"shape": "locked", "side": "s"}]},
+		"south": {"at": [1, 1], "state": "visited", "glyphs": [{"shape": "box"}, {"shape": "doorway", "side": "n"}]},
+	}
+	for i in 2:
+		var here := "car" if i == 0 else "south"
+		var y := 40.0 + i * 380.0
+		for zoom in [1, 3]:
+			var x := 80.0 if zoom == 1 else 480.0
+			var title := Label.new()
+			title.text = ("In elevator" if i == 0 else "Outside elevator") + (" — native size" if zoom == 1 else " — enlarged 3×")
+			title.position = Vector2(x, y)
+			title.add_theme_color_override("font_color", MapView.VISITED)
+			root.add_child(title)
+			var m := MapView.new()
+			m.follow_speed = 0.0
+			m.position = Vector2(x, y + 30)
+			m.size = Vector2(220, 110)
+			m.scale = Vector2.ONE * zoom
+			root.add_child(m)
+			m.set_data({"nodes": nodes, "edges": [], "here": here, "glyphs": true})
+			m.camera = m.node_pos("hall")
+			m.camera_drawn = m.camera
+			m.queue_redraw()
+	await wait(0.3)
+	await shot("padlock-arrows")
 
 
 ## Every default icon in a room box, for checking size and centring.

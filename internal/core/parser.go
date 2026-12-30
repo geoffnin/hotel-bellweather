@@ -108,6 +108,19 @@ func (g *Game) command(player Entity, line string, depth int) {
 			}
 		}
 	}
+	// A thing and an exit can share a name, like the front doors and the
+	// way out through them: the thing answers, and the exit only when
+	// nothing else does.
+	if len(answer) > 1 && slices.ContainsFunc(verb, func(v *verbDef) bool { return v.component != cExit }) {
+		var a []Entity
+		var vs []*verbDef
+		for i, v := range verb {
+			if v.component != cExit {
+				a, vs = append(a, answer[i]), append(vs, v)
+			}
+		}
+		answer, verb = a, vs
+	}
 	switch {
 	case len(answer) == 0 && textVerb != nil:
 		raiseText()

@@ -13,6 +13,7 @@ system("talk", { on: Talk, at: Player }, (self, { text }) => {
     tell(self, "That person is not here.")
     return
   }
+  tell.here(self, `${self} turns to ${definite(to.npc.name)}.`, { except: self })
   speak(self, to.npc, null, "ASK")
 })
 
@@ -32,13 +33,11 @@ system("say to", { on: Say, at: Player }, (self, { text }, next) => {
     speak(self, to.npc, null, "ASK")
     return
   }
-  if (about != null) {
-    tell(self, `You ask ${name} about ${about[1]}.`)
-    tell.here(self, `${self} asks ${name} about ${about[1]}.`, { except: self })
-  } else {
-    tell(self, `You say to ${name}, "${to.said}"`)
-    tell.here(self, `${self} says to ${name}, "${to.said}"`, { except: self })
-  }
+  // In the speaker's voice, as std/player's say is, and like it with no
+  // echo to the speaker: the answer shows who heard them.
+  const voice = `speaker.${self.getComponent(Player)?.seat ?? 0}`
+  const they = about != null ? ` asks ${name} about ${about[1]}.` : ` says to ${name}, "${to.said}"`
+  tell.here(self, [{ text: `${self}`, style: `${voice}.name` }, { text: they }], { except: self, style: voice })
   speak(self, to.npc, topicIn(self, to.npc, to.said) ?? "?", "ASK")
 })
 
@@ -132,6 +131,7 @@ function speak(by: Entity, npc: With<"speaker">, topic: Entity | "?" | null, ton
   }
   if (i < 0) {
     tell(by, `${capital(npc.name)} has nothing to say.`)
+    tell.here(by, `${capital(npc.name)} has nothing to say.`, { except: by })
     return
   }
   const line = sp.lines[i]
@@ -151,14 +151,20 @@ function speak(by: Entity, npc: With<"speaker">, topic: Entity | "?" | null, ton
   }
   const learned: Entity[] = []
   tell(by, [{ text: `${speaker}: ` }, ...topicRuns(text, by, learned)], { style: "npc" })
+  const heardOf = line.names.map(id => reveal(entity(id), world())).filter(s => s != "")
+  const notes: string[] = []
   if (learned.length > 0) {
-    tell(by, `New topic: ${learned.map(topicName).join(", ")}.`, { style: "topics" })
+    notes.push(`New topic: ${learned.map(topicName).join(", ")}.`)
   }
-  const overheard = line.overheard || (sp.publicReplies ? text : "")
-  if (overheard != "") {
-    const runs = topicRuns(overheard, by, learned)
-    tell.here(by, line.overheard == "" ? [{ text: `${speaker}: ` }, ...runs] : runs, { except: by, style: "npc" })
+  if (heardOf.length > 0) {
+    notes.push(`New name: ${heardOf.join(", ")}.`)
   }
+  if (notes.length > 0) {
+    tell(by, notes.join(" "), { style: "topics" })
+  }
+  // The others in the room hear the reply, or the line's overheard.
+  const runs = topicRuns(line.overheard || text, by, learned)
+  tell.here(by, line.overheard == "" ? [{ text: `${speaker}: ` }, ...runs] : runs, { except: by, style: "npc" })
   if (line.then != "") {
     raise(Transition, npc, { machine: "", trigger: line.then })
   }
@@ -184,6 +190,35 @@ function lineHolds(l: std_talk_Line, tone: Tone, state: string): boolean {
   return (w.state == "" || w.state == state) &&
     (w.tones.length == 0 || w.tones.includes(tone)) &&
     w.holds.every(t => holds(null, t))
+}
+
+// The party learns what someone is called from another person's line: the
+// revealed name becomes an alias, and they become a known topic. Returns
+// "Mr. Voss (the manager)" for the note, or "" when nothing is new.
+function reveal(e: Entity | null, w: Entity | null): string {
+  const n = e?.names
+  if (e == null || n == null || n.revealed == "") {
+    return ""
+  }
+  // A topic even when the name was known already.
+  if (w != null) {
+    if (!w.has(Topics)) {
+      w.attach(Topics)
+    }
+    if (!w.topics!.known.some(k => k.id == e.id)) {
+      w.topics!.known = [...w.topics!.known, e]
+    }
+  }
+  const known = [n.name, ...n.aliases].map(s => s.toLowerCase())
+  if (known.includes(n.revealed.toLowerCase())) {
+    return ""
+  }
+  n.aliases = [...n.aliases, n.revealed]
+  return `${n.revealed} (${n.name})`
+}
+
+function world(): Entity | null {
+  return query(World).next().value ?? null
 }
 
 // The state of the speaker's StateMachine with no name, or "" without one.

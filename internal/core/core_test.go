@@ -132,8 +132,36 @@ func TestOthersSeeWhatYouDo(t *testing.T) {
 	}
 	g.Command(maya, `say hello there`)
 	out := g.Out()
-	if len(out) != 2 || out[0].Text != `You say, "hello there"` || out[1].Text != `Maya says, "hello there"` {
+	// The speaker typed the line, so only the others are told it.
+	if len(out) != 1 || out[0].Player != bo || out[0].Text != `Maya says, "hello there"` {
 		t.Errorf("say: %+v", out)
+	}
+}
+
+// Each player speaks in the voice of their seat, in the order they joined.
+func TestSpeechIsInTheSpeakersVoice(t *testing.T) {
+	g := load(t)
+	maya, bo := g.Join("Maya"), g.Join("Bo")
+	g.Out()
+	g.Command(bo, "say hi")
+	out := g.Out()
+	if len(out) != 1 {
+		t.Fatalf("Bo's say told %+v, want one line", out)
+	}
+	for _, l := range out {
+		if l.Style != "speaker.2" || len(l.Runs) != 2 || l.Runs[0].Style != "speaker.2.name" {
+			t.Errorf("Bo's say: %+v", l)
+		}
+	}
+	g.Command(maya, "shout ho")
+	out = g.Out()
+	if len(out) != 1 {
+		t.Fatalf("Maya's shout told %+v, want one line", out)
+	}
+	for _, l := range out {
+		if l.Style != "speaker.1" {
+			t.Errorf("Maya's shout: %+v", l)
+		}
 	}
 }
 
@@ -352,7 +380,7 @@ func TestSynonymOfAnAlias(t *testing.T) {
 	if !slices.Equal(comps, []string{"Button", "Switch"}) {
 		t.Errorf("jab answers for %v, want [Button Switch]", comps)
 	}
-	if !slices.Contains(reg.synonyms["press <something>"], "jab") || !slices.Contains(reg.synonyms["use <something>"], "jab") {
+	if !slices.Contains(reg.synonyms["press"], "jab") || !slices.Contains(reg.synonyms["use"], "jab") {
 		t.Errorf("synonyms %v: want jab listed beside press and use", reg.synonyms)
 	}
 }

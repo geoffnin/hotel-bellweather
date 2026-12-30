@@ -54,10 +54,14 @@ system("shafts", { on: Moved, at: Elevator }, (self) => {
   }
 })
 
+const opposite: Record<string, string> = { north: "south", south: "north", east: "west", west: "east" }
+
 // The grille on the car's floor opens onto the car, and the car's way out
-// leads there; the others shut on the empty shaft.
+// leads there; the others shut on the empty shaft. The car's shut grille
+// turns to the other side.
 system("grilles", { on: Moved, at: Elevator }, (self) => {
   const out = self.elevator.out
+  const shut = self.elevator.shut
   for (const g of grillesOf(self)) {
     const shaft = g.grille.shaft
     if (self.holder != null && self.holder == shaft?.shaft?.floor) {
@@ -67,6 +71,9 @@ system("grilles", { on: Moved, at: Elevator }, (self) => {
         out.exit.to = g.holder
         out.names.name = g.grille.back
         out.exit.door?.detach(Locked)
+      }
+      if (shut?.names != null) {
+        shut.names.name = opposite[g.grille.back] ?? shut.names.name
       }
       tell.here(g, g.grille.opening, { style: "chime" })
     } else {

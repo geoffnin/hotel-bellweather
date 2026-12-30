@@ -64,6 +64,7 @@ The packages in [components/std](../components/std) are built into the server, a
 | `fixtures` | `Openable` opens once and can reveal Hidden things; `Switch` turns on and off. Press is a synonym of use for every package: whatever answers use answers press | open, use, press |
 | `talk` | `Speaker`: a person's lines by topic, with greetings and a line for anything else | talk, show; say to a person (also ask, tell, discuss) |
 | `player` | `Player` marks a player | say, shout |
+| `follow` | `Following`: on a player who walks wherever another player goes through an exit; going anywhere yourself stops it | follow, unfollow (also lose) |
 | `world` | `World`: entry, player counts, phase and ending; `Opening`: the lobby and the start | |
 | `timer` | `Timer` raises a signal at its entity every interval | |
 | `state` | `StateMachine`: named states, each with data such as a `Description`, the current one, and transitions by trigger; changed only by raising `Transition`, which raises `StateChanged` | |
@@ -94,7 +95,9 @@ A set of entities that a panel, a map or an alarm acts on together is a group. E
 
 A person with `std.talk.Speaker` answers by topic. Players speak with `say`: said to a person here (`say to clerk ...`, `say clerk ...`, `say ... to clerk`, or the same with `ask`, `tell` or `discuss`, which mean say), the room hears it and the person answers; said to no one, the room only hears it. A topic is an entity, usually with only `Names`: the parser finds it in what the player says, so "ask clerk where did you leave the brass key?" reaches the clerk's lines about `key`. `show key to clerk` (or `show clerk key`) asks about the thing shown, in the `SHOW` tone. Of the lines whose conditions hold (the speaker's state, the tone, tests on the world), the most specific is said.
 
-A speaker changes how they talk through a `std.state.StateMachine` with no name: `when { state: "warm" }` holds a line to one state, and `then: "trust"` on a line raises that trigger at the machine once the line is said. So showing the clerk the brass key (a `SHOW` line with `then`) can move him from wary to warm, and his later answers follow. There is no rapport score: nothing said can shut a person off for good. `{key}` in a line names a topic: players see it styled, and the party can ask about it from then on. Each Speaker needs a `GREETING` line and an `ANYTHING` line with no conditions.
+A speaker changes how they talk through a `std.state.StateMachine` with no name: `when { state: "warm" }` holds a line to one state, and `then: "trust"` on a line raises that trigger at the machine once the line is said. So showing the clerk the brass key (a `SHOW` line with `then`) can move him from wary to warm, and his later answers follow. There is no rapport score: nothing said can shut a person off for good.
+
+A line can teach the party what someone is called: `names: ["manager"]` adds the manager's `Names.revealed` ("Mr. Voss") to his aliases once the line is said, and makes him a topic, so players can say "ask voss about the glove" or "ask maid about voss". He still shows as "the manager" until a line of his own with `introduces` gives the name. The player who heard it sees "New name: Mr. Voss (the manager)." `{key}` in a line names a topic: players see it styled, and the party can ask about it from then on. Each Speaker needs a `GREETING` line and an `ANYTHING` line with no conditions.
 
 ## A world's own packages
 

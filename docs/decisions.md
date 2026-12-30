@@ -74,7 +74,7 @@ Confirmed by the owner before implementation:
 - **Pending, placeholder chosen:** world pane on the left with 55% of the columns.
 - **Pending, placeholder chosen:** map and party panels not in the first playable release.
 - **Pending, placeholder chosen:** no text selection in output panes; clicks return focus to the prompt.
-- **Approved (2026-12-14):** the player's own `say` and `shout` lines are echoed once, as a command-stream reply ("You say, …"), never in the world pane. The server does this itself, so every client gets it.
+- ~~**Approved (2026-12-14):** the player's own `say` and `shout` lines are echoed once, as a command-stream reply ("You say, …"), never in the world pane. The server does this itself, so every client gets it.~~ Superseded 2026-12-30 (owner's ask after a playtest): the speaker gets no echo at all, because the command line they typed already shows their words. Only the players who hear it are told.
 - **Pending, placeholder chosen:** screen shader ships on at strength 0.6 with low curvature and scanlines; F3 or `/screen off` turns it off.
 - **Pending, placeholder chosen:** Linux desktop first, Godot 4.7.2.
 - **Pending, placeholder chosen:** style sheets are JSON as in the plan; `version` is read but mismatches are not handled yet. Unknown properties, effects and fonts are ignored and logged.
@@ -199,3 +199,8 @@ Confirmed by the owner before implementation:
 - **Approved (owner's ask):** A game can write every command, signal, system run, change (move, attach, detach, set), line told and problem to a log file of its own, as `bellweather.telemetry.v1.Event` records, so a run can be read back after the game. The core keeps a trace while an operation runs, and a rolled-back operation's trace goes with it. The server writes logs with `-log-dir` (or `$BELLWEATHER_LOG_DIR`, which the desktop client sets, because an older bundled server ignores it where an unknown flag would stop it), and `-read-log FILE` prints one.
 - **Approved (owner's choice):** Logs stay on the player's computer; the owner attaches one to a thread for review. No upload.
 - **Approved (owner's ask, 2026-12-28):** Logs are opt-in per game. The server's configuration (`-log-dir`) says whether it keeps logs and where; a game writes one only when its `create` asks with `log`, which the client sends for `run WORLD --log`.
+
+## 2026-12-29 — Map glyphs
+
+- **Approved (owner's choice):** Locked doorways use a compact, upright orange padlock centered in the gap, uniformly scaled to 70% of the original silhouette. Elevators use paired up/down arrows rather than the horizontal grille. Room geometry, colors and map semantics stay the same.
+- **Approved (owner's ask):** Both are drawn on a pixel grid (the padlock 5 by 6 pixels with its shackle as wide as the body, the arrows 11 by 11) and set on whole screen pixels, because a texture shrunk to that size blurs. A world's own SVG icons are rasterised at the size they are drawn rather than shrunk from 64 pixels.

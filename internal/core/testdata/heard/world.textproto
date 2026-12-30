@@ -1,0 +1,63 @@
+# proto-file: ../../../../proto/bellweather/core/v1/world.proto
+# proto-message: bellweather.core.v1.World
+
+# Names heard from others: the maid names the manager when shown his
+# glove, and from then on the party can call him Mr. Voss, though he goes
+# by "the manager" until he introduces himself.
+
+entity {
+  id: "world"
+  component { [std.names.Names] { name: "The Parlour" } }
+  component { [std.world.World] { entry: "parlour" max_players: 4 } }
+}
+
+entity {
+  id: "parlour"
+  component { [std.names.Names] { name: "the parlour" } }
+  component { [std.description.Description] { text: "A cold parlour with a cold grate." } }
+  component { [std.location.Location] { accepts: [PEOPLE, THINGS] } }
+  component { [std.room.Room] {} }
+}
+
+entity {
+  id: "glove"
+  component { [std.names.Names] { name: "a leather glove" aliases: ["glove"] } }
+  component { [std.description.Description] { text: "A man's driving glove, still damp." } }
+  component { [std.portable.Portable] {} }
+  component { [std.placed.Placed] { in: "parlour" } }
+}
+
+entity {
+  id: "maid"
+  component { [std.names.Names] { name: "a maid" aliases: ["maid"] revealed: "Tess" } }
+  component { [std.description.Description] { text: "A maid with a basket of linen." } }
+  component { [std.talk.Speaker] {
+    lines { on: GREETING text: "Evening." }
+    lines { on: ANYTHING text: "I just do the linen." }
+    lines { topic: "glove" when { tones: SHOW } text: "That's Mr. Voss's. The {manager} wears them to walk the grounds." names: ["manager"] }
+    lines { topic: "manager" text: "He keeps to his office. Mostly." }
+    lines { topic: "cook" text: "Mrs. Hale feeds us all. She has a temper." names: ["cook"] }
+  } }
+  component { [std.inventory.Inventory] {} }
+  component { [std.placed.Placed] { in: "parlour" } }
+}
+
+entity {
+  id: "manager"
+  component { [std.names.Names] { name: "the manager" revealed: "Mr. Voss" } }
+  component { [std.description.Description] { text: "A tall man in a grey suit, one hand bare." } }
+  component { [std.talk.Speaker] {
+    lines { on: GREETING text: "Good evening." }
+    lines { on: ANYTHING text: "I'm sure I couldn't say." }
+    lines { topic: "glove" text: "Mine. I must have dropped it on the lawn." }
+    lines { topic: "manager" text: "Voss. I run this house." introduces: true }
+  } }
+  component { [std.inventory.Inventory] {} }
+  component { [std.placed.Placed] { in: "parlour" } }
+}
+
+# Known by her name from the start, but not a topic until someone names her.
+entity {
+  id: "cook"
+  component { [std.names.Names] { name: "the cook" aliases: ["mrs. hale"] revealed: "Mrs. Hale" } }
+}

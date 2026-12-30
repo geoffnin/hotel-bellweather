@@ -147,7 +147,8 @@ Open the project in Godot 4.7.2 and press Play, or run an exported build
 The map draws each room as a small bracketed box, packed side by side with
 its neighbours and open on each side that has a way through, so rooms link
 by sitting next to each other rather than by lines. A locked door is an
-orange bar across the doorway (`[a, b, "locked"]` in the edges). Boxes are
+orange padlock centered between the doorway openings (`[a, b, "locked"]` in
+the edges). The `lift` icon shows opposing up and down arrows. Boxes are
 cream for rooms you've visited and grey for remembered ones; a filled square
 inside is blue for special rooms and amber for you. There's also a dot the server sets on a room to point at it: something
 special is there, or it's where you heard a sound. The server can pick
@@ -219,18 +220,18 @@ Live highlighting uses one tokenizer (`src/input/prompt_tokenizer.gd`) for the
 prompt and the frozen echo, from the server's `vocab` message.
 
 Completion works as in a shell (`src/input/completer.gd`): the first word
-completes to a verb, and the words after it to the exits, people and things
-in reach. As you type, the rest of the first match shows in gray after the
-caret; with several matches, the line under the prompt
-(`src/ui/suggest_line.gd`) lists them and Up and Down choose one. Tab or
-Right takes it, and pressing Tab again cycles through the rest. After a verb
-that takes your own words (`say`, `ask`, `talk`, `show`), only the person or
-thing right after the verb completes, people who can answer first and only
-them after `say`: what you say is never completed. Each thing is offered
-once, by the longest of its names that fits, so the bell is "brass bell" and
-not also "bell".
+completes to a verb, and the words after it to what that verb can act on
+now, as the server's vocabulary says (`acts`): exits after `go`, what can be
+used after `use`, everything you can see after `look`. Once you type a
+letter of a word, the rest of the first match shows in gray after the caret;
+nothing is listed. Tab or Right takes it, pressing Tab again cycles through
+the rest on the line, and Shift+Tab cycles back. After a verb that takes
+your own words (`say`, `ask`, `talk`, `show`), only the person right after
+the verb completes, and only someone who can answer: what you say is never
+completed. Each thing is offered once, by the longest of its names that
+fits, so the bell is "brass bell" and not also "bell".
 
-![Completion as you type](docs/screenshots/suggest/suggest-choose.png)
+![Completion as you type](docs/screenshots/suggest/suggest-ghost.png)
 
 `NetServer` (`src/model/net_server.gd`) wraps the socket: it turns typed
 lines into requests, matches replies to their echo (`re`), and passes the
@@ -275,9 +276,9 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path client \
 
 Scenarios on the bundled server (or pass a `ws://` URL after the scenario):
 `tour`, `small` and `menu`; `hotel` to play the hotel through to the final
-report; `suggest` for completion as you type; `talk` for speaking to the clerk with say, ask, tell and discuss; `playground` for The Bellweather Annex, the
+report; `suggest` for completion as you type; `talk` for speaking to the clerk with say, ask, tell and discuss; `look` for looking through exits into the next room; `follow` for following another player through two rooms; `speech` for three players talking, each in a colour of their own; `playground` for The Bellweather Annex, the
 playground world for the new engine core; `worlds`, `local`, `host` and `guest` for the
-title and online play; `leave` for a host leaving a game under way; and `title`, `title_small`, `icon_sheet` and `grid`
+title and online play; `leave` for a host leaving a game under way; and `title`, `title_small`, `icon_sheet`, `map_glyphs` (the padlock and lift arrows at native and 3× size) and `grid`
 (the 80×25 cell check from milestone 0), which need no server.
 
 ## Build

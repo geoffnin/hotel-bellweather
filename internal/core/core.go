@@ -102,11 +102,17 @@ type Game struct {
 	journal *journal
 
 	ids int
+	// seats is the last seat a player was given: seats are never reused.
+	seats int64
 	// rng is the random number generator's state (see rng.go).
 	rng uint64
 
 	// scripts runs the systems from systems.ts files, if there are any.
 	scripts *scriptRuntime
+
+	// changes counts what changed the game or told a player something,
+	// so a server can skip redrawing panes when nothing has.
+	changes uint64
 
 	// tracing is whether trace records what happens (see trace.go).
 	tracing bool

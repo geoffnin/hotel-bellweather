@@ -30,6 +30,23 @@ func world(t *testing.T, name string) *Game {
 	return g
 }
 
+// carDoors checks the glyphs that the hotel elevator's two grilles draw
+// in the car's cell, as "shape side", the way out first.
+func carDoors(t *testing.T, g *Game, player Entity, want ...string) {
+	t.Helper()
+	var got []string
+	for _, owner := range []Entity{"elevator-out", "elevator-shut"} {
+		for _, gl := range g.MapPane(player).Nodes["elevator"].Glyphs {
+			if gl.Owner == owner {
+				got = append(got, gl.Shape+" "+gl.Side)
+			}
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the car's grilles: got %v, want %v", got, want)
+	}
+}
+
 func phase(g *Game) string {
 	p, _ := g.Get(g.WorldEntity(), "World", "phase").(string)
 	return p
@@ -91,6 +108,18 @@ func TestHotelWalkthrough(t *testing.T) {
 	}
 	expect(t, run(ann, "look")[ann], "PLEASE WAKE MY SISTER IN ROOM 12")
 	expect(t, run(ann, "look at the clock")[ann], "Taller than you, in dark walnut.")
+	// Looking through an exit shows the room beyond, and use knocks on
+	// box 12, as knock does.
+	expect(t, run(ann, "look east")[ann], "Rows of deposit boxes line the walls.")
+	expect(t, run(ann, "look vault")[ann], "Rows of deposit boxes line the walls.")
+	// The front doors and the way out share names: the doors answer.
+	expect(t, run(ann, "look front doors")[ann], "Glass doors with brass push-plates.")
+	expect(t, run(ann, "look doors")[ann], "Glass doors with brass push-plates.")
+	run(bo, "east")
+	h = run(bo, "use box 12")
+	expect(t, h[bo], "You knock twice on box 12.")
+	expect(t, run(bo, "look south")[bo], "Two velvet seats face a bedsheet.")
+	run(bo, "west")
 
 	// The clerk talks by topic, and becomes Mr. Alder once asked his name.
 	expect(t, run(ann, "talk clerk")[ann], "A clerk: Evening. Looking for the brass key")
@@ -105,6 +134,19 @@ func TestHotelWalkthrough(t *testing.T) {
 	}
 	if v := g.VocabPane(bo); v.Verbs["ask"] != "verb.social" || !slices.Contains(v.Speech, "ask") || !slices.Contains(v.Speech, "discuss") {
 		t.Errorf("ask and discuss should read as say: %v %v", v.Verbs["ask"], v.Speech)
+	}
+	// Completion offers only what each verb can name: the clerk after
+	// ask, never Ann or the clock; the bell after use; exits after go.
+	acts := g.VocabPane(bo).Acts
+	for verb, want := range map[string]string{"ask": "mr. alder", "say": "clerk", "talk": "night clerk", "use": "bell", "press": "bell", "look": "clock"} {
+		if !slices.Contains(acts[verb], want) {
+			t.Errorf("%s should offer %q: %v", verb, want, acts[verb])
+		}
+	}
+	for verb, not := range map[string]string{"ask": "ann", "say": "clock", "use": "clock", "go": "bell", "shout": "clerk"} {
+		if slices.Contains(acts[verb], not) {
+			t.Errorf("%s should not offer %q: %v", verb, not, acts[verb])
+		}
 	}
 
 	// The bell opens the unnumbered door.
@@ -122,6 +164,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	run(ann, "west")
 
 	// The elevator is in the basement, and the B button needs the key.
+	expect(t, run(ann, "look west")[ann], "The grille won't budge.")
 	expect(t, run(ann, "west")[ann], "The grille won't budge.")
 	// The map draws only rooms linked to Ann's: cut the grille, and the
 	// shaft behind it drops off the ground floor's map.
@@ -152,18 +195,16 @@ func TestHotelWalkthrough(t *testing.T) {
 	// answers about the hotel and the manager change.
 	run(ann, "south")
 	h = run(ann, "ask alder about the hotel")
-	expect(t, h[ann], "You ask Mr. Alder about the hotel.")
 	expect(t, h[ann], "keep to the lit rooms")
 	expect(t, h[bo], "Ann asks Mr. Alder about the hotel.")
 	h = run(bo, "say to alder where is the lounge?")
-	expect(t, h[bo], `You say to Mr. Alder, "where is the lounge?"`)
 	expect(t, h[bo], "through the hallway to the north")
 	expect(t, h[ann], `Bo says to Mr. Alder, "where is the lounge?"`)
 	expect(t, run(ann, "say good evening, everyone")[bo], `Ann says, "good evening, everyone"`)
-	expect(t, run(bo, "say good evening to alder")[bo], `You say to Mr. Alder, "good evening"`)
+	expect(t, run(bo, "say good evening to alder")[ann], `Bo says to Mr. Alder, "good evening"`)
 	expect(t, run(bo, "tell alder your name, please")[bo], "Alder. The name hasn't changed.")
 	h = run(ann, "discuss the manager with alder")
-	expect(t, h[ann], "You ask Mr. Alder about the manager.")
+	expect(t, h[bo], "Ann asks Mr. Alder about the manager.")
 	expect(t, h[ann], "not available to guests")
 	expect(t, run(ann, "tell alder about the manager")[ann], "not available to guests")
 	h = run(ann, "show alder key")
@@ -172,10 +213,19 @@ func TestHotelWalkthrough(t *testing.T) {
 	expect(t, h[bo], "Ann shows Mr. Alder the brass key.")
 	expect(t, run(ann, "show key to alder")[ann], "Mind you put it back where you found it.")
 	expect(t, run(bo, "ask alder about the hotel")[bo], "The manager keeps the upper rooms locked")
-	expect(t, run(bo, "ask alder about the manager")[bo], "We don't speak of him after dark.")
+	h = run(bo, "ask alder about the manager")
+	expect(t, h[bo], "We don't speak of him after dark.")
+	expect(t, h[bo], "New name: Mr. Voss (the manager).")
+	expect(t, run(ann, "ask alder about voss")[ann], "His name is Mr. Voss. We don't speak of him")
 	expect(t, run(bo, "talk alder")[bo], "Quietly now, it's late.")
 	run(ann, "north")
 	expect(t, run(ann, "west")[ann], "Through the grille, the hallway's faded roses.")
+	// The car shows both its grilles: the way out on the side it faces,
+	// east onto the hallway or west onto the exchange, and the other
+	// shut; both are shut while it rides.
+	carDoors(t, g, ann, "doorway e", "locked w")
+	expect(t, run(ann, "west")[ann], "That grille is shut fast.")
+	expect(t, run(ann, "look back grille")[ann], "only bare brick")
 	expect(t, run(ann, "press b")[ann], "The button clicks, but nothing changes.")
 	expect(t, run(ann, "use keyhole")[ann], "a motor hums awake")
 	h = run(ann, "press b")
@@ -186,10 +236,12 @@ func TestHotelWalkthrough(t *testing.T) {
 	if m := g.MapPane(ann); m == nil || m.Map != "elevator" || m.Here != "elevator" || len(m.Nodes) != 1 || m.Zone != nil || m.Floor != "" {
 		t.Fatalf("map while riding: %+v", m)
 	}
+	carDoors(t, g, ann, "locked e", "locked w")
 	expect(t, tick(4000)[ann], "settles with a bump")
 	if m := g.MapPane(ann); m == nil || m.Map != "cellar-floor" || m.Zone == nil {
 		t.Fatalf("map on arriving: %+v", m)
 	}
+	carDoors(t, g, ann, "doorway w", "locked e")
 	expect(t, run(ann, "west")[ann], "A duckboard runs over black water")
 
 	// The board needs Kit registered at the press first.

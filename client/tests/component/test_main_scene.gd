@@ -19,7 +19,9 @@ const HALLWAY_MAP := {"type": "map", "map": "ground", "floor": "Ground floor", "
 const HALLWAY_ROOM := {"type": "room", "name": "Hallway", "exits": [{"dir": "south", "to": "Foyer"}],
 	"people": [], "things": [], "party": [{"name": "Geoff", "online": true, "self": true, "where": "Hallway"}]}
 const VOCAB := {"type": "vocab", "verbs": {"look": "verb", "examine": "verb", "north": "verb", "talk": "verb.social", "say": "verb.social"},
-	"targets": {"bare wall": "item", "guest book": "item", "clerk": "name.npc", "north": "exit"}, "speech": ["say", "shout"]}
+	"targets": {"bare wall": "item", "guest book": "item", "clerk": "name.npc", "north": "exit"},
+	"acts": {"look": ["bare wall", "guest book", "clerk", "north"], "examine": ["bare wall", "guest book", "clerk", "north"], "talk": ["clerk"], "say": ["clerk"]},
+	"speech": ["say", "shout"]}
 
 
 func before_each():
@@ -127,25 +129,21 @@ func test_prompt_stays_last_after_output():
 		send("look")
 		chime()
 	var log: StreamView = main.command_log
-	# The suggestions under it are the only thing below the prompt.
-	assert_eq(log.get_child(log.get_child_count() - 2), main.prompt)
-	assert_eq(log.get_child(log.get_child_count() - 1), main.suggest)
+	assert_eq(log.get_child(log.get_child_count() - 1), main.prompt)
 
 
-## A full command pane keeps the prompt and the suggestions under it on
-## screen, also when the suggestions appear after the last line came in.
+## A full command pane keeps the prompt on screen, also when gray text
+## appears after the last line came in.
 func test_a_full_command_pane_keeps_the_prompt_on_screen():
 	for i in 30:
 		send("look")
 	await wait_seconds(2.0)  # Lines settle out of Recent.
 	var pane: Rect2 = main.command_pane.get_global_rect()
-	main.input.text = "examine "
-	main.input.caret_column = 8
+	main.input.text = "examine g"
+	main.input.caret_column = 9
 	main._process(0.0)
-	assert_true(main.suggest.visible, "something to suggest")
+	assert_string_contains(main.prompt.get_parsed_text(), "examine guest book", "something in gray")
 	await wait_process_frames(3)
-	assert_true(main.suggest.get_global_rect().end.y <= pane.end.y + 1.0,
-		"the suggestions end at %.0f, below the pane's %.0f" % [main.suggest.get_global_rect().end.y, pane.end.y])
 	assert_true(main.prompt.get_global_rect().end.y <= pane.end.y + 1.0, "the prompt is inside the pane")
 
 func test_restyle_rerenders_without_rerouting():
@@ -210,7 +208,7 @@ func test_history_and_completion_keys():
 	main.input.gui_input.emit(tab)
 	assert_eq(main.input.text, "examine bare wall")
 	main._process(0.0)
-	assert_false(main.suggest.visible, "nothing left to offer")
+	assert_eq(main.command_log.find_children("SuggestLine", "", false, false), [], "no list under the prompt")
 
 
 func test_local_settings_commands():
