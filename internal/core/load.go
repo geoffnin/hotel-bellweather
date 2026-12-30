@@ -497,6 +497,9 @@ func (r *Registry) addVerbs(pkg string, p *corepb.Package) []error {
 				fail("no component %q", d.component)
 			}
 		}
+		if to := v.GetTo(); to != "" && (!v.GetText() || r.comps[to] == nil) {
+			fail("to %q: give it only with text, naming a component", to)
+		}
 		for _, w := range append([]string{v.GetVerb()}, v.GetAliases()...) {
 			// A word can name several verbs, each answered by its own
 			// component, and at most one of them taking text: "press" a

@@ -191,8 +191,9 @@ func live() -> void:
 ## exchange, the laundry press, and Maya answering the phone in the
 ## unnumbered room for the final report. Needs the bell rung first, so the
 ## unnumbered door is open.
-## Completion as you type: a person after talk in gray, a choice among
-## things moved with Down, and nothing for what is said after the person.
+## Completion as you type: a person after talk in gray, nothing yet after
+## a bare verb, only what can be used after use, and nothing for what is
+## said after the person.
 func suggest() -> void:
 	settings.effects_enabled = false
 	settings.changed.emit()
@@ -206,13 +207,13 @@ func suggest() -> void:
 	await wait(0.3)
 	await shot("suggest-ghost")
 	main.input.clear()
-	await type_line("look b", false)
-	var down := InputEventKey.new()
-	down.keycode = KEY_DOWN
-	down.pressed = true
-	main.input.gui_input.emit(down)
+	await type_line("look ", false)
 	await wait(0.3)
-	await shot("suggest-choose")
+	await shot("suggest-bare")
+	main.input.clear()
+	await type_line("use b", false)
+	await wait(0.3)
+	await shot("suggest-use")
 	main.input.clear()
 	await type_line("ask clerk about the b", false)
 	await wait(0.3)
@@ -371,9 +372,9 @@ func hotel() -> void:
 	await type_line("use lever")
 	await wait(0.6)
 	await shot("hotel-exchange")
-	# A full command pane with suggestions open: the prompt and the
-	# suggestion line stay on screen, and the history gives up the room.
-	await type_line("read ", false)
+	# A full command pane with gray text: the prompt stays on screen, and
+	# the history gives up the room.
+	await type_line("read l", false)
 	await wait(0.4)
 	await shot("hotel-full")
 	main.input.clear()

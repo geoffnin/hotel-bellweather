@@ -1,15 +1,16 @@
 class_name Completer
 extends RefCounted
 ## Completion of commands, as in a shell: verbs for the first word, then the
-## names in reach that the verb acts on (exits, things, people; multi-word
-## names too). After a verb that takes words of the player's own (say, ask,
-## talk...), only the first name is completed, the person spoken to: what is
-## said after it is never completed.
+## names in reach that the verb can act on, as the server's vocabulary says
+## (exits after go, what can be used after use; multi-word names too). After
+## a verb that takes words of the player's own (say, ask, talk...), only the
+## first name is completed, the person spoken to, and only someone who can
+## answer: what is said after it is never completed.
 ##
-## As you type, the matches for the word at the caret are offered: the
-## selected one shows as gray text after the caret (ghost()), and the line
-## under the prompt lists them all. Up and Down change the selection, Tab
-## takes it, and pressing Tab again cycles through the rest.
+## Once a letter of a word is typed, the first match shows as gray text
+## after the caret (ghost()). Tab or Right takes it, and pressing Tab again
+## cycles through the rest on the line itself, Shift+Tab back. Nothing is
+## listed: the gray text is the only hint.
 
 var _matches: Array = []
 ## The match on the line while Tab cycles, else -1.
@@ -17,18 +18,18 @@ var _i := -1
 var _base := ""
 var _base_caret := 0
 var _last := ""
-## What is offered for the line as typed, and which one is selected.
+## What is offered for the line as typed; the first is the gray text.
 var _offer: Array = []
-var _sel := 0
 var _offer_line := ""
 var _offer_caret := -1
 var _offer_rev := -1
 
 
-## Returns {text, caret} for the line after one Tab press.
-func complete(line: String, caret: int, vocab: Vocabulary) -> Dictionary:
+## Returns {text, caret} for the line after one Tab press, or Shift+Tab
+## with back.
+func complete(line: String, caret: int, vocab: Vocabulary, back := false) -> Dictionary:
 	if cycling(line):
-		_i = (_i + 1) % _matches.size()
+		_i = posmod(_i + (-1 if back else 1), _matches.size())
 		return _result()
 	_refresh_offer(line, caret, vocab)
 	_base = line
@@ -37,25 +38,8 @@ func complete(line: String, caret: int, vocab: Vocabulary) -> Dictionary:
 	if _matches.is_empty():
 		_i = -1
 		return {"text": line, "caret": caret}
-	_i = clampi(_offered_index(), 0, _matches.size() - 1)
+	_i = _offered_index()
 	return _result()
-
-
-## Up (-1) or Down (1). While Tab cycles, puts the previous or next match on
-## the line and returns {text, caret}; otherwise moves the selection among
-## what is offered and returns {}. Returns null when there is nothing to
-## choose between, so the key can walk the history instead.
-func move(delta: int, line: String, caret: int, vocab: Vocabulary) -> Variant:
-	if cycling(line):
-		if _matches.size() < 2:
-			return null
-		_i = posmod(_i + delta, _matches.size())
-		return _result()
-	_refresh_offer(line, caret, vocab)
-	if _offer.size() < 2:
-		return null
-	_sel = posmod(_sel + delta, _offer.size())
-	return {}
 
 
 func cycling(line: String) -> bool:
@@ -68,39 +52,26 @@ func reset() -> void:
 	_offer_caret = -1
 
 
-## What to list under the prompt: {items, styles, selected}, each item's
-## style from where it came, a verb or a name in reach. While Tab cycles, the
-## matches it cycles through with the one on the line selected; otherwise
-## what is offered for the word at the caret. Empty when there is only one
-## choice: the gray text says it.
-func suggestions(line: String, caret: int, vocab: Vocabulary) -> Dictionary:
-	if cycling(line):
-		if _matches.size() < 2:
-			return {"items": [], "styles": [], "selected": -1}
-		return {"items": _matches.map(func(m): return m.text), "styles": _matches.map(func(m): return m.style), "selected": _i}
-	_refresh_offer(line, caret, vocab)
-	if _offer.size() < 2:
-		return {"items": [], "styles": [], "selected": -1}
-	return {"items": _offer.map(func(m): return m.text), "styles": _offer.map(func(m): return m.style), "selected": _sel}
-
-
-## The rest of the selected match after what is typed, shown in gray after
-## the caret: "erk" for "talk cl". Empty unless the caret is at the end.
+## The rest of the first match after what is typed, shown in gray after
+## the caret: "erk" for "talk cl". Empty unless the caret is at the end and
+## at least one letter of the word is typed: a bare "look " offers nothing
+## until you start the name.
 func ghost(line: String, caret: int, vocab: Vocabulary) -> String:
 	if caret != line.length() or cycling(line):
 		return ""
 	_refresh_offer(line, caret, vocab)
 	if _offer.is_empty():
 		return ""
-	var m: Dictionary = _offer[_sel]
+	var m: Dictionary = _offer[0]
 	var typed := line.length() - int(m.start)
+	if typed <= 0:
+		return ""
 	return str(m.text).substr(typed)
 
 
 func _refresh_offer(line: String, caret: int, vocab: Vocabulary) -> void:
 	if line == _offer_line and caret == _offer_caret and vocab.revision == _offer_rev:
 		return
-	var keep: String = str(_offer[_sel].text) if _sel < _offer.size() else ""
 	_offer_line = line
 	_offer_caret = caret
 	_offer_rev = vocab.revision
@@ -110,17 +81,13 @@ func _refresh_offer(line: String, caret: int, vocab: Vocabulary) -> void:
 	var typed := _offer.filter(func(m): return before.substr(m.start).to_lower() == str(m.text).to_lower())
 	if not typed.is_empty():
 		_offer = _offer.filter(func(m): return not typed.has(m))
-	# Typing on keeps the selection when it still matches.
-	_sel = 0
-	for k in _offer.size():
-		if str(_offer[k].text) == keep:
-			_sel = k
 
 
+## Where Tab starts: the word shown in gray.
 func _offered_index() -> int:
-	if _sel >= _offer.size():
+	if _offer.is_empty():
 		return 0
-	var want: String = str(_offer[_sel].text)
+	var want: String = str(_offer[0].text)
 	for k in _matches.size():
 		if str(_matches[k].text) == want:
 			return k
@@ -157,22 +124,16 @@ static func _find(before: String, vocab: Vocabulary) -> Array:
 				if k <= before.length() and before[k - 1] == " ":
 					starts.append(k)
 				k = before.find(" ", k) + 1
-		for t in vocab.targets.keys():
+		# Only what this verb can act on: the server lists it.
+		for t in vocab.acts_on(verb):
 			var tl := str(t).to_lower()
 			for s in starts:
 				var frag := before.substr(s).to_lower()
 				if frag.is_empty() and s != word_start:
 					continue
 				if tl.begins_with(frag):
-					out.append({"start": s, "text": str(t), "style": str(vocab.targets[t])})
+					out.append({"start": s, "text": str(t), "style": str(vocab.targets.get(t, "item"))})
 					break
-		# Speech goes to someone who can answer, never to the clock. Other
-		# verbs that take words ("show glove to tess") offer things when
-		# no one fits.
-		if _takes_words(verb, vocab):
-			var people := out.filter(func(m): return str(vocab.targets[m.text]).begins_with("name."))
-			if not people.is_empty() or vocab.speech.has(verb):
-				out = people
 		out = _one_each(out, vocab)
 	out.sort_custom(func(a, b): return str(a.text).naturalnocasecmp_to(str(b.text)) < 0)
 	return out

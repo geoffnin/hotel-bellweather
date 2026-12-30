@@ -219,18 +219,18 @@ Live highlighting uses one tokenizer (`src/input/prompt_tokenizer.gd`) for the
 prompt and the frozen echo, from the server's `vocab` message.
 
 Completion works as in a shell (`src/input/completer.gd`): the first word
-completes to a verb, and the words after it to the exits, people and things
-in reach. As you type, the rest of the first match shows in gray after the
-caret; with several matches, the line under the prompt
-(`src/ui/suggest_line.gd`) lists them and Up and Down choose one. Tab or
-Right takes it, and pressing Tab again cycles through the rest. After a verb
-that takes your own words (`say`, `ask`, `talk`, `show`), only the person or
-thing right after the verb completes, people who can answer first and only
-them after `say`: what you say is never completed. Each thing is offered
-once, by the longest of its names that fits, so the bell is "brass bell" and
-not also "bell".
+completes to a verb, and the words after it to what that verb can act on
+now, as the server's vocabulary says (`acts`): exits after `go`, what can be
+used after `use`, everything you can see after `look`. Once you type a
+letter of a word, the rest of the first match shows in gray after the caret;
+nothing is listed. Tab or Right takes it, pressing Tab again cycles through
+the rest on the line, and Shift+Tab cycles back. After a verb that takes
+your own words (`say`, `ask`, `talk`, `show`), only the person right after
+the verb completes, and only someone who can answer: what you say is never
+completed. Each thing is offered once, by the longest of its names that
+fits, so the bell is "brass bell" and not also "bell".
 
-![Completion as you type](docs/screenshots/suggest/suggest-choose.png)
+![Completion as you type](docs/screenshots/suggest/suggest-ghost.png)
 
 `NetServer` (`src/model/net_server.gd`) wraps the socket: it turns typed
 lines into requests, matches replies to their echo (`re`), and passes the

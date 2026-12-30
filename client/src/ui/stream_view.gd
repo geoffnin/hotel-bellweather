@@ -70,7 +70,7 @@ func _init() -> void:
 	resized.connect(_queue_fit)
 	# History gets what the others leave, so fit again whenever one of them
 	# grows, shrinks, shows or hides: Recent once its new text is laid out,
-	# the prompt and the suggestion line below it as you type. Otherwise the
+	# the prompt as it wraps while you type. Otherwise the
 	# pane runs past the bottom of the screen until the next line arrives.
 	child_entered_tree.connect(_watch)
 

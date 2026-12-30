@@ -80,4 +80,8 @@ message Verb {
   // With text: the words are spoken, and the client shows them as speech
   // (say, shout). Asking someone something isn't.
   bool speech = 9;
+  // With text: the component a person must have for the words to be said
+  // to them, such as Speaker for say. Completion offers only them after
+  // the verb; empty means the words go to no one, so nothing is offered.
+  string to = 10;
 }
