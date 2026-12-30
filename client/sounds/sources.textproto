@@ -101,7 +101,7 @@ sounds {
 
 sounds {
   name: "radio"
-  description: "A car radio heard from the back seat, under the rain: a murmured weather forecast, then a slow late-night song, muffled and distant."
+  description: "A car radio heard from the back seat, under the rain: a forecast too muffled to make out, then a slow late-night song, muffled and distant."
   loops: true
   from {
     url: "https://freesound.org/people/Antwash/sounds/784859/"
@@ -117,5 +117,5 @@ sounds {
     license: "CC0 1.0"
     license_url: "https://creativecommons.org/publicdomain/zero/1.0/"
   }
-  edits: "22 s of the forecast (from 0:02) crossfaded over 3 s into 48 s of the song (from 0:20); mono; band-passed 300 Hz to 1.1 kHz like a small speaker through a seat back; faded in and out at the loop point; loudness-normalised to -26 LUFS."
+  edits: "22 s of the forecast (from 0:02) crossfaded over 3 s into 48 s of the song (from 0:20); mono; the forecast low-passed steeply at 380 Hz and the song at 600 Hz, so the words are only a murmur, then high-passed at 120 Hz; faded in and out at the loop point; loudness-normalised to -26 LUFS."
 }
