@@ -1,6 +1,6 @@
 # Agent instructions
 
-Hotel Bellweather is a multiplayer text adventure: a Go server (`cmd/`, `internal/`), a Godot client (`client/`), a world editor UI (`editor/`, waiting to be rebuilt on the engine core) and world data (`worlds/`). See [README.md](README.md) for the architecture and [docs/authoring-worlds.md](docs/authoring-worlds.md) for the world format.
+Hotel Bellweather is a multiplayer text adventure: a Go server (`cmd/`, `internal/`), a Godot client (`client/`), a world editor (`cmd/editor`, `internal/editor`, and its page in `editor/`) and world data (`worlds/`). See [README.md](README.md) for the architecture and [docs/authoring-worlds.md](docs/authoring-worlds.md) for the world format.
 
 ## Writing prose
 
@@ -17,7 +17,15 @@ Take screenshots whenever you change what the client or the editor shows, look a
 
 ### Editor
 
-The editor is a web page, so any headless Chromium can capture it. Its old server went with the old engine, and the editor is waiting to be rebuilt on the core (see [docs/world-editor.md](docs/world-editor.md)); until it has a server again, `editor/scripts/screenshots.mjs` has nothing to capture. When it does, the script needs Playwright with Chromium (`npm i --no-save playwright && npx playwright install chromium` in a scratch directory, with `NODE_PATH` set to its `node_modules`); serve a copy of the world, so nothing you click changes `worlds/`, and use `--scale 1` for images you only check yourself.
+The editor is a web page, so any headless Chromium can capture it. Build the page (`npm ci && npm run build` in `editor/`), run the server on a copy of a world, so nothing you click changes `worlds/`, and run `editor/scripts/screenshots.mjs` (its header lists the options; use `--scale 1` for images you only check yourself):
+
+```sh
+rm -rf /tmp/edworld && mkdir -p /tmp/edworld && cp -r worlds/hotel /tmp/edworld/hotel
+go run ./cmd/editor -world /tmp/edworld/hotel &
+node editor/scripts/screenshots.mjs --out editor/docs/screenshots
+```
+
+The script needs Playwright with Chromium (`npm i --no-save playwright && npx playwright install chromium` in a scratch directory, with `NODE_PATH` set to its `node_modules`).
 
 ### Client
 

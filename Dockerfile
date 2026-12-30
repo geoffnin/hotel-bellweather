@@ -7,6 +7,7 @@
 #           `docker build --target bin --output bin .` and the deploy bundle.
 #   client  The headless playtest client.
 #   editor-ui  Type checks, tests and builds the world editor's web UI.
+#   editor  The world editor: its server and the built UI, for `make editor`.
 #   server  The game server (the default target).
 
 ARG GO_VERSION=1.27
@@ -52,7 +53,8 @@ COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/hotel-server ./cmd/server && \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/headless ./tests/cmd/headless
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/headless ./tests/cmd/headless && \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/editor ./cmd/editor
 
 FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS editor-ui
 WORKDIR /src/editor
@@ -63,6 +65,12 @@ RUN npm run check && npm test && npm run build
 
 FROM scratch AS bin
 COPY --from=build /out/ /
+
+FROM debian:bookworm-slim AS editor
+COPY --from=build /out/editor /opt/bellweather/editor
+COPY --from=editor-ui /src/editor/dist /opt/bellweather/ui
+EXPOSE 4000
+ENTRYPOINT ["/opt/bellweather/editor", "-ui", "/opt/bellweather/ui"]
 
 FROM debian:bookworm-slim AS client
 # Root certificates, so `-url wss://YOUR_DOMAIN/ws` works against the hosted server.

@@ -1,9 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// `npm run dev` serves the UI with hot reload and sends API calls to a
-// world-editor already running on :4000. Until the editor is rebuilt on
-// the core there is none.
+// `npm run dev` serves the UI with hot reload and sends API calls to the
+// editor's server (go run ./cmd/editor) on :4000.
 export default defineConfig({
   plugins: [react()],
   build: { outDir: "dist" },

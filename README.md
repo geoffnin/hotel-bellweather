@@ -60,6 +60,6 @@ The end-to-end suite points the server at `tests/worlds/observatory` and starts 
 
 LLM-driven playtests run with `make playtest`; see [LLM playtests](docs/playtest.md).
 
-The world editor is being rebuilt on the engine core; see [World editor](docs/world-editor.md).
+`make editor WORLD=worlds/hotel` opens the world editor at http://127.0.0.1:4000; see [World editor](docs/world-editor.md).
 
 See the [wire protocol](docs/protocol.md), [world authoring guide](docs/authoring-worlds.md), and [decision log](docs/decisions.md).

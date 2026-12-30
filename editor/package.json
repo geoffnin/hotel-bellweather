@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Hotel Bellweather world editor UI, kept for the editor's rebuild on the engine core. Its server (the old cmd/world-editor) is gone.",
+  "description": "Hotel Bellweather world editor UI, served by cmd/editor.",
   "scripts": {
     "dev": "vite",
     "check": "tsc --noEmit",

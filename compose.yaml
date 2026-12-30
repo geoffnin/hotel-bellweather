@@ -20,6 +20,21 @@ services:
       - ${WORLD_DIR:-./worlds/hotel}:/world:ro
     stop_grace_period: 30s
 
+  # The world editor: `make editor WORLD=path/to/world`. It writes the
+  # world's world.textproto, as the host user so the file stays yours.
+  editor:
+    build:
+      context: .
+      target: editor
+    profiles: [editor]
+    user: "${HOST_USER:-1000:1000}"
+    # Loopback only: the editor writes files.
+    ports:
+      - "127.0.0.1:4000:4000"
+    command: ["-world", "/world", "-addr", "0.0.0.0:4000", "-container"]
+    volumes:
+      - ${WORLD_DIR:-./worlds/hotel}:/world
+
   client:
     build:
       context: .
