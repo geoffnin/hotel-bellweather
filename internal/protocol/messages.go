@@ -79,8 +79,12 @@ type VocabPane struct {
 	Targets map[string]string `json:"targets"`
 	// Names maps each target word to the name of the thing it names, so a
 	// list can show one thing once.
-	Names  map[string]string `json:"names"`
-	Speech []string          `json:"speech"`
+	Names map[string]string `json:"names"`
+	// Acts maps each verb to the target words it can name now: "go" to
+	// the exits, "say" to the people who answer. A verb with none is
+	// left out.
+	Acts   map[string][]string `json:"acts"`
+	Speech []string            `json:"speech"`
 }
 
 // MapPane is a {"type":"map"} message: what one player knows of the map

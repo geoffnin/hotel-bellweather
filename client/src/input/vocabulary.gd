@@ -12,6 +12,8 @@ var verbs := {}
 var targets := {}
 ## Each target word to the name of the thing it names.
 var names := {}
+## Each verb to the target words it can act on now.
+var acts := {}
 var speech: Array = DEFAULT_SPEECH.duplicate()
 ## Counts each apply, so what was offered from an older vocabulary is
 ## worked out again.
@@ -29,6 +31,10 @@ func apply(msg: Dictionary) -> void:
 	if msg.get("targets") is Dictionary:
 		targets = msg.targets.duplicate()
 		names = msg.get("names", {}).duplicate() if msg.get("names") is Dictionary else {}
+		acts = {}
+		if msg.get("acts") is Dictionary:
+			for v in msg.acts:
+				acts[str(v).to_lower()] = msg.acts[v]
 	if msg.get("speech") is Array:
 		speech = msg.speech.duplicate()
 
@@ -38,6 +44,13 @@ func verb_style(word: String) -> String:
 		if str(v).to_lower() == word.to_lower():
 			return str(verbs[v])
 	return ""
+
+
+## The target words a verb can act on: none for a verb the server left
+## out, so nothing is offered after shout or a verb no one here answers.
+func acts_on(verb: String) -> Array:
+	var got = acts.get(verb.to_lower(), [])
+	return got if got is Array else []
 
 
 ## Targets, longest first, so "glove compartment" beats "glove".

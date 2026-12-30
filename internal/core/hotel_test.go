@@ -123,6 +123,19 @@ func TestHotelWalkthrough(t *testing.T) {
 	if v := g.VocabPane(bo); v.Verbs["ask"] != "verb.social" || !slices.Contains(v.Speech, "ask") || !slices.Contains(v.Speech, "discuss") {
 		t.Errorf("ask and discuss should read as say: %v %v", v.Verbs["ask"], v.Speech)
 	}
+	// Completion offers only what each verb can name: the clerk after
+	// ask, never Ann or the clock; the bell after use; exits after go.
+	acts := g.VocabPane(bo).Acts
+	for verb, want := range map[string]string{"ask": "mr. alder", "say": "clerk", "talk": "night clerk", "use": "bell", "press": "bell", "look": "clock"} {
+		if !slices.Contains(acts[verb], want) {
+			t.Errorf("%s should offer %q: %v", verb, want, acts[verb])
+		}
+	}
+	for verb, not := range map[string]string{"ask": "ann", "say": "clock", "use": "clock", "go": "bell", "shout": "clerk"} {
+		if slices.Contains(acts[verb], not) {
+			t.Errorf("%s should not offer %q: %v", verb, not, acts[verb])
+		}
+	}
 
 	// The bell opens the unnumbered door.
 	h = run(ann, "use bell")

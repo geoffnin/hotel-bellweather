@@ -39,7 +39,6 @@ var source: MessageSource
 
 var prompt: PromptLine
 ## What Tab would complete the word at the caret to, under the prompt.
-var suggest: SuggestLine
 var report := RichTextLabel.new()
 ## The game is over and its report has arrived; Tab switches views.
 var finished := false
@@ -78,11 +77,6 @@ func _ready() -> void:
 	_prompt_gap.name = "PromptGap"
 	command_log.add_child(_prompt_gap)
 	command_log.add_child(prompt)
-	suggest = SuggestLine.new()
-	suggest.resolver = resolver
-	# The history above gives up what the suggestions take (StreamView
-	# watches its children's sizes).
-	command_log.add_child(suggest)
 	room_info.resolver = resolver
 	world_log.attention.connect(func(_m): world_pane.pulse())
 	command_log.attention.connect(func(_m): command_pane.pulse(0.6))
@@ -352,8 +346,6 @@ func _process(_delta: float) -> void:
 func _render_prompt() -> void:
 	prompt.show_line(input.text, input.caret_column, PromptTokenizer.tokenize(input.text, vocab),
 		completer.ghost(input.text, input.caret_column, vocab))
-	var s := completer.suggestions(input.text, input.caret_column, vocab)
-	suggest.show_items(s.items, s.selected, s.styles)
 
 
 func _on_submit(text: String) -> void:
@@ -374,19 +366,13 @@ func _on_input_key(event: InputEvent) -> void:
 		return
 	var k := event as InputEventKey
 	match k.keycode:
-		KEY_UP, KEY_DOWN:
-			# Up and Down choose among the suggestions when there are
-			# several, else walk the history.
-			var d := -1 if k.keycode == KEY_UP else 1
-			var r = completer.move(d, input.text, input.caret_column, vocab)
-			if r == null:
-				_set_line(history.up(input.text) if d < 0 else history.down(input.text))
-			elif not r.is_empty():
-				_take_completion(r)
-			else:
-				_render_prompt()
+		KEY_UP:
+			_set_line(history.up(input.text))
+		KEY_DOWN:
+			_set_line(history.down(input.text))
 		KEY_TAB:
-			_take_completion(completer.complete(input.text, input.caret_column, vocab))
+			# Shift+Tab cycles back.
+			_take_completion(completer.complete(input.text, input.caret_column, vocab, k.shift_pressed))
 		KEY_RIGHT:
 			# At the end of the line, Right takes the gray suggestion.
 			if input.caret_column < input.text.length() or completer.ghost(input.text, input.caret_column, vocab).is_empty():

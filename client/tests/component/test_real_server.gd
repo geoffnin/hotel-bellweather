@@ -58,6 +58,11 @@ func test_the_panes_come_from_the_server():
 	assert_eq(main.vocab.verb_style("ask"), "verb.social")
 	assert_eq(main.vocab.verb_style("look"), "verb")
 	assert_eq(main.vocab.speech, ["say", "shout", "yell", "ask", "tell", "discuss"])
+	# Each verb offers only what it can act on: the radio after use, and
+	# nothing after say in the car, where no one answers.
+	assert_has(main.vocab.acts_on("use"), "radio")
+	assert_does_not_have(main.vocab.acts_on("use"), "windshield")
+	assert_eq(main.vocab.acts_on("say"), [])
 
 
 func test_the_server_says_who_starts():
