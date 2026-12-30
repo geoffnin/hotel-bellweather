@@ -1,0 +1,15 @@
+// Checking out: a guest whose state machine reaches "leaving" says
+// goodbye to the room and leaves the hotel.
+syntax = "proto3";
+
+package hotel.checkout;
+
+import "bellweather/core/v1/options.proto";
+
+message Checkout {
+  option (bellweather.core.v1.component) = {};
+  // What everyone in the room reads as the guest goes.
+  string farewell = 1;
+  // The state that sends them off. Empty means "leaving".
+  string state = 2;
+}

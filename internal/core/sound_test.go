@@ -40,9 +40,10 @@ func wantCues(t *testing.T, who string, got []string, want ...string) {
 // TestHotelSounds: rain on the car's roof and the wipers from the moment
 // a player sits in the car; the wipers stop when the car parks, the radio
 // plays for whoever is in the car while it is on, and the rain and radio
-// stop for a player who gets out. Footsteps in the foyer reach everyone
-// there when someone walks in, but not for a key dropped on the floor;
-// rain on the lounge windows, a little quieter, until they leave.
+// stop for a player who gets out onto the front steps, where rain drums
+// on the awning. Footsteps reach everyone in a room when someone walks
+// in, but not for a key dropped on the floor; rain on the lounge
+// windows, a little quieter, until they leave.
 func TestHotelSounds(t *testing.T) {
 	g := world(t, "hotel")
 	ann := g.Join("Ann")
@@ -63,7 +64,7 @@ func TestHotelSounds(t *testing.T) {
 	wantCues(t, "Bo, as the car parks", c[bo], "wipers stop -2dB")
 	g.Command(ann, "go out")
 	c = cues(g, ann, bo)
-	wantCues(t, "Ann, getting out", c[ann], "rain-car stop", "radio stop -4dB", "steps-stone")
+	wantCues(t, "Ann, getting out", c[ann], "rain-car stop", "radio stop -4dB", "steps-stone", "rain-roof loop")
 	wantCues(t, "Bo, still in the car", c[bo])
 
 	g.Command(bo, "use radio")
@@ -71,23 +72,23 @@ func TestHotelSounds(t *testing.T) {
 	g.Command(bo, "go out")
 	c = cues(g, ann, bo)
 	wantCues(t, "Ann, as Bo comes in", c[ann], "steps-stone")
-	wantCues(t, "Bo, getting out", c[bo], "rain-car stop", "steps-stone")
+	wantCues(t, "Bo, getting out", c[bo], "rain-car stop", "steps-stone", "rain-roof loop")
 
 	// Something dropped isn't someone walking in.
-	move(t, g, "key", "foyer")
+	move(t, g, "key", "awning")
 	wantCues(t, "Ann, as the key lands", cues(g, ann)[ann])
 
 	move(t, g, ann, "lounge")
 	c = cues(g, ann, bo)
-	wantCues(t, "Ann in the lounge", c[ann], "rain-glass loop -3dB")
-	wantCues(t, "Bo in the foyer", c[bo])
+	wantCues(t, "Ann in the lounge", c[ann], "rain-roof stop", "steps-carpet", "rain-glass loop -3dB")
+	wantCues(t, "Bo on the steps", c[bo])
 	move(t, g, ann, "foyer")
-	wantCues(t, "Ann back in the foyer", cues(g, ann)[ann], "rain-glass stop -3dB", "steps-stone")
+	wantCues(t, "Ann in the foyer", cues(g, ann)[ann], "rain-glass stop -3dB", "steps-stone")
 
 	// A sound that carries a room: the bell in the foyer, heard from the
-	// hallway, quieter, but not from the lounge beyond it.
+	// lobby, quieter, but not from the lounge beyond it.
 	cara := g.Join("Cara")
-	move(t, g, bo, "hallway")
+	move(t, g, bo, "lobby-west")
 	move(t, g, cara, "lounge")
 	cues(g, ann, bo, cara)
 	m, err := g.newComponent("Sound")
