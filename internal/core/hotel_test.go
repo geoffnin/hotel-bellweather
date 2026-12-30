@@ -168,11 +168,11 @@ func TestHotelWalkthrough(t *testing.T) {
 	expect(t, run(ann, "ask alder about the bell")[ann], "Something answered from the hallway")
 	expect(t, run(ann, "ask alder about the hallway")[ann], "Upstairs.")
 	run(ann, "north")
-	run(ann, "up")
+	run(ann, "north")
 	if g.RoomOf(ann) != "landing" {
 		t.Fatalf("up the grand staircase, Ann is in %q", g.RoomOf(ann))
 	}
-	expect(t, run(ann, "up")[ann], "You can't go that way.") // The grand staircase stops here.
+	expect(t, run(ann, "north")[ann], "You can't go that way.") // The grand staircase stops here.
 	run(ann, "west")
 	expect(t, run(ann, "look")[ann], "An unnumbered door now stands in the south wall.")
 	expect(t, run(ann, "south")[ann], "A chair faces the wall beneath a bare bulb.")
@@ -182,7 +182,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	expect(t, run(ann, "read phone")[ann], "Only a dial tone.")
 	run(ann, "north")
 	run(ann, "east")
-	run(ann, "down")
+	run(ann, "south")
 	run(ann, "south")
 	if g.RoomOf(ann) != "foyer" {
 		t.Fatalf("back down, Ann is in %q", g.RoomOf(ann))
@@ -294,7 +294,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	tick(4000)
 	run(ann, "east")
 	run(ann, "north")
-	run(ann, "down")
+	run(ann, "west")
 	if g.RoomOf(ann) != "cellar" {
 		t.Fatalf("down the kitchen stairs, Ann is in %q", g.RoomOf(ann))
 	}
@@ -305,7 +305,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	expect(t, run(ann, "look tag")[ann], "It sits clamped in the press's jaws.")
 	expect(t, run(ann, "take tag")[ann], "You can't take that.")
 	run(ann, "east")
-	run(ann, "up")
+	run(ann, "east")
 	run(ann, "south")
 	run(ann, "west")
 	run(ann, "press b")
@@ -317,7 +317,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	expect(t, run(ann, "use pine")[ann], "The switches are locked for the call.")
 
 	// Bo answers the telephone, and the game is won.
-	for _, dir := range []string{"north", "up", "west", "south"} {
+	for _, dir := range []string{"north", "north", "west", "south"} {
 		run(bo, dir)
 	}
 	h = run(bo, "use phone")
@@ -375,23 +375,23 @@ func TestHotelUpperFloors(t *testing.T) {
 	}
 	run("north")
 	run("north")
-	expect(t, run("down"), "You can't go that way.") // Bolted.
-	expect(t, run("up"), "padlocked gate")
+	expect(t, run("west"), "You can't go that way.") // Bolted.
+	expect(t, run("east"), "padlocked gate")
 	run("open bolt")
-	run("down")
+	run("west")
 	if g.RoomOf(ann) != "corridor-1-nw" {
 		t.Fatalf("down the back stair, Ann is in %q", g.RoomOf(ann))
 	}
 	// The first floor reads as a hallway of doors: Room 105's locked door
-	// is drawn on the corridor's east side.
+	// is drawn on the corridor's north side.
 	var doors []string
 	for _, gl := range g.MapPane(ann).Nodes["corridor-1-nw"].Glyphs {
 		doors = append(doors, gl.Owner+" "+gl.Shape+" "+gl.Side)
 	}
-	if !slices.Contains(doors, "door-105 locked e") {
+	if !slices.Contains(doors, "door-105 locked n") {
 		t.Errorf("corridor-1-nw's glyphs: %v", doors)
 	}
-	run("down")
+	run("west")
 	run("south")
 	if g.RoomOf(ann) != "kitchen" {
 		t.Fatalf("down the back stairs and south, Ann is in %q", g.RoomOf(ann))

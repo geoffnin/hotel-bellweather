@@ -799,7 +799,7 @@ entity {
   id: "grand-staircase"
   component { [std.names.Names] { name: "the Grand Staircase" } }
   component { [std.description.Description] {
-    text: "The grand staircase rises from the marble in one broad flight, its brass banister polished by years of hands. It climbs to the first-floor landing and stops there. The foyer opens to the south, with the back hall to the west and the counting room to the east."
+    text: "The grand staircase rises from the marble in one broad flight, its brass banister polished by years of hands. It climbs north to the first-floor landing and stops there. The foyer opens to the south, with the back hall to the west and the counting room to the east."
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "The broad stair, climbing to the first floor and no further." } }
   component { [std.sound.Sound] { on: "entered" play: "steps-stone" about: "thing" needs: ["Player"] } }
@@ -1184,7 +1184,7 @@ entity {
   id: "kitchen"
   component { [std.names.Names] { name: "the Kitchen" } }
   component { [std.description.Description] {
-    text: "The warehouse kitchen is long enough to feed a ballroom: copper pans on rails, steel tables in a row, and a kettle on a cold stove. A plank door stands propped open on the cellar stair, which goes down. Swing doors lead east to the dining room."
+    text: "The warehouse kitchen is long enough to feed a ballroom: copper pans on rails, steel tables in a row, and a kettle on a cold stove. A plank door stands propped open on the cellar stair, which goes down to the west. Swing doors lead east to the dining room."
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "The kettle on the cold stove, and the cellar door propped open." } }
   component { [std.sound.Sound] { on: "entered" play: "steps-stone" about: "thing" needs: ["Player"] } }
@@ -1239,7 +1239,7 @@ entity {
   id: "scullery"
   component { [std.names.Names] { name: "the Scullery" } }
   component { [std.description.Description] {
-    text: "Deep stone sinks line the scullery under a row of high windows. In one corner, the back stairs climb to the floor above. In the north wall, the warehouse’s old loading doors are barred, and rain blows in under them from the back road."
+    text: "Deep stone sinks line the scullery under a row of high windows. Along the east wall, the back stairs climb to the floor above. In the north wall, the warehouse’s old loading doors are barred, and rain blows in under them from the back road."
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "Stone sinks, the back stairs, and rain under the loading doors." } }
   component { [std.sound.Sound] { on: "entered" play: "steps-stone" about: "thing" needs: ["Player"] } }
@@ -1491,7 +1491,7 @@ entity {
   id: "cellar"
   component { [std.names.Names] { name: "the Cellar" } }
   component { [std.description.Description] {
-    text: "A low brick cellar under the kitchen, smelling of coal and damp. A line of silt marks every wall at a child’s height. Old luggage is stacked along one side, each piece tagged and waiting, and a report is pinned by the stair, which climbs to the kitchen. Steam curls out of the laundry to the west."
+    text: "A low brick cellar under the kitchen, smelling of coal and damp. A line of silt marks every wall at a child’s height. Old luggage is stacked along one side, each piece tagged and waiting, and a report is pinned by the stair, which climbs east to the kitchen. Steam curls out of the laundry to the west."
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "Luggage stacked in the damp, under the silt line." } }
   component { [std.sound.Sound] { on: "entered" play: "steps-stone" about: "thing" needs: ["Player"] } }
@@ -1866,7 +1866,7 @@ entity {
   id: "landing"
   component { [std.names.Names] { name: "the First-Floor Landing" aliases: ["landing"] } }
   component { [std.description.Description] {
-    text: "The grand staircase arrives at a balustrade of brass and mahogany overlooking the foyer, and goes no higher: from here it only goes down. A red runner leads off along the corridor both ways. Along the corridor to the east, the door of Room 12 stands ajar."
+    text: "The grand staircase arrives at a balustrade of brass and mahogany overlooking the foyer, and goes no higher: from here it only goes down, to the south. A red runner leads off along the corridor both ways. Along the corridor to the east, the door of Room 12 stands ajar."
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "The red runner, and Room 12’s door ajar to the east." } }
   component { [std.sound.Sound] { on: "entered" play: "steps-carpet" about: "thing" needs: ["Player"] } }
@@ -2147,7 +2147,7 @@ entity {
   id: "corridor-1-nw"
   component { [std.names.Names] { name: "the West Wing, north end" aliases: ["wing", "west wing"] } }
   component { [std.description.Description] {
-    text: "The wing ends in the well of the back stairs, painted brick smelling of soap and cold stone. One flight goes down to the scullery; another climbs to a narrow door. Room 105 is in the east wall."
+    text: "The wing ends in the well of the back stairs, painted brick smelling of soap and cold stone. One flight goes down to the scullery on the west side; another climbs east to a narrow door. Room 105 is in the north wall."
     additions { text: "That door is bolted from the far side." when { on: "corridor-1-nw-up" has: ["Hidden"] } }
     additions { text: "The door at the top of the flight now stands open, and the stair up is clear." when { on: "corridor-1-nw-up" lacks: ["Hidden"] } }
   } }
@@ -2545,7 +2545,7 @@ entity {
   id: "corridor-2-nw"
   component { [std.names.Names] { name: "the West Wing, north end" aliases: ["wing", "west wing"] } }
   component { [std.description.Description] {
-    text: "The wing ends in the well of the back stairs. A narrow door with an iron bolt on this side stands at the head of the flight down. The flight up is barred by an iron gate. Room 205 is in the east wall."
+    text: "The wing ends in the well of the back stairs. A narrow door with an iron bolt on this side stands at the head of the flight down, to the west. The flight up, to the east, is barred by an iron gate. Room 205 is in the north wall."
     additions { text: "The bolt is shot home, and the narrow door is shut." when { on: "corridor-2-nw-down" has: ["Hidden"] } }
     additions { text: "The bolt is drawn, and the narrow door stands open on the stair down." when { on: "corridor-2-nw-down" lacks: ["Hidden"] } }
     additions { text: "A padlock holds the gate shut." when { on: "corridor-2-nw-up" has: ["Locked"] } }
@@ -2658,7 +2658,7 @@ entity {
   id: "corridor-3-nw"
   component { [std.names.Names] { name: "the West Wing, north end" aliases: ["wing", "west wing"] } }
   component { [std.description.Description] {
-    text: "The back stairs end here; the flight goes down and no higher. An iron ladder climbs the north wall to a roof hatch, chained to its frame. Rain drums on it from above. Room 305 is in the east wall."
+    text: "The back stairs end here; the flight goes down to the west and no higher. An iron ladder climbs the north wall to a roof hatch, chained to its frame. Rain drums on it from above. Room 305 is in the east wall."
   } }
   component { [std.room.Room] { first_entry: "$self.description.text" entry: "Rain drumming on the chained roof hatch." } }
   component { [std.sound.Sound] { on: "entered" play: "steps-carpet" about: "thing" needs: ["Player"] } }
@@ -4413,7 +4413,7 @@ entity {
 
 entity {
   id: "grand-staircase-up"
-  component { [std.names.Names] { name: "up" aliases: ["staircase", "stairs", "grand staircase", "$self.exit.to.names.name"] } }
+  component { [std.names.Names] { name: "north" aliases: ["staircase", "stairs", "grand staircase", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "landing" } }
   component { [std.placed.Placed] { in: "grand-staircase" } }
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-n"] } } }
@@ -4421,7 +4421,7 @@ entity {
 
 entity {
   id: "landing-down"
-  component { [std.names.Names] { name: "down" aliases: ["staircase", "stairs", "grand staircase", "$self.exit.to.names.name"] } }
+  component { [std.names.Names] { name: "south" aliases: ["staircase", "stairs", "grand staircase", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "grand-staircase" } }
   component { [std.placed.Placed] { in: "landing" } }
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-s"] } } }
@@ -4429,15 +4429,15 @@ entity {
 
 entity {
   id: "cellar-up"
-  component { [std.names.Names] { name: "up" aliases: ["stairs", "stair", "$self.exit.to.names.name"] } }
+  component { [std.names.Names] { name: "east" aliases: ["stairs", "stair", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "kitchen" } }
   component { [std.placed.Placed] { in: "cellar" } }
-  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-s"] } } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-e"] } } }
 }
 
 entity {
   id: "kitchen-down"
-  component { [std.names.Names] { name: "down" aliases: ["stairs", "stair", "cellar stairs", "$self.exit.to.names.name"] } }
+  component { [std.names.Names] { name: "west" aliases: ["stairs", "stair", "cellar stairs", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "cellar" } }
   component { [std.placed.Placed] { in: "kitchen" } }
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-w"] } } }
@@ -4445,15 +4445,15 @@ entity {
 
 entity {
   id: "scullery-up"
-  component { [std.names.Names] { name: "up" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
+  component { [std.names.Names] { name: "east" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "corridor-1-nw" } }
   component { [std.placed.Placed] { in: "scullery" } }
-  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-w"] } } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-e"] } } }
 }
 
 entity {
   id: "corridor-1-nw-down"
-  component { [std.names.Names] { name: "down" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
+  component { [std.names.Names] { name: "west" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "scullery" } }
   component { [std.placed.Placed] { in: "corridor-1-nw" } }
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-w"] } } }
@@ -4461,16 +4461,16 @@ entity {
 
 entity {
   id: "corridor-1-nw-up"
-  component { [std.names.Names] { name: "up" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
+  component { [std.names.Names] { name: "east" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "corridor-2-nw" } }
   component { [std.tags.Hidden] {} }
   component { [std.placed.Placed] { in: "corridor-1-nw" } }
-  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-n"] } } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-up-e"] } } }
 }
 
 entity {
   id: "corridor-2-nw-down"
-  component { [std.names.Names] { name: "down" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
+  component { [std.names.Names] { name: "west" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "corridor-1-nw" } }
   component { [std.tags.Hidden] {} }
   component { [std.placed.Placed] { in: "corridor-2-nw" } }
@@ -4479,16 +4479,16 @@ entity {
 
 entity {
   id: "corridor-2-nw-up"
-  component { [std.names.Names] { name: "up" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
+  component { [std.names.Names] { name: "east" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "corridor-3-nw" blocked: "A padlocked gate closes off the stair up." } }
   component { [std.tags.Locked] {} }
   component { [std.placed.Placed] { in: "corridor-2-nw" } }
-  component { [std.mappable.Mappable] { looks { has: ["Locked"] glyphs: ["glyph-locked-n"] } looks { glyphs: ["glyph-up-n"] } } }
+  component { [std.mappable.Mappable] { looks { has: ["Locked"] glyphs: ["glyph-locked-e"] } looks { glyphs: ["glyph-up-e"] } } }
 }
 
 entity {
   id: "corridor-3-nw-down"
-  component { [std.names.Names] { name: "down" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
+  component { [std.names.Names] { name: "west" aliases: ["back stairs", "stairs", "$self.exit.to.names.name"] } }
   component { [std.exit.Exit] { to: "corridor-2-nw" } }
   component { [std.placed.Placed] { in: "corridor-3-nw" } }
   component { [std.mappable.Mappable] { looks { glyphs: ["glyph-down-w"] } } }
@@ -4592,22 +4592,22 @@ entity {
 
 entity {
   id: "bricked-arch"
-  component { [std.names.Names] { name: "east" aliases: ["arch", "bricks"] } }
+  component { [std.names.Names] { name: "south" aliases: ["arch", "bricks"] } }
   component { [std.description.Description] { text: "A low stone arch, older than the brick around it, filled in with newer brick. A draught comes through one gap in the mortar, from the direction of the old bank." } }
   component { [std.exit.Exit] { blocked: "The arch is bricked up solid." } }
   component { [std.tags.Locked] {} }
   component { [std.placed.Placed] { in: "cellar" } }
-  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-locked-e"] } } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-locked-s"] } } }
 }
 
 entity {
   id: "door-105"
-  component { [std.names.Names] { name: "east" aliases: ["room 105", "105", "door"] } }
+  component { [std.names.Names] { name: "north" aliases: ["room 105", "105", "door"] } }
   component { [std.description.Description] { text: "A DO NOT DISTURB card hangs from the handle of Room 105, its string gone grey." } }
   component { [std.exit.Exit] { blocked: "Room 105 is locked. The card swings on its string." } }
   component { [std.tags.Locked] {} }
   component { [std.placed.Placed] { in: "corridor-1-nw" } }
-  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-locked-e"] } } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-locked-n"] } } }
 }
 
 entity {
@@ -4722,12 +4722,12 @@ entity {
 
 entity {
   id: "door-205"
-  component { [std.names.Names] { name: "east" aliases: ["room 205", "205", "door"] } }
+  component { [std.names.Names] { name: "north" aliases: ["room 205", "205", "door"] } }
   component { [std.description.Description] { text: "A THIS FLOOR CLOSED notice is taped across Room 205, over the number. Only the 5 shows at its edge." } }
   component { [std.exit.Exit] { blocked: "Room 205 is locked." } }
   component { [std.tags.Locked] {} }
   component { [std.placed.Placed] { in: "corridor-2-nw" } }
-  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-locked-e"] } } }
+  component { [std.mappable.Mappable] { looks { glyphs: ["glyph-locked-n"] } } }
 }
 
 entity {

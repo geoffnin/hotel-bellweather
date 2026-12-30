@@ -178,9 +178,9 @@ func live() -> void:
 	await shot("live-arrived")
 	await type_line("north")
 	await wait(0.6)
-	await type_line("up")
+	await type_line("north")
 	await wait(0.6)
-	await type_line("down")
+	await type_line("south")
 	await wait(0.6)
 	await type_line("south")
 	await wait(0.8)
@@ -284,7 +284,7 @@ func follow() -> void:
 	await wait(0.6)
 	maya.send_intent(1, "north")
 	await wait(0.8)
-	maya.send_intent(2, "up")
+	maya.send_intent(2, "north")
 	await wait(0.8)
 	await type_line("unfollow")
 	await wait(0.6)
@@ -395,7 +395,7 @@ func hotel() -> void:
 	await wait(4.6)
 	# Kit's tag is in the cellar, down the kitchen stairs, and the press in
 	# the laundry west of it.
-	for dir in ["east", "north", "down"]:
+	for dir in ["east", "north", "west"]:
 		await type_line(dir)
 		await wait(0.4)
 	await type_line("take tag")
@@ -405,7 +405,7 @@ func hotel() -> void:
 	await type_line("use press")
 	await wait(0.8)
 	await shot("hotel-cellar")
-	for dir in ["east", "up", "south", "west"]:
+	for dir in ["east", "east", "south", "west"]:
 		await type_line(dir)
 		await wait(0.4)
 	await type_line("press b")
@@ -427,12 +427,12 @@ func hotel() -> void:
 	await wait(0.5)
 	await shot("hotel-second")
 	# Down the back stair, and round the first floor's U of numbered doors.
-	for dir in ["down", "south", "south", "south", "east", "east", "east", "east", "east", "north", "north"]:
+	for dir in ["west", "south", "south", "south", "east", "east", "east", "east", "east", "north", "north"]:
 		await type_line(dir)
 		await wait(0.4)
 	await shot("hotel-first")
 	var id := 1
-	for dir in ["north", "up", "west", "south"]:
+	for dir in ["north", "north", "west", "south"]:
 		maya.send_intent(id, dir)
 		id += 1
 		await wait(0.4)

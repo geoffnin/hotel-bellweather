@@ -505,7 +505,7 @@ func TestShippingHotelContent(t *testing.T) {
 	}
 	// Her friend goes upstairs to the hallway.
 	command(t, s, a[1], "north")
-	command(t, s, a[1], "up")
+	command(t, s, a[1], "north")
 	command(t, s, a[1], "west")
 	command(t, s, a[0], "use bell")
 	answers := make(chan error, 2)
