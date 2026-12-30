@@ -150,7 +150,8 @@ func (s *State) coreAdd(id, name string) error {
 }
 
 // flush sends each player the lines their CommandStream and WorldStream
-// gathered since the last flush, which empties them.
+// gathered since the last flush, then the sounds their SoundStream did,
+// which empties them.
 func (s *State) flush() []Delivery {
 	var out []Delivery
 	for _, e := range s.party {
@@ -165,6 +166,10 @@ func (s *State) flush() []Delivery {
 				m.Runs = append(m.Runs, protocol.Run{Text: r.Text, Style: r.Style})
 			}
 			out = append(out, Delivery{[]string{id}, m})
+		}
+		for _, c := range s.play.game.Sounds(s.play.entity[id]) {
+			cue := protocol.SoundCue{Type: "sound", Sound: c.Sound, VolumeDB: c.VolumeDB, Loop: c.Loop, Stop: c.Stop}
+			out = append(out, Delivery{[]string{id}, protocol.Message{Type: "sound", Pane: cue}})
 		}
 	}
 	return out
@@ -323,12 +328,17 @@ var clearPane = map[string]any{
 }
 
 // coreRefresh sends what the game told since the last flush, then the
-// room, map and vocab panes that changed for each connected player.
+// room, map and vocab panes that changed for each connected player. The
+// clock ticks every second: while nothing in the game changes the panes
+// stay as they were, so they are drawn only for a player who hasn't been
+// sent any, as after Forget.
 func (s *State) coreRefresh() []Delivery {
-	out := s.flush()
 	g := s.play.game
+	still := g.Changes() == s.drawn
+	out := s.flush()
+	defer func() { s.drawn = g.Changes() }()
 	for _, e := range s.party {
-		if !s.players[e].connected {
+		if !s.players[e].connected || still && len(s.sent[e]) > 0 {
 			continue
 		}
 		p := s.play.entity[e.clientID()]

@@ -2,4 +2,6 @@
 # proto-message: bellweather.core.v1.Package
 
 # The systems are in systems.ts.
+# Use is the verb players reach for first, so it knocks too.
 verbs { verb: "knock" aliases: ["tap", "rap"] signal: "knock" component: "Knocker" bare: "$by.placed.in" }
+verbs { verb: "use" signal: "knock" component: "Knocker" }

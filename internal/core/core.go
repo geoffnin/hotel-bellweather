@@ -110,6 +110,10 @@ type Game struct {
 	// scripts runs the systems from systems.ts files, if there are any.
 	scripts *scriptRuntime
 
+	// changes counts what changed the game or told a player something,
+	// so a server can skip redrawing panes when nothing has.
+	changes uint64
+
 	// tracing is whether trace records what happens (see trace.go).
 	tracing bool
 	trace   []Trace
@@ -160,6 +164,78 @@ func (g *Game) Lines(player Entity) []Line {
 		l.Truncate(0)
 	}
 	return out
+}
+
+// Cue is a sound for a player's client to start or stop: see std/panes'
+// SoundStream.
+type Cue struct {
+	Sound    string
+	VolumeDB float64
+	Loop     bool
+	Stop     bool
+}
+
+// Sounds takes the cues added to a player's SoundStream since the last
+// call.
+func (g *Game) Sounds(player Entity) []Cue {
+	m := g.comp(player, cSoundStream)
+	if m == nil {
+		return nil
+	}
+	fd := m.Descriptor().Fields().ByName("cues")
+	if m.Get(fd).List().Len() == 0 {
+		return nil
+	}
+	g.touch(player, cSoundStream)
+	l := m.Mutable(fd).List()
+	out := make([]Cue, 0, l.Len())
+	for i := range l.Len() {
+		c := l.Get(i).Message()
+		fs := c.Descriptor().Fields()
+		out = append(out, Cue{
+			Sound:    c.Get(fs.ByName("sound")).String(),
+			VolumeDB: c.Get(fs.ByName("volume_db")).Float(),
+			Loop:     c.Get(fs.ByName("loop")).Bool(),
+			Stop:     c.Get(fs.ByName("stop")).Bool(),
+		})
+	}
+	l.Truncate(0)
+	return out
+}
+
+// cue adds a sound to a player's SoundStream. A player without one
+// doesn't get it.
+func (g *Game) cue(player Entity, c Cue) {
+	m := g.comp(player, cSoundStream)
+	if m == nil {
+		return
+	}
+	g.touch(player, cSoundStream)
+	text := c.Sound
+	switch {
+	case c.Stop:
+		text += " stop"
+	case c.Loop:
+		text += " loop"
+	}
+	if c.VolumeDB != 0 {
+		text += fmt.Sprintf(" %+g dB", c.VolumeDB)
+	}
+	g.record(Trace{Kind: TraceLine, Entity: player, Stream: "sound", Text: text})
+	l := m.Mutable(m.Descriptor().Fields().ByName("cues")).List()
+	e := l.NewElement()
+	fs := e.Message().Descriptor().Fields()
+	e.Message().Set(fs.ByName("sound"), protoreflect.ValueOfString(c.Sound))
+	if c.VolumeDB != 0 {
+		e.Message().Set(fs.ByName("volume_db"), protoreflect.ValueOfFloat32(float32(c.VolumeDB)))
+	}
+	if c.Loop {
+		e.Message().Set(fs.ByName("loop"), protoreflect.ValueOfBool(true))
+	}
+	if c.Stop {
+		e.Message().Set(fs.ByName("stop"), protoreflect.ValueOfBool(true))
+	}
+	l.Append(e)
 }
 
 // Out takes the lines told to every player, in the order they joined.

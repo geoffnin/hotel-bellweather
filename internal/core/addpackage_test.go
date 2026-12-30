@@ -85,7 +85,7 @@ func TestPlaceChainsPlainSystem(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := placeAndLoad(t, world, "paint")
-	want := []string{"dark room", "arrive", "stripe", "remember rooms"}
+	want := []string{"sound", "ambient", "dark room", "arrive", "stripe", "remember rooms"}
 	if got := chainsOf(t, p.Chains)["entered"]; !slices.Equal(got, want) {
 		t.Errorf("entered chain = %q, want %q", got, want)
 	}

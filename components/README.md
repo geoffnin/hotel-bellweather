@@ -291,11 +291,19 @@ A world's `world.textproto` starts with
 built into the server (`components/embed.go`).
 
 What a player sees is components on their entity, from
-[`std/panes`](std/panes/schema.proto). `Join` gives every player the
-first four; the game's end gives them the last:
+[`std/panes`](std/panes/schema.proto). `Join` gives every player all
+of them but `ReportView`, which the game's end gives them:
 
 - `CommandStream` and `WorldStream` gather the lines `tell` sends them. The
   server sends each new line once and empties the stream.
+- `SoundStream` gathers the sound cues `play` sends them, which the server
+  sends once in the same way. std's [`sound`](std/sound/schema.proto)
+  package plays them from data: a `Sound` names the signal that plays it,
+  and its `sound` system stands on every signal and runs where an entity
+  has a Sound for it. An `Ambient` loops for everyone in its room while
+  its tests hold, checked on attach, detach and move. Both come first in
+  the chain for `entered` (`sound`, `ambient`), so a dark room doesn't
+  silence them; a world that lists that chain lists them too.
 - `RoomView` is the room panel: a title and the exits, people and things
   it lists. Before the server sends it, the kernel raises `DrawRoom` at
   the player, and std's `room view` system fills it in with what is in the

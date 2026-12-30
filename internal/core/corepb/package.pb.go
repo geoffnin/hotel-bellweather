@@ -315,7 +315,11 @@ type Verb struct {
 	Missing string `protobuf:"bytes,8,opt,name=missing,proto3" json:"missing,omitempty"`
 	// With text: the words are spoken, and the client shows them as speech
 	// (say, shout). Asking someone something isn't.
-	Speech        bool `protobuf:"varint,9,opt,name=speech,proto3" json:"speech,omitempty"`
+	Speech bool `protobuf:"varint,9,opt,name=speech,proto3" json:"speech,omitempty"`
+	// With text: the component a person must have for the words to be said
+	// to them, such as Speaker for say. Completion offers only them after
+	// the verb; empty means the words go to no one, so nothing is offered.
+	To            string `protobuf:"bytes,10,opt,name=to,proto3" json:"to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -413,6 +417,13 @@ func (x *Verb) GetSpeech() bool {
 	return false
 }
 
+func (x *Verb) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
 var File_bellweather_core_v1_package_proto protoreflect.FileDescriptor
 
 const file_bellweather_core_v1_package_proto_rawDesc = "" +
@@ -432,7 +443,7 @@ const file_bellweather_core_v1_package_proto_rawDesc = "" +
 	"\x04last\x18\x04 \x01(\bH\x00R\x04last\x12\x18\n" +
 	"\x06before\x18\x05 \x01(\tH\x00R\x06before\x12\x16\n" +
 	"\x05after\x18\x06 \x01(\tH\x00R\x05afterB\x04\n" +
-	"\x02at\"\xda\x01\n" +
+	"\x02at\"\xea\x01\n" +
 	"\x04Verb\x12\x12\n" +
 	"\x04verb\x18\x01 \x01(\tR\x04verb\x12\x18\n" +
 	"\aaliases\x18\x02 \x03(\tR\aaliases\x12\x16\n" +
@@ -442,7 +453,9 @@ const file_bellweather_core_v1_package_proto_rawDesc = "" +
 	"\x05means\x18\x06 \x01(\tR\x05means\x12\x12\n" +
 	"\x04text\x18\a \x01(\bR\x04text\x12\x18\n" +
 	"\amissing\x18\b \x01(\tR\amissing\x12\x16\n" +
-	"\x06speech\x18\t \x01(\bR\x06speechB(Z&hotel-bellweather/internal/core/corepbb\x06proto3"
+	"\x06speech\x18\t \x01(\bR\x06speech\x12\x0e\n" +
+	"\x02to\x18\n" +
+	" \x01(\tR\x02toB(Z&hotel-bellweather/internal/core/corepbb\x06proto3"
 
 var (
 	file_bellweather_core_v1_package_proto_rawDescOnce sync.Once

@@ -70,7 +70,7 @@ system("lead", { on: Transited, at: Exit }, (self, { thing, was, to }) => {
     if (f.following.leader?.id != thing.id || f.holder?.id != was.id) {
       continue
     }
-    tell(f, `You follow ${thing}.`)
+    tell(f, `You follow ${thing}.`, { stream: "command" })
     try {
       f.moveTo(to, self)
     } catch {

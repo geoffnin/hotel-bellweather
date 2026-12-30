@@ -15,6 +15,9 @@ signal icons_received(icons: Dictionary)
 signal map_received(map: Dictionary)
 signal report_received(report: Dictionary)
 signal room_received(room: Dictionary)
+## A sound to start or stop ({type: "sound", sound, loop?, stop?,
+## volume_db?}). Played by SoundPlayer, never shown.
+signal sound_received(cue: Dictionary)
 
 const STREAMS := ["world", "command"]
 
@@ -90,6 +93,9 @@ func receive(msg: Dictionary) -> void:
 			return
 		"room":
 			room_received.emit(msg)
+			return
+		"sound":
+			sound_received.emit(msg)
 			return
 	var m := msg.duplicate()
 	if m.has("re") and not (m.has("text") or m.has("runs")):

@@ -61,6 +61,15 @@ func (g *Game) move(e, to, via Entity, cause *Signal) error {
 		p.Set(p.Descriptor().Fields().ByName("in"), protoreflect.ValueOfString(to))
 	}
 	g.record(Trace{Kind: TraceMove, Entity: e, Was: from, Value: to, Via: via})
+	// A player taken along by someone else's command, as a follower is,
+	// reads what their own move tells them in their command stream, as if
+	// they had typed it, and the one who typed it reads theirs in the
+	// world stream.
+	if cause != nil && cause.origin != e && g.Has(e, cPlayer) {
+		c := *cause
+		c.origin = e
+		cause = &c
+	}
 	g.raise(cause, "moved", e, map[string]any{"was": from, "to": to, "via": via})
 	if from != "" {
 		g.raise(cause, "left", from, map[string]any{"thing": e, "to": to, "via": via})
@@ -305,7 +314,7 @@ func (g *Game) Join(name string) Entity {
 	}
 	g.seats++
 	g.newEntity(e)
-	for _, c := range []string{cPlayer, cNames, cInventory, cCommandStream, cWorldStream, cRoomView, cMapView} {
+	for _, c := range []string{cPlayer, cNames, cInventory, cCommandStream, cWorldStream, cSoundStream, cRoomView, cMapView} {
 		m, err := g.newComponent(c)
 		if err != nil {
 			g.log.Error("join", "err", err)

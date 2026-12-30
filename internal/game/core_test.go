@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"hotel-bellweather/internal/core"
 	"hotel-bellweather/internal/protocol"
 )
 
@@ -439,3 +440,77 @@ func isCode(err error, code string) bool {
 type fixedClock struct{}
 
 func (fixedClock) Now() time.Time { return time.UnixMilli(0) }
+
+// The hotel's rain and wipers reach a player in the car as sound
+// messages, after the lines, as JSON a client reads.
+func TestSoundCuesReachTheClient(t *testing.T) {
+	d, _, err := Compile("../../worlds/hotel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := d.New("GAME", "ann", "Ann", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range s.Refresh() {
+		if d.Message.Type == "sound" {
+			raw, _ := json.Marshal(d.Message)
+			got = append(got, string(raw))
+		}
+	}
+	want := []string{
+		`{"type":"sound","sound":"rain-car","loop":true}`,
+		`{"type":"sound","sound":"wipers","volume_db":-2,"loop":true}`,
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("sounds %q, want %q", got, want)
+	}
+}
+
+// The clock ticks every second. While nothing in the game changes, a
+// refresh doesn't draw the panes again (drawing raises draw_room, which
+// would fill the game's log); a player who has been sent none, as after
+// Forget, still gets them.
+func TestQuietTickDrawsNoPanes(t *testing.T) {
+	d, _, err := Compile("testdata/blindfold")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := d.New("GAME", "ann", "Ann", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := s.play.game
+	g.SetTracing(true)
+	s.Refresh()
+	draws := func() int {
+		n := 0
+		for _, tr := range g.TakeTrace() {
+			if tr.Signal == "draw_room" && tr.Kind == core.TraceSignal {
+				n++
+			}
+		}
+		return n
+	}
+	if draws() == 0 {
+		t.Fatal("the first refresh drew no room pane")
+	}
+	s.Advance(1000)
+	s.Refresh()
+	if n := draws(); n != 0 {
+		t.Errorf("a quiet tick drew the room %d times", n)
+	}
+	s.Forget("ann")
+	if got := s.Refresh(); !slices.ContainsFunc(got, func(d Delivery) bool { return d.Message.Type == "room" }) {
+		t.Errorf("after Forget the room pane wasn't sent: %+v", got)
+	}
+	draws() // what the refresh after Forget drew
+	if _, err := s.Apply("ann", "look", 0); err != nil {
+		t.Fatal(err)
+	}
+	s.Refresh()
+	if draws() == 0 {
+		t.Error("a command that told Ann something didn't draw the panes")
+	}
+}

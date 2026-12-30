@@ -69,6 +69,18 @@ type Run struct {
 	Style string `json:"style,omitempty"`
 }
 
+// SoundCue is a {"type":"sound"} message: a sound for the client to
+// play, by its name in the client's own library, or to stop.
+type SoundCue struct {
+	Type  string `json:"type"`
+	Sound string `json:"sound"`
+	// VolumeDB is the loudness against the recording, in decibels.
+	VolumeDB float64 `json:"volume_db,omitempty"`
+	// Loop plays it over and over until a cue with Stop names it.
+	Loop bool `json:"loop,omitempty"`
+	Stop bool `json:"stop,omitempty"`
+}
+
 // VocabPane is a {"type":"vocab"} message: the words a player can use now,
 // each with the style rule the client highlights it in. Verbs are command
 // words; targets are names in reach (exits, things, people); speech lists
@@ -79,8 +91,12 @@ type VocabPane struct {
 	Targets map[string]string `json:"targets"`
 	// Names maps each target word to the name of the thing it names, so a
 	// list can show one thing once.
-	Names  map[string]string `json:"names"`
-	Speech []string          `json:"speech"`
+	Names map[string]string `json:"names"`
+	// Acts maps each verb to the target words it can name now: "go" to
+	// the exits, "say" to the people who answer. A verb with none is
+	// left out.
+	Acts   map[string][]string `json:"acts"`
+	Speech []string            `json:"speech"`
 }
 
 // MapPane is a {"type":"map"} message: what one player knows of the map

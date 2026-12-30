@@ -113,6 +113,24 @@ func TestHotelWalkthrough(t *testing.T) {
 	}
 	expect(t, run(ann, "look")[ann], "PLEASE WAKE MY SISTER IN ROOM 12")
 	expect(t, run(ann, "look at the clock")[ann], "Taller than you, in dark walnut.")
+	// Looking through an exit shows the room beyond, and use knocks on
+	// box 12, as knock does.
+	expect(t, run(ann, "look east")[ann], "Benches face the bank’s old clock in rows")
+	expect(t, run(ann, "look banking hall")[ann], "Benches face the bank’s old clock in rows")
+	expect(t, run(ann, "look front doors")[ann], "Glass doors with brass push-plates")
+	expect(t, run(ann, "look doors")[ann], "Glass doors with brass push-plates")
+	for _, dir := range []string{"east", "north", "east"} {
+		run(bo, dir)
+	}
+	h = run(bo, "use box 12")
+	expect(t, h[bo], "You knock twice on box 12.")
+	expect(t, run(bo, "look south")[bo], "Two velvet seats face a bedsheet.")
+	for _, dir := range []string{"west", "south", "west"} {
+		run(bo, dir)
+	}
+	if g.RoomOf(bo) != "foyer" {
+		t.Fatalf("back from the vault, Bo is in %q", g.RoomOf(bo))
+	}
 
 	// The clerk talks by topic, and becomes Mr. Alder once asked his name.
 	expect(t, run(ann, "talk clerk")[ann], "A clerk: Evening. Looking for the brass key")
@@ -127,6 +145,19 @@ func TestHotelWalkthrough(t *testing.T) {
 	}
 	if v := g.VocabPane(bo); v.Verbs["ask"] != "verb.social" || !slices.Contains(v.Speech, "ask") || !slices.Contains(v.Speech, "discuss") {
 		t.Errorf("ask and discuss should read as say: %v %v", v.Verbs["ask"], v.Speech)
+	}
+	// Completion offers only what each verb can name: the clerk after
+	// ask, never Ann or the clock; the bell after use; exits after go.
+	acts := g.VocabPane(bo).Acts
+	for verb, want := range map[string]string{"ask": "mr. alder", "say": "clerk", "talk": "night clerk", "use": "bell", "press": "bell", "look": "clock"} {
+		if !slices.Contains(acts[verb], want) {
+			t.Errorf("%s should offer %q: %v", verb, want, acts[verb])
+		}
+	}
+	for verb, not := range map[string]string{"ask": "ann", "say": "clock", "use": "clock", "go": "bell", "shout": "clerk"} {
+		if slices.Contains(acts[verb], not) {
+			t.Errorf("%s should not offer %q: %v", verb, not, acts[verb])
+		}
 	}
 
 	// The bell opens the unnumbered door, upstairs: up the grand staircase
@@ -165,6 +196,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	if g.RoomOf(ann) != "service-passage" {
 		t.Fatalf("on the way to the elevator, Ann is in %q", g.RoomOf(ann))
 	}
+	expect(t, run(ann, "look west")[ann], "The grille won't budge.")
 	expect(t, run(ann, "west")[ann], "The grille won't budge.")
 	// The map draws only rooms linked to Ann's: cut the grille, and the
 	// shaft behind it drops off the ground floor's map.
@@ -198,18 +230,16 @@ func TestHotelWalkthrough(t *testing.T) {
 	// the clerk warms (his state machine goes from wary to warm), and his
 	// answers about the hotel and the manager change.
 	h = run(ann, "ask alder about the hotel")
-	expect(t, h[ann], "You ask Mr. Alder about the hotel.")
 	expect(t, h[ann], "keep to the lit rooms")
 	expect(t, h[bo], "Ann asks Mr. Alder about the hotel.")
 	h = run(bo, "say to alder where is the lounge?")
-	expect(t, h[bo], `You say to Mr. Alder, "where is the lounge?"`)
 	expect(t, h[bo], "West through the lobby, past the palms.")
 	expect(t, h[ann], `Bo says to Mr. Alder, "where is the lounge?"`)
 	expect(t, run(ann, "say good evening, everyone")[bo], `Ann says, "good evening, everyone"`)
-	expect(t, run(bo, "say good evening to alder")[bo], `You say to Mr. Alder, "good evening"`)
+	expect(t, run(bo, "say good evening to alder")[ann], `Bo says to Mr. Alder, "good evening"`)
 	expect(t, run(bo, "tell alder your name, please")[bo], "Alder. The name hasn't changed.")
 	h = run(ann, "discuss the manager with alder")
-	expect(t, h[ann], "You ask Mr. Alder about the manager.")
+	expect(t, h[bo], "Ann asks Mr. Alder about the manager.")
 	expect(t, h[ann], "not available to guests")
 	expect(t, run(ann, "tell alder about the manager")[ann], "not available to guests")
 	h = run(ann, "show alder key")

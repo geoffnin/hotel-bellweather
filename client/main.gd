@@ -39,7 +39,6 @@ var source: MessageSource
 
 var prompt: PromptLine
 ## What Tab would complete the word at the caret to, under the prompt.
-var suggest: SuggestLine
 var report := RichTextLabel.new()
 ## The game is over and its report has arrived; Tab switches views.
 var finished := false
@@ -59,6 +58,8 @@ var _last_caret := -1
 var _shader_material := ShaderMaterial.new()
 ## A blank line between the last output and the prompt.
 var _prompt_gap := Control.new()
+## Plays the world's sound cues.
+var sound := SoundPlayer.new()
 
 
 func _ready() -> void:
@@ -78,11 +79,6 @@ func _ready() -> void:
 	_prompt_gap.name = "PromptGap"
 	command_log.add_child(_prompt_gap)
 	command_log.add_child(prompt)
-	suggest = SuggestLine.new()
-	suggest.resolver = resolver
-	# The history above gives up what the suggestions take (StreamView
-	# watches its children's sizes).
-	command_log.add_child(suggest)
 	room_info.resolver = resolver
 	world_log.attention.connect(func(_m): world_pane.pulse())
 	command_log.attention.connect(func(_m): command_pane.pulse(0.6))
@@ -94,6 +90,9 @@ func _ready() -> void:
 	StreamRouter.map_received.connect(_on_map)
 	StreamRouter.icons_received.connect(func(m): MapView.set_server_icons(m.get("icons", {})); map_view.queue_redraw())
 	StreamRouter.room_received.connect(_on_room)
+	sound.name = "Sound"
+	add_child(sound)
+	StreamRouter.sound_received.connect(sound.cue)
 	Settings.changed.connect(_apply_settings)
 
 	input.focus_mode = Control.FOCUS_ALL
@@ -269,6 +268,7 @@ func _on_join_game(code: String) -> void:
 ## refused, and another code would go to the same friend).
 func _back_home(o: LaunchOptions) -> void:
 	o.join = ""
+	sound.stop_all()
 	if title.phase == "shell":
 		_options = o
 		title.visible = true
@@ -292,6 +292,7 @@ func _back_to_terminal() -> void:
 		return
 	menu.close()
 	_close_report()
+	sound.stop_all()
 	title.visible = true
 	root_box.visible = false
 	title.busy = false
@@ -352,8 +353,6 @@ func _process(_delta: float) -> void:
 func _render_prompt() -> void:
 	prompt.show_line(input.text, input.caret_column, PromptTokenizer.tokenize(input.text, vocab),
 		completer.ghost(input.text, input.caret_column, vocab))
-	var s := completer.suggestions(input.text, input.caret_column, vocab)
-	suggest.show_items(s.items, s.selected, s.styles)
 
 
 func _on_submit(text: String) -> void:
@@ -374,19 +373,13 @@ func _on_input_key(event: InputEvent) -> void:
 		return
 	var k := event as InputEventKey
 	match k.keycode:
-		KEY_UP, KEY_DOWN:
-			# Up and Down choose among the suggestions when there are
-			# several, else walk the history.
-			var d := -1 if k.keycode == KEY_UP else 1
-			var r = completer.move(d, input.text, input.caret_column, vocab)
-			if r == null:
-				_set_line(history.up(input.text) if d < 0 else history.down(input.text))
-			elif not r.is_empty():
-				_take_completion(r)
-			else:
-				_render_prompt()
+		KEY_UP:
+			_set_line(history.up(input.text))
+		KEY_DOWN:
+			_set_line(history.down(input.text))
 		KEY_TAB:
-			_take_completion(completer.complete(input.text, input.caret_column, vocab))
+			# Shift+Tab cycles back.
+			_take_completion(completer.complete(input.text, input.caret_column, vocab, k.shift_pressed))
 		KEY_RIGHT:
 			# At the end of the line, Right takes the gray suggestion.
 			if input.caret_column < input.text.length() or completer.ghost(input.text, input.caret_column, vocab).is_empty():
@@ -510,9 +503,16 @@ func _local_command(text: String) -> void:
 			if arg.is_valid_int():
 				Settings.set_value("text_size", int(arg))
 			StreamRouter.local("command", "system", "Text size %d." % Settings.text_size)
+		"sound":
+			if arg.is_valid_int():
+				Settings.set_value("sound_volume", int(arg) / 100.0)
+				Settings.set_value("sound_enabled", int(arg) > 0)
+			else:
+				Settings.set_value("sound_enabled", arg != "off" if arg != "" else not Settings.sound_enabled)
+			StreamRouter.local("command", "system", _sound_text())
 		_:
 			StreamRouter.local("command", "system",
-				"Client commands: /effects on|off, /screen on|off, /size N. Keys: Esc menu, F2 effects, F3 screen, Ctrl+/- size, PgUp/PgDn scroll.")
+				"Client commands: /effects on|off, /screen on|off, /size N, /sound on|off|0-100. Keys: Esc menu, F2 effects, F3 screen, Ctrl+/- size, PgUp/PgDn scroll.")
 	if use_saved_settings:
 		Settings.save_to_disk()
 
@@ -563,7 +563,20 @@ func _rebuild() -> void:
 	_render_prompt()
 
 
+func _sound_text() -> String:
+	if not Settings.sound_enabled:
+		return "Sound off."
+	return "Sound on, volume %d." % roundi(Settings.sound_volume * 100)
+
+
+## Sound acts on the master bus, so loops keep their place while muted.
+func _apply_sound() -> void:
+	AudioServer.set_bus_mute(0, not Settings.sound_enabled or Settings.sound_volume <= 0.0)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Settings.sound_volume, 0.001)))
+
+
 func _apply_settings() -> void:
+	_apply_sound()
 	resolver.effects_enabled = Settings.effects_enabled
 	resolver.effects_intensity = Settings.effects_intensity
 	resolver.base_font_size = Settings.text_size
@@ -654,6 +667,12 @@ func _on_menu(id: String, step: int) -> void:
 			Settings.set_value("screen_shader", not Settings.screen_shader)
 		"size":
 			Settings.set_value("text_size", Settings.text_size + step)
+		"sound":
+			if step == 0:
+				Settings.set_value("sound_enabled", not Settings.sound_enabled)
+			else:
+				Settings.set_value("sound_volume", Settings.sound_volume + 0.1 * step)
+				Settings.set_value("sound_enabled", Settings.sound_volume > 0.0)
 		"leave":
 			menu.close()
 			StreamRouter.submit("leave", PromptTokenizer.tokenize("leave", vocab))
@@ -684,6 +703,7 @@ func _close_report() -> void:
 ## A report without an outcome means the player left the game.
 func _on_report(data: Dictionary) -> void:
 	if not data.has("won"):
+		sound.stop_all()
 		_close_report()
 		return
 	finished = true

@@ -25,6 +25,7 @@ const (
 
 	cCommandStream = "CommandStream"
 	cWorldStream   = "WorldStream"
+	cSoundStream   = "SoundStream"
 	cRoomView      = "RoomView"
 	cMapView       = "MapView"
 	cReportView    = "ReportView"
@@ -192,7 +193,7 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 	if g.roomOf(player) == "" {
 		return nil
 	}
-	pane := &protocol.VocabPane{Type: "vocab", Verbs: map[string]string{"help": "verb"}, Targets: map[string]string{}, Names: map[string]string{}, Speech: []string{}}
+	pane := &protocol.VocabPane{Type: "vocab", Verbs: map[string]string{"help": "verb"}, Targets: map[string]string{}, Names: map[string]string{}, Acts: map[string][]string{}, Speech: []string{}}
 	for _, v := range g.reg.verbList {
 		style := "verb"
 		if v.GetText() {
@@ -238,12 +239,40 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 			style = "item.usable"
 		}
 		name := object(g.nameOf(e))
-		for _, w := range g.words(e) {
+		words := g.words(e)
+		for _, w := range words {
 			pane.Targets[w] = style
 			pane.Names[w] = name
 		}
+		for _, verb := range slices.Sorted(maps.Keys(pane.Verbs)) {
+			if g.acts(verb, e) {
+				pane.Acts[verb] = append(pane.Acts[verb], words...)
+			}
+		}
+	}
+	for verb, words := range pane.Acts {
+		slices.Sort(words)
+		pane.Acts[verb] = slices.Compact(words)
 	}
 	return pane
+}
+
+// acts is whether a verb word can name an entity: it has a component that
+// answers the verb, or, for a verb that takes text, the one the words can
+// be said to (a Speaker for say).
+func (g *Game) acts(verb string, e Entity) bool {
+	for _, d := range g.reg.verbs[verb] {
+		switch {
+		case d.GetMeans() != "":
+		case d.GetText():
+			if d.GetTo() != "" && g.Has(e, d.GetTo()) {
+				return true
+			}
+		case g.Has(e, d.component):
+			return true
+		}
+	}
+	return false
 }
 
 // Help lists the verbs, each with its other words: a heading, then each
@@ -254,8 +283,8 @@ func (g *Game) VocabPane(player Entity) *protocol.VocabPane {
 // walk, north, n, ...)".
 func (g *Game) Help() []protocol.Run {
 	type line struct {
-		verb, rest string
-		also       []string
+		key, verb, rest string
+		also            []string
 	}
 	var lines []*line
 	byKey := map[string]*line{}
@@ -275,14 +304,14 @@ func (g *Game) Help() []protocol.Run {
 		key := helpKey(v.Verb)
 		l := byKey[key]
 		if l == nil {
-			l = &line{verb: v.GetVerb(), rest: helpRest(v.Verb)}
+			l = &line{key: key, verb: v.GetVerb(), rest: helpRest(v.Verb)}
 			byKey[key] = l
 			lines = append(lines, l)
 		}
 		add(l, v.GetAliases()...)
 	}
 	for _, l := range lines {
-		add(l, g.reg.synonyms[l.verb+l.rest]...)
+		add(l, g.reg.synonyms[l.key]...)
 	}
 	for _, v := range shortcuts {
 		words := append([]string{v.GetVerb()}, v.GetAliases()...)
@@ -319,8 +348,14 @@ func helpRest(v *corepb.Verb) string {
 }
 
 // helpKey names a verb's line in help: "use <something>" and
-// "press <words>" are lines of their own.
-func helpKey(v *corepb.Verb) string { return v.GetVerb() + helpRest(v) }
+// "press <words>" are lines of their own. A verb that can go bare takes
+// a thing too, so "look" and "look <something>" share a line.
+func helpKey(v *corepb.Verb) string {
+	if v.GetText() {
+		return v.GetVerb() + " <words>"
+	}
+	return v.GetVerb()
+}
 
 // place is where a room is drawn: on its floor, which is in a zone, or
 // straight in a zone when it has no floor, or alone when it is nowhere.
