@@ -69,11 +69,18 @@ const ICONS := {
 	"coffin": "⚰", "door": "🚪", "eye": "👁", "fire": "🔥", "flag": "🚩",
 	"heart": "♥", "key": "🗝", "ladder": "🪜", "mirror": "🪞", "moon": "🌙",
 	"music": "🎵", "question": "?", "skull": "☠", "star": "★", "sun": "☀",
-	"tree": "🌲", "lift": preload("res://src/ui/glyphs/lift.svg"), "lift-away": "□",
+	"tree": "🌲", "lift": {"svg": LIFT_SVG, "grid": true}, "lift-away": "□",
 	"cart": "🛒", "warning": "⚠", "water": "💧", "web": "🕸",
 }
-const PADLOCK := preload("res://src/ui/glyphs/padlock.svg")
-const PADLOCK_SIZE := Vector2(6.8, 9.9) * 0.7
+## Opposing up and down arrows, 11 pixels square. Drawn shapes are SVG
+## source, not imported textures, so each is rasterised at the size it
+## takes on screen. These two are drawn on a pixel grid (every edge on a
+## whole unit) and drawn at a whole number of pixels per unit, so at the
+## map's size each unit is one sharp pixel instead of a blur.
+const LIFT_SVG := "<svg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 11 11'><path fill='#fff' d='M2 0H3V1H4V2H5V3H3V11H2V3H0V2H1V1H2ZM8 0H9V8H11V9H10V10H9V11H8V10H7V9H6V8H8Z'/></svg>"
+## The padlock as 5 by 7 pixels: a shackle over a body with a keyhole.
+const PADLOCK_SVG := "<svg xmlns='http://www.w3.org/2000/svg' width='5' height='7' viewBox='0 0 5 7'><path fill='#fff' fill-rule='evenodd' d='M1 0H4V3H3V1H2V3H1ZM0 3H5V7H0ZM2 4V6H3V4Z'/></svg>"
+const PADLOCK_SIZE := Vector2(5, 7)
 
 ## Map symbols: the text font, then symbol and monochrome emoji fonts for
 ## whatever it lacks, so any symbol an author picks draws in one color.
@@ -108,17 +115,9 @@ static func set_server_icons(icons: Dictionary) -> void:
 	for name in icons:
 		var v: Variant = icons[name]
 		if v is Dictionary and v.has("svg"):
-			var img := Image.new()
-			if img.load_svg_from_string(str(v.svg), 1.0) != OK or img.is_empty():
-				continue
-			var side := 64.0 / maxf(img.get_width(), img.get_height())
-			img = Image.new()
-			img.load_svg_from_string(str(v.svg), side)
-			img.convert(Image.FORMAT_RGBA8)
-			for y in img.get_height():
-				for x in img.get_width():
-					img.set_pixel(x, y, Color(1, 1, 1, img.get_pixel(x, y).a))
-			server_icons[name] = ImageTexture.create_from_image(img)
+			var tex := svg_texture(str(v.svg))
+			if tex != null:
+				server_icons[name] = tex
 		elif str(v) != "":
 			server_icons[name] = str(v)
 
@@ -131,10 +130,51 @@ static func resolve(icon: Variant) -> Variant:
 	if server_icons.has(t):
 		return server_icons[t]
 	if ICONS.has(t):
-		return ICONS[t]
+		var d: Variant = ICONS[t]
+		return svg_texture(d.svg, d.get("grid", false)) if d is Dictionary else d
 	if t.length() > 1 and RegEx.create_from_string("^[A-Za-z_-]+$").search(t) != null:
 		return "?"
 	return t
+
+
+static var _svg_textures := {}
+static var _svg_rasters := {}
+
+
+## A white mask of an SVG, 64 pixels on its long side, or null if it doesn't
+## parse. It keeps the source as "svg" meta, so drawing can rasterise it
+## again at the size it takes on screen instead of shrinking this one.
+## `grid` marks a drawing made on a pixel grid (see LIFT_SVG): it is
+## drawn at a whole number of pixels per unit.
+static func svg_texture(svg: String, grid := false) -> Texture2D:
+	var id := "%s|%s" % [grid, svg]
+	if _svg_textures.has(id):
+		return _svg_textures[id]
+	# Measured at 16x, so a drawing a few units across keeps its proportions.
+	var img := Image.new()
+	if img.load_svg_from_string(svg, 16.0) != OK or img.is_empty():
+		return null
+	var base := Vector2(img.get_size()) / 16.0
+	var tex := ImageTexture.create_from_image(_svg_mask(svg, 64.0 / maxf(base.x, base.y)))
+	tex.set_meta("svg", svg)
+	tex.set_meta("base", base)
+	tex.set_meta("grid", grid)
+	_svg_textures[id] = tex
+	return tex
+
+
+## The SVG rasterised at `scale` as a white mask, so it tints like text.
+## `hard` keeps each pixel on or off: the rasteriser smooths even edges
+## that lie on whole pixels, which blurs a pixel-grid drawing.
+static func _svg_mask(svg: String, scale: float, hard := false) -> Image:
+	var img := Image.new()
+	img.load_svg_from_string(svg, scale)
+	img.convert(Image.FORMAT_RGBA8)
+	for y in img.get_height():
+		for x in img.get_width():
+			var a := img.get_pixel(x, y).a
+			img.set_pixel(x, y, Color(1, 1, 1, (1.0 if a >= 0.45 else 0.0) if hard else a))
+	return img
 
 
 ## The symbol to draw for an icon, or "" when it is a texture.
@@ -583,7 +623,7 @@ func _draw_icon(at: Vector2, icon: Variant, room: float, color: Color) -> void:
 	var v: Variant = resolve(icon)
 	if v is Texture2D:
 		var side := room * 0.85
-		draw_texture_rect(v, Rect2(at - Vector2(side, side) / 2.0, Vector2(side, side)), false, color)
+		_draw_texture_fit(v, at, Vector2(side, side), color)
 	else:
 		_draw_glyph(at, str(v), room, color)
 
@@ -641,10 +681,65 @@ func _step() -> Vector2:
 	return Vector2.ONE * (cluster_radius * 2.0 + cluster_gap) if node_style == "cluster" else spacing
 
 
-## An upright padlock centered between the doorway openings, uniformly
-## 70% of the original glyph so its body fits the five-pixel room gap.
+## An upright padlock centered between the doorway openings, five pixels
+## wide so it fills the five-pixel room gap.
 func _draw_lock(mid: Vector2) -> void:
-	draw_texture_rect(PADLOCK, Rect2(mid - PADLOCK_SIZE / 2.0, PADLOCK_SIZE), false, LOCKED)
+	_draw_texture_fit(svg_texture(PADLOCK_SVG, true), mid, PADLOCK_SIZE, LOCKED)
+
+
+## A texture centred on `at`, as large as fits `box` with its proportions
+## kept. One made from an SVG is rasterised at the pixels it covers on
+## screen and set on whole pixels, so it stays sharp at any size instead
+## of being shrunk from 64 pixels; any other texture is just scaled.
+func _draw_texture_fit(tex: Texture2D, at: Vector2, box: Vector2, color: Color) -> void:
+	var size := tex.get_size()
+	if tex.has_meta("base"):
+		size = tex.get_meta("base")
+	var fit := minf(box.x / size.x, box.y / size.y)
+	if not tex.has_meta("svg"):
+		draw_texture_rect(tex, Rect2(at - size * fit / 2.0, size * fit), false, color)
+		return
+	var xf := get_screen_transform()
+	var px := xf.get_scale().x
+	var scale := fit * px
+	# A pixel-grid drawing takes whole pixels per unit when there's room
+	# (a tenth of a pixel over is fine); squeezed smaller, it scales.
+	var hard := false
+	if tex.get_meta("grid", false) and scale >= 0.9:
+		scale = maxf(1.0, floorf(scale + 0.1))
+		hard = true
+	var svg: String = tex.get_meta("svg")
+	var key := "%d|%.2f|%s" % [svg.hash(), scale, hard]
+	if not _svg_rasters.has(key):
+		var img := _svg_mask(svg, scale, hard)
+		_svg_rasters[key] = _pixel_runs(img) if hard else ImageTexture.create_from_image(img)
+	var raster: Variant = _svg_rasters[key]
+	var dims: Vector2 = raster.size if raster is Dictionary else raster.get_size()
+	var corner := xf.affine_inverse() * (xf * at - dims / 2.0).round()
+	if raster is Texture2D:
+		draw_texture_rect(raster, Rect2(corner, dims / px), false, color)
+		return
+	# On whole pixels, plain rects land exactly where the box lines do; a
+	# texture would be filtered across them wherever the map sits between
+	# pixels.
+	for run in raster.runs:
+		draw_rect(Rect2(corner + run.position / px, run.size / px), color)
+
+
+## An on-or-off mask as runs of lit pixels, row by row.
+static func _pixel_runs(img: Image) -> Dictionary:
+	var runs := []
+	for y in img.get_height():
+		var x := 0
+		while x < img.get_width():
+			if img.get_pixel(x, y).a == 0.0:
+				x += 1
+				continue
+			var x0 := x
+			while x < img.get_width() and img.get_pixel(x, y).a > 0.0:
+				x += 1
+			runs.append(Rect2(x0, y, x - x0, 1))
+	return {"size": Vector2(img.get_size()), "runs": runs}
 
 
 const SIDES := {"n": Vector2.UP, "e": Vector2.RIGHT, "s": Vector2.DOWN, "w": Vector2.LEFT}

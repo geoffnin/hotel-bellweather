@@ -202,3 +202,4 @@ Confirmed by the owner before implementation:
 ## 2026-12-29 — Map glyphs
 
 - **Approved (owner's choice):** Locked doorways use a compact, upright orange padlock centered in the gap, uniformly scaled to 70% of the original silhouette. Elevators use paired up/down arrows rather than the horizontal grille. Room geometry, colors and map semantics stay the same.
+- **Approved (owner's ask):** Both are drawn on a pixel grid (the padlock 5 by 7 pixels, the arrows 11 by 11) and set on whole screen pixels, because a texture shrunk to that size blurs. A world's own SVG icons are rasterised at the size they are drawn rather than shrunk from 64 pixels.
