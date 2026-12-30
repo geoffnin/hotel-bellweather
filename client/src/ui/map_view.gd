@@ -78,9 +78,11 @@ const ICONS := {
 ## whole unit) and drawn at a whole number of pixels per unit, so at the
 ## map's size each unit is one sharp pixel instead of a blur.
 const LIFT_SVG := "<svg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 11 11'><path fill='#fff' d='M2 0H3V1H4V2H5V3H3V11H2V3H0V2H1V1H2ZM8 0H9V8H11V9H10V10H9V11H8V10H7V9H6V8H8Z'/></svg>"
-## The padlock as 5 by 7 pixels: a shackle over a body with a keyhole.
-const PADLOCK_SVG := "<svg xmlns='http://www.w3.org/2000/svg' width='5' height='7' viewBox='0 0 5 7'><path fill='#fff' fill-rule='evenodd' d='M1 0H4V3H3V1H2V3H1ZM0 3H5V7H0ZM2 4V6H3V4Z'/></svg>"
-const PADLOCK_SIZE := Vector2(5, 7)
+## The padlock as 5 by 6 pixels: a shackle as wide as the body, over a
+## body with a keyhole. Six tall leaves a pixel clear above and below it
+## in the eight-pixel doorway.
+const PADLOCK_SVG := "<svg xmlns='http://www.w3.org/2000/svg' width='5' height='6' viewBox='0 0 5 6'><path fill='#fff' fill-rule='evenodd' d='M1 0H4V1H1ZM0 1H1V2H0ZM4 1H5V2H4ZM0 2H5V6H0ZM2 3V5H3V3Z'/></svg>"
+const PADLOCK_SIZE := Vector2(5, 6)
 
 ## Map symbols: the text font, then symbol and monochrome emoji fonts for
 ## whatever it lacks, so any symbol an author picks draws in one color.

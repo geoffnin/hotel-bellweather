@@ -175,7 +175,7 @@ func test_svg_icons_are_rasterised_at_the_size_they_are_drawn():
 		for x in lock.get_width():
 			row += "#" if lock.get_pixel(x, y).a > 0.0 else "."
 		rows.append(row)
-	assert_eq(rows, [".###.", ".#.#.", ".#.#.", "#####", "##.##", "##.##", "#####"], "pixel for pixel")
+	assert_eq(rows, [".###.", "#...#", "#####", "##.##", "##.##", "#####"], "pixel for pixel")
 
 
 func test_rooms_with_icons_draw():
