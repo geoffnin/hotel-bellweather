@@ -194,13 +194,13 @@ func TestSpeechEventsDialogueAndConcurrentInteractionAcrossParties(t *testing.T)
 	command(t, s, a[0], "say local-only")
 	command(t, s, a[0], "shout two-rooms")
 	flush(t, s, all...)
-	// The speaker reads their own line once, in the command stream.
-	if heard(a[0], "command", `You say, "local-only"`) != 1 || heard(a[0], "world", "local-only") != 0 || heard(a[1], "world", "local-only") != 0 {
+	// The speaker typed the line, so it isn't echoed back to them.
+	if heard(a[0], "command", "local-only") != 0 || heard(a[0], "world", "local-only") != 0 || heard(a[1], "world", "local-only") != 0 {
 		t.Fatal("say range or echo")
 	}
 	// A shout carries two rooms: the gallery, the quiet room and the tower.
-	if heard(a[0], "command", `You shout, "two-rooms"`) != 1 || heard(a[0], "world", "two-rooms") != 0 {
-		t.Fatal("shout echoed into the speaker's world stream")
+	if heard(a[0], "command", "two-rooms") != 0 || heard(a[0], "world", "two-rooms") != 0 {
+		t.Fatal("shout echoed to the speaker")
 	}
 	for _, c := range a[1:] {
 		if heard(c, "world", `shouts, "two-rooms"`) != 1 {
@@ -216,7 +216,7 @@ func TestSpeechEventsDialogueAndConcurrentInteractionAcrossParties(t *testing.T)
 	command(t, s, a[2], "west")
 	command(t, s, a[0], "shout source-room")
 	flush(t, s, all...)
-	if heard(a[2], "world", "source-room") != 1 || heard(a[0], "command", "source-room") != 1 || heard(a[0], "world", "source-room") != 0 {
+	if heard(a[2], "world", "source-room") != 1 || heard(a[0], "command", "source-room") != 0 || heard(a[0], "world", "source-room") != 0 {
 		t.Fatal("source-room delivery")
 	}
 	says(t, s, a[0], "talk keeper", "TEST DIALOGUE")

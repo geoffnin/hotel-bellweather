@@ -108,6 +108,18 @@ func TestHotelWalkthrough(t *testing.T) {
 	}
 	expect(t, run(ann, "look")[ann], "PLEASE WAKE MY SISTER IN ROOM 12")
 	expect(t, run(ann, "look at the clock")[ann], "Taller than you, in dark walnut.")
+	// Looking through an exit shows the room beyond, and use knocks on
+	// box 12, as knock does.
+	expect(t, run(ann, "look east")[ann], "Rows of deposit boxes line the walls.")
+	expect(t, run(ann, "look vault")[ann], "Rows of deposit boxes line the walls.")
+	// The front doors and the way out share names: the doors answer.
+	expect(t, run(ann, "look front doors")[ann], "Glass doors with brass push-plates.")
+	expect(t, run(ann, "look doors")[ann], "Glass doors with brass push-plates.")
+	run(bo, "east")
+	h = run(bo, "use box 12")
+	expect(t, h[bo], "You knock twice on box 12.")
+	expect(t, run(bo, "look south")[bo], "Two velvet seats face a bedsheet.")
+	run(bo, "west")
 
 	// The clerk talks by topic, and becomes Mr. Alder once asked his name.
 	expect(t, run(ann, "talk clerk")[ann], "A clerk: Evening. Looking for the brass key")
@@ -139,6 +151,7 @@ func TestHotelWalkthrough(t *testing.T) {
 	run(ann, "west")
 
 	// The elevator is in the basement, and the B button needs the key.
+	expect(t, run(ann, "look west")[ann], "The grille won't budge.")
 	expect(t, run(ann, "west")[ann], "The grille won't budge.")
 	// The map draws only rooms linked to Ann's: cut the grille, and the
 	// shaft behind it drops off the ground floor's map.
@@ -169,18 +182,16 @@ func TestHotelWalkthrough(t *testing.T) {
 	// answers about the hotel and the manager change.
 	run(ann, "south")
 	h = run(ann, "ask alder about the hotel")
-	expect(t, h[ann], "You ask Mr. Alder about the hotel.")
 	expect(t, h[ann], "keep to the lit rooms")
 	expect(t, h[bo], "Ann asks Mr. Alder about the hotel.")
 	h = run(bo, "say to alder where is the lounge?")
-	expect(t, h[bo], `You say to Mr. Alder, "where is the lounge?"`)
 	expect(t, h[bo], "through the hallway to the north")
 	expect(t, h[ann], `Bo says to Mr. Alder, "where is the lounge?"`)
 	expect(t, run(ann, "say good evening, everyone")[bo], `Ann says, "good evening, everyone"`)
-	expect(t, run(bo, "say good evening to alder")[bo], `You say to Mr. Alder, "good evening"`)
+	expect(t, run(bo, "say good evening to alder")[ann], `Bo says to Mr. Alder, "good evening"`)
 	expect(t, run(bo, "tell alder your name, please")[bo], "Alder. The name hasn't changed.")
 	h = run(ann, "discuss the manager with alder")
-	expect(t, h[ann], "You ask Mr. Alder about the manager.")
+	expect(t, h[bo], "Ann asks Mr. Alder about the manager.")
 	expect(t, h[ann], "not available to guests")
 	expect(t, run(ann, "tell alder about the manager")[ann], "not available to guests")
 	h = run(ann, "show alder key")
