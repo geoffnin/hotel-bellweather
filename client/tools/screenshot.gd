@@ -245,8 +245,8 @@ func talk() -> void:
 	await shot("talk-say")
 
 
-## Looking through exits: at the vault from the foyer, then, once use has
-## knocked on box 12, at the cinema it opens.
+## Looking through exits: at the banking hall from the foyer, then, in
+## the vault, once use has knocked on box 12, at the cinema it opens.
 func look() -> void:
 	settings.effects_enabled = false
 	settings.changed.emit()
@@ -257,6 +257,8 @@ func look() -> void:
 	await type_line("start")
 	await wait(13.0)
 	await type_line("look east")
+	await type_line("east")
+	await type_line("north")
 	await type_line("east")
 	await type_line("use box 12")
 	await type_line("look south")
@@ -282,7 +284,7 @@ func follow() -> void:
 	await wait(0.6)
 	maya.send_intent(1, "north")
 	await wait(0.8)
-	maya.send_intent(2, "north")
+	maya.send_intent(2, "up")
 	await wait(0.8)
 	await type_line("unfollow")
 	await wait(0.6)
