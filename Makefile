@@ -13,8 +13,9 @@ ARGS ?=
 # The world the server loads, as a path on the host.
 WORLD ?= worlds/hotel
 export WORLD_DIR := $(abspath $(WORLD))
+export HOST_USER := $(shell id -u):$(shell id -g)
 
-.PHONY: e2e-networks relay-test test lint proto build server editor-test check add-package playtest client godot godot-test shell clean
+.PHONY: e2e-networks relay-test test lint proto build server editor editor-test check add-package playtest client godot godot-test shell clean
 
 test: ## Run all tests with the race detector
 	$(DEV) go test -race -count=1 ./...
@@ -31,7 +32,10 @@ build: ## Write Linux binaries to bin/
 server: ## Start the playtest server on 127.0.0.1:3000: make server WORLD=path/to/world
 	$(COMPOSE) up --build server
 
-editor-test: ## Type check, test and build the world editor's UI (it has no server until the editor is rebuilt on the core)
+editor: ## Edit a world in the browser at http://127.0.0.1:4000: make editor WORLD=path/to/world
+	$(COMPOSE) run --rm --build --service-ports editor
+
+editor-test: ## Type check, test and build the world editor's UI
 	docker build --target editor-ui .
 
 check: ## Check that a world loads: make check WORLD=path/to/world

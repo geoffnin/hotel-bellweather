@@ -172,10 +172,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # Type checks, unit tests and builds the UI. It has no server until
-      # the editor is rebuilt on the core.
+      # Type checks, unit tests and builds the UI, then the image that
+      # `make editor` runs. The editor's server is tested with the rest of
+      # the Go code.
       - name: Check, test and build the UI
         run: docker build --target editor-ui .
+      - name: Build the editor image
+        run: docker build --target editor .
 
   images:
     name: Build images

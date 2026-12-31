@@ -99,26 +99,15 @@ const WorldFile = "world.textproto"
 // Compile compiles and checks a world: the standard packages in std, the
 // world's own in its components directory, and its entities.
 func Compile(std, world fs.FS) (*World, []string, error) {
-	var own fs.FS
-	if sub, err := fs.Sub(world, "components"); err == nil {
-		own = sub
-	}
-	reg, all, warnings, err := loadPackages(std, own)
+	schema, warnings, err := LoadSchema(std, world)
 	if err != nil {
-		return nil, nil, err
-	}
-	chains, err := readChains(std, world)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := reg.order(all, chains); err != nil {
 		return nil, nil, err
 	}
 	b, err := fs.ReadFile(world, WorldFile)
 	if err != nil {
 		return nil, nil, err
 	}
-	w := &World{reg: reg, src: b}
+	w := &World{reg: schema.reg, src: b}
 	if _, err := w.New(slog.New(slog.DiscardHandler)); err != nil {
 		return nil, nil, err
 	}

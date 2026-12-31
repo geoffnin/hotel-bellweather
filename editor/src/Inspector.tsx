@@ -1,130 +1,138 @@
-import { useMemo, useState } from "react";
-import type { Entity, EntityRow, Schema, State } from "./api";
-import { MessageFields, type Ctx } from "./fields";
-import { FactStrip } from "./FactStrip";
-import { ProseSheet } from "./ProseSheet";
-import { sheetOf } from "./sheetmodel";
-import { readBeats } from "./beatsmodel";
-import { Icon } from "./icons";
-import { addable, blank, iconOf, label, edit, title, usages } from "./model";
+import { useEffect, useRef, useState } from "react";
+import type { Entity, Problem, Schema } from "./api";
+import { Card } from "./Cards";
+import { EnvContext, type CardEnv } from "./kit";
+import type { Loaded } from "./packages";
+import { colour, label, newComponent, shortName } from "./model";
 
-export const dots: Record<string, string> = {
-  world: "c-world", zone: "c-world", floor: "c-world", room: "b-room", plot: "b-room", exit: "b-exit", location: "b-loc", description: "b-desc", intro: "b-desc",
-  spawn: "b-loc", portable: "b-port", usable: "b-use", speech: "b-speech", clock: "b-clock",
-};
-
-/** A new component with its text fields ready to fill in. */
-export function newComponent(name: string, schema: Schema): unknown {
-  const message = schema.components.find((x) => x.name === name)!.message;
-  return blank({ name, type: "message", message }, schema);
-}
-
-/** Lets the author add one of the components that fit. */
-export function AddComponent({ options, onAdd, label: text = "Add" }: { options: string[]; onAdd: (c: string) => void; label?: string }) {
-  const [open, setOpen] = useState(false);
+// Inspector shows the selected entity: its name and id, then one card per
+// component, and a way to add more.
+export function Inspector(props: {
+  draft: Entity;
+  dirty: boolean;
+  saving: boolean;
+  problems: Problem[];
+  schema: Schema;
+  entities: Entity[];
+  cards: Record<string, Loaded>;
+  open: (id: string) => void;
+  onChange: (e: Entity) => void;
+  onSave: () => void;
+  onRevert: () => void;
+  onDelete: () => void;
+}) {
+  const { draft, schema } = props;
+  const env: CardEnv = { schema, entities: props.entities, entity: draft, open: props.open };
+  const [sure, setSure] = useState(false);
+  useEffect(() => setSure(false), [draft.id]);
+  const mine = props.problems.filter((p) => p.entity === draft.id);
+  const forCard = (type: string) => mine.filter((p) => p.text.includes(shortName(type))).map((p) => p.text);
+  const loose = mine.filter((p) => !draft.components.some((c) => p.text.includes(shortName(c.type))));
   return (
-    <span style={{ position: "relative" }}>
-      <button className="btn sm" disabled={!options.length} onClick={() => setOpen((a) => !a)} title={options.length ? "" : "No other component combines with these yet"}>
-        <Icon name="plus" />
-        {text}
-      </button>
-      {open && (
-        <div className="menu" style={{ right: 0, top: 30 }} onMouseLeave={() => setOpen(false)}>
-          {options.map((c) => (
-            <button key={c} onClick={() => { setOpen(false); onAdd(c); }}>
-              <span className={`dot ${dots[c] ?? ""}`} />
-              {title(c)}
-            </button>
-          ))}
-        </div>
-      )}
-    </span>
-  );
-}
-
-export function Inspector({ row, state, schema, onChange, onSelect, onFact }: { row: EntityRow; state: State; schema: Schema; onChange: (id: string, mutate: (e: Entity) => Entity) => void; onSelect: (id: string) => void; onFact?: (id: string) => void }) {
-  const rows = new Map(state.entities.map((r) => [r.id, r]));
-  const ctx: Ctx = { schema, state, set: (path, value) => onChange(row.id, edit(path, value)) };
-  const used = usages(state, schema, row.id);
-  const comps = schema.components.filter((c) => row.components.includes(c.name));
-  const template = schema.templates.find((t) => t.name === row.template);
-  const beats = useMemo(() => readBeats(state.entities).all, [state.entities]);
-  const sheet = sheetOf(row, rows, beats);
-  // With a sheet to read, the components fold away under it, as a beat's
-  // workings do in Story; the fold remembers whether it was left open.
-  const [open, setOpen] = useState(() => localStorage.getItem("inspector.workings") === "open");
-  const toggle = (o: boolean) => {
-    setOpen(o);
-    localStorage.setItem("inspector.workings", o ? "open" : "closed");
-  };
-  const folded = sheet.length > 0 && !open;
-  return (
-    <>
-      <div className="ent">
-        <div className="ic"><Icon name={iconOf(row, schema)} /></div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="nm">{label(row, rows)}</div>
-          <div className="id mono">{row.id}</div>
-        </div>
-        <span className="chip" title="The template these components match. Templates are only starting points.">{template?.label ?? "Entity"}</span>
-      </div>
-      {row.issue && <div className="kinderr">This entity {row.issue}.</div>}
-      <div className="comp" style={{ borderTop: 0, paddingTop: 0 }}>
-        <MessageFields message="bellweather.world.v2.Entity#name" value={row.entity} path={[]} ctx={{ ...ctx, schema: withNameOnly(schema) }} />
-      </div>
-      {onFact && <FactStrip state={state} entity={row.id} onFact={onFact} />}
-      {sheet.length > 0 && <ProseSheet sections={sheet} onSelect={onSelect} onEdit={(c) => {
-        toggle(true);
-        // Once the fold is open, bring that component into view.
-        requestAnimationFrame(() => document.querySelector(`.comp[data-component="${c}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
-      }} />}
-      {sheet.length > 0 && (
-        <button className="workings" aria-expanded={open} onClick={() => toggle(!open)}>
-          <Icon name={open ? "down" : "chev"} />
-          How the world does it · {comps.length} component{comps.length === 1 ? "" : "s"}
-        </button>
-      )}
-      {!folded && (
-      <>
-      <div className="sec">
-        Components · {comps.length}
-        <span className="r">
-          <AddComponent options={addable(row, schema)} onAdd={(c) => onChange(row.id, (e) => ({ ...e, [c]: newComponent(c, schema) }) as Entity)} />
-        </span>
-      </div>
-      {comps.map((c) => (
-        <div className="comp" key={c.name} data-component={c.name}>
-          <div className="ch">
-            <span className={`dot ${dots[c.name] ?? ""}`} />
-            {title(c.name)}
-            <span className="r">
-              <button className="x" title={`Remove ${c.name}`} onClick={() => onChange(row.id, (e) => { const next = { ...e }; delete next[c.name]; return next; })}><Icon name="x" /></button>
-            </span>
+    <EnvContext.Provider value={env}>
+    <section className="inspector" aria-label={`Components of ${label(draft)}`}>
+      <div className="ihead">
+        <div className="grow">
+          <div className="kicker">Entity</div>
+          <h2>{label(draft)}</h2>
+          <div className="mono dim">
+            {draft.id} · {draft.components.length} component{draft.components.length === 1 ? "" : "s"}
           </div>
-          <MessageFields message={c.message} value={row.entity[c.name] as Record<string, unknown>} path={[c.name]} ctx={ctx} />
+        </div>
+        {props.dirty ? (
+          <div className="savebar">
+            <button className="btn" onClick={props.onRevert} disabled={props.saving}>
+              Revert
+            </button>
+            <button className="btn pri" onClick={props.onSave} disabled={props.saving}>
+              {props.saving ? "Saving…" : "Save"}
+            </button>
+          </div>
+        ) : (
+          <button className={"btn" + (sure ? " danger" : "")} onClick={() => (sure ? props.onDelete() : setSure(true))}>
+            {sure ? "Delete it?" : "Delete"}
+          </button>
+        )}
+      </div>
+      {loose.map((p) => (
+        <div key={p.text} className="cproblem">
+          {p.text}
         </div>
       ))}
-      </>
-      )}
-      <div className="sec">Used by · {used.length}</div>
-      <div className="uses">
-        {used.length === 0 && <span className="muted">Nothing points at this entity.</span>}
-        {used.map((u) => {
-          const r = rows.get(u.id);
-          return (
-            <button key={u.id + u.path} onClick={() => onSelect(u.id)}>
-              <Icon name={r ? iconOf(r, schema) : "box"} />
-              {label(r, rows)} <span className="muted mono">{u.path}</span>
-            </button>
-          );
-        })}
-      </div>
-    </>
+      {draft.components.map((c, i) => (
+        <Card
+          key={c.type + i}
+          c={c}
+          schema={schema}
+          cards={props.cards}
+          problems={forCard(c.type)}
+          onChange={(v) => props.onChange({ ...draft, components: draft.components.map((x, j) => (j === i ? { ...x, value: v } : x)) })}
+          onRemove={() => props.onChange({ ...draft, components: draft.components.filter((_, j) => j !== i) })}
+        />
+      ))}
+      <AddComponent
+        schema={schema}
+        has={draft.components.map((c) => c.type)}
+        onAdd={(t) => props.onChange({ ...draft, components: [...draft.components, newComponent(t)] })}
+      />
+    </section>
+    </EnvContext.Provider>
   );
 }
 
-/** A schema whose pseudo message holds only Entity.name, for the header. */
-function withNameOnly(schema: Schema): Schema {
-  const name = schema.messages["bellweather.world.v2.Entity"].fields.find((f) => f.name === "name")!;
-  return { ...schema, messages: { ...schema.messages, "bellweather.world.v2.Entity#name": { fields: [name] } } };
+function AddComponent(props: { schema: Schema; has: string[]; onAdd: (t: Schema["components"][number]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) {
+      input.current?.focus();
+    }
+  }, [open]);
+  if (!open) {
+    return (
+      <button className="addc" onClick={() => setOpen(true)}>
+        + Add component <span className="dim">· from std and the world's packages</span>
+      </button>
+    );
+  }
+  const list = props.schema.components.filter(
+    (c) => (c.many || !props.has.includes(c.full_name)) && (q === "" || (c.name + " " + c.package).toLowerCase().includes(q.toLowerCase())),
+  );
+  return (
+    <div className="addpop">
+      <input
+        ref={input}
+        aria-label="Find a component"
+        placeholder="Find a component…"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setOpen(false);
+          }
+          if (e.key === "Enter" && list.length > 0) {
+            props.onAdd(list[0]);
+            setOpen(false);
+          }
+        }}
+      />
+      <div className="alist">
+        {list.map((c) => (
+          <button
+            key={c.full_name}
+            onClick={() => {
+              props.onAdd(c);
+              setOpen(false);
+            }}
+          >
+            <span className="dot" style={{ background: colour(c.full_name) }} />
+            <b>{c.name}</b>
+            <span className="pkg">{c.package}</span>
+            <span className="adesc">{c.comment?.split("\n")[0] ?? ""}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
