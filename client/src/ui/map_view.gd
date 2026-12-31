@@ -431,7 +431,7 @@ func _draw_box(p: Vector2, half: Vector2, col: Color, fill: Variant, open: Dicti
 		b += d
 		var line := func(from: Vector2, to: Vector2) -> void:
 			if empty:
-				_pixel_dashes(from, to, col, ring, ring * 2.5, ring * 4.0)
+				_pixel_dashes(from, to, col, ring, ring * 1.5, ring * 2.5, true)
 			else:
 				draw_line(from, to, col, ring)
 		if open.has(side):
@@ -612,13 +612,16 @@ func _dots(a: Vector2, b: Vector2, col: Color) -> void:
 	_pixel_dashes(a, b, col, 1.8, 1.8, 4.0)
 
 
-## Marks `mark` long and `width` wide, about `period` apart, along the
-## straight (across or down) run from a to b, with one at each end
-## (or one in the middle of a run too short for two). Sizes
-## are in map units. Each mark is a rect set on whole screen pixels, so
-## the run stays sharp: a round or antialiased dot this small, between
-## pixels, is drawn as a grey smudge.
-func _pixel_dashes(a: Vector2, b: Vector2, col: Color, width: float, mark: float, period: float) -> void:
+## Marks `mark` long and `width` wide, every `period`, along the
+## straight (across or down) run from a to b. Sizes are in map units.
+## Each mark is a rect set on whole screen pixels, so the run stays sharp:
+## a round or antialiased dot this small, between pixels, is drawn as a
+## grey smudge. The period is a whole number of pixels too, so every gap
+## is the same width; what's left over at the ends is split between them.
+## With `ends` (a box's outline) the first and last marks stretch to the
+## ends of the run, so the corners close; otherwise the marks sit centred
+## on it, and a run too short for two gets one in the middle.
+func _pixel_dashes(a: Vector2, b: Vector2, col: Color, width: float, mark: float, period: float, ends := false) -> void:
 	var xf := get_screen_transform()
 	var px := xf.get_scale().x
 	var sa := xf * a
@@ -629,17 +632,30 @@ func _pixel_dashes(a: Vector2, b: Vector2, col: Color, width: float, mark: float
 	var stop := roundf(maxf(sa[axis], sb[axis]))
 	var w := maxf(1.0, roundf(width * px))
 	var m := maxf(1.0, roundf(mark * px))
-	var span := stop - start - m
-	if span < 0.0:
+	var step := maxf(m + 1.0, roundf(period * px))
+	var length := stop - start
+	if length < m:
 		return
-	var n := roundi(span / maxf(m + 1.0, roundf(period * px)))
+	var n := floori((length - m) / step)  # gaps between marks
+	var slack := length - m - n * step
+	if ends and n > 0 and int(slack) % 2 == 1 and m + 1.0 < step:
+		# An odd pixel over would make one corner longer than the other:
+		# give it to the marks instead, all of them alike.
+		m += 1.0
+		slack -= 1.0
+	var first := start + floorf(slack / 2.0)
 	var side := roundf((sa[1 - axis] + sb[1 - axis]) / 2.0 - w / 2.0)
 	var inv := xf.affine_inverse()
 	for i in n + 1:
-		# Too short for two marks: one, in the middle.
-		var at := start + (roundf(span * i / n) if n > 0 else roundf(span / 2.0))
+		var at := first + i * step
+		var len := m
+		if ends and i == 0:
+			len += at - start
+			at = start
+		if ends and i == n:
+			len = stop - at
 		var corner := Vector2(side, at) if across_x else Vector2(at, side)
-		var dims := Vector2(w, m) if across_x else Vector2(m, w)
+		var dims := Vector2(w, len) if across_x else Vector2(len, w)
 		draw_rect(Rect2(inv * corner, dims / px), col)
 
 
