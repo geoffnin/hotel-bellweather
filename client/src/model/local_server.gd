@@ -6,9 +6,9 @@ extends Node
 ## port the system picks, and closes when the client does: it exits when its
 ## standard input closes, which happens even if the client crashes.
 ##
-## Each game the server runs writes a log of everything that happens in it
-## to game-logs/ in the client's user data folder (log_dir), for reading the
-## game back afterwards. The folder reaches the server as
+## A game started with run WORLD --log writes a log of everything that
+## happens in it to game-logs/ in the client's user data folder (log_dir),
+## for reading the game back afterwards; other games write none. The folder reaches the server as
 ## $BELLWEATHER_LOG_DIR, which an older server ignores.
 ##
 ## Where the server is: $BELLWEATHER_SERVER if set (for development), else

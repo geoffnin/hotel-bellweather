@@ -22,6 +22,10 @@ type Request struct {
 	// World picks the world a new game plays (create only); empty means
 	// the server's first.
 	World string `json:"world,omitempty"`
+	// Log asks for the new game to write a log of everything that happens
+	// in it (create only). It fails with NO_LOGS unless the server keeps
+	// game logs (its -log-dir).
+	Log bool `json:"log,omitempty"`
 }
 type Error struct {
 	Code    string `json:"code"`

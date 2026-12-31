@@ -13,7 +13,7 @@ func before_each():
 	t.open("Geoff")
 	events = []
 	t.logged_in.connect(func(n): events.append(["login", n]))
-	t.run_world.connect(func(id): events.append(["run", id]))
+	t.run_world.connect(func(id, log): events.append(["run", id, "log"] if log else ["run", id]))
 	t.join_game.connect(func(code): events.append(["join", code]))
 
 
@@ -99,6 +99,21 @@ func test_run_and_start_start_a_world_by_id_name_or_number():
 		events.clear()
 		command(line)
 		assert_eq(events, [["run", "kings-road"]], line)
+
+
+func test_run_with_log_asks_for_a_game_log():
+	shell()
+	for line in ["run hotel --log", "start --log hotel", "./hotel --log"]:
+		t.busy = false
+		events.clear()
+		command(line)
+		assert_eq(events, [["run", "hotel", "log"]], line)
+	assert_string_contains(screen(), "with a game log")
+	t.busy = false
+	events.clear()
+	command("run --log")
+	assert_eq(events, [])
+	assert_string_contains(screen(), "usage: run WORLD [--log]")
 
 
 func test_unknown_world_and_command():

@@ -29,8 +29,8 @@ type Definitions struct {
 	world      protocol.WorldInfo
 	maxPlayers int
 	dir        string
-	// LogDir, if set, is where each game of the world writes its log
-	// file (see log.go).
+	// LogDir, if set, is where a game of the world started by NewLogged
+	// writes its log file (see log.go). Without it no game keeps a log.
 	LogDir string
 }
 
@@ -106,7 +106,12 @@ type Delivery struct {
 
 // New starts a game of these definitions with its host seated.
 func (d *Definitions) New(code, id, name string, now int64) (*State, error) {
-	return d.newCore(code, id, name, now)
+	return d.newCore(code, id, name, now, false)
+}
+
+// NewLogged is New for a game that writes a log to LogDir.
+func (d *Definitions) NewLogged(code, id, name string, now int64) (*State, error) {
+	return d.newCore(code, id, name, now, true)
 }
 
 func (s *State) Clone() *State {

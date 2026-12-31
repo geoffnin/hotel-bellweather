@@ -72,7 +72,7 @@ func Compile(dir string) (*Definitions, []string, error) {
 	return d, warnings, nil
 }
 
-func (d *Definitions) newCore(code, id, name string, now int64) (*State, error) {
+func (d *Definitions) newCore(code, id, name string, now int64, logged bool) (*State, error) {
 	g, err := d.core.New(slog.Default())
 	if err != nil {
 		return nil, err
@@ -82,7 +82,9 @@ func (d *Definitions) newCore(code, id, name string, now int64) (*State, error) 
 		players: map[entity]player{}, sent: map[entity]map[string]string{},
 		play: &corePlay{game: g, entity: map[string]core.Entity{}, client: map[core.Entity]string{}},
 	}
-	s.openLog(now)
+	if logged {
+		s.openLog(now)
+	}
 	// A world with a lobby waits for its host to type start.
 	if corePhase(g) != "lobby" {
 		g.Start("")

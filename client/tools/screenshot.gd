@@ -571,6 +571,8 @@ func logs() -> void:
 	await wait(0.3)
 	await press(KEY_ENTER)
 	await wait(1.5)
+	await type_title("help")
+	await press(KEY_ENTER)
 	await type_title("logs")
 	await press(KEY_ENTER)
 	main.title.blink_on = true

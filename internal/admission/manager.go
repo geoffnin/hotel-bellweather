@@ -347,7 +347,14 @@ func (m *Manager) admit(ctx context.Context, peer Peer, r protocol.Request) (pro
 		if err != nil {
 			return protocol.SessionView{}, err
 		}
-		s, err := defs.New(code, c.identity.ID, c.identity.Name, m.clock.Now().UnixMilli())
+		start := defs.New
+		if r.Log {
+			if defs.LogDir == "" {
+				return protocol.SessionView{}, protocol.Fail("NO_LOGS", "This server doesn't keep game logs. Start it with -log-dir to have them.")
+			}
+			start = defs.NewLogged
+		}
+		s, err := start(code, c.identity.ID, c.identity.Name, m.clock.Now().UnixMilli())
 		if err != nil {
 			return protocol.SessionView{}, err
 		}

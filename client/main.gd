@@ -228,9 +228,9 @@ func _resolve_local(o: LaunchOptions) -> bool:
 	return true
 
 
-func _on_run_world(world_id: String) -> void:
+func _on_run_world(world_id: String, log: bool) -> void:
 	if source:
-		source.create_game_of(world_id)
+		source.create_game_of(world_id, log)
 
 
 func _on_join_game(code: String) -> void:

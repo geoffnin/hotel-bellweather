@@ -223,9 +223,12 @@ func send_intent(id: int, text: String) -> void:
 	_request("command", {"text": t}, id)
 
 
-func create_game_of(world_id: String) -> void:
+func create_game_of(world_id: String, log := false) -> void:
 	picking_world = false
-	_request("create", {"world": world_id} if world_id != "" else {})
+	var r := {"world": world_id} if world_id != "" else {}
+	if log:
+		r["log"] = true
+	_request("create", r)
 
 
 func join_game(code: String) -> void:

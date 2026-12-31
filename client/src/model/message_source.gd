@@ -31,8 +31,9 @@ func status() -> String:
 	return ""
 
 
-## Creates a new game of a world (by id) once connected.
-func create_game_of(_world_id: String) -> void:
+## Creates a new game of a world (by id) once connected; with log, the
+## server writes a log of the game.
+func create_game_of(_world_id: String, _log := false) -> void:
 	pass
 
 

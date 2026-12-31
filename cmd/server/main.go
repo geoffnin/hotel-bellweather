@@ -28,7 +28,7 @@ func main() {
 	withStdin := flag.Bool("exit-with-stdin", false, "Close at once when standard input closes, so a server started by the desktop client never outlives it")
 	// The desktop client sets the log directory through the environment,
 	// which an older bundled server ignores, where a flag would stop it.
-	logDir := flag.String("log-dir", os.Getenv("BELLWEATHER_LOG_DIR"), "Directory where each game writes a log of everything that happens in it, one file per game; default $BELLWEATHER_LOG_DIR, or off")
+	logDir := flag.String("log-dir", os.Getenv("BELLWEATHER_LOG_DIR"), "Directory where a game created with log writes a log of everything that happens in it, one file per game; default $BELLWEATHER_LOG_DIR, or no logs")
 	readLog := flag.String("read-log", "", "Print a game's log file as text, and exit")
 	flag.Parse()
 	if *readLog != "" {
